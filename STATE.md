@@ -2,7 +2,7 @@
 
 **Last updated — 14 December 2026, Europe/Istanbul.**
 **Implementation authorized on 13 December 2026 following R0.**
-**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. Local R3 complete for the declared E3 subset.**
+**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset.**
 
 ## Current mandate
 
@@ -38,7 +38,7 @@ The initial source branch is `prod` at [sametozbalkan/revium](https://github.com
 
 ## R2 handoff
 
-The user authorized publication of **only** the Apache-2.0 change. Public `prod` is at `dc043be`. Keep `r2`, `r2.5` and `r3` local unless instructed otherwise. The [R2 record](docs/16-r2.md) contains runnable examples, evidence and boundaries. No GPT sub-agents were used. Ember contributed a fixture draft and journal tests. Neon reviewed persistence and failure cases.
+At the R2 handoff, `prod` contained the Apache-2.0 change at `dc043be`. The [R2 record](docs/16-r2.md) contains runnable examples, evidence and boundaries. No GPT sub-agents were used. Ember contributed a fixture draft and journal tests. Neon reviewed persistence and failure cases.
 
 - Two synthetic x86-64 programs, symbol-rich ELF and stripped PE, exercise E2 and P04–P06. Each yields two function candidates, five blocks, nine resolved links and one explicit unknown. Incremental display edits preserve the immutable analysis.
 - The optional `desktop` feature provides an egui workbench with synchronized listing, graph, references, byte evidence, search, keyboard history and editing. CLI and GUI share the worker. Existing v1 projects need an explicit verified v2 copy for the edit journal. JSON history exchange is limited to one snapshot's display events.
@@ -55,4 +55,6 @@ Branch `r3` builds on the [block-local checkpoint](docs/18-r3.md) at `38e97e8`. 
 
 Windows and Ubuntu under WSL2 each passed 72 desktop debug and 69 CLI release tests. Windows formatting and Clippy passed with and without the desktop. WSLg produced a frame with driver warnings. Ember contributed arithmetic and journal test designs. Neon reviewed edge cases. No user study, native Mac test or broad decompiler evaluation has run.
 
-**Next milestone.** R4 covers [plugins and MCP](docs/05-extensions.md) with the E4 and P09 acceptance criteria. Work has not started. Keep the development branches local. Only the previously authorized license change went to `prod` after the initial publication. Preserve the optional comparison track and reproduce the outstanding R1 host checks when an Apple Silicon Mac becomes available.
+**Publication.** On 14 December 2026 the user authorized pushing all work through R3, including the `r2`, `r2.5` and `r3` branches and a fast-forward of `prod` to R3. The R3 implementation commit is `5d9b89e`.
+
+**Next milestone.** R4 covers [plugins and MCP](docs/05-extensions.md) with the E4 and P09 acceptance criteria. Work has not started. Preserve the optional comparison track and reproduce the outstanding R1 host checks when an Apple Silicon Mac becomes available.
