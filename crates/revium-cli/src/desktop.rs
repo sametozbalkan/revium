@@ -2,6 +2,9 @@
 use super::{Query, worker};
 use anyhow::Result;
 use eframe::egui::*;
+use revium_analysis::semantics::{Op, Report, Trace};
+use std::collections::BTreeMap;
+mod behavior;
 use revium_analysis::structure::{Kind, Line, Structure};
 use revium_core::Va;
 use revium_project::{Action, Journal, Project, Snapshot};
@@ -29,23 +32,40 @@ fn frame(color: Color32) -> Frame {
         .inner_margin(Margin::symmetric(16, 12))
 }
 
-pub fn open(path: &Path, start: Option<u64>, stats: bool, diagram: bool) -> Result<()> {
+pub fn open(
+    path: &Path,
+    start: Option<u64>,
+    stats: bool,
+    diagram: bool,
+    explain: bool,
+) -> Result<()> {
     let db = Project::open(path)?;
     let view = db.load(None)?;
     let log = db.journal(&view)?;
     let raw = worker::run(
         &view.bytes,
-        Some(Query::Structure { start, json: true }),
+        Some(Query::Explain {
+            start,
+            json: true,
+            effects: false,
+        }),
         stats,
     )?;
-    let graph: Structure = serde_json::from_slice(&raw)?;
+    let report: Report = serde_json::from_slice(&raw)?;
+    report.verify_sources(&view.bytes)?;
     let name = path
         .file_name()
         .unwrap_or_default()
         .to_string_lossy()
         .into_owned();
-    let mut app = Workbench::new(name, db, view, log, graph);
-    app.diagram = diagram;
+    let mut app = Workbench::new(name, db, view, log, report);
+    app.mode = if explain {
+        Mode::Behavior
+    } else if diagram {
+        Mode::Graph
+    } else {
+        Mode::Listing
+    };
     let icon =
         eframe::icon_data::from_png_bytes(include_bytes!("../../../docs/assets/revium.png"))?;
     let native = eframe::NativeOptions {
@@ -127,7 +147,18 @@ fn visible_rows(top: f32, bottom: f32, total: usize) -> std::ops::Range<usize> {
     first..end
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Listing,
+    Graph,
+    Behavior,
+}
+
 struct Workbench {
+    traces: BTreeMap<u64, Trace>,
+    covered: usize,
+    show_effects: bool,
+    signed: bool,
     routes: Vec<Route>,
     unresolved: usize,
     name: String,
@@ -139,7 +170,7 @@ struct Workbench {
     back: Vec<u64>,
     forward: Vec<u64>,
     search: String,
-    diagram: bool,
+    mode: Mode,
     scroll: bool,
     editor: String,
     field: String,
@@ -147,7 +178,9 @@ struct Workbench {
 }
 
 impl Workbench {
-    fn new(name: String, db: Project, view: Snapshot, log: Journal, graph: Structure) -> Self {
+    fn new(name: String, db: Project, view: Snapshot, log: Journal, report: Report) -> Self {
+        let covered = report.covered();
+        let Report { graph, traces } = report;
         let selected = log
             .selection
             .filter(|v| graph.lines.contains_key(v) || graph.data.contains_key(v))
@@ -164,7 +197,11 @@ impl Workbench {
             back: vec![],
             forward: vec![],
             search: String::new(),
-            diagram: false,
+            mode: Mode::Listing,
+            covered,
+            traces,
+            show_effects: false,
+            signed: false,
             scroll: true,
             editor: String::new(),
             field: String::new(),
@@ -177,8 +214,8 @@ impl Workbench {
         app
     }
     fn refresh(&mut self) {
-        if !self.graph.lines.contains_key(&self.selected) {
-            self.diagram = false;
+        if self.mode == Mode::Graph && !self.graph.lines.contains_key(&self.selected) {
+            self.mode = Mode::Listing;
         }
         self.editor = self
             .log
@@ -282,7 +319,19 @@ impl Workbench {
             self.history(true)
         }
         if hit(Key::G) {
-            self.diagram = !self.diagram;
+            self.mode = if self.mode == Mode::Graph {
+                Mode::Listing
+            } else {
+                Mode::Graph
+            };
+            self.scroll = true;
+        }
+        if hit(Key::B) {
+            self.mode = if self.mode == Mode::Behavior {
+                Mode::Listing
+            } else {
+                Mode::Behavior
+            };
             self.scroll = true;
         }
         if hit(Key::ArrowDown) || hit(Key::ArrowUp) {
@@ -376,6 +425,14 @@ impl Workbench {
                 self.graph.blocks.len(),
                 self.graph.lines.len()
             ));
+            ui.colored_label(
+                MUTED,
+                format!(
+                    "{} / {} effects modeled",
+                    self.covered,
+                    self.graph.lines.len()
+                ),
+            );
             ui.colored_label(MUTED, &self.graph.symbols);
             ui.colored_label(MUTED, format!("Start  {:#x}", self.graph.root));
             for (addr, reason) in &self.graph.gaps {
@@ -728,7 +785,7 @@ impl Workbench {
             ui.horizontal(|ui|{
                 ui.label(mono(format!("{}   rev {}",&self.view.id[..12],self.log.revision),TEAL));
                 if self.error.is_empty(){
-                    ui.label("Up / Down  Move      Left / Right  History      Enter  Follow      X  Incoming      G  Graph      Ctrl+Z  Undo");
+                    ui.label("Up / Down  Move      Left / Right  History      Enter  Follow      X  Incoming      G  Graph      B  Behavior      Ctrl+Z  Undo");
                 }else{ui.colored_label(GOLD,&self.error);}
             });
         });
@@ -743,14 +800,15 @@ impl Workbench {
             .frame(frame(PANEL))
             .show(ctx, |ui| self.evidence(ui));
         CentralPanel::default().frame(frame(INK)).show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                if ui.selectable_label(!self.diagram, "Listing").clicked() {
-                    self.diagram = false;
-                    self.scroll = true
-                }
-                if ui.selectable_label(self.diagram, "Flow graph").clicked() {
-                    self.diagram = true;
-                    self.scroll = true
+            ui.horizontal_wrapped(|ui| {
+                for (mode, title) in [
+                    (Mode::Listing, "Listing"),
+                    (Mode::Graph, "Flow graph"),
+                    (Mode::Behavior, "Behavior"),
+                ] {
+                    if ui.selectable_value(&mut self.mode, mode, title).clicked() {
+                        self.scroll = true;
+                    }
                 }
                 if ui
                     .add_enabled(!self.back.is_empty(), Button::new("Back"))
@@ -775,29 +833,37 @@ impl Workbench {
             let height = (ui.available_height() - 120.).max(100.);
             ui.allocate_ui(vec2(ui.available_width(), height), |ui| {
                 ui.set_max_height(height);
-                if self.diagram {
-                    self.diagram(ui)
-                } else {
-                    self.listing(ui)
+                match self.mode {
+                    Mode::Listing => self.listing(ui),
+                    Mode::Graph => self.diagram(ui),
+                    Mode::Behavior => self.behavior(ui),
                 }
             });
             self.scroll = false;
             ui.separator();
             let line = self.line(self.selected).unwrap();
+            // A string preview can be longer than the actual read at that VA.
+            let len = if self.mode == Mode::Behavior
+                && line.owners.is_empty()
+                && self.traces.values().any(|t| {
+                    t.steps
+                        .iter()
+                        .any(|s| matches!(s.raw,Op::ReadLe32{span,..} if span.va==line.va))
+                }) {
+                4
+            } else {
+                line.bytes.len()
+            };
             caption(
                 ui,
-                format!(
-                    "FILE  {:#x}      /      {} SELECTED BYTES",
-                    line.file,
-                    line.bytes.len()
-                ),
+                format!("FILE  {:#x}      /      {} SELECTED BYTES", line.file, len),
             );
             let file = line.file as usize;
             let begin = file
                 .saturating_sub(6)
                 .min(self.view.bytes.len().saturating_sub(32));
             let end = (begin + 32).min(self.view.bytes.len());
-            let selected = file..file + line.bytes.len();
+            let selected = file..file + len;
             for (row, bytes) in self.view.bytes[begin..end].chunks(16).enumerate() {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 2.;
@@ -914,7 +980,13 @@ mod tests {
             Project::import(&path, &bytes, &manifest)?;
             let db = Project::open(&path)?;
             let view = db.load(None)?;
-            let mut app = Workbench::new("Preview".into(), db, view, Journal::default(), graph);
+            let mut app = Workbench::new(
+                "Preview".into(),
+                db,
+                view,
+                Journal::default(),
+                image.explain(None)?,
+            );
             let ctx = Context::default();
             theme(&ctx);
             frame_input(&ctx, &mut app, vec![]);
@@ -932,7 +1004,15 @@ mod tests {
             key(&ctx, &mut app, Key::Enter);
             assert_eq!(app.selected, base + 16);
             key(&ctx, &mut app, Key::G);
-            assert!(app.diagram);
+            assert_eq!(app.mode, Mode::Graph);
+            key(&ctx, &mut app, Key::B);
+            assert_eq!(app.mode, Mode::Behavior);
+            key(&ctx, &mut app, Key::ArrowDown);
+            assert_eq!(app.selected, base + 23);
+            key(&ctx, &mut app, Key::Enter);
+            assert_eq!(app.selected, base + 4104);
+            assert_eq!(app.mode, Mode::Behavior);
+            app.go(base + 16);
             app.save(Action::Rename("draw_preview".into()));
             app.go(base + 4104);
             app.save(Action::Annotate("unknown units".into()));
@@ -943,7 +1023,7 @@ mod tests {
             let db = Project::open(&path)?;
             let view = db.load(None)?;
             let log = db.journal(&view)?;
-            let restored = Workbench::new("Preview".into(), db, view, log, image.structure(None)?);
+            let restored = Workbench::new("Preview".into(), db, view, log, image.explain(None)?);
             assert_eq!(restored.selected, base + 4104);
             assert_eq!(restored.name_at(base + 16), "draw_preview");
             assert!(restored.field.is_empty());

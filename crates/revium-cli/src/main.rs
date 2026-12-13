@@ -88,6 +88,9 @@ enum Action {
         start: Option<u64>,
         #[arg(long)]
         graph: bool,
+        /// Open the block-local value-flow view
+        #[arg(long, conflicts_with = "graph")]
+        explain: bool,
     },
     /// Copy a consistent project to a new path and verify before publication
     Backup { destination: PathBuf },
@@ -214,7 +217,11 @@ fn run(cli: Cli, mut out: impl Write) -> Result<()> {
             ensure!(report.accepted == report.input, "exchange rejected");
         }
         #[cfg(feature = "desktop")]
-        Action::Workbench { start, graph } => desktop::open(path, start, stats, graph)?,
+        Action::Workbench {
+            start,
+            graph,
+            explain,
+        } => desktop::open(path, start, stats, graph, explain)?,
         Action::History => Project::open(path)?.history(|rev, id| {
             writeln!(out, "Revision {rev}  Snapshot {id}")?;
             Ok(())

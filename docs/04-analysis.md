@@ -32,6 +32,8 @@ Separate the loader, instruction set, calling convention and program model. A fi
 
 ## R3 — Native semantics and decompilation
 
+The [first R3 implementation](18-r3.md) covers a small block-local subset. The following is the broader design target.
+
 Keep the evidence model independent from the intermediate representation (IR). Imported summaries may lack executable semantics. The first native IR should represent bit widths, signed operations, endianness, memory reads and writes, flags, branches, calls, returns and explicit unknown effects. Preserve one-to-many source mappings throughout. Specify overflow, shifts, exceptional cases and undefined values before simplifying them.
 
 Build a small, versioned sequence of transformations.

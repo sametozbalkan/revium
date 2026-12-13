@@ -1,6 +1,6 @@
 # The Revium workbench
 
-The [R2 native prototype](16-r2.md) implements the outline, listing, graph, references, byte evidence and display journal. The remaining interaction design below is a longer-term target.
+The [R2 native prototype](16-r2.md) implements the outline, listing, graph, references, byte evidence and display journal. The [R3 Behavior view](18-r3.md) adds linked block-local expressions and register effects. The remaining interaction design below is a longer-term target.
 
 ## First session on one program
 

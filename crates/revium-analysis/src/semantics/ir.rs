@@ -1,0 +1,159 @@
+//! Block-local, fixed-width value flow. No implicit memory or flag propagation.
+use serde::{Deserialize, Serialize};
+
+/// A slot in the incoming register file. Only the frontend assigns machine names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Slot(pub u8);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Value {
+    Input(Slot),
+    Definition(usize),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Span {
+    pub va: u64,
+    pub file: u64,
+    pub len: u8,
+}
+
+impl Span {
+    pub fn slice(self, source: &[u8]) -> Option<&[u8]> {
+        if self.len == 0 {
+            return None;
+        }
+        let start = usize::try_from(self.file).ok()?;
+        source.get(start..start.checked_add(self.len as usize)?)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Stop {
+    Unsupported,
+    Prefix,
+    MissingBytes,
+    AmbiguousCode,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Op<T> {
+    Copy32(T),
+    Constant32(u32),
+    Add32(T, T),
+    Sub32(T, T),
+    Xor32(T, T),
+    Address64(u64),
+    ReadLe32 { span: Span, bytes: [u8; 4] },
+    Jump(u64),
+    Return,
+    Opaque(Stop),
+}
+
+impl<T: Copy> Op<T> {
+    pub fn map<U>(self, mut read: impl FnMut(T) -> U) -> Op<U> {
+        match self {
+            Self::Copy32(a) => Op::Copy32(read(a)),
+            Self::Constant32(n) => Op::Constant32(n),
+            Self::Add32(a, b) => Op::Add32(read(a), read(b)),
+            Self::Sub32(a, b) => Op::Sub32(read(a), read(b)),
+            Self::Xor32(a, b) => Op::Xor32(read(a), read(b)),
+            Self::Address64(va) => Op::Address64(va),
+            Self::ReadLe32 { span, bytes } => Op::ReadLe32 { span, bytes },
+            Self::Jump(va) => Op::Jump(va),
+            Self::Return => Op::Return,
+            Self::Opaque(why) => Op::Opaque(why),
+        }
+    }
+    pub fn ends_region(&self) -> bool {
+        matches!(self, Self::Opaque(_) | Self::Jump(_) | Self::Return)
+    }
+    pub fn flags_unknown(&self) -> bool {
+        matches!(self, Self::Add32(..) | Self::Sub32(..) | Self::Xor32(..))
+    }
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Step {
+    pub source: Span,
+    pub destination: Option<Slot>,
+    pub raw: Op<Slot>,
+    pub ssa: Op<Value>,
+    pub definition: Option<usize>,
+}
+
+#[derive(Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Trace {
+    pub steps: Vec<Step>,
+    pub skipped: usize,
+}
+
+impl Trace {
+    /// Definitions are numbered by step. Each operand must be the most recent
+    /// earlier write to its slot, or a block input if no such write exists.
+    pub fn valid(&self) -> bool {
+        let mut last = [None; 256];
+        for (i, s) in self.steps.iter().enumerate() {
+            if s.source.len == 0
+                || s.raw.ends_region() != (s.destination.is_none())
+                || s.definition != s.destination.map(|_| i)
+                || s.raw.map(|r| last[r.0 as usize].unwrap_or(Value::Input(r))) != s.ssa
+                || (s.raw.ends_region() && i + 1 != self.steps.len())
+            {
+                return false;
+            }
+            if let Some(slot) = s.destination {
+                last[slot.0 as usize] = Some(Value::Definition(i))
+            }
+        }
+        !self.steps.is_empty()
+            && (self.skipped == 0
+                || matches!(self.steps.last().map(|s| s.raw), Some(Op::Opaque(_))))
+    }
+}
+
+// These evaluators are test oracles for the pure arithmetic subset only.
+// No call, memory operation, jump or input program can be executed here.
+#[cfg(test)]
+pub(super) mod checks {
+    use super::*;
+    fn compute(op: Op<u32>) -> Option<u32> {
+        Some(match op {
+            Op::Constant32(n) | Op::Copy32(n) => n,
+            Op::Add32(a, b) => a.wrapping_add(b),
+            Op::Sub32(a, b) => a.wrapping_sub(b),
+            Op::Xor32(a, b) => a ^ b,
+            _ => return None,
+        })
+    }
+
+    pub fn effects(trace: &Trace, mut regs: [u32; 16]) -> Option<u32> {
+        for step in &trace.steps {
+            if step.raw == Op::Return {
+                return Some(regs[0]);
+            }
+            let dst = step.destination?.0 as usize;
+            regs[dst] = compute(step.raw.map(|r| regs[r.0 as usize]))?;
+        }
+        None
+    }
+
+    pub fn ssa(trace: &Trace, regs: [u32; 16]) -> Option<u32> {
+        let mut values = vec![];
+        let mut result = regs[0];
+        for step in &trace.steps {
+            if step.ssa == Op::Return {
+                return Some(result);
+            }
+            let value = compute(step.ssa.map(|r| match r {
+                Value::Input(slot) => regs[slot.0 as usize],
+                Value::Definition(i) => values[i],
+            }))?;
+            values.push(value);
+            if step.destination == Some(Slot(0)) {
+                result = value
+            }
+        }
+        None
+    }
+}

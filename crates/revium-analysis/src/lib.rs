@@ -1,5 +1,6 @@
 //! Static, read-only projections over a single owned fixture.
 mod pe;
+pub mod semantics;
 pub mod structure;
 use anyhow::{Context, Result, bail, ensure};
 use iced_x86::{Decoder, DecoderOptions, Formatter, IntelFormatter};

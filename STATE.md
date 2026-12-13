@@ -2,7 +2,7 @@
 
 **Last updated — 14 December 2026, Europe/Istanbul.**
 **Implementation authorized on 13 December 2026 following R0.**
-**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2 is implemented locally for two small structural navigation cases.**
+**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 in progress locally.**
 
 ## Current mandate
 
@@ -38,7 +38,7 @@ The initial source branch is `prod` at [sametozbalkan/revium](https://github.com
 
 ## R2 handoff
 
-The user authorized publication of **only** the Apache-2.0 change. Public `prod` is at `dc043be`. Keep R2 local on `r2` unless instructed otherwise. The [R2 record](docs/16-r2.md) contains runnable examples, evidence and boundaries. No GPT sub-agents were used. Ember contributed a fixture draft and journal tests. Neon reviewed persistence and failure cases.
+The user authorized publication of **only** the Apache-2.0 change. Public `prod` is at `dc043be`. Keep `r2`, `r2.5` and `r3` local unless instructed otherwise. The [R2 record](docs/16-r2.md) contains runnable examples, evidence and boundaries. No GPT sub-agents were used. Ember contributed a fixture draft and journal tests. Neon reviewed persistence and failure cases.
 
 - Two synthetic x86-64 programs, symbol-rich ELF and stripped PE, exercise E2 and P04–P06. Each yields two function candidates, five blocks, nine resolved links and one explicit unknown. Incremental display edits preserve the immutable analysis.
 - The optional `desktop` feature provides an egui workbench with synchronized listing, graph, references, byte evidence, search, keyboard history and editing. CLI and GUI share the worker. Existing v1 projects need an explicit verified v2 copy for the edit journal. JSON history exchange is limited to one snapshot's display events.
@@ -49,4 +49,8 @@ The user authorized publication of **only** the Apache-2.0 change. Public `prod`
 
 Local R2.5 adds bidirectional indexes and viewport-aware graph rendering. The [measurement record](docs/17-r25.md) covers 2,047 blocks and the observed trade-off. The user authorized R2.5 followed by R3, with analysis first and GUI integration alongside it.
 
-**Next task.** Start R3 with verified, evidence-linked pure arithmetic and explicit unknowns. Keep comparison optional. When a native Apple Silicon host becomes available, reproduce the outstanding R1 host checks using the recorded commands.
+## R3 handoff
+
+Local branch `r3` follows `r2.5` at `3cc0ccf`. The [first semantic checkpoint](docs/18-r3.md) adds narrow register effects, local SSA, evidence spans, explicit stop reasons, CLI `explain` and desktop Behavior. The v2 project schema is unchanged. Windows and Ubuntu under WSL2 each passed 57 desktop debug and 55 CLI release tests. Windows formatting and Clippy passed with and without the desktop. WSLg still emitted graphics driver warnings. Ember contributed reference tests. Neon reviewed graph, SSA and evidence invariants.
+
+**Next task.** Validate an owned two-path arithmetic example across a join. Establish dominance, predecessor coverage and unknown-flag behavior before propagating values. E3 remains open. Keep comparison optional. When a native Apple Silicon host becomes available, reproduce the outstanding R1 host checks using the recorded commands.

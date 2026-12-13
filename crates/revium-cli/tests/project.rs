@@ -228,3 +228,33 @@ fn structure_and_display_history_survive_independent_reconstruction() {
         assert!(ok(&[arg(&copy), "verify"]).contains("Verified 1"));
     }
 }
+#[test]
+fn explanations_agree_between_raw_worker_and_project_without_a_second_input() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, bytes) in [
+        ("elf", support::preview::elf_specimen()),
+        ("pe", support::preview::pe_specimen()),
+        ("wide", support::preview::wide_specimen(1023)),
+    ] {
+        let input = dir.path().join(name);
+        let db = input.with_extension("revium");
+        fs::write(&input, &bytes).unwrap();
+        import(&input, &db);
+        let json = ok(&[arg(&input), "explain", "--json"]);
+        assert_eq!(json, ok(&[arg(&db), "inspect", "explain", "--json"]));
+        let report: revium_analysis::semantics::Report = serde_json::from_str(&json).unwrap();
+        report.verify_sources(&bytes).unwrap();
+        if name == "wide" {
+            assert_eq!((report.covered(), report.graph.lines.len()), (1, 2047));
+        } else {
+            let text = ok(&[arg(&db), "inspect", "explain"]);
+            assert!(
+                text.contains("Modeled 4/7")
+                    && text.contains("u32 40   unit unknown")
+                    && text.contains("unknown effect")
+            );
+            let effects = ok(&[arg(&input), "explain", "--effects"]);
+            assert!(effects.contains("rax = zero_extend64(read_le32("));
+        }
+    }
+}

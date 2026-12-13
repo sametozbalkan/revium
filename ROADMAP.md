@@ -40,6 +40,8 @@ The [R2.5 hardening pass](docs/17-r25.md) measured the original and indexed grap
 
 ### R3–R5 — Connect semantics, automation and desktop
 
+The [first R3 checkpoint](docs/18-r3.md) exposes register effects and block-local SSA in the CLI and desktop. It starts P07 and P08. E3 remains open for cross-block validation and wider coverage.
+
 Advance from explicit instruction effects to a small verified expression language. Keep a listing fallback for every incomplete region. Compare alternative implementations against known source fixtures. Publish the limits. Do not delay interactive feedback until a complete decompiler exists.
 
 Define query shapes in R1 and exercise them from CLI and desktop before stabilizing the SDK. Deliver [MCP and plugins](docs/05-extensions.md) in R4. The public preview requires both, including operation with all optional modules disabled. Complete clean-install, privacy, migration and [host isolation](docs/06-security.md) checks on every advertised target. Publish precise combinations of host, input, architecture and analysis capability.

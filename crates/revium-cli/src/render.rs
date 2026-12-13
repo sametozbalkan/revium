@@ -25,6 +25,17 @@ pub(crate) enum Query {
         #[arg(long,default_value_t=20,value_parser=clap::value_parser!(u16).range(1..=256))]
         limit: u16,
     },
+    /// Show block-local value flow, source spans and unsupported effects
+    Explain {
+        #[arg(long,value_parser=parse_number)]
+        start: Option<u64>,
+        /// Show original register effects instead of SSA expressions
+        #[arg(long, conflicts_with = "json")]
+        effects: bool,
+        /// Include both representations and the complete bounded listing
+        #[arg(long)]
+        json: bool,
+    },
     /// Explore reachable blocks, references and data from the entry or a supplied VA
     Structure {
         #[arg(long,value_parser=parse_number)]
@@ -148,6 +159,54 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
             }
             if runs.next().is_some() {
                 writeln!(out, "[partial: more runs omitted]")?;
+            }
+        }
+        Query::Explain {
+            start,
+            effects,
+            json,
+        } => {
+            let report = image.explain(start.map(Va))?;
+            if json {
+                serde_json::to_writer(out, &report)?;
+                return Ok(());
+            }
+            writeln!(
+                out,
+                "Block-local {}   Modeled {}/{} instructions   {} gaps",
+                if effects { "register effects" } else { "SSA" },
+                report.covered(),
+                report.graph.lines.len(),
+                report.graph.gaps.len()
+            )?;
+            writeln!(
+                out,
+                "Inputs reset at each block. Arithmetic wraps at 32 bits. File values are observations."
+            )?;
+            for (va, trace) in &report.traces {
+                writeln!(out, "Block {va:#x}")?;
+                for step in &trace.steps {
+                    let expr = if effects {
+                        step.effect()
+                    } else {
+                        step.pseudocode()
+                    };
+                    writeln!(
+                        out,
+                        "  {:#x}  file {:#x} + {}  {expr}",
+                        step.source.va, step.source.file, step.source.len
+                    )?;
+                    if let Some(value) = step.observation(false) {
+                        writeln!(out, "    {value}")?;
+                    }
+                }
+                if trace.skipped > 0 {
+                    writeln!(
+                        out,
+                        "  {} later instruction(s) skipped. See structure for original lines.",
+                        trace.skipped
+                    )?;
+                }
             }
         }
         Query::Structure { start, json } => {

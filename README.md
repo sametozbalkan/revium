@@ -17,7 +17,7 @@
 
 Follow a string to the instruction that uses it, find its caller, and save what you learn. Revium reads owned x86-64 ELF64 and PE32+ files offline. The CLI and optional desktop share a Rust reader and a portable SQLite project. Neither requires an account, an external suite or a model provider.
 
-**R2 development checkout.** Structural navigation covers a [bounded set of instructions and references](docs/16-r2.md). The decompiler, plugin SDK and MCP server remain on the [roadmap](ROADMAP.md).
+**R3 development checkout.** Inspect [block-local value flow](docs/18-r3.md), compare individual register writes with SSA expressions and follow a file read to its bytes. The [navigation engine](docs/16-r2.md) is bounded. Whole-function decompilation, the plugin SDK and MCP server remain on the [roadmap](ROADMAP.md).
 
 ![Revium's flow graph showing a block shared by two functions and an unresolved jump](docs/assets/r2-graph.png)
 
@@ -26,7 +26,7 @@ Follow a string to the instruction that uses it, find its caller, and save what 
 
 ## Quick start
 
-From the root of this R2 checkout, use stable Rust with Cargo and a C toolchain for bundled SQLite. The [R1 checks](docs/15-r1.md) ran on Windows 11 with MSVC and on Ubuntu under WSL2. Cargo may need network access to fetch dependencies on the first build.
+From the root of this checkout, use stable Rust with Cargo and a C toolchain for bundled SQLite. The [R1 checks](docs/15-r1.md) ran on Windows 11 with MSVC and on Ubuntu under WSL2. Cargo may need network access to fetch dependencies on the first build.
 
 ```sh
 cargo build --locked --workspace
@@ -47,6 +47,17 @@ cargo run --locked --features desktop --bin revium -- target/preview.revium work
 ```
 
 Select `Preview` and press **X** twice to reach its caller. **G** switches between the graph and listing. The [R2 walkthrough](docs/16-r2.md) repeats the exercise without symbols, explains the unknown branch and shows how to exchange display edits. For a v1 database, use `revium old.revium upgrade new.revium` to create a copy with editing enabled.
+
+### What does a read mean?
+
+Select **u32 40** in the outline and press **B**. The Behavior view links the expression to a specific instruction and the four observed bytes. The unit remains unknown. Use the same project from a terminal to compare the two representations.
+
+```sh
+cargo run --locked --bin revium -- target/preview.revium inspect explain
+cargo run --locked --bin revium -- target/preview.revium inspect explain --effects
+```
+
+See the [R3 checkpoint](docs/18-r3.md) for supported forms, reference tests and limitations.
 
 ### Which byte lives at `0x400110`?
 
@@ -118,7 +129,9 @@ The [project guide](docs/15-r1.md) covers notes, historical views, verified back
 | --- | --- |
 | **R1 · Available for development** | Offline inspection, persistent projects, and replay. The test suite covers Windows x86-64 and Ubuntu x86-64 under WSL2. macOS arm64 is unverified. |
 | **R2 · Local development** | Bounded candidates, references, blocks, PE32+ input, edit history and the [desktop prototype](docs/16-r2.md) |
-| **R3–R5 · Planned** | [Native semantics and decompilation](docs/04-analysis.md), [plugins and MCP](docs/05-extensions.md), and a packaged preview |
+| **R2.5 · Local development** | [Graph indexes and viewport rendering](docs/17-r25.md) |
+| **R3 · In progress** | [Block-local arithmetic and source evidence](docs/18-r3.md). Cross-block semantics remain open |
+| **R4–R5 · Planned** | [Plugins and MCP](docs/05-extensions.md) and a packaged preview |
 | **R6–R7 · Longer term** | Additional architectures, wider semantic coverage, stable project formats, and a maintained SDK |
 
 [Version comparison](docs/12-comparison.md) has its own track. One program will always be enough to start an analysis.
