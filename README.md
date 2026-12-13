@@ -12,12 +12,12 @@
   <a href="#a-project-you-can-replay">Project workflow</a> ·
   <a href="docs/03-architecture.md">Architecture</a> ·
   <a href="ROADMAP.md">Roadmap</a> ·
-  <a href="docs/19-r3-gate.md">R3 results</a>
+  <a href="docs/20-r4.md">R4 guide</a>
 </p>
 
 Follow a string to the instruction that uses it, find its caller, and save what you learn. Revium reads owned x86-64 ELF64 and PE32+ files offline. The CLI and optional desktop share a Rust reader and a portable SQLite project. Neither requires an account, an external suite or a model provider.
 
-**R3 development checkout.** Follow a value through a branch, see where the two paths merge, and jump from [typed pseudocode](docs/19-r3-gate.md) to the original instructions. If the analysis stops, inspect its reason and the remaining bytes. General decompilation, the plugin SDK and MCP server remain on the [roadmap](ROADMAP.md).
+**R4 development checkout.** Trace [typed pseudocode](docs/19-r3-gate.md) back to its instructions, run two local WebAssembly providers and review a read-only view before sharing it through [MCP](docs/20-r4.md). The SDK is experimental. Use owned test data and reviewed components.
 
 ![Revium shows both paths of a calculation and the instruction addresses behind the result](docs/assets/r3-pseudocode.png)
 
@@ -127,6 +127,20 @@ cargo run --quiet --locked --bin revium -- target/player.revium replay
 
 The [project guide](docs/15-r1.md) covers notes, historical views, verified backups, recovery, and limits. Run `cargo run --bin revium -- --help` for the complete command list.
 
+## Review a view before sharing it
+
+The optional `extensions` feature uses Rust 1.97 or later. Tests used 1.99. Run these commands on the preview project from [Try the workbench](#try-the-workbench). Choose a fresh output path. The two providers classify function origins and field reads.
+
+```sh
+cargo build --locked --features desktop,extensions
+target/debug/revium target/preview.revium prepare target/preview.view --provider sdk/origins.json --provider sdk/fields.json
+target/debug/revium target/preview.view preview --desktop
+```
+
+![Local review shows provider proposals and their source records alongside the approved projection digest.](docs/assets/r4-review.png)
+
+Select a proposal to follow its source. The window is local. Filters affect the display only. Inspect every row before granting access. The [R4 walkthrough](docs/20-r4.md) explains how to launch the stdio server, query the same view in the CLI and reproduce the two client checks. See the [SDK](sdk/README.md) to write a provider. Omit both `--provider` flags to produce a native-only view.
+
 ## Inside the workspace
 
 | Crate | Responsibility |
@@ -134,7 +148,8 @@ The [project guide](docs/15-r1.md) covers notes, historical views, verified back
 | [revium-core](crates/revium-core) | File offsets, virtual addresses, checked ranges, and ambiguity |
 | [revium-analysis](crates/revium-analysis) | ELF and PE projections, symbols, strings, listings, references, SSA and source-linked pseudocode |
 | [revium-project](crates/revium-project) | Snapshot identity, transactional imports, annotations, and recovery |
-| [revium-cli](crates/revium-cli) | CLI, optional native workbench, reader subprocess and resource limits |
+| [revium-view](crates/revium-view) | Pinned records, source citations, grant checks and bounded queries |
+| [revium-cli](crates/revium-cli) | CLI, native workbench, MCP adapter and supervised analysis and component workers |
 
 ## Where Revium is heading
 
@@ -144,7 +159,8 @@ The [project guide](docs/15-r1.md) covers notes, historical views, verified back
 | **R2 · Local development** | Bounded candidates, references, blocks, PE32+ input, edit history and the [desktop prototype](docs/16-r2.md) |
 | **R2.5 · Local development** | [Graph indexes and viewport rendering](docs/17-r25.md) |
 | **R3 · Local development** | [Verified arithmetic subset](docs/19-r3-gate.md), cross-block joins, pseudocode and reversible type choices |
-| **R4–R5 · Planned** | [Plugins and MCP](docs/05-extensions.md) and a packaged preview |
+| **R4 · Development** | [Local MCP and components](docs/20-r4.md). External developer trial remains open |
+| **R5 · Planned** | Packaged preview and host acceptance |
 | **R6–R7 · Longer term** | Additional architectures, wider semantic coverage, stable project formats, and a maintained SDK |
 
 [Version comparison](docs/12-comparison.md) has its own track. One program will always be enough to start an analysis.
@@ -156,6 +172,7 @@ cargo fmt --all -- --check
 cargo clippy --workspace --locked --all-targets -- -D warnings
 cargo test --workspace --locked --all-targets
 cargo test --workspace --locked --all-targets --features desktop
+cargo test --workspace --locked --all-targets --all-features
 ```
 
 The suite includes a deliberate interruption during a database write. It checks whether the previous snapshot and its notes survive, then compares the retry with a clean import. See the [acceptance cases](docs/09-review-cases.md) and [evaluation method](docs/07-evaluation.md).

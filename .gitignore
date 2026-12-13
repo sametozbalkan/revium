@@ -11,6 +11,7 @@ target/
 *.revium-*
 *.revium.bak
 *.revium.backup
+*.view
 .revium-stage-*
 *.sqlite
 *.sqlite3

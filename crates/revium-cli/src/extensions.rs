@@ -1,0 +1,141 @@
+//! Opt-in local adapters. Only prepare may open a project.
+mod mcp;
+mod plugin;
+use super::{Project, Query, input, worker};
+use anyhow::{Result, ensure};
+use clap::Subcommand;
+pub use plugin::child;
+use revium_analysis::semantics::Report;
+use revium_view::{MAX_VIEW, Session, View, digest};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::{
+    io::{self, BufRead, Read, Write},
+    path::{Path, PathBuf},
+};
+
+#[derive(Subcommand)]
+pub enum Command {
+    /// Create a new read-only projection for review. Providers run only here or in provider-test.
+    Prepare {
+        destination: PathBuf,
+        #[arg(long,value_parser=super::parse_number)]
+        start: Option<u64>,
+        /// Reviewed manifest. Repeat to enable more providers for this projection only.
+        #[arg(long)]
+        provider: Vec<PathBuf>,
+    },
+    /// Run a local component on a JSON array of synthetic classes
+    ProviderTest { batch: PathBuf },
+    /// Inspect the entire prepared projection and its digest
+    Preview {
+        #[cfg(feature = "desktop")]
+        #[arg(long)]
+        desktop: bool,
+    },
+    /// Read one JSON query per line from stdin against an approved projection
+    Query(Grant),
+    /// Start a local read-only MCP stdio server on a prepared projection
+    Mcp(Grant),
+}
+#[derive(clap::Args)]
+pub struct Grant {
+    /// Full SHA-256 from local review
+    #[arg(long)]
+    grant: String,
+    #[arg(long,default_value_t=300,value_parser=clap::value_parser!(u64).range(1..=900))]
+    ttl: u64,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Request {
+    name: String,
+    arguments: Value,
+}
+pub fn run(path: &Path, command: Command, stats: bool, out: &mut impl Write) -> Result<()> {
+    match command {
+        Command::Prepare {
+            destination,
+            start,
+            provider,
+        } => {
+            ensure!(provider.len() <= 8, "provider limit");
+            let db = Project::open(path)?;
+            let snapshot = db.load(None)?;
+            let revision = db.journal(&snapshot)?.revision;
+            let raw = worker::run(
+                &snapshot.bytes,
+                Some(Query::Explain {
+                    start,
+                    json: true,
+                    effects: false,
+                }),
+                stats,
+            )?;
+            let report: Report = serde_json::from_slice(&raw)?;
+            report.verify_sources(&snapshot.bytes)?;
+            let mut view = View::project(&report, snapshot.id, revision);
+            for manifest in provider {
+                plugin::Provider::load(&manifest)?.apply(&mut view)?;
+            }
+            let data = view.encode()?;
+            let mut file = std::fs::File::create_new(&destination)?;
+            file.write_all(&data)?;
+            file.sync_all()?;
+            writeln!(
+                out,
+                "Prepared {} records. Review with preview before sharing.",
+                view.records.len()
+            )?;
+        }
+        Command::ProviderTest { batch } => {
+            let input: Vec<u32> = serde_json::from_slice(&input::read_bounded(&batch, 32768)?)?;
+            writeln!(
+                out,
+                "{}",
+                json!(plugin::Provider::load(path)?.evaluate(&input)?)
+            )?;
+        }
+        Command::Preview {
+            #[cfg(feature = "desktop")]
+            desktop,
+        } => {
+            let data = input::read_bounded(path, MAX_VIEW)?;
+            let view = View::decode(&data)?;
+            #[cfg(feature = "desktop")]
+            if desktop {
+                return super::desktop::review(view, digest(&data));
+            }
+            writeln!(
+                out,
+                "{}\nSHA-256 {}",
+                serde_json::to_string_pretty(&view)?,
+                digest(&data)
+            )?;
+        }
+        Command::Query(ref grant) | Command::Mcp(ref grant) => {
+            let data = input::read_bounded(path, MAX_VIEW)?;
+            let session = Session::open(&data, &grant.grant, grant.ttl)?;
+            if matches!(command, Command::Mcp(_)) {
+                return mcp::serve(session);
+            }
+            let mut stdin = io::stdin().lock();
+            loop {
+                let mut line = String::new();
+                if stdin.by_ref().take(8193).read_line(&mut line)? == 0 {
+                    break;
+                }
+                ensure!(line.len() <= 8192, "request too large");
+                let reply = match serde_json::from_str::<Request>(&line) {
+                    Ok(req) => session
+                        .call(&req.name, req.arguments)
+                        .unwrap_or_else(|e| json!({"error":e})),
+                    Err(_) => json!({"error":"INVALID_ARGUMENTS"}),
+                };
+                writeln!(out, "{reply}")?;
+                out.flush()?;
+            }
+        }
+    }
+    Ok(())
+}

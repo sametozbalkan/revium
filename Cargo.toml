@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/revium-core", "crates/revium-analysis", "crates/revium-project", "crates/revium-cli"]
+members = ["crates/revium-core", "crates/revium-analysis", "crates/revium-project", "crates/revium-cli", "crates/revium-view"]
 resolver = "3"
 
 [workspace.package]

@@ -2,6 +2,8 @@
 
 The [R2 native prototype](16-r2.md) implements the outline, listing, graph, references, byte evidence and display journal. The [R3 workbench](19-r3-gate.md) adds local expressions and register effects (**B**), typed pseudocode and joined SSA (**P**), and persistent signedness decisions in Evidence. Select an address to check its bytes. Incomplete regions offer a reason and a route back to the listing. The remaining interaction design below is a longer-term target.
 
+The [R4 review window](20-r4.md) opens a separate, prepared projection with `preview --desktop`. Select a provider proposal and follow its source record. Filters affect only the display. The footer shows the digest of the complete projection. The window can copy that digest but cannot launch MCP, run a component or edit the project.
+
 ## First session on one program
 
 An analyst opens an owned media-player executable without its source. They want to understand where the preview interval comes from and leave a useful note for tomorrow. This example is hypothetical.

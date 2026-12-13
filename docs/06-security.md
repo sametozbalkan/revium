@@ -2,6 +2,12 @@
 
 **Status** — Threat model and release requirements. [R1](15-r1.md) separates analysis into a bounded helper process for trusted local fixtures. The operating system sandbox, client grants and privacy controls described below are still planned. Revium is for authorized analysis. Treat binaries, symbols, paths, projects, plugin packages, model output and third-party reports as untrusted data.
 
+## R4 development boundary
+
+A prepared `.view` is sensitive. It includes symbol names, instruction text, addresses, provider digests and snapshot identifiers. It excludes raw byte arrays, project notes, edits and local path fields. A symbol can itself contain sensitive text. Preview the full file and trust the local launcher before granting access. The digest pins the approved bytes. Anyone with file access can compute it. A saved launch configuration can create a new grant, so remove that configuration when revoking access. Stop the child process to end its current grant.
+
+Components run only on explicit request in a fresh worker with no linked imports, capped guest memory, fuel and a deadline. Digest verification detects changed bytes when the manifest is trusted. No package signing, process-wide compiler memory cap or OS sandbox has been verified. Restrict use to reviewed components and owned inputs. [R4 evidence](20-r4.md) separates the implemented controls from later goals.
+
 ## Trust boundaries
 
 Trusted for local decisions are the user, the installed supervisor, its minimal validators and the storage layer. Workers, components and renderers have narrower authority. A remote model or MCP client may retain whatever it receives. A local server cannot enforce deletion after disclosure. The first design assumes a trustworthy OS and user account. It does not protect data from a compromised host or administrator.

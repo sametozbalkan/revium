@@ -1,0 +1,4 @@
+package revium:analysis@0.1.0;
+world provider {
+    export classify: func(rows: list<u32>) -> list<u32>;
+}

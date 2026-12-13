@@ -1,0 +1,10 @@
+{
+  "id": "revium.fields",
+  "version": "0.1.0",
+  "world": "revium:analysis/provider@0.1.0",
+  "license": "Apache-2.0",
+  "capability": "fields",
+  "sha256": "1226cd493a5dd3cbbcdd330203235e3e7527c4effa451a63f21f92ab6b40470a",
+  "deterministic": true,
+  "max_rows": 4096
+}

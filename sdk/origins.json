@@ -1,0 +1,10 @@
+{
+  "id": "revium.origins",
+  "version": "0.1.0",
+  "world": "revium:analysis/provider@0.1.0",
+  "license": "Apache-2.0",
+  "capability": "origins",
+  "sha256": "d5778f58fb7347a76b8e4f424116b3f77a1907ae4e0fd7b4c15a98192529bc88",
+  "deterministic": true,
+  "max_rows": 4096
+}

@@ -2,7 +2,7 @@
 
 **Last updated — 14 December 2026, Europe/Istanbul.**
 **Implementation authorized on 13 December 2026 following R0.**
-**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset.**
+**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 implemented locally with the external author trial pending.**
 
 ## Current mandate
 
@@ -57,4 +57,10 @@ Windows and Ubuntu under WSL2 each passed 72 desktop debug and 69 CLI release te
 
 **Publication.** On 14 December 2026 the user authorized pushing all work through R3, including the `r2`, `r2.5` and `r3` branches and a fast-forward of `prod` to R3. The R3 implementation commit is `5d9b89e`.
 
-**Next milestone.** R4 covers [plugins and MCP](docs/05-extensions.md) with the E4 and P09 acceptance criteria. Work has not started. Preserve the optional comparison track and reproduce the outstanding R1 host checks when an Apple Silicon Mac becomes available.
+## R4 handoff
+
+Local `r4` starts from `05fe3c1`. The [implementation and measurements](docs/20-r4.md) cover immutable projections, opt-in Wasmtime components, the [experimental SDK](sdk/README.md), a desktop review window, a CLI query loop and five read-only MCP tools. Build with `cargo build --locked --features desktop,extensions`. Existing projects require no migration. No R4 push has been authorized.
+
+P09 passed for the four owned ELF and PE fixtures. The Node and Python clients each verified 106 records in 36 pages on Windows. The two development hosts passed 81 all-feature debug tests and 74 default release tests each. Windows also passed four release extension integration tests. WSLg still emitted driver diagnostics. Apple Silicon remains deferred. Neon supplied boundary cases. Ember independently implemented the field guest from clarified SDK text.
+
+**Next task.** Arrange the [external developer trial](sdk/README.md#external-author-trial) with user authorization before closing E4. Keep the full cost of fresh component workers visible and compare a bounded reuse option before increasing guest scope. Production isolation, packaged R5 hosts, accessibility, live grant controls and broader user evaluation remain open. Preserve the optional comparison track.

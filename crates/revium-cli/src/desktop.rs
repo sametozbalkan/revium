@@ -5,6 +5,10 @@ use eframe::egui::*;
 use revium_analysis::semantics::{Flow, Op, Report, Trace};
 use revium_project::WordType;
 mod program;
+#[cfg(feature = "extensions")]
+mod review;
+#[cfg(feature = "extensions")]
+pub use review::review;
 use std::collections::BTreeMap;
 mod behavior;
 use revium_analysis::structure::{Kind, Line, Structure};

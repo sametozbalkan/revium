@@ -44,7 +44,9 @@ The [local R3 gate](docs/19-r3-gate.md) passed E3 for the declared x86-64 arithm
 
 Keep the listing available as semantics expand. Loops, general memory effects, calling conventions and broader compiler coverage need independent controls. The current evidence supports a development subset only.
 
-Define query shapes in R1 and exercise them from CLI and desktop before stabilizing the SDK. Deliver [MCP and plugins](docs/05-extensions.md) in R4. The public preview requires both, including operation with all optional modules disabled. Complete clean-install, privacy, migration and [host isolation](docs/06-security.md) checks on every advertised target. Publish precise combinations of host, input, architecture and analysis capability.
+The [R4 development record](docs/20-r4.md) covers two component providers, local MCP, a shared CLI query API and desktop review. The P09 fixture checks passed with Node and Python clients. E4 still needs an independent external developer trial from the public SDK. A separate agent produced the field provider from the SDK text. Record external feedback and measured costs before widening [the contract](docs/05-extensions.md).
+
+R5 packages the validated subset. The public preview requires both, including operation with all optional modules disabled. Complete clean-install, privacy, migration and [host isolation](docs/06-security.md) checks on every advertised target. Publish precise combinations of host, input, architecture and analysis capability.
 
 ## Modules with independent schedules
 

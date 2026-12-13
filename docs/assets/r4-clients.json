@@ -1,0 +1,87 @@
+{
+  "host": "Windows x86-64",
+  "clients": {
+    "node": "@modelcontextprotocol/client 2.5.0",
+    "python": "mcp 1.30.0"
+  },
+  "page_limit": 3,
+  "revision": "0",
+  "fixtures": [
+    {
+      "mode": "--preview-elf",
+      "runs": [
+        {
+          "client": "node",
+          "protocol": "2026-07-28",
+          "pages": 8,
+          "records": 23,
+          "view": "40e4348360e23696424d22f7fda4d20efc83e533af0689bfc17e35d24bc5f831"
+        },
+        {
+          "client": "python",
+          "protocol": "2025-11-25",
+          "pages": 8,
+          "records": 23,
+          "view": "40e4348360e23696424d22f7fda4d20efc83e533af0689bfc17e35d24bc5f831"
+        }
+      ]
+    },
+    {
+      "mode": "--preview-pe",
+      "runs": [
+        {
+          "client": "node",
+          "protocol": "2026-07-28",
+          "pages": 8,
+          "records": 23,
+          "view": "78e1ba8af4e5a03db5fd45642f09711d564c53e0857481a69371a42016756b91"
+        },
+        {
+          "client": "python",
+          "protocol": "2025-11-25",
+          "pages": 8,
+          "records": 23,
+          "view": "78e1ba8af4e5a03db5fd45642f09711d564c53e0857481a69371a42016756b91"
+        }
+      ]
+    },
+    {
+      "mode": "--diamond",
+      "runs": [
+        {
+          "client": "node",
+          "protocol": "2026-07-28",
+          "pages": 10,
+          "records": 30,
+          "view": "cdf13a9ed8e9aa3d02d34744520d4ef94e51b2c6864d74a5785b673ee7cee5b8"
+        },
+        {
+          "client": "python",
+          "protocol": "2025-11-25",
+          "pages": 10,
+          "records": 30,
+          "view": "cdf13a9ed8e9aa3d02d34744520d4ef94e51b2c6864d74a5785b673ee7cee5b8"
+        }
+      ]
+    },
+    {
+      "mode": "--diamond-pe",
+      "runs": [
+        {
+          "client": "node",
+          "protocol": "2026-07-28",
+          "pages": 10,
+          "records": 30,
+          "view": "12f69d84effaf6ec5fc8ce9ab83c99371ee86d7dceb5a5ff784a15621aa8dd1b"
+        },
+        {
+          "client": "python",
+          "protocol": "2025-11-25",
+          "pages": 10,
+          "records": 30,
+          "view": "12f69d84effaf6ec5fc8ce9ab83c99371ee86d7dceb5a5ff784a15621aa8dd1b"
+        }
+      ]
+    }
+  ]
+}

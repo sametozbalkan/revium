@@ -24,6 +24,8 @@ For function and reference recovery, precision is correct reported items divided
 
 The [R3 result](19-r3-gate.md) records the exact E3 subset, denominators, independent arithmetic controls and unsupported cases. The two formats share a calculation and the compiler controls share a source formula. They do not represent independent project families.
 
+The [R4 record](20-r4.md) reports a technical P09 pass with two actual client libraries. The external author trial in E4 remains open. Separate cold worker launch costs from warm page latency and record each independently.
+
 ## Controls and fairness
 
 - Run [issue-derived tests](11-user-needs.md) at the assigned stage. Compare equivalent tasks with Ghidra, Rizin or an available licensed workflow. Use identical inputs, time budgets per tool and declared availability of symbols. Keep source-based controls where the user normally has source.

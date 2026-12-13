@@ -1,5 +1,7 @@
 # MCP and plugins as product contracts
 
+**Implementation status · 14 December 2026.** See the [R4 guide](20-r4.md) for actual commands and the [SDK](../sdk/README.md) for the WIT contract. The rest of this document describes product goals. R4 limits guests to numeric classes, uses an explicit projection file with a launch digest and serves a single local stdio process. Installation, live sessions and broader guest inputs remain design work.
+
 The base contract is a single-program view. Both integrations are mandatory for the first public preview. They serve different users. A plugin contributes bounded computation. An MCP client consumes approved project information. Neither owns the project or gains the other's privileges.
 
 ## Model Context Protocol

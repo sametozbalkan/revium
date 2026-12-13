@@ -1,5 +1,7 @@
 # Architecture and provisional decisions
 
+**R4 implementation.** [revium-view](../crates/revium-view) owns an immutable projection and a per-launch query session. The CLI prepares the projection from a verified worker report and optional provider results. The desktop review window, CLI reader and local MCP server consume the same bytes. Only preparation needs the project. See [data flow and limits](20-r4.md).
+
 Revium is a standalone analysis application with a Rust engine. One input is sufficient for every core operation. The durable boundary is a versioned description of observations and decisions. Rust types, UI components, storage tables and protocol SDKs may evolve behind it. The design below is the target. [R1](15-r1.md) implements the command-line slice with an analysis subprocess and a single SQLite project. The R1 process is not an OS sandbox.
 
 ## System shape

@@ -16,10 +16,15 @@ serde.workspace = true
 serde_json.workspace = true
 anyhow.workspace = true
 clap = { version = "4.6", features = ["derive"] }
+rmcp = { version = "3.13", default-features = false, features = ["server", "transport-io"], optional = true }
+tokio = { version = "1", features = ["rt-multi-thread","macros","time","io-std"], optional = true }
+wasmtime = { version = "51", default-features = false, features = ["runtime","std","cranelift","component-model","anyhow","wat"], optional = true }
+revium-view = { path = "../revium-view", optional = true }
 
 eframe = { version = "0.33.3", optional = true, default-features = false, features = ["glow", "default_fonts", "x11", "wayland"] }
 
 [features]
+extensions = ["dep:rmcp","dep:tokio","dep:wasmtime","dep:revium-view"]
 desktop = ["dep:eframe"]
 
 [[bin]]

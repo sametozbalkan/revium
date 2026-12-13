@@ -1,5 +1,7 @@
 #[cfg(feature = "desktop")]
 mod desktop;
+#[cfg(feature = "extensions")]
+mod extensions;
 mod input;
 mod render;
 mod worker;
@@ -30,6 +32,9 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Action {
+    #[cfg(feature = "extensions")]
+    #[command(flatten)]
+    Extension(extensions::Command),
     #[command(flatten)]
     Raw(Query),
     /// Add this input to a project. The input is copied, never executed.
@@ -135,6 +140,8 @@ fn run(cli: Cli, mut out: impl Write) -> Result<()> {
     let path = &cli.file;
     let stats = cli.stats;
     match cli.command.unwrap_or(Action::Raw(Query::Info)) {
+        #[cfg(feature = "extensions")]
+        Action::Extension(command) => extensions::run(path, command, stats, &mut out)?,
         Action::Import { project } => {
             let data = input::read_bounded(path, MAX_BYTES)?;
             let encoded = worker::run(&data, None, stats)?;
@@ -279,11 +286,15 @@ fn run(cli: Cli, mut out: impl Write) -> Result<()> {
 }
 
 fn main() -> Result<()> {
+    #[cfg(feature = "extensions")]
+    if extensions::child()? {
+        return Ok(());
+    }
     if worker::child()? {
         return Ok(());
     }
     let cli = Cli::parse();
-    let mut out = io::stdout().lock();
+    let mut out = io::stdout();
     run(cli, &mut out)?;
     out.flush()?;
     Ok(())

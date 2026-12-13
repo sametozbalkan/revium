@@ -58,9 +58,20 @@ pub fn run(bytes: &[u8], query: Option<Query>, stats: bool) -> Result<Vec<u8>> {
     ensure!(bytes.len() <= MAX_BYTES, "input budget exceeded");
     let args = serde_json::to_vec(&query)?;
     ensure!(args.len() <= MAX_QUERY, "query too large");
+    invoke(CHILD, &args, bytes, stats, DEADLINE, MAX_REPLY)
+}
+
+pub(crate) fn invoke(
+    flag: &str,
+    args: &[u8],
+    bytes: &[u8],
+    stats: bool,
+    deadline: Duration,
+    cap: usize,
+) -> Result<Vec<u8>> {
     let start = Instant::now();
     let mut child = Command::new(std::env::current_exe()?)
-        .arg(CHILD)
+        .arg(flag)
         .env_clear()
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -72,12 +83,12 @@ pub fn run(bytes: &[u8], query: Option<Query>, stats: bool) -> Result<Vec<u8>> {
     thread::scope(|scope| -> Result<_> {
         let sender = scope.spawn(move || -> io::Result<()> {
             stdin.write_all(&(args.len() as u32).to_le_bytes())?;
-            stdin.write_all(&args)?;
+            stdin.write_all(args)?;
             stdin.write_all(bytes)
         });
-        let reader = scope.spawn(move || read_capped(stdout, MAX_REPLY));
+        let reader = scope.spawn(move || read_capped(stdout, cap));
         let diagnostics = scope.spawn(move || read_capped(stderr, 8192));
-        let status = wait_for_worker(&mut child, start, DEADLINE)?;
+        let status = wait_for_worker(&mut child, start, deadline)?;
         let error = diagnostics
             .join()
             .map_err(|_| anyhow::anyhow!("diagnostic reader failed"))??;
@@ -94,7 +105,7 @@ pub fn run(bytes: &[u8], query: Option<Query>, stats: bool) -> Result<Vec<u8>> {
                 bytes.len(),
                 MAX_BYTES,
                 result.len(),
-                MAX_REPLY,
+                cap,
                 start.elapsed().as_millis()
             );
         }
