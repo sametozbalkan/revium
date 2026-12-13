@@ -135,4 +135,4 @@ For feedback, [open an issue](https://github.com/sametozbalkan/revium/issues) wi
 
 ## License
 
-A license has not yet been adopted. The [stewardship proposal](docs/08-stewardship.md) describes the options under consideration.
+Revium is licensed under the [Apache License, Version 2.0](LICENSE). Third-party components retain their own licenses. See [project stewardship](docs/08-stewardship.md).

@@ -15,7 +15,7 @@ The objective is an independent, general-purpose reverse engineering platform. T
 | Version comparison | Major optional module with [V1–V3](docs/12-comparison.md), eligible after R2. No core dependency |
 | Initial scope | Proposed ELF64 and PE32+ x86-64 inputs on Windows x86-64, Linux x86-64 and macOS arm64 hosts. Host support and input coverage are separate |
 | Later tracks | AArch64, Mach-O, richer native semantics, third-party providers and separately reviewed runtime context |
-| Still open | License adoption, name clearance, exact libraries, target coverage, UI stack, isolation, user evidence, budget and hardware access |
+| Still open | Name clearance, exact libraries, target coverage, UI stack, isolation, user evidence, budget and hardware access |
 
 ## Evidence and completed work
 
@@ -30,10 +30,10 @@ Read the [R1 record](docs/15-r1.md) for the exact checks and [README](README.md)
 
 Ember contributed project integration tests. Neon reviewed recovery and concurrency. Codex integrated the work and verified the implementation.
 
-Windows 11 x86-64 and Ubuntu 26.04 x86-64 under WSL2 passed 29 tests per profile in debug and release. Windows formatting and Clippy passed. The cross-host round trip retained both annotations. A subprocess boundary is present, with no OS sandbox. No packaged distribution, live sample execution, public license, standalone Linux certification or Mac run is claimed.
+Windows 11 x86-64 and Ubuntu 26.04 x86-64 under WSL2 passed 29 tests per profile in debug and release. Windows formatting and Clippy passed. The cross-host round trip retained both annotations. A subprocess boundary is present, with no OS sandbox. No packaged distribution, live sample execution, standalone Linux certification or Mac run is claimed.
 
 ## Repository handoff
 
-The initial source branch is `prod` at [sametozbalkan/revium](https://github.com/sametozbalkan/revium). The README uses the selected turquoise monogram. Private inputs, local project copies and compiled outputs remain outside Git.
+The initial source branch is `prod` at [sametozbalkan/revium](https://github.com/sametozbalkan/revium). The project adopted [Apache-2.0](LICENSE) on 14 December 2026. All workspace packages inherit this license. The README uses the selected turquoise monogram. Private inputs, local project copies and compiled outputs remain outside Git.
 
 **Next milestone.** R2 structural analysis and the first interactive workbench. Keep comparison optional. When a native Apple Silicon host becomes available, reproduce the outstanding R1 host checks using the recorded commands.

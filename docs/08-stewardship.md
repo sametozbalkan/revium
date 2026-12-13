@@ -2,11 +2,11 @@
 
 ## Keep the essential workflow open
 
-Recommend [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) for the engine, desktop, CLI, server, reference plugins and SDK. Its explicit patent terms and single license make it a reasonable starting point for downstream integrators. Dual MIT/Apache licensing is a familiar Rust alternative with extra choice and record keeping. Copyleft would put greater weight on reciprocal distribution obligations. Choose intentionally before accepting external code. This document grants no license.
+Revium adopted the [Apache License, Version 2.0](../LICENSE) on 14 December 2026. It covers original project code, documentation and synthetic fixtures. Workspace packages inherit the SPDX identifier `Apache-2.0`. Third-party components retain their own terms.
 
 Confirm project name, registry and namespace availability before announcing a release. Keep a dependency and data register with source, exact version, license, notices, modification status, redistribution permission and reviewer. Review tool SDKs, copied test vectors, processor descriptions, icons, fonts, documentation and generated artifacts separately. Process separation does not settle license compatibility. Require appropriate review for unclear terms. Do not redistribute vendor databases or customer binaries.
 
-Prefer the [Developer Certificate of Origin](https://developercertificate.org/) with sign-off and an explicit contribution policy over a bespoke assignment agreement unless a concrete legal need emerges. Ask contributors to identify generated material, its provenance and their validation. The submitting human remains accountable. Decide documentation and fixture licensing explicitly before publishing either.
+Prefer the [Developer Certificate of Origin](https://developercertificate.org/) with sign-off and an explicit contribution policy over a bespoke assignment agreement unless a concrete legal need emerges. Ask contributors to identify generated material, its provenance and their validation. The submitting human remains accountable.
 
 ## Independent core and module ownership
 
