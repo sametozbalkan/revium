@@ -1,4 +1,4 @@
-use super::super::support::preview::diamond;
+use super::super::support::preview::{arithmetic, diamond, local_word, sum_loop};
 use super::*;
 use crate::Image;
 
@@ -89,8 +89,29 @@ fn shape_and_sources() -> Result<()> {
 fn eval(op: Op<u32>) -> Option<u32> {
     Some(match op {
         Op::Copy32(n) | Op::Constant32(n) => n,
+        Op::MaskedZero(x, mask) => u32::from(x & u32::from(mask) == 0),
+        Op::ScaledAdd(a, b, scale, offset) => {
+            a.wrapping_add(b.wrapping_mul(scale)).wrapping_add(offset)
+        }
         Op::Equal32(x, y) => u32::from(x == y),
-        Op::Add32(x, y) => x.wrapping_add(y),
+        Op::Add32(x, y) | Op::AddImmediate(x, y) => x.wrapping_add(y),
+        Op::Store32 { source, .. } => source,
+        Op::Reload {
+            offset,
+            base,
+            source,
+            width,
+        } => {
+            use super::super::Width::*;
+            let part = source >> ((offset - base) * 8);
+            match width {
+                Word => part,
+                U8 => part & 255,
+                I8 => part as i8 as u32,
+                U16 => part & 65535,
+                I16 => part as i16 as u32,
+            }
+        }
         Op::Sub32(x, y) => x.wrapping_sub(y),
         Op::Xor32(x, y) => x ^ y,
         _ => return None,
@@ -100,11 +121,11 @@ fn eval(op: Op<u32>) -> Option<u32> {
 // Test builds only. Interpret the owned pure math nodes, never execute input bytes.
 fn local(r: &super::super::Report, a: u32, b: u32, ssa: bool) -> Option<u32> {
     use super::super::Value;
-    let mut state = [0; 17];
+    let mut state = [0; COUNT];
     state[7] = a;
     state[6] = b;
     let mut pc = r.graph.root;
-    for _ in 0..r.traces.len() {
+    for _ in 0..(r.traces.len() + 256) {
         let t = r.traces.get(&pc)?;
         let entry = state;
         let mut defs = [0; 16];
@@ -119,7 +140,7 @@ fn local(r: &super::super::Report, a: u32, b: u32, ssa: bool) -> Option<u32> {
                 s.raw.map(|reg| state[reg.0 as usize])
             };
             match op {
-                Op::EntryMarker => continue,
+                Op::EntryMarker | Op::Padding => continue,
                 Op::Branch {
                     zero,
                     on_equal,
@@ -148,6 +169,7 @@ fn local(r: &super::super::Report, a: u32, b: u32, ssa: bool) -> Option<u32> {
 
 fn get(v: Use, values: &[u32], a: u32, b: u32) -> u32 {
     match v {
+        Use::Input(Slot(2)) => 0, // Scratch register before xor edx, edx.
         Use::Input(Slot(7)) => a,
         Use::Input(Slot(6)) => b,
         Use::Input(_) => panic!("unexpected input"),
@@ -166,10 +188,11 @@ fn global(p: &Program, a: u32, b: u32) -> Option<u32> {
     let mut values = [0; 32];
     let mut pred = None;
     let mut pc = p.nodes.first()?.start;
-    for _ in 0..p.nodes.len() {
+    for _ in 0..(p.nodes.len() + 256) {
         let n = p.nodes.iter().find(|n| n.start == pc)?;
+        let previous = values;
         for phi in &n.phis {
-            values[phi.output.id] = get(*phi.incoming.get(&pred?)?, &values, a, b);
+            values[phi.output.id] = get(*phi.incoming.get(&pred?)?, &previous, a, b);
         }
         body(n, &mut values, a, b)?;
         pred = Some(pc);
@@ -398,6 +421,224 @@ fn mixed_arm_with_no_write_uses_the_correct_entry_version() -> Result<()> {
         let expected = Some((if a == b { a.wrapping_add(b) } else { a }) ^ b);
         assert_eq!(structured(&d, a, b), expected);
         assert_eq!(global(p, a, b), expected);
+    }
+    Ok(())
+}
+
+fn check_sum_loop(mut run: impl FnMut(u32, u32) -> Option<u32>) {
+    let extra = [
+        u32::MAX,
+        u32::MAX - 1,
+        0x8000_0000,
+        0xFFFF_FF00,
+        u32::MAX - 32_639,
+    ];
+    for seed in (0..=255u32).chain(extra) {
+        for n in 1..=256u32 {
+            let expected = seed.wrapping_add((n as u64 * (n as u64 - 1) / 2) as u32);
+            assert_eq!(run(seed, n), Some(expected), "seed={seed} n={n}");
+        }
+    }
+}
+
+fn projected_loop(plan: &presentation::Loop<'_>, a: u32, b: u32) -> Option<u32> {
+    let mut values = [0; 32];
+    body(plan.entry, &mut values, a, b)?;
+    for (dst, init, _) in &plan.copies {
+        values[dst.id] = get(*init, &values, a, b)
+    }
+    for _ in 0..256 {
+        body(plan.body, &mut values, a, b)?;
+        if (get(plan.condition, &values, a, b) != 0) == plan.exit_on_true {
+            body(plan.tail, &mut values, a, b)?;
+            let Exit::Return(Some(v)) = plan.tail.exit else {
+                return None;
+            };
+            return Some(get(v, &values, a, b));
+        }
+        let before = values;
+        for (dst, _, next) in &plan.copies {
+            values[dst.id] = get(*next, &before, a, b)
+        }
+    }
+    None
+}
+
+#[test]
+fn post_test_loop_agrees_with_closed_form_at_every_stage() -> Result<()> {
+    for pe in [false, true] {
+        let bytes = sum_loop(pe);
+        let r = Image::parse(&bytes)?.explain(None)?;
+        r.verify_sources(&bytes)?;
+        assert_eq!(r.covered(), 7);
+        let Flow::Ready(p) = &r.flow else { panic!() };
+        let plan = p.post_test().unwrap();
+        assert_eq!(plan.copies.len(), 2);
+        let rows = p.rows(true);
+        assert!(rows.iter().any(|r| r.text.contains("(v2, v3) = (v4, v5)")));
+        for row in rows.into_iter().chain(p.rows(false)) {
+            assert!(!row.origins.is_empty());
+            for s in row.origins {
+                assert_eq!(s.slice(&bytes), Some(r.graph.lines[&s.va].bytes.as_slice()));
+            }
+        }
+        assert_eq!(projected_loop(&plan, 7, 0), None);
+        check_sum_loop(|seed, n| {
+            let raw = local(&r, seed, n, false);
+            assert_eq!(raw, local(&r, seed, n, true));
+            assert_eq!(raw, global(p, seed, n));
+            assert_eq!(raw, projected_loop(&plan, seed, n));
+            raw
+        });
+    }
+    Ok(())
+}
+
+#[test]
+fn loop_rejects_missing_self_and_wrong_versions_and_handles_reverse_guard() -> Result<()> {
+    let mut bytes = sum_loop(false);
+    let Flow::Ready(mut p) = Image::parse(&bytes)?.explain(None)?.flow else {
+        panic!()
+    };
+    let header = p.nodes[1].start;
+    let other = p.nodes[1].phis[1].incoming[&header];
+    let prev = p.nodes[1].phis[0].incoming.remove(&header).unwrap();
+    assert!(p.validate().is_err());
+    p.nodes[1].phis[0].incoming.insert(header, other);
+    assert!(p.validate().is_err());
+    p.nodes[1].phis[0].incoming.insert(header, prev);
+    p.validate()?;
+    p.nodes[1].phis.clear();
+    assert!(p.validate().is_err());
+    bytes[0x10e] = 0x74;
+    let Flow::Ready(p) = Image::parse(&bytes)?.explain(None)?.flow else {
+        panic!()
+    };
+    let plan = p.post_test().unwrap();
+    assert!(!plan.exit_on_true);
+    assert_eq!(projected_loop(&plan, 123, 1), Some(124));
+    assert_eq!(projected_loop(&plan, 123, 2), Some(123));
+    Ok(())
+}
+
+#[test]
+fn local_lane_width_and_signedness_agree_with_bytes() -> Result<()> {
+    for pe in [false, true] {
+        let bytes = local_word(pe);
+        let r = Image::parse(&bytes)?.explain(None)?;
+        r.verify_sources(&bytes)?;
+        let Flow::Ready(p) = &r.flow else { panic!() };
+        let rows = p.rows(true);
+        assert_eq!(rows[1].origins[1], rows[0].origins[0]);
+        assert_eq!(rows[2].origins[1], rows[0].origins[0]);
+        for lo in 0..=255u8 {
+            for hi in 0..=255u8 {
+                let word = u32::from_le_bytes([lo, 42, hi, hi]);
+                let reference = Some(
+                    (i32::from(i8::from_le_bytes([lo])) + i32::from(u16::from_le_bytes([hi, hi])))
+                        as u32,
+                );
+                assert_eq!(local(&r, word, 0, false), reference);
+                assert_eq!(local(&r, word, 0, true), reference);
+                assert_eq!(global(p, word, 0), reference);
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn uninitialized_clobbered_or_aliased_stack_is_not_forwarded() -> Result<()> {
+    let store = [0x89, 0x7c, 0x24, 0xf8];
+    let read = [0x8b, 0x44, 0x24, 0xf8, 0xc3];
+    let analyze =
+        |parts: &[&[u8]]| Image::parse(&arithmetic(false, &parts.concat()))?.explain(None);
+    for case in [
+        analyze(&[&read])?,
+        analyze(&[&store, &[0x89, 0x74, 0x24, 0xfa], &read])?,
+        analyze(&[&store, &[0x89, 0xfc], &read])?,
+        analyze(&[&store, &[0x0f, 0xb7, 0x44, 0x24, 0xfb, 0xc3]])?,
+        analyze(&[&store, &[0xeb, 0], &read])?,
+        analyze(&[&store, &[0x8b, 0x05, 0xf6, 0xff, 0xff, 0xff, 0xc3]])?,
+    ] {
+        assert!(matches!(case.flow, Flow::Partial(_)));
+        assert!(!case.graph.lines.is_empty());
+    }
+    let r = analyze(&[&store, &[0x89, 0x74, 0x24, 0xf8], &read])?;
+    let Flow::Ready(mut p) = r.flow else { panic!() };
+    assert_eq!(global(&p, 2, 99), Some(99));
+    if let Op::Reload { source, .. } = &mut p.nodes[0].body[2].expr {
+        *source = Use::Def(0)
+    }
+    assert!(p.validate().is_err());
+    Ok(())
+}
+
+#[test]
+fn gcc_series_variants_match_the_same_reference() -> Result<()> {
+    // preview_series from tests/support/regions.c, GCC 15.2 -O1 / -O2.
+    let simple = [
+        0xf3, 0x0f, 0x1e, 0xfa, 0x89, 0xf8, 0xba, 0, 0, 0, 0, 0x0f, 0x1f, 0x44, 0, 0, 0x01, 0xd0,
+        0x83, 0xc2, 1, 0x39, 0xf2, 0x75, 0xf7, 0xc3,
+    ];
+    let paired = [
+        0xf3, 0x0f, 0x1e, 0xfa, 0x89, 0xf8, 0x31, 0xd2, 0x40, 0xf6, 0xc6, 1, 0x74, 0x12, 0xba, 1,
+        0, 0, 0, 0x39, 0xf2, 0x74, 0x15, 0x66, 0x0f, 0x1f, 0x84, 0, 0, 0, 0, 0, 0x8d, 0x44, 0x50,
+        1, 0x83, 0xc2, 2, 0x39, 0xf2, 0x75, 0xf5, 0xc3, 0xc3,
+    ];
+    for (code, count) in [(simple.as_slice(), 9), (paired.as_slice(), 15)] {
+        let bytes = arithmetic(false, code);
+        let r = Image::parse(&bytes)?.explain(None)?;
+        r.verify_sources(&bytes)?;
+        assert_eq!(r.covered(), count, "{:?}", r.flow);
+        let Flow::Ready(p) = &r.flow else {
+            panic!("{:?}", r.flow)
+        };
+        assert!(p.has_loop());
+        assert_eq!(p.post_test().is_some(), count == 9);
+        check_sum_loop(|a, b| {
+            let got = global(p, a, b);
+            assert_eq!(got, local(&r, a, b, false));
+            assert_eq!(got, local(&r, a, b, true));
+            got
+        });
+    }
+    Ok(())
+}
+
+#[test]
+fn narrow_loads_distinguish_signed_halfword_and_unsigned_byte() -> Result<()> {
+    let code = [
+        0x89, 0x7c, 0x24, 0xfc, // one word
+        0x0f, 0xbf, 0x44, 0x24, 0xfc, // signed low half
+        0x0f, 0xb6, 0x4c, 0x24, 0xff, // unsigned upper byte
+        0x01, 0xc8, 0xc3,
+    ];
+    let bytes = arithmetic(false, &code);
+    let r = Image::parse(&bytes)?.explain(None)?;
+    let Flow::Ready(p) = &r.flow else { panic!() };
+    for half in [0i16, 1, -1, i16::MIN, i16::MAX] {
+        for high in [0u8, 1, 127, 128, 255] {
+            let [lo, hi] = half.to_le_bytes();
+            let input = u32::from_le_bytes([lo, hi, 42, high]);
+            let expected = Some((i32::from(half) + i32::from(high)) as u32);
+            assert_eq!(global(p, input, 0), expected);
+            assert_eq!(local(&r, input, 0, true), expected);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn byte_test_does_not_guess_high_registers_or_reuse_clobbered_flags() -> Result<()> {
+    for code in [
+        &[0xf6, 0xc4, 1, 0x74, 1, 0xc3, 0xc3][..], // AH is not AL
+        &[0x40, 0xf6, 0xc6, 1, 0xff, 0xc0, 0x74, 1, 0xc3, 0xc3], // INC overwrites ZF
+    ] {
+        let bytes = arithmetic(false, code);
+        let r = Image::parse(&bytes)?.explain(None)?;
+        r.verify_sources(&bytes)?;
+        assert!(matches!(r.flow, Flow::Partial(_)));
     }
     Ok(())
 }

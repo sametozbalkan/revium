@@ -37,14 +37,28 @@ pub enum Stop {
     MissingBytes,
     UnknownFlags,
     AmbiguousCode,
+    UnknownStack,
+    MemoryConflict,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Op<T> {
     EntryMarker,
+    Padding,
     Copy32(T),
     Constant32(u32),
     Add32(T, T),
+    AddImmediate(T, u32),
+    Store32 {
+        offset: i32,
+        source: T,
+    },
+    Reload {
+        offset: i32,
+        base: i32,
+        source: T,
+        width: super::Width,
+    },
     Sub32(T, T),
     Xor32(T, T),
     Address64(u64),
@@ -52,6 +66,8 @@ pub enum Op<T> {
         span: Span,
         bytes: [u8; 4],
     },
+    MaskedZero(T, u8),
+    ScaledAdd(T, T, u32, u32),
     Equal32(T, T),
     Branch {
         zero: T,
@@ -68,13 +84,32 @@ impl<T: Copy> Op<T> {
     pub fn map<U>(self, mut read: impl FnMut(T) -> U) -> Op<U> {
         match self {
             Self::EntryMarker => Op::EntryMarker,
+            Self::Padding => Op::Padding,
             Self::Copy32(a) => Op::Copy32(read(a)),
             Self::Constant32(n) => Op::Constant32(n),
             Self::Add32(a, b) => Op::Add32(read(a), read(b)),
+            Self::AddImmediate(a, b) => Op::AddImmediate(read(a), b),
+            Self::Store32 { offset, source } => Op::Store32 {
+                offset,
+                source: read(source),
+            },
+            Self::Reload {
+                offset,
+                base,
+                source,
+                width,
+            } => Op::Reload {
+                offset,
+                base,
+                source: read(source),
+                width,
+            },
             Self::Sub32(a, b) => Op::Sub32(read(a), read(b)),
             Self::Xor32(a, b) => Op::Xor32(read(a), read(b)),
             Self::Address64(va) => Op::Address64(va),
             Self::ReadLe32 { span, bytes } => Op::ReadLe32 { span, bytes },
+            Self::MaskedZero(a, mask) => Op::MaskedZero(read(a), mask),
+            Self::ScaledAdd(a, b, scale, offset) => Op::ScaledAdd(read(a), read(b), scale, offset),
             Self::Equal32(a, b) => Op::Equal32(read(a), read(b)),
             Self::Branch {
                 zero,
@@ -99,7 +134,10 @@ impl<T: Copy> Op<T> {
         )
     }
     pub fn flags_unknown(&self) -> bool {
-        matches!(self, Self::Add32(..) | Self::Sub32(..) | Self::Xor32(..))
+        matches!(
+            self,
+            Self::Add32(..) | Self::AddImmediate(..) | Self::Sub32(..) | Self::Xor32(..)
+        )
     }
 }
 
@@ -123,12 +161,16 @@ impl Trace {
     /// earlier write to its slot, or a block input if no such write exists.
     pub fn valid(&self) -> bool {
         let mut last = [None; 256];
+        let mut stack = super::stack::Slots::default();
         for (i, s) in self.steps.iter().enumerate() {
-            if s.source.len == 0
+            if !stack.accept(s.raw, s.destination, i)
+                || s.source.len == 0
                 || s.source.len > 15
-                || matches!(s.raw, Op::Equal32(..)) != (s.destination == Some(ZF))
+                || matches!(s.raw, Op::ScaledAdd(_,_,scale,_) if !matches!(scale,1|2|4|8))
+                || matches!(s.raw, Op::Equal32(..) | Op::MaskedZero(..))
+                    != (s.destination == Some(ZF))
                 || matches!(s.raw, Op::Branch{zero,..} if zero!=ZF || last[16].is_none())
-                || (s.raw.ends_region() || matches!(s.raw, Op::EntryMarker))
+                || (s.raw.ends_region() || matches!(s.raw, Op::EntryMarker | Op::Padding))
                     != s.destination.is_none()
                 || (matches!(s.raw, Op::EntryMarker) && i != 0)
                 || s.definition != s.destination.map(|_| i)

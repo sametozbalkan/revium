@@ -47,6 +47,12 @@ When available, compare a narrow native lifter with imported Ghidra p-code on th
 
 Use generated, pure arithmetic and control-flow fixtures. Compare a reference evaluator with each IR stage across exhaustive small domains and seeded larger domains. Verify memory effects and termination bounds. Offline researchers can run their own known source fixtures in the test build. Opening a project never executes the supplied binary. Preserve every minimized mismatch. Track unsupported coverage separately so dropping a difficult case cannot improve the published result.
 
+## R4.5 — Extend the accepted regions
+
+[Function discovery](21-r45.md) separates starts suggested by metadata from the graph reachable under a specific query. Selection triggers a fresh bounded report. A malformed table cannot contribute partial metadata. No catalog operation grants access to a different region in an existing projection.
+
+The SSA builder schedules a region with at most one conditional self-edge by excluding that edge from the forward order. The validator independently checks the incoming definitions on every edge, including the final write on the back edge. The simple three-block case can use a structured loop. Multiple paths into the body remain explicit. A separate single-block model links narrow stack reads to the last covering word store. Only the observed extension operation supplies signedness.
+
 ## How to expand
 
 Prioritize the first missing capability that blocks repeated user tasks. A PE loader tests portability of mappings. AArch64 tests whether the IR encodes x86 assumptions. Mach-O slices test the artifact model. Rust generics, C++ templates, identical code folding, inlining and split debug files test many-to-many relationships. Each new provider needs a maintainer, declared coverage, malformed and valid fixtures, a performance ceiling, explanation examples and a retirement path.

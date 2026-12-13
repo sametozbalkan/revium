@@ -4,6 +4,7 @@ mod display;
 mod flow;
 pub use flow::{Flow, Program, SourceRow};
 mod ir;
+mod stack;
 use crate::{
     Image,
     structure::{Line, Structure},
@@ -13,6 +14,7 @@ use iced_x86::{Code, Decoder, DecoderOptions, Instruction, Register};
 pub use ir::{Op, Slot, Span, Step, Stop, Trace, Value};
 use revium_core::{Backing, FileOffset, Resolution, Va};
 use serde::{Deserialize, Serialize};
+pub use stack::Width;
 use std::collections::BTreeMap;
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -130,7 +132,8 @@ impl Image<'_> {
         }
         for b in &graph.blocks {
             let mut trace = Trace::default();
-            let mut last = [None; 17];
+            let mut last = [None; stack::COUNT];
+            let mut slots = stack::Slots::default();
             for (_, line) in graph.lines.range(b.start..=b.last) {
                 if trace.steps.last().is_some_and(|s| s.raw.ends_region()) {
                     trace.skipped += 1;
@@ -156,7 +159,16 @@ impl Image<'_> {
                     // model only the subsequent integer register projection.
                     (None, Op::EntryMarker)
                 } else {
-                    self.lift(&ins, last[16].is_some())
+                    self.lift(
+                        &ins,
+                        last[16].is_some(),
+                        (graph.blocks.len() == 1).then_some(&slots),
+                    )
+                };
+                let (destination, raw) = if slots.accept(raw, destination, trace.steps.len()) {
+                    (destination, raw)
+                } else {
+                    (None, Op::Opaque(Stop::MemoryConflict))
                 };
                 let ssa = raw.map(|r| last[r.0 as usize].unwrap_or(Value::Input(r)));
                 if raw.flags_unknown() {
@@ -186,7 +198,12 @@ impl Image<'_> {
         })
     }
 
-    fn lift(&self, ins: &Instruction, known_zero: bool) -> (Option<Slot>, Op<Slot>) {
+    fn lift(
+        &self,
+        ins: &Instruction,
+        known_zero: bool,
+        slots: Option<&stack::Slots>,
+    ) -> (Option<Slot>, Op<Slot>) {
         use Code::*;
         use Op::*;
         if ins.has_lock_prefix()
@@ -200,7 +217,50 @@ impl Image<'_> {
         let src = ins.op1_register();
         let reg = |r: Register| Slot(r.number() as u8);
         let rip = ins.memory_base() == Register::RIP;
+        if ins.memory_base() == Register::RSP
+            && ins.memory_index() == Register::None
+            && let Some(slots) = slots
+        {
+            let offset = ins.memory_displacement64() as i32;
+            if ins.code() == Mov_rm32_r32
+                && src.is_gpr32()
+                && let Some(out) = stack::slot(offset)
+            {
+                return (
+                    Some(out),
+                    Store32 {
+                        offset,
+                        source: reg(src),
+                    },
+                );
+            }
+            if dst.is_gpr32() {
+                let width = match ins.code() {
+                    Mov_r32_rm32 => Width::Word,
+                    Movzx_r32_rm8 => Width::U8,
+                    Movsx_r32_rm8 => Width::I8,
+                    Movzx_r32_rm16 => Width::U16,
+                    Movsx_r32_rm16 => Width::I16,
+                    _ => return (None, Opaque(Stop::Unsupported)),
+                };
+                if let Some((base, _)) = slots.load(offset, width)
+                    && let Some(source) = stack::slot(base)
+                {
+                    return (
+                        Some(reg(dst)),
+                        Reload {
+                            offset,
+                            base,
+                            source,
+                            width,
+                        },
+                    );
+                }
+                return (None, Opaque(Stop::UnknownStack));
+            }
+        }
         let op = match ins.code() {
+            Nop_rm32 | Nop_rm16 | Nop_rm64 => return (None, Padding),
             Je_rel8_64 | Jne_rel8_64 | Je_rel32_64 | Jne_rel32_64 => {
                 if !known_zero {
                     return (None, Opaque(Stop::UnknownFlags));
@@ -218,7 +278,36 @@ impl Image<'_> {
             Retnq => return (None, Return),
             Jmp_rel8_64 | Jmp_rel32_64 => return (None, Jump(ins.near_branch_target())),
             Lea_r64_m if rip && dst.is_gpr64() => Address64(ins.ip_rel_memory_address()),
+            Test_rm8_imm8
+                if dst.is_gpr8()
+                    && !matches!(
+                        dst,
+                        Register::AH | Register::BH | Register::CH | Register::DH
+                    ) =>
+            {
+                return (
+                    Some(ir::ZF),
+                    MaskedZero(reg(dst.full_register()), ins.immediate8()),
+                );
+            }
+            Lea_r32_m
+                if dst.is_gpr32()
+                    && ins.memory_base().is_gpr64()
+                    && ins.memory_index().is_gpr64() =>
+            {
+                ScaledAdd(
+                    reg(ins.memory_base()),
+                    reg(ins.memory_index()),
+                    ins.memory_index_scale(),
+                    ins.memory_displacement64() as u32,
+                )
+            }
             Mov_r32_imm32 if dst.is_gpr32() => Constant32(ins.immediate32()),
+            Inc_rm32 if dst.is_gpr32() => AddImmediate(reg(dst), 1),
+            Add_rm32_imm8 if dst.is_gpr32() => AddImmediate(reg(dst), ins.immediate8to32() as u32),
+            Add_rm32_imm32 | Add_EAX_imm32 if dst.is_gpr32() => {
+                AddImmediate(reg(dst), ins.immediate32())
+            }
             Mov_r32_rm32 if dst.is_gpr32() && rip => {
                 let va = ins.ip_rel_memory_address();
                 let Some((span, bytes)) = self.word_at(va) else {

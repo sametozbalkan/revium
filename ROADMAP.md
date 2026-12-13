@@ -15,11 +15,12 @@ Each stage builds a usable capability and a falsifiable acceptance test. E0–E5
 | R2 · Understand structure | 8–14 weeks | Function candidates, basic blocks, direct references, data, graph, annotations, PE32+ x86-64 and an early desktop slice | E2. P04–P06. Complete a stripped and a symbol-rich task with no optional providers |
 | R3 · Explain behavior | 10–18 weeks | Native instruction effects, SSA, data flow, scoped type recovery and pseudocode for a declared subset | E3. P07–P08. Reference agreement, source mappings and conservative handling of unsupported effects |
 | R4 · Extend and automate | 6–10 weeks | Local MCP, portable component host, SDK, two providers and CLI parity | E4. P09. Two real clients, an external author trial and enforced budgets |
+| R4.5 · Broaden native analysis | Pulled forward from R6 | Function discovery, loop-carried values and local stack widths in the workbench | Repeat E2 and E3 controls on both formats, compare two optimization levels and replay P09 |
 | R5 · Independent public preview | 7–12 weeks | Integrated desktop, packaged builds, recovery, accessible navigation and published coverage | E5. P10 plus all earlier gates, clean-machine trial and reviewed release controls |
 | R6 · Broaden the engine | Re-estimate after R5 | More semantic coverage, AArch64, Mach-O, richer debug and type information, additional providers | One new axis at a time with its own declared coverage, owner, corpus and regressions |
 | R7 · Sustainable 1.0 | Evidence-driven | Durable projects, maintained SDK and mature analysis on explicitly supported combinations | Two release candidates, two upgrade rehearsals, a second release operator, recurring independent users and a maintained external integration |
 
-**Planning estimate.** R0–R5 total 38–67 focused developer-weeks, or roughly 48–84 with 25% contingency. Assume about 25 engineering hours per week plus reviews and maintenance. This replaces the earlier comparison-led estimate. It explicitly budgets native semantics before preview. The ranges are hypotheses, not observed velocity. They exclude optional modules, external review queues, participant recruitment delays and hardware procurement. Re-estimate after each gate. Broad decompiler coverage is a multi-year undertaking.
+**Original planning estimate.** The R0–R5 baseline before the R4.5 addition totaled 38–67 focused developer-weeks, or roughly 48–84 with 25% contingency. Assume about 25 engineering hours per week plus reviews and maintenance. Track R4.5 separately and re-estimate the remaining work before packaging. These estimates remain provisional. They exclude optional modules, external review queues, participant recruitment delays and hardware procurement. Re-estimate after each gate. Broad decompiler coverage is a multi-year undertaking.
 
 ## First decisions and delivery order
 
@@ -46,7 +47,9 @@ Keep the listing available as semantics expand. Loops, general memory effects, c
 
 The [R4 development record](docs/20-r4.md) covers two component providers, local MCP, a shared CLI query API and desktop review. The P09 fixture checks passed with Node and Python clients. E4 still needs an independent external developer trial from the public SDK. A separate agent produced the field provider from the SDK text. Record external feedback and measured costs before widening [the contract](docs/05-extensions.md).
 
-R5 packages the validated subset. The public preview requires both, including operation with all optional modules disabled. Complete clean-install, privacy, migration and [host isolation](docs/06-security.md) checks on every advertised target. Publish precise combinations of host, input, architecture and analysis capability.
+[R4.5](docs/21-r45.md) brings a narrow part of the R6 engine work forward. A compiler changed a basic sum into two paths feeding one loop. Retain both paths in SSA and check the result against the original formula. Browse disconnected functions without changing a prepared view. Keep broad memory recovery, general cycles and additional architectures on the R6 track.
+
+R5 packages the validated subset. The public preview requires all prior gates and operation with all optional modules disabled. Complete clean-install, privacy, migration and [host isolation](docs/06-security.md) checks on every advertised target. Publish precise combinations of host, input, architecture and analysis capability.
 
 ## Modules with independent schedules
 

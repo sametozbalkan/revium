@@ -35,7 +35,11 @@ impl Workbench {
         });
         ui.colored_label(
             MUTED,
-            "Select a source address to inspect its bytes. Arithmetic wraps at 32 bits.",
+            if p.has_loop() {
+                "Post-test loop. Updates are simultaneous. Termination is unknown."
+            } else {
+                "Select a source address to inspect its bytes. Arithmetic wraps at 32 bits."
+            },
         );
         let rows = p.rows(!self.joined_ssa);
         let mut jump = None;
@@ -48,6 +52,7 @@ impl Workbench {
                 for r in rows {
                     let selected = r.origins.iter().any(|s| s.va == self.selected);
                     let color = if r.text.starts_with("if ")
+                        || r.text.starts_with("loop ")
                         || r.text.starts_with('}')
                         || r.text.starts_with("return")
                     {

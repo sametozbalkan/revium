@@ -12,14 +12,15 @@
   <a href="#a-project-you-can-replay">Project workflow</a> ·
   <a href="docs/03-architecture.md">Architecture</a> ·
   <a href="ROADMAP.md">Roadmap</a> ·
-  <a href="docs/20-r4.md">R4 guide</a>
+  <a href="docs/20-r4.md">MCP and plugins</a> ·
+  <a href="docs/21-r45.md">R4.5 guide</a>
 </p>
 
 Follow a string to the instruction that uses it, find its caller, and save what you learn. Revium reads owned x86-64 ELF64 and PE32+ files offline. The CLI and optional desktop share a Rust reader and a portable SQLite project. Neither requires an account, an external suite or a model provider.
 
-**R4 development checkout.** Trace [typed pseudocode](docs/19-r3-gate.md) back to its instructions, run two local WebAssembly providers and review a read-only view before sharing it through [MCP](docs/20-r4.md). The SDK is experimental. Use owned test data and reviewed components.
+**R4.5 development checkout.** Browse [function candidates](docs/21-r45.md), follow a running total through a loop and check how a stack word becomes a signed byte or an unsigned halfword. Select an address to see the original instruction. The experimental [component SDK](sdk/README.md) and [read-only MCP server](docs/20-r4.md) are optional.
 
-![Revium shows both paths of a calculation and the instruction addresses behind the result](docs/assets/r3-pseudocode.png)
+![Revium follows a running total and a counter through a loop with links to source addresses](docs/assets/r45-loop.png)
 
 > [!IMPORTANT]
 > Use trusted local files you own or have permission to study. The reader runs in a separate process with time and I/O limits, but has no OS sandbox. Projects and backups contain the **entire input file**.
@@ -35,6 +36,20 @@ cargo run --locked --bin revium -- target/player.elf info
 ```
 
 The example creates a 728-byte data fixture. It refuses to overwrite an existing file, so skip the generation step when repeating the walkthrough.
+
+### Follow a loop
+
+Compare the two values entering the loop with their updates at the bottom. Switch to **Joined SSA** to see which value comes from each incoming edge. **F** opens the function browser.
+
+```sh
+cargo run --locked --example make_fixture -- target/series.elf --sum-loop
+cargo run --locked --bin revium -- target/series.elf functions
+cargo run --locked --bin revium -- target/series.elf pseudocode
+cargo run --locked --bin revium -- target/series.elf import target/series.revium
+cargo run --locked --features desktop --bin revium -- target/series.revium workbench --pseudocode
+```
+
+This example has one repeating block. Revium makes no termination claim. See [the compiler comparison and stack example](docs/21-r45.md) for exact limits.
 
 ### Follow a calculation
 
@@ -160,6 +175,7 @@ Select a proposal to follow its source. The window is local. Filters affect the 
 | **R2.5 · Local development** | [Graph indexes and viewport rendering](docs/17-r25.md) |
 | **R3 · Local development** | [Verified arithmetic subset](docs/19-r3-gate.md), cross-block joins, pseudocode and reversible type choices |
 | **R4 · Development** | [Local MCP and components](docs/20-r4.md). External developer trial remains open |
+| **R4.5 · Local development** | [Function discovery, loop values and stack reads](docs/21-r45.md) across CLI, desktop and prepared views |
 | **R5 · Planned** | Packaged preview and host acceptance |
 | **R6–R7 · Longer term** | Additional architectures, wider semantic coverage, stable project formats, and a maintained SDK |
 

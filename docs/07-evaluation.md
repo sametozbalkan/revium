@@ -26,6 +26,8 @@ The [R3 result](19-r3-gate.md) records the exact E3 subset, denominators, indepe
 
 The [R4 record](20-r4.md) reports a technical P09 pass with two actual client libraries. The external author trial in E4 remains open. Separate cold worker launch costs from warm page latency and record each independently.
 
+The [R4.5 follow-up](21-r45.md) reuses E2 and E3 with detached definitions, a post-test sum and byte lanes within a stored word. Compare compiler outputs at two optimization levels with their stripped copies. Report structured and explicit-control results separately. Repeat P09 with both clients for new source links. This is a development control on owned inputs.
+
 ## Controls and fairness
 
 - Run [issue-derived tests](11-user-needs.md) at the assigned stage. Compare equivalent tasks with Ghidra, Rizin or an available licensed workflow. Use identical inputs, time budgets per tool and declared availability of symbols. Keep source-based controls where the user normally has source.

@@ -4,6 +4,8 @@ The [R2 native prototype](16-r2.md) implements the outline, listing, graph, refe
 
 The [R4 review window](20-r4.md) opens a separate, prepared projection with `preview --desktop`. Select a provider proposal and follow its source record. Filters affect only the display. The footer shows the digest of the complete projection. The window can copy that digest but cannot launch MCP, run a component or edit the project.
 
+The [R4.5 Functions tab](21-r45.md) opens with **F**. Its search covers names, addresses and evidence. Move with **Up** and **Down**, then press **Enter** to request the selected region. The old graph stays in place until the new report passes verification and draft checks. A successful switch resets local navigation history and retains the snapshot journal. Refresh discovery to collect direct calls from the new root.
+
 ## First session on one program
 
 An analyst opens an owned media-player executable without its source. They want to understand where the preview interval comes from and leave a useful note for tomorrow. This example is hypothetical.

@@ -17,9 +17,15 @@ fn main() -> std::io::Result<()> {
         (Some(flag), None) if flag == "--wide" => support::preview::wide_specimen(1023),
         (Some(flag), None) if flag == "--diamond" => support::preview::diamond(false),
         (Some(flag), None) if flag == "--diamond-pe" => support::preview::diamond(true),
+        (Some(flag), None) if flag == "--sum-loop" || flag == "--sum-loop-pe" => {
+            support::preview::sum_loop(flag == "--sum-loop-pe")
+        }
+        (Some(flag), None) if flag == "--local-word" || flag == "--local-word-pe" => {
+            support::preview::local_word(flag == "--local-word-pe")
+        }
         _ => {
             return Err(std::io::Error::other(
-                "usage: make_fixture OUTPUT [--stripped|--preview-elf|--preview-pe|--wide|--diamond|--diamond-pe]",
+                "usage: make_fixture OUTPUT [--stripped|--preview-elf|--preview-pe|--wide|--diamond|--diamond-pe|--sum-loop|--sum-loop-pe|--local-word|--local-word-pe]",
             ));
         }
     };

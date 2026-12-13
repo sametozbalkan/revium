@@ -1,4 +1,5 @@
 //! Static, read-only projections over a single owned fixture.
+pub mod functions;
 mod pe;
 pub mod semantics;
 pub mod structure;
@@ -211,7 +212,12 @@ impl<'a> Image<'a> {
                         va: Va(sym.st_value(Le)),
                         table,
                     },
-                    sym.st_type() == elf::STT_FUNC,
+                    sym.st_type() == elf::STT_FUNC
+                        && target.sh_flags(Le).contains(elf::SHF_EXECINSTR)
+                        && sym
+                            .st_value(Le)
+                            .checked_sub(target.sh_addr(Le))
+                            .is_some_and(|d| d < target.sh_size(Le)),
                 )?;
             }
         }

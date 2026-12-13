@@ -99,6 +99,9 @@ enum Action {
         /// Open the typed pseudocode view
         #[arg(long,conflicts_with_all=["graph","explain"])]
         pseudocode: bool,
+        /// Browse candidates beyond the selected call graph
+        #[arg(long,conflicts_with_all=["graph","explain","pseudocode"])]
+        functions: bool,
     },
     /// Copy a consistent project to a new path and verify before publication
     Backup { destination: PathBuf },
@@ -257,7 +260,8 @@ fn run(cli: Cli, mut out: impl Write) -> Result<()> {
             graph,
             explain,
             pseudocode,
-        } => desktop::open(path, start, stats, graph, explain, pseudocode)?,
+            functions,
+        } => desktop::open(path, start, stats, graph, explain, pseudocode, functions)?,
         Action::History => Project::open(path)?.history(|rev, id| {
             writeln!(out, "Revision {rev}  Snapshot {id}")?;
             Ok(())

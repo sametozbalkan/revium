@@ -166,7 +166,11 @@ impl View {
                         row.origins.iter().map(|s| instruction(s.va)).collect(),
                     ));
                 }
-                "closed region".into()
+                if p.has_loop() {
+                    "post-test loop, termination unknown".into()
+                } else {
+                    "closed region".into()
+                }
             }
             Flow::Partial(reason) => format!("partial: {reason}"),
         };

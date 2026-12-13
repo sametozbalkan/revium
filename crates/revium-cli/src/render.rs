@@ -20,6 +20,13 @@ pub(crate) enum Query {
     },
     /// Find named object and function definitions by raw or leaf name
     Symbols { name: String },
+    /// Discover function candidates from entry, calls, ELF definitions and PE runtime ranges
+    Functions {
+        #[arg(long,value_parser=parse_number)]
+        start: Option<u64>,
+        #[arg(long)]
+        json: bool,
+    },
     /// Show printable ASCII file runs of at least four bytes
     Strings {
         #[arg(long,default_value_t=20,value_parser=clap::value_parser!(u16).range(1..=256))]
@@ -181,6 +188,9 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
                         report.covered(),
                         report.graph.lines.len()
                     )?;
+                    if p.has_loop() {
+                        writeln!(out, "Post-test loop. Termination unknown.")?;
+                    }
                     for row in p.rows(!ssa) {
                         let sources = row
                             .origins
@@ -252,6 +262,27 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
                         "  {} later instruction(s) skipped. See structure for original lines.",
                         trace.skipped
                     )?;
+                }
+            }
+        }
+        Query::Functions { start, json } => {
+            let table = image.functions(start.map(Va))?;
+            if json {
+                serde_json::to_writer(&mut out, &table)?;
+                writeln!(out)?;
+            } else {
+                writeln!(
+                    out,
+                    "{} candidates    {} rejected    truncated {}",
+                    table.rows.len(),
+                    table.rejected,
+                    table.truncated
+                )?;
+                for (va, c) in table.rows {
+                    writeln!(out, "{va:#x}    {}    {}", c.label(va), c.evidence())?;
+                }
+                for issue in table.diagnostics {
+                    writeln!(out, "Coverage    {issue}")?;
                 }
             }
         }

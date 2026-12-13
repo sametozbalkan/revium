@@ -29,16 +29,30 @@ fn row(depth: usize, source: Span, text: String) -> SourceRow {
     }
 }
 fn assignments(out: &mut Vec<SourceRow>, n: &Node, depth: usize) {
+    let start = out.len();
     if let Some(span) = n.marker {
         out.push(row(depth, span, "entry_marker()".into()));
     }
+    let mut stores = Map::new();
     for a in &n.body {
         let expr = display::expression(a.expr, name);
-        out.push(row(
-            depth,
-            a.source,
-            format!("{} = {expr}", label(a.output)),
-        ));
+        let mut line = row(depth, a.source, format!("{} = {expr}", label(a.output)));
+        if matches!(a.expr, Op::Store32 { .. }) {
+            stores.insert(a.output.id, a.source);
+        }
+        if let Op::Reload {
+            source: Use::Def(id),
+            ..
+        } = a.expr
+            && let Some(span) = stores.get(&id)
+        {
+            line.origins.push(*span);
+        }
+        out.push(line);
+    }
+    if !n.padding.is_empty() {
+        out.extend(n.padding.iter().map(|&s| row(depth, s, "nop()".into())));
+        out[start..].sort_by_key(|r| r.origins[0].va);
     }
 }
 fn exit(n: &Node, addresses: &Set<usize>) -> SourceRow {
@@ -71,7 +85,52 @@ pub(super) struct Diamond<'a> {
     pub copies: Vec<(Binding, Use, Use)>,
 }
 
+pub(super) struct Loop<'a> {
+    pub entry: &'a Node,
+    pub body: &'a Node,
+    pub tail: &'a Node,
+    pub condition: Use,
+    pub exit_on_true: bool,
+    pub copies: Vec<(Binding, Use, Use)>,
+}
+
 impl Program {
+    pub(super) fn post_test(&self) -> Option<Loop<'_>> {
+        let [entry, body, tail] = self.nodes.as_slice() else {
+            return None;
+        };
+        let Exit::If { condition, yes, no } = body.exit else {
+            return None;
+        };
+        if entry.exit != Exit::Next(body.start)
+            || !matches!(tail.exit, Exit::Return(_))
+            || !((yes == tail.start && no == body.start) || (yes == body.start && no == tail.start))
+        {
+            return None;
+        }
+        let mut copies = vec![];
+        for p in &body.phis {
+            copies.push((
+                p.output,
+                *p.incoming.get(&entry.start)?,
+                *p.incoming.get(&body.start)?,
+            ));
+        }
+        Some(Loop {
+            entry,
+            body,
+            tail,
+            condition,
+            exit_on_true: yes == tail.start,
+            copies,
+        })
+    }
+    pub fn has_loop(&self) -> bool {
+        self.nodes
+            .iter()
+            .any(|n| matches!(n.exit,Exit::If{yes,no,..} if yes==n.start || no==n.start))
+    }
+
     pub(super) fn diamond(&self) -> Option<Diamond<'_>> {
         let [head, _, _, join] = self.nodes.as_slice() else {
             return None;
@@ -118,6 +177,52 @@ impl Program {
             })
             .filter_map(|b| (b.ty == Type::Address64).then_some(b.id))
             .collect();
+        if structured && let Some(plan) = self.post_test() {
+            assignments(&mut out, plan.entry, 0);
+            for (b, init, _) in &plan.copies {
+                let source = plan
+                    .entry
+                    .body
+                    .iter()
+                    .find(|a| Use::Def(a.output.id) == *init)
+                    .map_or(plan.entry.end, |a| a.source);
+                out.push(row(
+                    0,
+                    source,
+                    format!("let mut {} = {}", label(*b), incoming(*init)),
+                ));
+            }
+            out.push(row(0, plan.body.end, "loop {".into()));
+            assignments(&mut out, plan.body, 1);
+            let neg = if plan.exit_on_true { "" } else { "!" };
+            out.push(row(
+                1,
+                plan.body.end,
+                format!("if {neg}{} {{", name(plan.condition)),
+            ));
+            assignments(&mut out, plan.tail, 2);
+            let mut ret = exit(plan.tail, &addresses);
+            ret.depth = 2;
+            out.push(ret);
+            out.push(row(1, plan.body.end, "}".into()));
+            if !plan.copies.is_empty() {
+                let lhs = plan
+                    .copies
+                    .iter()
+                    .map(|(b, _, _)| format!("v{}", b.id))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let rhs = plan
+                    .copies
+                    .iter()
+                    .map(|(_, _, next)| name(*next))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                out.push(row(1, plan.body.end, format!("({lhs}) = ({rhs})")));
+            }
+            out.push(row(0, plan.body.end, "}".into()));
+            return out;
+        }
         if structured && let Some(d) = self.diamond() {
             assignments(&mut out, d.head, 0);
             for (b, _, _) in &d.copies {
@@ -155,7 +260,10 @@ impl Program {
                 out.push(row(
                     0,
                     n.marker
-                        .or_else(|| n.body.first().map(|a| a.source))
+                        .into_iter()
+                        .chain(n.padding.first().copied())
+                        .chain(n.body.first().map(|a| a.source))
+                        .min_by_key(|s| s.va)
                         .unwrap_or(n.end),
                     format!("block {:#x}", n.start),
                 ));

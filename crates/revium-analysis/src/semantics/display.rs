@@ -16,13 +16,33 @@ pub(super) fn expression<T: Copy>(op: Op<T>, read: impl Fn(T) -> String) -> Stri
     let word = |v| format!("low32({})", read(v));
     match op {
         EntryMarker => "entry_marker()".into(),
+        Padding => "nop()".into(),
         Copy32(a) => word(a),
         Constant32(n) => format!("{n}u32"),
         Add32(a, b) => format!("wrap_add32({}, {})", word(a), word(b)),
+        AddImmediate(a, b) => format!("wrap_add32({}, {b}u32)", word(a)),
+        Store32 { offset, source } => format!("store_le32(rsp{offset:+}, {})", word(source)),
+        Reload {
+            offset,
+            base,
+            source,
+            width,
+        } => format!(
+            "{}({}, byte {})",
+            width.operation(),
+            read(source),
+            i64::from(offset) - i64::from(base)
+        ),
         Sub32(a, b) => format!("wrap_sub32({}, {})", word(a), word(b)),
         Xor32(a, b) => format!("xor32({}, {})", word(a), word(b)),
         Address64(va) => format!("address64({va:#x})"),
         ReadLe32 { span, .. } => format!("read_le32({:#x})", span.va),
+        MaskedZero(a, mask) => format!("({} & {mask}u32) == 0", word(a)),
+        ScaledAdd(a, b, scale, offset) => format!(
+            "wrap_add32({}, wrap_add32(wrap_mul32({}, {scale}u32), {offset}u32))",
+            word(a),
+            word(b)
+        ),
         Equal32(a, b) => format!("{} == {}", word(a), word(b)),
         Branch {
             zero,
@@ -49,7 +69,7 @@ impl Step {
         match self.definition {
             Some(id) => format!(
                 "v{id}: {} = {rhs}",
-                if matches!(self.raw, Op::Equal32(..)) {
+                if matches!(self.raw, Op::Equal32(..) | Op::MaskedZero(..)) {
                     "bool"
                 } else if matches!(self.raw, Op::Address64(_)) {
                     "u64"
@@ -62,9 +82,24 @@ impl Step {
     }
 
     pub fn effect(&self) -> String {
+        if let Op::Reload { offset, width, .. } = self.raw
+            && let Some(dst) = self.destination
+        {
+            return format!(
+                "{} = zero_extend64({}(rsp{offset:+}))",
+                slot(dst),
+                width.operation()
+            );
+        }
         let rhs = expression(self.raw, |r| slot(r).into());
         match self.destination {
-            Some(r) if matches!(self.raw, Op::Address64(_) | Op::Equal32(..)) => {
+            Some(_) if matches!(self.raw, Op::Store32 { .. }) => rhs,
+            Some(r)
+                if matches!(
+                    self.raw,
+                    Op::Address64(_) | Op::Equal32(..) | Op::MaskedZero(..)
+                ) =>
+            {
                 format!("{} = {rhs}", slot(r))
             }
             Some(r) => format!(

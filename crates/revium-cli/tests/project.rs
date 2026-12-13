@@ -330,3 +330,34 @@ fn imported_and_human_types_survive_reanalysis_and_undo() {
     );
     assert!(ok(&[arg(&db), "verify"]).contains("Verified"));
 }
+
+#[test]
+fn discovery_loops_and_stack_reads_survive_reopen() {
+    use support::preview::{local_word, sum_loop};
+    for pe in [false, true] {
+        for (bytes, expected) in [(sum_loop(pe), "loop {"), (local_word(pe), "sign_extend_i8")] {
+            let dir = tempfile::tempdir().unwrap();
+            let raw = dir.path().join("control");
+            let db = dir.path().join("saved.revium");
+            fs::write(&raw, &bytes).unwrap();
+            import(&raw, &db);
+            for command in ["functions", "explain"] {
+                let json = ok(&[arg(&raw), command, "--json"]);
+                assert_eq!(json, ok(&[arg(&db), "inspect", command, "--json"]));
+                if command == "explain" {
+                    let r: revium_analysis::semantics::Report =
+                        serde_json::from_str(&json).unwrap();
+                    r.verify_sources(&bytes).unwrap();
+                }
+            }
+            assert_eq!(
+                ok(&[arg(&raw), "pseudocode", "--ssa"]),
+                ok(&[arg(&db), "inspect", "pseudocode", "--ssa"])
+            );
+            let text = ok(&[arg(&raw), "pseudocode"]);
+            fs::remove_file(&raw).unwrap();
+            assert_eq!(text, ok(&[arg(&db), "inspect", "pseudocode"]));
+            assert!(text.contains(expected), "{text}");
+        }
+    }
+}

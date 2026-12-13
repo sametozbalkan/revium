@@ -1,6 +1,10 @@
-//! Source-linked SSA for a single closed, acyclic region. Retain local traces
+//! Source-linked SSA for a closed region with at most one post-test loop. Retain local traces
 //! on every failure. In particular a missing path is never a constant.
-use super::{Op, Slot, Span, Trace, display, ir::ZF};
+use super::{
+    Op, Slot, Span, Trace, display,
+    ir::ZF,
+    stack::{COUNT, Slots},
+};
 use crate::structure::{Kind, Structure};
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
@@ -48,6 +52,8 @@ pub enum Exit {
 }
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Node {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub padding: Vec<Span>,
     pub marker: Option<Span>,
     pub start: u64,
     pub dominators: Set<u64>,
@@ -103,16 +109,42 @@ fn intersection(parents: &Set<u64>, nodes: &[Node], index: &Map<u64, usize>) -> 
 
 fn infer(expr: Op<Use>) -> Result<Type> {
     match expr {
-        Op::Equal32(..) => Ok(Type::Bool),
+        Op::Equal32(..) | Op::MaskedZero(..) => Ok(Type::Bool),
+        Op::ScaledAdd(_, _, 1 | 2 | 4 | 8, _) => Ok(Type::Word32),
         Op::Address64(_) => Ok(Type::Address64),
         Op::ReadLe32 { .. }
         | Op::Copy32(_)
         | Op::Constant32(_)
         | Op::Add32(..)
+        | Op::AddImmediate(..)
+        | Op::Store32 { .. }
+        | Op::Reload { .. }
         | Op::Sub32(..)
         | Op::Xor32(..) => Ok(Type::Word32),
         _ => bail!("unsupported value expression"),
     }
+}
+
+// Removing a self edge for scheduling is sound only after proving this shape.
+// The removed edge still participates in every loop-carried value check.
+fn loop_header(parents: &mut Map<u64, Set<u64>>, root: u64) -> Result<Option<u64>> {
+    let Some(header) = parents
+        .iter()
+        .find_map(|(&v, p)| p.contains(&v).then_some(v))
+    else {
+        return Ok(None);
+    };
+    ensure!(
+        root != header
+            && parents[&header].len() >= 2
+            && parents.iter().all(|(&v, p)| v == header || !p.contains(&v))
+            && parents
+                .iter()
+                .any(|(&v, p)| v != header && p.contains(&header)),
+        "unsupported cyclic region"
+    );
+    parents.get_mut(&header).unwrap().remove(&header);
+    Ok(Some(header))
 }
 
 impl Program {
@@ -168,23 +200,31 @@ impl Program {
             parents.get(&graph.root).is_some_and(Set::is_empty),
             "cycle at entry"
         );
+        let header = loop_header(&mut parents, graph.root)?;
         let mut todo = Set::from([graph.root]);
         let mut nodes = vec![];
         let mut index = Map::new();
-        let mut outputs = Map::<u64, [Use; 16]>::new();
+        let mut outputs = Map::<u64, [Use; COUNT]>::new();
         let mut bindings = Vec::<Binding>::new();
         while let Some(start) = todo.pop_first() {
             let preds = &parents[&start];
             let mut dominators = intersection(preds, &nodes, &index)?;
             dominators.insert(start);
-            let mut state: [Use; 16] = std::array::from_fn(|i| Use::Input(Slot(i as u8)));
+            let mut state: [Use; COUNT] = std::array::from_fn(|i| Use::Input(Slot(i as u8)));
             let mut phis = vec![];
-            for (i, value) in state.iter_mut().enumerate() {
+            let carried = |i: usize| {
+                header == Some(start)
+                    && traces[&start]
+                        .steps
+                        .iter()
+                        .any(|s| s.destination == Some(Slot(i as u8)))
+            };
+            for (i, value) in state.iter_mut().enumerate().take(16) {
                 let incoming: Map<_, _> = preds.iter().map(|p| (*p, outputs[p][i])).collect();
                 let Some(&first) = incoming.values().next() else {
                     continue;
                 };
-                if incoming.values().all(|v| *v == first) {
+                if !carried(i) && incoming.values().all(|v| *v == first) {
                     *value = first;
                     continue;
                 }
@@ -195,6 +235,10 @@ impl Program {
                 ensure!(
                     incoming.values().all(|v| ty(v) == ty(&first)),
                     "incompatible join types"
+                );
+                ensure!(
+                    header != Some(start) || ty(&first) == Type::Word32,
+                    "unsupported address recurrence"
                 );
                 let output = Binding {
                     id: bindings.len(),
@@ -208,11 +252,13 @@ impl Program {
             let mut flag = None;
             let mut body = vec![];
             let mut marker = None;
+            let mut padding = vec![];
             let trace = &traces[&start];
             let end = trace.steps.last().context("missing terminator")?.source;
             let mut exit = None;
             for step in &trace.steps {
                 match step.raw {
+                    Op::Padding => padding.push(step.source),
                     Op::EntryMarker => {
                         ensure!(step.source.va == graph.root, "unexpected entry");
                         marker = Some(step.source);
@@ -280,9 +326,16 @@ impl Program {
             let exit = exit
                 .or_else(|| children[&start].first().copied().map(Exit::Next))
                 .context("missing exit")?;
+            if header == Some(start) {
+                for phi in &mut phis {
+                    phi.incoming
+                        .insert(start, state[phi.output.slot.0 as usize]);
+                }
+            }
             outputs.insert(start, state);
             index.insert(start, nodes.len());
             nodes.push(Node {
+                padding,
                 marker,
                 start,
                 dominators,
@@ -292,7 +345,7 @@ impl Program {
                 end,
             });
             for next in &children[&start] {
-                if parents[next].iter().all(|p| index.contains_key(p)) {
+                if *next != start && parents[next].iter().all(|p| index.contains_key(p)) {
                     todo.insert(*next);
                 }
             }
@@ -321,8 +374,9 @@ impl Program {
                 );
             }
         }
+        let header = loop_header(&mut parents, self.nodes[0].start)?;
         let mut definitions = Map::<usize, (u64, Binding)>::new();
-        let mut outputs = Map::<u64, [Use; 16]>::new();
+        let mut outputs = Map::<u64, [Use; COUNT]>::new();
         let mut index = Map::new();
         for (i, n) in self.nodes.iter().enumerate() {
             let pred = &parents[&n.start];
@@ -346,21 +400,30 @@ impl Program {
                     }
                 }
             };
-            let mut state: [Use; 16] = std::array::from_fn(|i| Use::Input(Slot(i as u8)));
+            let mut state: [Use; COUNT] = std::array::from_fn(|i| Use::Input(Slot(i as u8)));
             if let Some(first) = pred.first() {
                 state = outputs[first];
             }
             let mut slots = Set::new();
+            let recurring = Some(n.start) == header;
+            let mut all_pred = pred.clone();
+            if recurring {
+                all_pred.insert(n.start);
+            }
+            let entry_state = state;
             for p in &n.phis {
                 ensure!(
                     p.output.slot.0 < 16
                         && slots.insert(p.output.slot.0)
-                        && pred.len() >= 2
-                        && p.incoming.keys().eq(pred.iter()),
+                        && all_pred.len() >= 2
+                        && p.incoming.keys().eq(all_pred.iter()),
                     "invalid phi predecessors"
                 );
                 let slot = p.output.slot.0 as usize;
                 for (from, v) in &p.incoming {
+                    if *from == n.start {
+                        continue;
+                    }
                     ensure!(outputs[from][slot] == *v, "stale phi input");
                     ensure!(
                         check(*v, &self.nodes[index[from]].dominators, &definitions)?
@@ -385,6 +448,7 @@ impl Program {
                 }
             }
             let mut zf = None;
+            let mut stack = Slots::default();
             for ins in &n.body {
                 let mut operands = vec![];
                 ins.expr.map(|v| operands.push(v));
@@ -395,6 +459,18 @@ impl Program {
                         "stale or non-word operand"
                     );
                 }
+                let raw = ins.expr.map(|v| match v {
+                    Use::Input(r) => r,
+                    Use::Def(id) => definitions[&id].1.slot,
+                });
+                ensure!(
+                    self.nodes.len() == 1 || !matches!(raw, Op::Store32 { .. } | Op::Reload { .. }),
+                    "stack state outside a single block"
+                );
+                ensure!(
+                    stack.accept(raw, Some(ins.output.slot), ins.output.id),
+                    "invalid memory use"
+                );
                 ensure!(
                     infer(ins.expr)? == ins.output.ty
                         && (ins.output.slot == ZF) == (ins.output.ty == Type::Bool),
@@ -417,6 +493,25 @@ impl Program {
                         .is_none(),
                     "duplicate definition"
                 );
+            }
+            if recurring {
+                for (i, current) in state.iter().enumerate().take(16) {
+                    ensure!(
+                        *current == entry_state[i] || slots.contains(&(i as u8)),
+                        "missing recurrence"
+                    );
+                }
+                for phi in &n.phis {
+                    let out = phi.output;
+                    let v = state[out.slot.0 as usize];
+                    ensure!(
+                        v == phi.incoming[&n.start]
+                            && v != Use::Def(out.id)
+                            && check(v, &dom, &definitions)? == (out.slot, Type::Word32)
+                            && out.ty == Type::Word32,
+                        "invalid loop input"
+                    );
+                }
             }
             match n.exit {
                 Exit::If { condition, .. } => ensure!(

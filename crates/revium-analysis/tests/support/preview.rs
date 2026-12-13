@@ -115,15 +115,43 @@ pub fn diamond(pe: bool) -> Vec<u8> {
     let code = [
         0x89, 0xf8, 0x39, 0xf7, 0x75, 4, 0x01, 0xf0, 0xeb, 2, 0x29, 0xf0, 0x31, 0xf0, 0xc3,
     ];
+    arithmetic(pe, &code)
+}
+
+/// A pure post-test sum, starting at the seed and adding 0 through n-1.
+pub fn sum_loop(pe: bool) -> Vec<u8> {
+    arithmetic(
+        pe,
+        &[
+            0x89, 0xf8, 0xb9, 0, 0, 0, 0, // accumulator and counter
+            0x01, 0xc8, 0x83, 0xc1, 1, 0x39, 0xf1, 0x75,
+            0xf7, // add, increment, compare, repeat
+            0xc3,
+        ],
+    )
+}
+
+/// One local word, read back as a signed byte and an unsigned halfword.
+pub fn local_word(pe: bool) -> Vec<u8> {
+    arithmetic(
+        pe,
+        &[
+            0x89, 0x7c, 0x24, 0xfc, 0x0f, 0xbe, 0x44, 0x24, 0xfc, 0x0f, 0xb7, 0x4c, 0x24, 0xfe,
+            0x01, 0xc8, 0xc3,
+        ],
+    )
+}
+
+pub fn arithmetic(pe: bool, code: &[u8]) -> Vec<u8> {
     if pe {
         let mut bytes = pe_specimen();
         bytes[0x200..0x400].fill(0);
-        bytes[0x200..0x200 + code.len()].copy_from_slice(&code);
+        bytes[0x200..0x200 + code.len()].copy_from_slice(code);
         bytes
     } else {
         let mut bytes = wide_specimen(0);
         bytes.truncate(0x100);
-        bytes.extend_from_slice(&code);
+        bytes.extend_from_slice(code);
         put64(&mut bytes, 96, code.len() as u64);
         put64(&mut bytes, 104, code.len() as u64);
         bytes

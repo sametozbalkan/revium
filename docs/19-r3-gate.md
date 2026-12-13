@@ -2,6 +2,8 @@
 
 **14 December 2026 · local development branch `r3`.** [E3](07-evaluation.md) passed for the [P07 and P08](09-review-cases.md) examples below. The engine follows 32-bit calculations through a small closed region and links each displayed step to bytes. The evidence covers owned fixtures on two development hosts. Broader compiler coverage, packaged host support and user evaluation remain open.
 
+The acyclic and memory limits below describe R3. [R4.5](21-r45.md) adds a restricted loop and tracked stack words.
+
 ## Read the same calculation three ways
 
 Use fresh names for the generated files. Run from the repository root. The CLI and desktop share the analysis report. Neither executes the input.

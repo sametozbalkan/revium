@@ -4,6 +4,7 @@ use anyhow::Result;
 use eframe::egui::*;
 use revium_analysis::semantics::{Flow, Op, Report, Trace};
 use revium_project::WordType;
+mod functions;
 mod program;
 #[cfg(feature = "extensions")]
 mod review;
@@ -45,10 +46,20 @@ pub fn open(
     diagram: bool,
     explain: bool,
     pseudocode: bool,
+    functions: bool,
 ) -> Result<()> {
     let db = Project::open(path)?;
     let view = db.load(None)?;
     let log = db.journal(&view)?;
+    let mut catalog = None;
+    let mut start = start;
+    if functions {
+        let items = functions::discover(&view.bytes, start)?;
+        start = start
+            .or_else(|| items.rows.iter().find(|(_, c)| c.entry).map(|(&va, _)| va))
+            .or_else(|| items.rows.keys().next().copied());
+        catalog = Some(items);
+    }
     let raw = worker::run(
         &view.bytes,
         Some(Query::Explain {
@@ -66,7 +77,10 @@ pub fn open(
         .to_string_lossy()
         .into_owned();
     let mut app = Workbench::new(name, db, view, log, report);
-    app.mode = if pseudocode {
+    app.browser.catalog = catalog;
+    app.mode = if functions {
+        Mode::Functions
+    } else if pseudocode {
         Mode::Program
     } else if explain {
         Mode::Behavior
@@ -158,6 +172,7 @@ fn visible_rows(top: f32, bottom: f32, total: usize) -> std::ops::Range<usize> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mode {
+    Functions,
     Listing,
     Graph,
     Behavior,
@@ -165,6 +180,7 @@ enum Mode {
 }
 
 struct Workbench {
+    browser: functions::Browser,
     traces: BTreeMap<u64, Trace>,
     covered: usize,
     show_effects: bool,
@@ -201,6 +217,7 @@ impl Workbench {
             .filter(|v| graph.lines.contains_key(v) || graph.data.contains_key(v))
             .unwrap_or(graph.root);
         let mut app = Self {
+            browser: Default::default(),
             routes: routes(&graph),
             unresolved: graph.edges.iter().filter(|e| graph.unresolved(e)).count(),
             name,
@@ -328,6 +345,18 @@ impl Workbench {
             return;
         }
         let hit = |k| ctx.input(|i| i.key_pressed(k));
+        if hit(Key::F) {
+            self.mode = if self.mode == Mode::Functions {
+                Mode::Listing
+            } else {
+                Mode::Functions
+            };
+        }
+        if self.mode == Mode::Functions
+            && (hit(Key::ArrowDown) || hit(Key::ArrowUp) || hit(Key::Enter))
+        {
+            return; // The browser navigates the filtered candidates independently.
+        }
         if hit(Key::ArrowLeft) {
             self.history(false)
         }
@@ -783,6 +812,7 @@ impl eframe::App for Workbench {
 
 impl Workbench {
     fn draw(&mut self, ctx: &Context) {
+        self.poll_browser(ctx);
         self.keys(ctx);
         TopBottomPanel::top("title")
             .frame(frame(INK))
@@ -810,7 +840,11 @@ impl Workbench {
             ui.horizontal(|ui|{
                 ui.label(mono(format!("{}   rev {}",&self.view.id[..12],self.log.revision),TEAL));
                 if self.error.is_empty(){
-                    ui.label("Up / Down  Move      Left / Right  History      Enter  Follow      X  Incoming      G  Graph      B  Behavior      P  Pseudocode      Ctrl+Z  Undo");
+                    ui.label(if self.mode == Mode::Functions {
+                        "Up / Down  Select candidate      Enter  Analyze      F  Listing      P  Pseudocode"
+                    } else {
+                        "Up / Down  Move    Left / Right  History    Enter  Follow    X  Incoming    F  Functions    G  Graph    B  Behavior    P  Pseudocode    Ctrl+Z  Undo"
+                    });
                 }else{ui.colored_label(GOLD,&self.error);}
             });
         });
@@ -831,6 +865,7 @@ impl Workbench {
                     (Mode::Graph, "Flow graph"),
                     (Mode::Behavior, "Behavior"),
                     (Mode::Program, "Pseudocode"),
+                    (Mode::Functions, "Functions"),
                 ] {
                     if ui.selectable_value(&mut self.mode, mode, title).clicked() {
                         self.scroll = true;
@@ -864,6 +899,7 @@ impl Workbench {
                     Mode::Graph => self.diagram(ui),
                     Mode::Behavior => self.behavior(ui),
                     Mode::Program => self.program(ui),
+                    Mode::Functions => self.functions(ui),
                 }
             });
             self.scroll = false;
@@ -980,6 +1016,48 @@ mod tests {
             })
             .collect();
         frame_input(ctx, app, events);
+    }
+    #[test]
+    fn switching_function_guards_drafts_and_resets_region_history() -> Result<()> {
+        let mut bytes = support::preview::elf_specimen();
+        bytes[0x1100] = 0xc3;
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("detached.revium");
+        let image = Image::parse(&bytes)?;
+        let mut wire = vec![];
+        super::super::render::render(None, &bytes, &mut wire)?;
+        Project::import(&path, &bytes, &Manifest::decode(&wire, &bytes)?)?;
+        let db = Project::open(&path)?;
+        let view = db.load(None)?;
+        let mut app = Workbench::new(
+            "Detached".into(),
+            db,
+            view,
+            Journal::default(),
+            image.explain(None)?,
+        );
+        app.browser.catalog = Some(image.functions(None)?);
+        let ctx = Context::default();
+        theme(&ctx);
+        frame_input(&ctx, &mut app, vec![]);
+        key(&ctx, &mut app, Key::F);
+        assert_eq!(app.mode, Mode::Functions);
+        key(&ctx, &mut app, Key::ArrowDown);
+        assert_eq!(app.browser.cursor, Some(0x3ff110));
+        assert_eq!(app.selected, 0x3ff100);
+        app.editor = "pending".into();
+        app.back.push(app.selected);
+        let next = Some(revium_core::Va(0x3ff110));
+        assert!(app.apply_region(image.explain(next)?).is_err());
+        assert_eq!(app.editor, "pending");
+        assert_eq!(app.graph.root, 0x3ff100);
+        app.editor.clear();
+        app.apply_region(image.explain(next)?)?;
+        assert_eq!(app.selected, 0x3ff110);
+        assert_eq!(app.graph.root, app.selected);
+        assert!(app.back.is_empty() && app.forward.is_empty());
+        frame_input(&ctx, &mut app, vec![]);
+        Ok(())
     }
     #[test]
     fn pseudocode_and_joined_view_share_a_selection() -> Result<()> {
