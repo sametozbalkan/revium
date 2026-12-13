@@ -15,3 +15,6 @@ sha2.workspace = true
 object = { version = "0.41", default-features = false, features = ["read_core", "elf", "pe", "std", "unaligned"] }
 iced-x86 = { version = "1.22", default-features = false, features = ["std", "decoder", "instr_info", "intel"] }
 serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

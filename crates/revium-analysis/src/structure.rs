@@ -21,6 +21,54 @@ pub struct Edge {
     pub kind: Kind,
 }
 
+/// The wire representation is still the insertion-ordered edge array.
+/// Rebuild both indexes at the reader boundary. Never accept supplied indexes.
+#[derive(Debug, Default, Serialize, PartialEq, Eq)]
+#[serde(transparent)]
+pub struct Edges {
+    list: Vec<Edge>,
+    #[serde(skip)]
+    by_from: BTreeMap<u64, Vec<usize>>,
+    #[serde(skip)]
+    by_to: BTreeMap<u64, Vec<usize>>,
+}
+
+impl Edges {
+    fn extend(&mut self, edges: Vec<Edge>) {
+        for e in edges {
+            let id = self.list.len();
+            self.by_from.entry(e.from).or_default().push(id);
+            if let Some(va) = e.to {
+                self.by_to.entry(va).or_default().push(id);
+            }
+            self.list.push(e);
+        }
+    }
+    pub fn references(&self, va: u64, incoming: bool) -> impl Iterator<Item = &Edge> {
+        let index = if incoming { &self.by_to } else { &self.by_from };
+        index
+            .get(&va)
+            .into_iter()
+            .flatten()
+            .map(|&id| &self.list[id])
+    }
+}
+
+impl<'de> Deserialize<'de> for Edges {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let mut result = Self::default();
+        result.extend(Vec::deserialize(d)?);
+        Ok(result)
+    }
+}
+
+impl std::ops::Deref for Edges {
+    type Target = [Edge];
+    fn deref(&self) -> &[Edge] {
+        &self.list
+    }
+}
+
 #[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Line {
     pub va: u64,
@@ -44,7 +92,7 @@ pub struct Structure {
     pub lines: BTreeMap<u64, Line>,
     pub blocks: Vec<Block>,
     pub data: BTreeMap<u64, Line>,
-    pub edges: Vec<Edge>,
+    pub edges: Edges,
     pub gaps: BTreeMap<u64, String>,
     pub symbols: String,
 }
@@ -52,10 +100,10 @@ pub struct Structure {
 impl Structure {
     // Both directions share one relation, including incomplete references.
     pub fn incoming(&self, va: u64) -> impl Iterator<Item = &Edge> {
-        self.edges.iter().filter(move |e| e.to == Some(va))
+        self.edges.references(va, true)
     }
     pub fn outgoing(&self, va: u64) -> impl Iterator<Item = &Edge> {
-        self.edges.iter().filter(move |e| e.from == va)
+        self.edges.references(va, false)
     }
     pub fn unresolved(&self, e: &Edge) -> bool {
         e.to.is_none_or(|va| match e.kind {
@@ -65,7 +113,7 @@ impl Structure {
     }
     fn split_blocks(&mut self) {
         let mut leaders: BTreeSet<_> = self.functions.keys().copied().collect();
-        for edge in &self.edges {
+        for edge in self.edges.iter() {
             if matches!(edge.kind, Kind::Taken | Kind::Jump) {
                 leaders.extend(edge.to);
             }
@@ -109,13 +157,12 @@ impl Image<'_> {
             lines: BTreeMap::new(),
             blocks: vec![],
             data: BTreeMap::new(),
-            edges: vec![],
+            edges: Edges::default(),
             gaps: BTreeMap::new(),
             symbols: String::new(),
         };
         let mut work = VecDeque::from([(root, root)]);
         let mut seen = BTreeSet::new();
-        let mut ranges = BTreeMap::new();
         let mut formatter = IntelFormatter::new();
         while let Some((owner, va)) = work.pop_front() {
             if !seen.insert((owner, va)) || result.gaps.contains_key(&va) {
@@ -127,12 +174,10 @@ impl Image<'_> {
                     result.lines.len() + result.gaps.len() < 2048,
                     "structure budget exceeded, select a narrower start"
                 );
-                let before = result.edges.len();
                 match self.decode_line(va, &mut formatter) {
                     Ok((line, edges)) => {
                         result.lines.insert(va, line);
                         result.edges.extend(edges);
-                        ranges.insert(va, before..result.edges.len());
                     }
                     Err(error) => {
                         result.gaps.insert(va, error.to_string());
@@ -141,7 +186,7 @@ impl Image<'_> {
                 }
             }
             result.lines.get_mut(&va).unwrap().owners.insert(owner);
-            for edge in &result.edges[ranges[&va].clone()] {
+            for edge in result.edges.references(va, false) {
                 let Some(target) = edge.to else { continue };
                 match edge.kind {
                     Kind::Call => {

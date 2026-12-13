@@ -36,6 +36,8 @@ Begin with a bounded reader and CLI on developer-owned fixtures. Make file-backe
 
 Add PE32+ to expose assumptions in the mapping model. Demonstrate symbol-independent navigation, conflict-preserving annotations and round-trip export on a small declared subset. Prototype a dense keyboard-driven listing by R2 so analysts can challenge the underlying model early. A successful compile cannot establish packaged host support.
 
+The [R2.5 hardening pass](docs/17-r25.md) measured the original and indexed graph on the same branch-heavy fixture. The larger case is still bounded by the R2 worker limits.
+
 ### R3–R5 — Connect semantics, automation and desktop
 
 Advance from explicit instruction effects to a small verified expression language. Keep a listing fallback for every incomplete region. Compare alternative implementations against known source fixtures. Publish the limits. Do not delay interactive feedback until a complete decompiler exists.

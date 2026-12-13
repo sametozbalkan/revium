@@ -145,3 +145,78 @@ fn structure_budget_fails_without_claiming_complete_coverage() {
     let err = Image::parse(&b).unwrap().structure(None).unwrap_err();
     assert!(err.to_string().contains("structure budget"));
 }
+fn assert_index_consistency(view: &revium_analysis::structure::Structure) {
+    use std::collections::BTreeSet;
+
+    let mut probes = BTreeSet::new();
+    probes.insert(0u64);
+    probes.insert(u64::MAX);
+    for edge in view.edges.iter() {
+        probes.insert(edge.from);
+        if let Some(to) = edge.to {
+            probes.insert(to);
+        }
+    }
+
+    for va in probes {
+        let expected_outgoing = view
+            .edges
+            .iter()
+            .filter(|edge| edge.from == va)
+            .collect::<Vec<_>>();
+        let actual_outgoing = view.outgoing(va).collect::<Vec<_>>();
+        assert_eq!(
+            actual_outgoing, expected_outgoing,
+            "outgoing({:#x}) disagrees with exhaustive scan",
+            va
+        );
+
+        let expected_incoming = view
+            .edges
+            .iter()
+            .filter(|edge| edge.to == Some(va))
+            .collect::<Vec<_>>();
+        let actual_incoming = view.incoming(va).collect::<Vec<_>>();
+        assert_eq!(
+            actual_incoming, expected_incoming,
+            "incoming({:#x}) disagrees with exhaustive scan",
+            va
+        );
+    }
+}
+
+#[test]
+fn indexes_match_scan_before_and_after_round_trip() -> Result<()> {
+    let mut cycle = elf_specimen();
+    cycle[0x1100..0x1102].copy_from_slice(&[0xeb, 0xfe]);
+    for bytes in [elf_specimen(), pe_specimen(), wide_specimen(64), cycle] {
+        let graph = Image::parse(&bytes)?.structure(None)?;
+        assert_index_consistency(&graph);
+        let wire = serde_json::to_vec(&graph)?;
+        let restored: revium_analysis::structure::Structure = serde_json::from_slice(&wire)?;
+        assert_eq!(graph, restored);
+        assert_index_consistency(&restored);
+    }
+    Ok(())
+}
+
+#[test]
+fn near_limit_graph_retains_every_join_and_destination() -> Result<()> {
+    let graph = Image::parse(&wide_specimen(1023))?.structure(None)?;
+    assert_eq!(graph.lines.len(), 2047);
+    assert_eq!(graph.blocks.len(), 2047);
+    assert_eq!(graph.edges.len(), 3069);
+    for i in 0..1023 {
+        let a = graph.root + 3 * i;
+        assert_eq!(
+            graph.outgoing(a).map(|e| e.to).collect::<Vec<_>>(),
+            [Some(a + 3), Some(a + 2)]
+        );
+        assert_eq!(
+            graph.incoming(a + 3).map(|e| e.from).collect::<Vec<_>>(),
+            [a, a + 2]
+        );
+    }
+    assert!(graph.gaps.is_empty());
+    Ok(())
+}

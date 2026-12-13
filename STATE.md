@@ -45,4 +45,8 @@ The user authorized publication of **only** the Apache-2.0 change. Public `prod`
 - A verified Windows → Ubuntu/WSL2 → Windows round trip passed in both formats. Native Windows and WSLg frames were inspected. WSLg logged graphics driver warnings. Hardware acceleration, standalone Linux, macOS, packaged distribution, large-image coverage and user studies remain unverified.
 - Windows and Ubuntu each passed 43 desktop debug and 42 CLI release tests. An independent GCC shared object retained the same structure after removal of private symbols. The public display names now deduplicate matching ELF tables.
 
-**Next task.** Measure graph layout and navigation under wider branching, then review the R3 semantic gate. Keep comparison optional. When a native Apple Silicon host becomes available, reproduce the outstanding R1 host checks using the recorded commands.
+## R2.5 handoff
+
+Local R2.5 adds bidirectional indexes and viewport-aware graph rendering. The [measurement record](docs/17-r25.md) covers 2,047 blocks and the observed trade-off. The user authorized R2.5 followed by R3, with analysis first and GUI integration alongside it.
+
+**Next task.** Start R3 with verified, evidence-linked pure arithmetic and explicit unknowns. Keep comparison optional. When a native Apple Silicon host becomes available, reproduce the outstanding R1 host checks using the recorded commands.

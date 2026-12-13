@@ -91,3 +91,21 @@ pub fn pe_specimen() -> Vec<u8> {
     b[0x200..0x200 + DEMO.len()].copy_from_slice(DEMO);
     b
 }
+/// One independent two-path choice per three bytes, ending at a common return.
+/// Use only the load map from A1. Drop its old section table and text.
+pub fn wide_specimen(choices: usize) -> Vec<u8> {
+    let mut bytes = super::stripped_specimen();
+    bytes.truncate(0x100);
+    put64(&mut bytes, 24, 0x2000);
+    put64(&mut bytes, 40, 0);
+    put16(&mut bytes, 60, 0);
+    put16(&mut bytes, 62, 0);
+    for _ in 0..choices {
+        bytes.extend_from_slice(&[0x75, 1, 0x90]);
+    }
+    bytes.push(0xc3);
+    let len = (bytes.len() - 0x100) as u64;
+    put64(&mut bytes, 96, len);
+    put64(&mut bytes, 104, len);
+    bytes
+}

@@ -90,7 +90,46 @@ fn theme(ctx: &Context) {
     });
 }
 
+#[derive(Debug)]
+struct Route {
+    from: usize,
+    to: usize,
+    slot: usize,
+    kind: Kind,
+}
+
+fn routes(graph: &Structure) -> Vec<Route> {
+    let mut result = vec![];
+    for (from, block) in graph.blocks.iter().enumerate() {
+        for (slot, e) in graph
+            .outgoing(block.last)
+            .filter(|e| e.kind != Kind::Data)
+            .enumerate()
+        {
+            if let Some(to) =
+                e.to.and_then(|v| graph.blocks.binary_search_by_key(&v, |b| b.start).ok())
+            {
+                result.push(Route {
+                    from,
+                    to,
+                    slot,
+                    kind: e.kind,
+                });
+            }
+        }
+    }
+    result
+}
+
+fn visible_rows(top: f32, bottom: f32, total: usize) -> std::ops::Range<usize> {
+    let first = ((top / 84.).floor() as usize).min(total);
+    let end = ((bottom / 84.).ceil() as usize).clamp(first, total);
+    first..end
+}
+
 struct Workbench {
+    routes: Vec<Route>,
+    unresolved: usize,
     name: String,
     db: Project,
     view: Snapshot,
@@ -114,6 +153,8 @@ impl Workbench {
             .filter(|v| graph.lines.contains_key(v) || graph.data.contains_key(v))
             .unwrap_or(graph.root);
         let mut app = Self {
+            routes: routes(&graph),
+            unresolved: graph.edges.iter().filter(|e| graph.unresolved(e)).count(),
             name,
             db,
             view,
@@ -376,14 +417,7 @@ impl Workbench {
             for incoming in [true, false] {
                 caption(ui, if incoming { "INCOMING" } else { "OUTGOING" });
                 let mut any = false;
-                for e in &self.graph.edges {
-                    if if incoming {
-                        e.to != Some(va)
-                    } else {
-                        e.from != va
-                    } {
-                        continue;
-                    }
+                for e in self.graph.edges.references(va, incoming) {
                     any = true;
                     let other = if incoming { Some(e.from) } else { e.to };
                     let text = format!(
@@ -555,7 +589,14 @@ impl Workbench {
             let node = |i: usize| {
                 Rect::from_min_size(origin + vec2(6., i as f32 * 84. + 4.), vec2(w - 127., 66.))
             };
-            for (i, b) in blocks.iter().enumerate() {
+            let clip = ui.clip_rect();
+            let rows = visible_rows(
+                clip.top() - origin.y,
+                clip.bottom() - origin.y,
+                blocks.len(),
+            );
+            for i in rows.clone() {
+                let b = &blocks[i];
                 let rect = node(i);
                 let active = (b.start..=b.last).contains(&self.selected);
                 let r = ui.interact(rect, ui.id().with(i), Sense::click());
@@ -604,32 +645,45 @@ impl Workbench {
                     PAPER,
                 );
                 r.on_hover_text(desc);
-                for (j, e) in self
-                    .graph
-                    .outgoing(b.last)
-                    .filter(|e| e.kind != Kind::Data)
-                    .enumerate()
-                {
-                    let Some(dst) =
-                        e.to.and_then(|v| blocks.binary_search_by_key(&v, |b| b.start).ok())
-                    else {
-                        continue;
-                    };
-                    let a = rect.right_center() + vec2(0., -16. + j as f32 * 16.);
-                    let z = node(dst).right_center() + vec2(0., 21.);
-                    let x = a.x + 61. + ((i * 2 + j) % 5) as f32 * 10.;
-                    let c = if e.kind == Kind::Next { MUTED } else { TEAL };
-                    let stroke = Stroke::new(1.5_f32, c);
-                    p.line_segment([a, pos2(x, a.y)], stroke);
-                    p.line_segment([pos2(x, a.y), pos2(x, z.y)], stroke);
-                    p.arrow(pos2(x, z.y), z - pos2(x, z.y), stroke);
-                    p.text(
-                        a + vec2(5., -2.),
-                        Align2::LEFT_BOTTOM,
-                        format!("{:?}", e.kind),
-                        FontId::monospace(11.),
-                        c,
+            }
+            // Clip nodes independently of routes. Incoming links from above
+            // or below the viewport must still reach their visible destinations.
+            let p = ui.painter();
+            for e in &self.routes {
+                let (i, j, dst) = (e.from, e.slot, e.to);
+                if i.min(dst) >= rows.end || i.max(dst) < rows.start {
+                    continue;
+                }
+                let rect = node(i);
+                let a = rect.right_center() + vec2(0., -16. + j as f32 * 16.);
+                let z = node(dst).right_center() + vec2(0., 21.);
+                let x = a.x + 61. + ((i * 2 + j) % 5) as f32 * 10.;
+                let c = if e.kind == Kind::Next { MUTED } else { TEAL };
+                let stroke = Stroke::new(1.5_f32, c);
+                p.line_segment([a, pos2(x, a.y)], stroke);
+                p.line_segment([pos2(x, a.y), pos2(x, z.y)], stroke);
+                p.arrow(pos2(x, z.y), z - pos2(x, z.y), stroke);
+                p.text(
+                    a + vec2(5., -2.),
+                    Align2::LEFT_BOTTOM,
+                    format!("{:?}", e.kind),
+                    FontId::monospace(11.),
+                    c,
+                );
+                if rows.contains(&i) && !rows.contains(&dst) {
+                    let side = if dst < i { "above" } else { "below" };
+                    let hit = ui.interact(
+                        Rect::from_min_size(a - vec2(0., 14.), vec2(58., 16.)),
+                        ui.id().with(("link", i, j)),
+                        Sense::click(),
                     );
+                    if hit
+                        .on_hover_text(format!("Open {:#x} ({side})", blocks[dst].start))
+                        .clicked()
+                    {
+                        jump = Some(blocks[dst].start);
+                    }
+                    p.circle_filled(a, 3., TEAL);
                 }
             }
         });
@@ -664,17 +718,7 @@ impl Workbench {
                         MUTED,
                     ));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.label(mono(
-                            format!(
-                                "{} unresolved",
-                                self.graph
-                                    .edges
-                                    .iter()
-                                    .filter(|e| self.graph.unresolved(e))
-                                    .count()
-                            ),
-                            GOLD,
-                        ));
+                        ui.label(mono(format!("{} unresolved", self.unresolved), GOLD));
                         ui.separator();
                         ui.label(mono("OFFLINE", TEAL));
                     });
@@ -796,6 +840,32 @@ mod tests {
     use super::*;
     use revium_analysis::Image;
     use revium_project::{Load, Manifest};
+
+    #[test]
+    fn wide_graph_keeps_incoming_routes_when_scrolled() {
+        let bytes = support::preview::wide_specimen(1023);
+        let graph = Image::parse(&bytes).unwrap().structure(None).unwrap();
+        let edges = routes(&graph);
+        assert_eq!(edges.len(), 3069);
+        let shown = visible_rows(84000., 84168., graph.blocks.len());
+        assert_eq!(shown, 1000..1002);
+        assert_eq!(
+            edges
+                .iter()
+                .filter(|e| shown.contains(&e.to) && !shown.contains(&e.from))
+                .count(),
+            2
+        );
+        assert_eq!(
+            edges
+                .iter()
+                .filter(|e| shown.contains(&e.from) && !shown.contains(&e.to))
+                .count(),
+            2
+        );
+        assert_eq!(visible_rows(-2., 83., 5), 0..1);
+        assert_eq!(visible_rows(401., 600., 5), 4..5);
+    }
 
     fn frame_input(ctx: &Context, app: &mut Workbench, events: Vec<Event>) {
         let input = RawInput {

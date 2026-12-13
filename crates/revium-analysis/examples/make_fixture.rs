@@ -14,9 +14,10 @@ fn main() -> std::io::Result<()> {
         (Some(flag), None) if flag == "--stripped" => support::stripped_specimen(),
         (Some(flag), None) if flag == "--preview-elf" => support::preview::elf_specimen(),
         (Some(flag), None) if flag == "--preview-pe" => support::preview::pe_specimen(),
+        (Some(flag), None) if flag == "--wide" => support::preview::wide_specimen(1023),
         _ => {
             return Err(std::io::Error::other(
-                "usage: make_fixture OUTPUT [--stripped|--preview-elf|--preview-pe]",
+                "usage: make_fixture OUTPUT [--stripped|--preview-elf|--preview-pe|--wide]",
             ));
         }
     };
