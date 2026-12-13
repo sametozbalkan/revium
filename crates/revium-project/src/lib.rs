@@ -1,5 +1,7 @@
 //! Local, versioned SQLite projects. All writes are serialized transactions.
+mod journal;
 mod manifest;
+pub use journal::{Action, ExchangeReport, Journal, MAX_EXCHANGE};
 #[cfg(test)]
 mod tests;
 use anyhow::{Context, Result, ensure};
@@ -9,7 +11,10 @@ use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior, limits::
 use std::{path::Path, time::Duration};
 
 const APPLICATION_ID: i64 = 0x52564d31;
-const SCHEMA: i64 = 1;
+const SCHEMA: i64 = 2;
+fn version(db: &Connection) -> Result<i64> {
+    Ok(db.query_row("PRAGMA user_version", [], |r| r.get(0))?)
+}
 
 pub struct Project(Connection);
 pub struct Snapshot {
@@ -113,9 +118,9 @@ impl Project {
         // The first page read also permits SQLite to recover a hot rollback journal.
         let app: i64 = db.query_row("PRAGMA application_id", [], |r| r.get(0))?;
         ensure!(app == APPLICATION_ID, "not a Revium project");
-        let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        let version = version(&db)?;
         ensure!(
-            version == SCHEMA,
+            matches!(version, 1 | SCHEMA),
             "unsupported project schema {version}. Expected {SCHEMA}"
         );
         let journal: String = db.query_row("PRAGMA journal_mode", [], |r| r.get(0))?;
@@ -130,6 +135,10 @@ impl Project {
             let mut db = Self::open(path)?;
             let tx =
                 db.0.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            ensure!(
+                version(&tx)? == SCHEMA || !bytes.starts_with(b"MZ"),
+                "PE imports need a v2 project. Use upgrade to create a copy"
+            );
             // Never silently move on from a damaged visible revision.
             snapshot(&tx, current(&tx)?)?;
             stage(&tx, bytes, manifest, &id)?;
@@ -138,6 +147,7 @@ impl Project {
             publish(path, |db| {
                 let tx = db.transaction()?;
                 tx.execute_batch(include_str!("schema.sql"))?;
+                tx.execute_batch(include_str!("journal.sql"))?;
                 stage(&tx, bytes, manifest, &id)?;
                 tx.commit()?;
                 Ok(())
@@ -234,6 +244,7 @@ impl Project {
             while let Some(row) = rows.next()? {
                 let view = snapshot(&tx, row.get(0)?)?;
                 self.notes(&view, |_| Ok(()))?;
+                self.journal(&view)?;
                 count += 1;
             }
         }
@@ -242,6 +253,16 @@ impl Project {
     }
 
     pub fn backup(&self, path: &Path) -> Result<()> {
+        self.copy_to(path, false)
+    }
+
+    pub fn upgrade(&self, path: &Path) -> Result<()> {
+        ensure!(version(&self.0)? == 1, "upgrade requires a v1 project");
+        self.verify()?;
+        self.copy_to(path, true)
+    }
+
+    fn copy_to(&self, path: &Path, upgrade: bool) -> Result<()> {
         ensure!(!path.try_exists()?, "backup destination already exists");
         publish(path, |dest| {
             let backup = rusqlite::backup::Backup::new(&self.0, dest)?;
@@ -258,6 +279,12 @@ impl Project {
                     start.elapsed() < Duration::from_secs(60),
                     "backup deadline exceeded"
                 );
+            }
+            drop(backup);
+            if upgrade {
+                let tx = dest.transaction()?;
+                tx.execute_batch(include_str!("journal.sql"))?;
+                tx.commit()?;
             }
             Ok(())
         })

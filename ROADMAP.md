@@ -2,7 +2,7 @@
 
 **Design baseline — 13 December 2026. Implementation authorized after R0.** This is a plan for one developer assisted by agents. The critical path is independent program comprehension on a single input. A version comparison, external analyzer or model must never be a prerequisite.
 
-**R1 status.** The user deferred macOS arm64 testing because no Mac is available. R0 and R1 are complete for the available development hosts. The original three-host target remains open for macOS. [R1 evidence and limits](docs/15-r1.md) record the distinction. R2 has not started.
+**R1 status.** The user deferred macOS arm64 testing because no Mac is available. R0 and R1 are complete for the available development hosts. The original three-host target remains open for macOS. [R1 evidence and limits](docs/15-r1.md) record the distinction. The local [R2 implementation](docs/16-r2.md) exercises E2 and P04–P06 on two synthetic examples, with an additional GCC comparison before and after stripping private symbols. Larger independent programs and interactive user evaluation remain open.
 
 ## Product milestones
 

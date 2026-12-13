@@ -25,6 +25,13 @@ pub(crate) enum Query {
         #[arg(long,default_value_t=20,value_parser=clap::value_parser!(u16).range(1..=256))]
         limit: u16,
     },
+    /// Explore reachable blocks, references and data from the entry or a supplied VA
+    Structure {
+        #[arg(long,value_parser=parse_number)]
+        start: Option<u64>,
+        #[arg(long)]
+        json: bool,
+    },
     /// Decode a bounded linear listing at a supplied executable VA
     Listing {
         #[arg(value_parser=parse_number)]
@@ -58,7 +65,12 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
     let image = Image::parse(data)?;
     match query {
         Query::Info => {
-            writeln!(out, "ELF64  x86-64  little-endian  {} bytes", data.len())?;
+            writeln!(
+                out,
+                "{}  x86-64  little-endian  {} bytes",
+                image.format(),
+                data.len()
+            )?;
             writeln!(out, "SHA-256  {}", image.sha256())?;
             match image.entry() {
                 Some(va) => writeln!(out, "Entry VA {:#x}", va.0)?,
@@ -136,6 +148,58 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
             }
             if runs.next().is_some() {
                 writeln!(out, "[partial: more runs omitted]")?;
+            }
+        }
+        Query::Structure { start, json } => {
+            let view = image.structure(start.map(Va))?;
+            if json {
+                serde_json::to_writer(out, &view)?;
+                return Ok(());
+            }
+            writeln!(
+                out,
+                "Candidates {}  Blocks {}  Instructions {}  Unresolved {}",
+                view.functions.len(),
+                view.blocks.len(),
+                view.lines.len(),
+                view.edges.iter().filter(|e| view.unresolved(e)).count()
+            )?;
+            writeln!(out, "Names  {}", view.symbols)?;
+            for (addr, names) in &view.functions {
+                writeln!(out, "Candidate {addr:#x}  {}", names.join(" / "))?;
+            }
+            for block in &view.blocks {
+                writeln!(out, "Block {:#x}  owners {:#x?}", block.start, block.owners)?;
+                for (addr, line) in view.lines.range(block.start..=block.last) {
+                    writeln!(out, "  {addr:#x}  file {:#x}  {}", line.file, line.text)?;
+                    for e in view.outgoing(*addr) {
+                        let dst =
+                            e.to.map(|va| format!("{va:#x}"))
+                                .unwrap_or_else(|| "?".into());
+                        writeln!(
+                            out,
+                            "    {:?} -> {dst}{}",
+                            e.kind,
+                            if view.unresolved(e) {
+                                "  unresolved"
+                            } else {
+                                ""
+                            }
+                        )?;
+                    }
+                }
+            }
+            for (addr, line) in &view.data {
+                writeln!(
+                    out,
+                    "Data {addr:#x}  file {:#x}  {}  from {:x?}",
+                    line.file,
+                    line.text,
+                    view.incoming(*addr).map(|e| e.from).collect::<Vec<_>>()
+                )?;
+            }
+            for (addr, reason) in &view.gaps {
+                writeln!(out, "Gap {addr:#x}  {reason}")?;
             }
         }
         Query::Listing { va, count } => {

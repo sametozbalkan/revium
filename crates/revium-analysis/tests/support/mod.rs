@@ -1,5 +1,8 @@
 //! Passive fixtures generated without the reader under test. No startup code.
 
+#[allow(dead_code)]
+pub mod preview;
+
 fn put16(buf: &mut [u8], off: usize, val: u16) {
     buf[off..off + 2].copy_from_slice(&val.to_le_bytes());
 }

@@ -12,5 +12,6 @@ workspace = true
 revium-core.workspace = true
 anyhow.workspace = true
 sha2.workspace = true
-object = { version = "0.41", default-features = false, features = ["read_core", "elf", "std", "unaligned"] }
-iced-x86 = { version = "1.22", default-features = false, features = ["std", "decoder", "intel"] }
+object = { version = "0.41", default-features = false, features = ["read_core", "elf", "pe", "std", "unaligned"] }
+iced-x86 = { version = "1.22", default-features = false, features = ["std", "decoder", "instr_info", "intel"] }
+serde.workspace = true

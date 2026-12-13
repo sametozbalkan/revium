@@ -12,29 +12,41 @@
   <a href="#a-project-you-can-replay">Project workflow</a> ·
   <a href="docs/03-architecture.md">Architecture</a> ·
   <a href="ROADMAP.md">Roadmap</a> ·
-  <a href="docs/15-r1.md">Test results</a>
+  <a href="docs/16-r2.md">R2 results</a>
 </p>
 
-Revium is growing into a general-purpose platform for understanding compiled software. **Today it is an offline CLI for little-endian x86-64 ELF files.** It reads the input without executing it and can store the original bytes, a load map, and your notes in a portable SQLite project.
+Follow a string to the instruction that uses it, find its caller, and save what you learn. Revium reads owned x86-64 ELF64 and PE32+ files offline. The CLI and optional desktop share a Rust reader and a portable SQLite project. Neither requires an account, an external suite or a model provider.
 
-The current build runs without a separate analysis suite, an account, or a model provider. The desktop workbench, decompiler, plugin SDK, and MCP server are on the [roadmap](ROADMAP.md).
+**R2 development checkout.** Structural navigation covers a [bounded set of instructions and references](docs/16-r2.md). The decompiler, plugin SDK and MCP server remain on the [roadmap](ROADMAP.md).
+
+![Revium's flow graph showing a block shared by two functions and an unresolved jump](docs/assets/r2-graph.png)
 
 > [!IMPORTANT]
 > Use trusted local files you own or have permission to study. The reader runs in a separate process with time and I/O limits, but has no OS sandbox. Projects and backups contain the **entire input file**.
 
 ## Quick start
 
-You need stable Rust with Cargo and a C toolchain for bundled SQLite. The [R1 checks](docs/15-r1.md) ran on Windows 11 with MSVC and on Ubuntu under WSL2. Cargo may need network access to fetch dependencies on the first build.
+From the root of this R2 checkout, use stable Rust with Cargo and a C toolchain for bundled SQLite. The [R1 checks](docs/15-r1.md) ran on Windows 11 with MSVC and on Ubuntu under WSL2. Cargo may need network access to fetch dependencies on the first build.
 
 ```sh
-git clone --branch prod https://github.com/sametozbalkan/revium.git
-cd revium
 cargo build --locked --workspace
 cargo run --locked --example make_fixture -- target/player.elf
 cargo run --locked --bin revium -- target/player.elf info
 ```
 
 The example creates a 728-byte data fixture. It refuses to overwrite an existing file, so skip the generation step when repeating the walkthrough.
+
+### Try the workbench
+
+Generate a second, symbol-rich example, import it once and open its graph. On later runs repeat just the last command. The desktop needs a graphical session with OpenGL support.
+
+```sh
+cargo run --locked --example make_fixture -- target/preview.elf --preview-elf
+cargo run --locked --bin revium -- target/preview.elf import target/preview.revium
+cargo run --locked --features desktop --bin revium -- target/preview.revium workbench --graph
+```
+
+Select `Preview` and press **X** twice to reach its caller. **G** switches between the graph and listing. The [R2 walkthrough](docs/16-r2.md) repeats the exercise without symbols, explains the unknown branch and shows how to exchange display edits. For a v1 database, use `revium old.revium upgrade new.revium` to create a copy with editing enabled.
 
 ### Which byte lives at `0x400110`?
 
@@ -96,16 +108,16 @@ The [project guide](docs/15-r1.md) covers notes, historical views, verified back
 | Crate | Responsibility |
 | --- | --- |
 | [revium-core](crates/revium-core) | File offsets, virtual addresses, checked ranges, and ambiguity |
-| [revium-analysis](crates/revium-analysis) | ELF metadata, symbols, ASCII candidates, and bounded linear disassembly |
+| [revium-analysis](crates/revium-analysis) | ELF and PE projections, symbols, strings, listings, blocks and references |
 | [revium-project](crates/revium-project) | Snapshot identity, transactional imports, annotations, and recovery |
-| [revium-cli](crates/revium-cli) | Commands, reader subprocess, output, and resource limits |
+| [revium-cli](crates/revium-cli) | CLI, optional native workbench, reader subprocess and resource limits |
 
 ## Where Revium is heading
 
 | Milestone | Scope |
 | --- | --- |
 | **R1 · Available for development** | Offline inspection, persistent projects, and replay. The test suite covers Windows x86-64 and Ubuntu x86-64 under WSL2. macOS arm64 is unverified. |
-| **R2 · Next** | Function discovery, cross-references, control-flow graphs, PE32+ input, and the first [desktop workbench](docs/02-workbench.md) |
+| **R2 · Local development** | Bounded candidates, references, blocks, PE32+ input, edit history and the [desktop prototype](docs/16-r2.md) |
 | **R3–R5 · Planned** | [Native semantics and decompilation](docs/04-analysis.md), [plugins and MCP](docs/05-extensions.md), and a packaged preview |
 | **R6–R7 · Longer term** | Additional architectures, wider semantic coverage, stable project formats, and a maintained SDK |
 
@@ -117,6 +129,7 @@ The [project guide](docs/15-r1.md) covers notes, historical views, verified back
 cargo fmt --all -- --check
 cargo clippy --workspace --locked --all-targets -- -D warnings
 cargo test --workspace --locked --all-targets
+cargo test --workspace --locked --all-targets --features desktop
 ```
 
 The suite includes a deliberate interruption during a database write. It checks whether the previous snapshot and its notes survive, then compares the retry with a clean import. See the [acceptance cases](docs/09-review-cases.md) and [evaluation method](docs/07-evaluation.md).

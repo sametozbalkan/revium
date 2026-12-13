@@ -1,4 +1,6 @@
-//! Static, read-only projections over a single owned ELF fixture.
+//! Static, read-only projections over a single owned fixture.
+mod pe;
+pub mod structure;
 use anyhow::{Context, Result, bail, ensure};
 use iced_x86::{Decoder, DecoderOptions, Formatter, IntelFormatter};
 use object::read::elf::{FileHeader, ProgramHeader, SectionHeader, Sym};
@@ -17,7 +19,8 @@ pub struct Segment {
 
 pub struct Image<'a> {
     bytes: &'a [u8],
-    header: &'a Header,
+    header: Option<&'a Header>,
+    entry: Option<Va>,
     segments: Vec<Segment>,
 }
 
@@ -39,6 +42,9 @@ pub struct Row<'a> {
 impl<'a> Image<'a> {
     pub fn parse(bytes: &'a [u8]) -> Result<Self> {
         ensure!(bytes.len() <= MAX_BYTES, "input exceeds 64 MiB");
+        if bytes.starts_with(b"MZ") {
+            return Self::parse_pe(bytes);
+        }
         let header = Header::parse(bytes).context("expected ELF64")?;
         let le = header.endian().context("expected little-endian ELF64")?;
         ensure!(header.e_machine(le) == elf::EM_X86_64, "expected x86-64");
@@ -94,7 +100,8 @@ impl<'a> Image<'a> {
         ensure!(!segments.is_empty(), "no loadable segments");
         Ok(Self {
             bytes,
-            header,
+            header: Some(header),
+            entry: (header.e_entry(Le) != 0).then_some(Va(header.e_entry(Le))),
             segments,
         })
     }
@@ -106,8 +113,15 @@ impl<'a> Image<'a> {
         &self.segments
     }
     pub fn entry(&self) -> Option<Va> {
-        let entry = self.header.e_entry(Le);
-        (entry != 0).then_some(Va(entry))
+        self.entry
+    }
+
+    pub fn format(&self) -> &'static str {
+        if self.header.is_some() {
+            "ELF64"
+        } else {
+            "PE32+"
+        }
     }
 
     pub fn backing(&self, va: Va) -> Resolution<Backing> {
@@ -122,9 +136,30 @@ impl<'a> Image<'a> {
     /// section headers leave address mapping and the listing usable.
     pub fn symbols(&self, query: &str) -> Result<Vec<Symbol<'a>>> {
         ensure!(!query.is_empty(), "empty symbol query");
-        let sections = self.header.sections(Le, self.bytes)?;
-        ensure!(sections.len() <= 65536, "section budget exceeded");
         let mut results = Vec::new();
+        self.visit_symbols(|symbol, _| {
+            let name = symbol.name;
+            let leaf = name
+                .strip_suffix(query.as_bytes())
+                .is_some_and(|prefix| prefix.ends_with(b"::"));
+            if name == query.as_bytes() || (!query.contains("::") && leaf) {
+                ensure!(
+                    results.len() < 256,
+                    "too many matches, use a qualified name"
+                );
+                results.push(symbol);
+            }
+            Ok(())
+        })?;
+        Ok(results)
+    }
+
+    fn visit_symbols(&self, mut visit: impl FnMut(Symbol<'a>, bool) -> Result<()>) -> Result<()> {
+        let sections = self
+            .header
+            .context("unsupported: PE symbols are not indexed")?
+            .sections(Le, self.bytes)?;
+        ensure!(sections.len() <= 65536, "section budget exceeded");
         let mut remaining = 100_000usize;
         let mut available = false;
         for (kind, table) in [(elf::SHT_SYMTAB, "symtab"), (elf::SHT_DYNSYM, "dynsym")] {
@@ -169,27 +204,21 @@ impl<'a> Image<'a> {
                     .position(|b| *b == 0)
                     .context("missing terminator or name exceeds 4096 bytes")?;
                 let name = &raw[..end];
-                let leaf = name
-                    .strip_suffix(query.as_bytes())
-                    .is_some_and(|prefix| prefix.ends_with(b"::"));
-                if name == query.as_bytes() || (!query.contains("::") && leaf) {
-                    ensure!(
-                        results.len() < 256,
-                        "too many matches, use a qualified name"
-                    );
-                    results.push(Symbol {
+                visit(
+                    Symbol {
                         name,
                         va: Va(sym.st_value(Le)),
                         table,
-                    });
-                }
+                    },
+                    sym.st_type() == elf::STT_FUNC,
+                )?;
             }
         }
         ensure!(
             available,
             "unsupported: no section-backed symbol table available"
         );
-        Ok(results)
+        Ok(())
     }
 
     /// Short printable ASCII runs in file bytes. These are candidates, not references.
@@ -207,23 +236,7 @@ impl<'a> Image<'a> {
     /// Linear decoding is explicit and cannot cross a segment or a second mapping.
     pub fn listing(&self, start: Va, count: usize) -> Result<Vec<Row<'a>>> {
         ensure!((1..=64).contains(&count), "expected 1 to 64 instructions");
-        let Resolution::Unique((segment, Backing::File(file))) = resolve(
-            self.segments
-                .iter()
-                .filter_map(|s| s.mapping.backing(start).map(|b| (s, b))),
-        ) else {
-            bail!("listing requires one file-backed mapping");
-        };
-        ensure!(segment.executable, "mapping is not executable");
-        let map = &segment.mapping;
-        let mut end = map.va_start().0 + map.file_size();
-        for other in &self.segments {
-            let va = other.mapping.va_start().0;
-            if other.mapping.memory_size() != 0 && va > start.0 {
-                end = end.min(va);
-            }
-        }
-        let bytes = &self.bytes[file.0 as usize..][..(end - start.0) as usize];
+        let (file, bytes) = self.executable_bytes(start)?;
         let mut decoder = Decoder::with_ip(64, bytes, start.0, DecoderOptions::NONE);
         let mut formatter = IntelFormatter::new();
         let mut rows = Vec::new();
@@ -245,5 +258,26 @@ impl<'a> Image<'a> {
             });
         }
         Ok(rows)
+    }
+
+    fn executable_bytes(&self, start: Va) -> Result<(FileOffset, &'a [u8])> {
+        let Resolution::Unique((segment, Backing::File(file))) = resolve(
+            self.segments
+                .iter()
+                .filter_map(|s| s.mapping.backing(start).map(|b| (s, b))),
+        ) else {
+            bail!("listing requires one file-backed mapping");
+        };
+        ensure!(segment.executable, "mapping is not executable");
+        let map = &segment.mapping;
+        let mut end = map.va_start().0 + map.file_size();
+        for other in &self.segments {
+            let va = other.mapping.va_start().0;
+            if other.mapping.memory_size() != 0 && va > start.0 {
+                end = end.min(va);
+            }
+        }
+        let bytes = &self.bytes[file.0 as usize..][..(end - start.0) as usize];
+        Ok((file, bytes))
     }
 }

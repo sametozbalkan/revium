@@ -1,4 +1,4 @@
-//! Write a new A0 fixture or, with --stripped, the A1 listing fixture.
+//! Write a fresh passive fixture without replacing existing data.
 #[path = "../tests/support/mod.rs"]
 mod support;
 
@@ -12,9 +12,11 @@ fn main() -> std::io::Result<()> {
     let bytes = match (args.next(), args.next()) {
         (None, None) => support::specimen(),
         (Some(flag), None) if flag == "--stripped" => support::stripped_specimen(),
+        (Some(flag), None) if flag == "--preview-elf" => support::preview::elf_specimen(),
+        (Some(flag), None) if flag == "--preview-pe" => support::preview::pe_specimen(),
         _ => {
             return Err(std::io::Error::other(
-                "usage: make_fixture OUTPUT [--stripped]",
+                "usage: make_fixture OUTPUT [--stripped|--preview-elf|--preview-pe]",
             ));
         }
     };

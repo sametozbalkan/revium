@@ -1,3 +1,5 @@
+#[cfg(feature = "desktop")]
+mod desktop;
 mod input;
 mod render;
 mod worker;
@@ -13,7 +15,7 @@ use std::{
     path::PathBuf,
 };
 
-/// Inspect trusted ELF64 fixtures and maintain local Revium projects.
+/// Inspect trusted ELF64 and PE32+ fixtures and maintain local Revium projects.
 #[derive(Parser)]
 #[command(version)]
 struct Cli {
@@ -60,8 +62,48 @@ enum Action {
         #[arg(long)]
         snapshot: Option<String>,
     },
+    /// Create a verified v2 copy of a v1 project
+    Upgrade { destination: PathBuf },
+    /// Record a display edit against the expected snapshot and edit revision
+    Edit {
+        snapshot: String,
+        expected: i64,
+        #[arg(value_parser=parse_number)]
+        va: u64,
+        #[command(subcommand)]
+        change: Change,
+    },
+    /// Export the current snapshot's display history as JSON
+    Export { destination: PathBuf },
+    /// Apply a matching JSON display history without overwriting local decisions
+    Apply {
+        snapshot: String,
+        expected: i64,
+        source: PathBuf,
+    },
+    /// Open the current project in the desktop workbench
+    #[cfg(feature = "desktop")]
+    Workbench {
+        #[arg(long,value_parser=parse_number)]
+        start: Option<u64>,
+        #[arg(long)]
+        graph: bool,
+    },
     /// Copy a consistent project to a new path and verify before publication
     Backup { destination: PathBuf },
+}
+
+#[derive(Subcommand)]
+enum Change {
+    Rename {
+        name: String,
+    },
+    Annotate {
+        text: String,
+    },
+    /// Undo the last active rename or field annotation in this snapshot
+    Undo,
+    Select,
 }
 
 fn parse_number(raw: &str) -> Result<u64, String> {
@@ -110,6 +152,17 @@ fn run(cli: Cli, mut out: impl Write) -> Result<()> {
                 "Coverage  load map complete ({} segments). Symbols, strings and listing pending (on demand).",
                 view.manifest.loads.len()
             )?;
+            let journal = db.journal(&view)?;
+            writeln!(out, "Edit revision {}", journal.revision)?;
+            if let Some(va) = journal.selection {
+                writeln!(out, "Selection {va:#x}")?;
+            }
+            for (va, name) in journal.labels {
+                writeln!(out, "Label {va:#x}  {name}")?;
+            }
+            for (va, text) in journal.fields {
+                writeln!(out, "Field {va:#x}  {text}")?;
+            }
             db.notes(&view, |n| {
                 writeln!(
                     out,
@@ -121,6 +174,47 @@ fn run(cli: Cli, mut out: impl Write) -> Result<()> {
                 Ok(())
             })?;
         }
+        Action::Upgrade { destination } => {
+            Project::open(path)?.upgrade(&destination)?;
+            writeln!(out, "Verified v2 copy created")?;
+        }
+        Action::Edit {
+            snapshot,
+            expected,
+            va,
+            change,
+        } => {
+            use revium_project::Action as Edit;
+            let edit = match change {
+                Change::Rename { name } => Edit::Rename(name),
+                Change::Annotate { text } => Edit::Annotate(text),
+                Change::Select => Edit::Select,
+                Change::Undo => Edit::Undo,
+            };
+            let rev = Project::open(path)?.edit(&snapshot, expected, Va(va), edit)?;
+            writeln!(out, "Edit revision {rev}")?;
+        }
+        Action::Export { destination } => {
+            let db = Project::open(path)?;
+            let log = db.journal(&db.load(None)?)?;
+            let bytes = log.export()?;
+            let mut file = std::fs::File::create_new(destination)?;
+            file.write_all(&bytes)?;
+            file.sync_all()?;
+            writeln!(out, "Exported {} edits", log.revision)?;
+        }
+        Action::Apply {
+            snapshot,
+            expected,
+            source,
+        } => {
+            let data = input::read_bounded(&source, revium_project::MAX_EXCHANGE)?;
+            let report = Project::open(path)?.apply_exchange(&snapshot, expected, &data)?;
+            writeln!(out, "{}", serde_json::to_string(&report)?)?;
+            ensure!(report.accepted == report.input, "exchange rejected");
+        }
+        #[cfg(feature = "desktop")]
+        Action::Workbench { start, graph } => desktop::open(path, start, stats, graph)?,
         Action::History => Project::open(path)?.history(|rev, id| {
             writeln!(out, "Revision {rev}  Snapshot {id}")?;
             Ok(())

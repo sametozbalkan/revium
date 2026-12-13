@@ -1,0 +1,267 @@
+//! Entry-directed, bounded navigation. No scanning of unrelated bytes.
+use super::*;
+use iced_x86::{FlowControl, OpKind};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub enum Kind {
+    Call,
+    Jump,
+    Taken,
+    Next,
+    Data,
+    Unknown,
+}
+
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Edge {
+    pub from: u64,
+    pub to: Option<u64>,
+    pub kind: Kind,
+}
+
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Line {
+    pub va: u64,
+    pub file: u64,
+    pub bytes: Vec<u8>,
+    pub text: String,
+    pub owners: BTreeSet<u64>,
+}
+
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Block {
+    pub start: u64,
+    pub last: u64,
+    pub owners: BTreeSet<u64>,
+}
+
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Structure {
+    pub root: u64,
+    pub functions: BTreeMap<u64, Vec<String>>,
+    pub lines: BTreeMap<u64, Line>,
+    pub blocks: Vec<Block>,
+    pub data: BTreeMap<u64, Line>,
+    pub edges: Vec<Edge>,
+    pub gaps: BTreeMap<u64, String>,
+    pub symbols: String,
+}
+
+impl Structure {
+    // Both directions share one relation, including incomplete references.
+    pub fn incoming(&self, va: u64) -> impl Iterator<Item = &Edge> {
+        self.edges.iter().filter(move |e| e.to == Some(va))
+    }
+    pub fn outgoing(&self, va: u64) -> impl Iterator<Item = &Edge> {
+        self.edges.iter().filter(move |e| e.from == va)
+    }
+    pub fn unresolved(&self, e: &Edge) -> bool {
+        e.to.is_none_or(|va| match e.kind {
+            Kind::Data => !self.data.contains_key(&va),
+            _ => !self.lines.contains_key(&va),
+        })
+    }
+    fn split_blocks(&mut self) {
+        let mut leaders: BTreeSet<_> = self.functions.keys().copied().collect();
+        for edge in &self.edges {
+            if matches!(edge.kind, Kind::Taken | Kind::Jump) {
+                leaders.extend(edge.to);
+            }
+        }
+        let mut previous = None;
+        for (&va, line) in &self.lines {
+            let continues = previous.is_some_and(|last| {
+                let mut flow = self.outgoing(last).filter(|e| e.kind != Kind::Data);
+                flow.next()
+                    .is_some_and(|e| e.kind == Kind::Next && e.to == Some(va))
+                    && flow.next().is_none()
+            });
+            if continues
+                && !leaders.contains(&va)
+                && let Some(b) = self.blocks.last_mut()
+                && b.owners == line.owners
+            {
+                b.last = va;
+            } else {
+                self.blocks.push(Block {
+                    start: va,
+                    last: va,
+                    owners: line.owners.clone(),
+                });
+            }
+            previous = Some(va);
+        }
+    }
+}
+
+impl Image<'_> {
+    pub fn structure(&self, seed: Option<Va>) -> Result<Structure> {
+        let root = seed
+            .or_else(|| self.entry())
+            .context("no entry, supply --start")?
+            .0;
+        self.executable_bytes(Va(root))?;
+        let mut result = Structure {
+            root,
+            functions: BTreeMap::from([(root, vec![])]),
+            lines: BTreeMap::new(),
+            blocks: vec![],
+            data: BTreeMap::new(),
+            edges: vec![],
+            gaps: BTreeMap::new(),
+            symbols: String::new(),
+        };
+        let mut work = VecDeque::from([(root, root)]);
+        let mut seen = BTreeSet::new();
+        let mut ranges = BTreeMap::new();
+        let mut formatter = IntelFormatter::new();
+        while let Some((owner, va)) = work.pop_front() {
+            if !seen.insert((owner, va)) || result.gaps.contains_key(&va) {
+                continue;
+            }
+            ensure!(seen.len() <= 8192, "ownership budget exceeded");
+            if !result.lines.contains_key(&va) {
+                ensure!(
+                    result.lines.len() + result.gaps.len() < 2048,
+                    "structure budget exceeded, select a narrower start"
+                );
+                let before = result.edges.len();
+                match self.decode_line(va, &mut formatter) {
+                    Ok((line, edges)) => {
+                        result.lines.insert(va, line);
+                        result.edges.extend(edges);
+                        ranges.insert(va, before..result.edges.len());
+                    }
+                    Err(error) => {
+                        result.gaps.insert(va, error.to_string());
+                        continue;
+                    }
+                }
+            }
+            result.lines.get_mut(&va).unwrap().owners.insert(owner);
+            for edge in &result.edges[ranges[&va].clone()] {
+                let Some(target) = edge.to else { continue };
+                match edge.kind {
+                    Kind::Call => {
+                        result.functions.entry(target).or_default();
+                        work.push_back((target, target));
+                    }
+                    Kind::Data => {
+                        if let Some(line) = self.data_line(target) {
+                            result.data.insert(target, line);
+                        }
+                    }
+                    _ => work.push_back((owner, target)),
+                }
+            }
+        }
+        ensure!(!result.lines.is_empty(), "no valid instruction at start");
+        // Names decorate candidates. Results stay navigable without a symbol table.
+        let names = self.visit_symbols(|sym, is_func| {
+            if is_func
+                && let Some(labels) = result.functions.get_mut(&sym.va.0)
+                && labels.len() < 4
+            {
+                // A public definition can appear in both symtab and dynsym.
+                let name = sym.name[..sym.name.len().min(96)]
+                    .escape_ascii()
+                    .to_string();
+                if !labels.contains(&name) {
+                    labels.push(name);
+                }
+            }
+            Ok(())
+        });
+        result.symbols = match names {
+            Ok(()) => "ELF definitions".into(),
+            Err(e) => {
+                for labels in result.functions.values_mut() {
+                    labels.clear()
+                }
+                e.to_string()
+            }
+        };
+        result.split_blocks();
+        Ok(result)
+    }
+
+    fn data_line(&self, va: u64) -> Option<Line> {
+        let Resolution::Unique(Backing::File(file)) = self.backing(Va(va)) else {
+            return None;
+        };
+        let mut bytes = Vec::new();
+        for i in 0..16 {
+            let Some(at) = va.checked_add(i) else { break };
+            if self.backing(Va(at)) != Resolution::Unique(Backing::File(FileOffset(file.0 + i))) {
+                break;
+            }
+            bytes.push(self.bytes[(file.0 + i) as usize]);
+        }
+        let ascii: Vec<_> = bytes
+            .iter()
+            .copied()
+            .take_while(|b| (32..=126).contains(b))
+            .collect();
+        let text = if ascii.len() >= 4 {
+            bytes.truncate(ascii.len());
+            format!("{:?}", String::from_utf8_lossy(&ascii))
+        } else if let Some(word) = bytes.first_chunk::<4>() {
+            let value = u32::from_le_bytes(*word);
+            bytes.truncate(4);
+            format!("u32 LE  {value}  (unit unknown)")
+        } else {
+            "raw bytes".into()
+        };
+        Some(Line {
+            va,
+            file: file.0,
+            bytes,
+            text,
+            owners: BTreeSet::new(),
+        })
+    }
+
+    fn decode_line(&self, va: u64, formatter: &mut IntelFormatter) -> Result<(Line, Vec<Edge>)> {
+        let (file, source) = self.executable_bytes(Va(va))?;
+        let ins = Decoder::with_ip(64, source, va, DecoderOptions::NONE).decode();
+        ensure!(!ins.is_invalid(), "invalid or truncated instruction");
+        let mut text = String::new();
+        formatter.format(&ins, &mut text);
+        let mut edges = vec![];
+        let mut add = |kind, to| edges.push(Edge { from: va, to, kind });
+        if ins.is_ip_rel_memory_operand() {
+            add(Kind::Data, Some(ins.ip_rel_memory_address()))
+        }
+        let direct =
+            matches!(ins.op0_kind(), OpKind::NearBranch64).then(|| ins.near_branch_target());
+        let next = Some(ins.next_ip());
+        match ins.flow_control() {
+            FlowControl::Next => add(Kind::Next, next),
+            FlowControl::ConditionalBranch => {
+                add(Kind::Taken, direct);
+                add(Kind::Next, next)
+            }
+            FlowControl::UnconditionalBranch | FlowControl::IndirectBranch => {
+                add(Kind::Jump, direct)
+            }
+            FlowControl::Call | FlowControl::IndirectCall => {
+                add(Kind::Call, direct);
+                add(Kind::Next, next)
+            }
+            FlowControl::Return => (),
+            _ => add(Kind::Unknown, None),
+        }
+        Ok((
+            Line {
+                va,
+                file: file.0,
+                bytes: source[..ins.len()].to_vec(),
+                text,
+                owners: BTreeSet::new(),
+            },
+            edges,
+        ))
+    }
+}

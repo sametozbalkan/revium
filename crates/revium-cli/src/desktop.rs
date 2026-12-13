@@ -1,0 +1,883 @@
+//! Native project viewer. Only the initial projection crosses the worker boundary.
+use super::{Query, worker};
+use anyhow::Result;
+use eframe::egui::*;
+use revium_analysis::structure::{Kind, Line, Structure};
+use revium_core::Va;
+use revium_project::{Action, Journal, Project, Snapshot};
+use std::path::Path;
+
+const INK: Color32 = Color32::from_rgb(16, 25, 37);
+const PANEL: Color32 = Color32::from_rgb(23, 36, 52);
+const ACTIVE: Color32 = Color32::from_rgb(32, 61, 78);
+const TEAL: Color32 = Color32::from_rgb(72, 216, 197);
+const GOLD: Color32 = Color32::from_rgb(239, 184, 102);
+const PAPER: Color32 = Color32::from_rgb(223, 235, 245);
+const MUTED: Color32 = Color32::from_rgb(140, 166, 189);
+
+fn mono(s: impl Into<String>, color: Color32) -> RichText {
+    RichText::new(s).monospace().color(color)
+}
+fn caption(ui: &mut Ui, s: impl Into<String>) {
+    ui.add_space(8.);
+    ui.label(RichText::new(s).size(11.).strong().color(MUTED));
+    ui.add_space(3.);
+}
+fn frame(color: Color32) -> Frame {
+    Frame::new()
+        .fill(color)
+        .inner_margin(Margin::symmetric(16, 12))
+}
+
+pub fn open(path: &Path, start: Option<u64>, stats: bool, diagram: bool) -> Result<()> {
+    let db = Project::open(path)?;
+    let view = db.load(None)?;
+    let log = db.journal(&view)?;
+    let raw = worker::run(
+        &view.bytes,
+        Some(Query::Structure { start, json: true }),
+        stats,
+    )?;
+    let graph: Structure = serde_json::from_slice(&raw)?;
+    let name = path
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    let mut app = Workbench::new(name, db, view, log, graph);
+    app.diagram = diagram;
+    let icon =
+        eframe::icon_data::from_png_bytes(include_bytes!("../../../docs/assets/revium.png"))?;
+    let native = eframe::NativeOptions {
+        viewport: ViewportBuilder::default()
+            .with_inner_size([1250., 780.])
+            .with_min_inner_size([980., 610.])
+            .with_icon(icon),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "Revium",
+        native,
+        Box::new(move |cc| {
+            theme(&cc.egui_ctx);
+            Ok(Box::new(app))
+        }),
+    )
+    .map_err(|e| anyhow::anyhow!("{e}"))
+}
+
+fn theme(ctx: &Context) {
+    let mut v = Visuals::dark();
+    v.override_text_color = Some(PAPER);
+    v.panel_fill = PANEL;
+    v.extreme_bg_color = INK;
+    v.selection.bg_fill = ACTIVE;
+    v.hyperlink_color = TEAL;
+    v.widgets.inactive.bg_fill = ACTIVE;
+    v.widgets.inactive.weak_bg_fill = ACTIVE;
+    v.widgets.hovered.bg_fill = ACTIVE;
+    v.widgets.hovered.weak_bg_fill = ACTIVE;
+    v.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, TEAL);
+    v.widgets.active.bg_stroke = Stroke::new(1.0_f32, TEAL);
+    ctx.set_visuals(v);
+    ctx.style_mut(|s| {
+        s.spacing.item_spacing = vec2(8., 5.);
+        s.spacing.button_padding = vec2(9., 5.);
+        s.text_styles
+            .insert(TextStyle::Monospace, FontId::monospace(14.));
+        s.text_styles
+            .insert(TextStyle::Body, FontId::proportional(14.));
+    });
+}
+
+struct Workbench {
+    name: String,
+    db: Project,
+    view: Snapshot,
+    log: Journal,
+    graph: Structure,
+    selected: u64,
+    back: Vec<u64>,
+    forward: Vec<u64>,
+    search: String,
+    diagram: bool,
+    scroll: bool,
+    editor: String,
+    field: String,
+    error: String,
+}
+
+impl Workbench {
+    fn new(name: String, db: Project, view: Snapshot, log: Journal, graph: Structure) -> Self {
+        let selected = log
+            .selection
+            .filter(|v| graph.lines.contains_key(v) || graph.data.contains_key(v))
+            .unwrap_or(graph.root);
+        let mut app = Self {
+            name,
+            db,
+            view,
+            log,
+            graph,
+            selected,
+            back: vec![],
+            forward: vec![],
+            search: String::new(),
+            diagram: false,
+            scroll: true,
+            editor: String::new(),
+            field: String::new(),
+            error: String::new(),
+        };
+        if app.log.selection.is_some_and(|v| v != selected) {
+            app.error = "Saved address outside this view. Showing the start.".into();
+        }
+        app.refresh();
+        app
+    }
+    fn refresh(&mut self) {
+        if !self.graph.lines.contains_key(&self.selected) {
+            self.diagram = false;
+        }
+        self.editor = self
+            .log
+            .labels
+            .get(&self.selected)
+            .cloned()
+            .unwrap_or_default();
+        self.field = self
+            .log
+            .fields
+            .get(&self.selected)
+            .cloned()
+            .unwrap_or_default();
+        self.scroll = true;
+    }
+    fn go(&mut self, va: u64) {
+        if va != self.selected
+            && (self.graph.lines.contains_key(&va) || self.graph.data.contains_key(&va))
+        {
+            self.back.push(self.selected);
+            self.forward.clear();
+            self.selected = va;
+            self.refresh();
+        }
+    }
+    fn history(&mut self, forward: bool) {
+        let (src, dst) = if forward {
+            (&mut self.forward, &mut self.back)
+        } else {
+            (&mut self.back, &mut self.forward)
+        };
+        if let Some(va) = src.pop() {
+            dst.push(self.selected);
+            self.selected = va;
+            self.refresh();
+        }
+    }
+    fn save(&mut self, action: Action) {
+        match self
+            .db
+            .edit(&self.view.id, self.log.revision, Va(self.selected), action)
+            .and_then(|_| self.db.journal(&self.view))
+        {
+            Ok(log) => {
+                self.log = log;
+                self.error.clear();
+                self.refresh();
+            }
+            Err(e) => self.error = e.to_string(),
+        }
+    }
+    fn line(&self, va: u64) -> Option<&Line> {
+        self.graph
+            .lines
+            .get(&va)
+            .or_else(|| self.graph.data.get(&va))
+    }
+    fn name_at(&self, va: u64) -> String {
+        self.log
+            .labels
+            .get(&va)
+            .or_else(|| self.graph.functions.get(&va)?.first())
+            .cloned()
+            .unwrap_or_else(|| format!("sub_{va:x}"))
+    }
+    fn index(&self) -> Vec<(u64, String)> {
+        let needle = self.search.trim().to_lowercase();
+        self.graph
+            .functions
+            .keys()
+            .map(|&va| (va, self.name_at(va)))
+            .chain(
+                self.graph.data.iter().map(|(&va, line)| {
+                    (va, self.log.labels.get(&va).unwrap_or(&line.text).clone())
+                }),
+            )
+            .filter(|(va, s)| {
+                format!(
+                    "{va:#x} {s} {} {}",
+                    self.line(*va).map_or("", |l| l.text.as_str()),
+                    self.log.fields.get(va).map_or("", String::as_str)
+                )
+                .to_lowercase()
+                .contains(&needle)
+            })
+            .collect()
+    }
+    fn keys(&mut self, ctx: &Context) {
+        if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::P)) {
+            ctx.memory_mut(|m| m.request_focus(Id::new("search")));
+            return;
+        }
+        if ctx.wants_keyboard_input() {
+            return;
+        }
+        let hit = |k| ctx.input(|i| i.key_pressed(k));
+        if hit(Key::ArrowLeft) {
+            self.history(false)
+        }
+        if hit(Key::ArrowRight) {
+            self.history(true)
+        }
+        if hit(Key::G) {
+            self.diagram = !self.diagram;
+            self.scroll = true;
+        }
+        if hit(Key::ArrowDown) || hit(Key::ArrowUp) {
+            let order = self
+                .graph
+                .lines
+                .keys()
+                .chain(self.graph.data.keys())
+                .copied();
+            let mut order = order.collect::<std::collections::BTreeSet<_>>().into_iter();
+            let next = if hit(Key::ArrowDown) {
+                order.find(|&v| v > self.selected)
+            } else {
+                order.rev().find(|&v| v < self.selected)
+            };
+            if let Some(va) = next {
+                self.go(va)
+            }
+        }
+        if hit(Key::Enter) || hit(Key::X) {
+            let va = if hit(Key::X) {
+                self.graph
+                    .incoming(self.selected)
+                    .min_by_key(|e| e.kind == Kind::Next)
+                    .map(|e| e.from)
+            } else {
+                self.graph
+                    .outgoing(self.selected)
+                    .find(|e| !self.graph.unresolved(e))
+                    .and_then(|e| e.to)
+            };
+            if let Some(va) = va {
+                self.go(va)
+            }
+        }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Z)) && self.log.can_undo() {
+            self.save(Action::Undo)
+        }
+    }
+
+    fn outline(&mut self, ui: &mut Ui) {
+        ui.heading("Outline");
+        ui.add_space(6.);
+        let response = ui.add(
+            TextEdit::singleline(&mut self.search)
+                .id(Id::new("search"))
+                .hint_text("Find name or VA    Ctrl+P")
+                .desired_width(f32::INFINITY),
+        );
+        let list = self.index();
+        if response.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+            let direct = u64::from_str_radix(self.search.trim().trim_start_matches("0x"), 16)
+                .ok()
+                .filter(|&v| self.line(v).is_some());
+            if let Some(va) = direct.or_else(|| list.first().map(|v| v.0)) {
+                self.go(va)
+            }
+        }
+        ScrollArea::vertical().id_salt("index").show(ui, |ui| {
+            for (is_fn, title) in [(true, "FUNCTION CANDIDATES"), (false, "REFERENCED DATA")] {
+                caption(ui, title);
+                let mut count = 0;
+                for (va, label) in &list {
+                    if self.graph.functions.contains_key(va) != is_fn {
+                        continue;
+                    }
+                    count += 1;
+                    let active = self.selected == *va;
+                    let label = label.replace("  (unit unknown)", "");
+                    let text = mono(&label, if active { TEAL } else { PAPER });
+                    if ui
+                        .add_sized(
+                            [ui.available_width(), 27.],
+                            Button::selectable(active, text).truncate(),
+                        )
+                        .on_hover_text(format!("{va:#x}   {label}"))
+                        .clicked()
+                    {
+                        self.go(*va)
+                    }
+                }
+                if count == 0 {
+                    ui.colored_label(MUTED, "No matches");
+                }
+            }
+            ui.add_space(16.);
+            ui.separator();
+            caption(ui, "COVERAGE");
+            ui.label(format!(
+                "{} blocks   /   {} instructions",
+                self.graph.blocks.len(),
+                self.graph.lines.len()
+            ));
+            ui.colored_label(MUTED, &self.graph.symbols);
+            ui.colored_label(MUTED, format!("Start  {:#x}", self.graph.root));
+            for (addr, reason) in &self.graph.gaps {
+                ui.colored_label(GOLD, format!("{addr:#x}  {reason}"));
+            }
+        });
+    }
+
+    fn evidence(&mut self, ui: &mut Ui) {
+        ScrollArea::vertical().id_salt("evidence").show(ui, |ui| {
+            let va = self.selected;
+            ui.heading("Evidence");
+            let line = self.line(va).unwrap();
+            ui.add_space(6.);
+            ui.label(mono(format!("VA    {va:#x}"), TEAL));
+            ui.label(mono(format!("FILE  {:#x}", line.file), MUTED));
+            ui.label(mono(&line.text, PAPER));
+            if let Some(labels) = self.graph.functions.get(&va) {
+                for s in labels {
+                    ui.label(format!("Symbol   {s}"));
+                }
+            }
+            let mut jump = None;
+            if !line.owners.is_empty() {
+                caption(
+                    ui,
+                    if line.owners.len() > 1 {
+                        "SHARED BY"
+                    } else {
+                        "OWNER"
+                    },
+                );
+                for &owner in &line.owners {
+                    if ui.link(self.name_at(owner)).clicked() {
+                        jump = Some(owner)
+                    }
+                }
+            }
+            for incoming in [true, false] {
+                caption(ui, if incoming { "INCOMING" } else { "OUTGOING" });
+                let mut any = false;
+                for e in &self.graph.edges {
+                    if if incoming {
+                        e.to != Some(va)
+                    } else {
+                        e.from != va
+                    } {
+                        continue;
+                    }
+                    any = true;
+                    let other = if incoming { Some(e.from) } else { e.to };
+                    let text = format!(
+                        "{:<7} {}",
+                        format!("{:?}", e.kind),
+                        other.map_or("?".into(), |v| format!("{v:#x}"))
+                    );
+                    if self.graph.unresolved(e) {
+                        ui.label(mono(format!("{text}  unresolved"), GOLD));
+                    } else if ui.link(mono(text, TEAL)).clicked() {
+                        jump = other
+                    }
+                }
+                if !any {
+                    ui.colored_label(MUTED, "None in this view");
+                }
+            }
+            if let Some(va) = jump {
+                self.go(va)
+            }
+            ui.add_space(8.);
+            ui.separator();
+            caption(ui, "DISPLAY NAME");
+            ui.add(
+                TextEdit::singleline(&mut self.editor)
+                    .hint_text("Local label")
+                    .desired_width(f32::INFINITY),
+            );
+            if ui
+                .add_enabled(!self.editor.trim().is_empty(), Button::new("Rename"))
+                .clicked()
+            {
+                self.save(Action::Rename(self.editor.clone()))
+            }
+            caption(ui, "FIELD ANNOTATION");
+            ui.add(
+                TextEdit::singleline(&mut self.field)
+                    .hint_text("Record an observation")
+                    .desired_width(f32::INFINITY),
+            );
+            ui.horizontal(|ui| {
+                if ui
+                    .add_enabled(!self.field.trim().is_empty(), Button::new("Annotate"))
+                    .clicked()
+                {
+                    self.save(Action::Annotate(self.field.clone()))
+                }
+                if ui
+                    .add_enabled(self.log.can_undo(), Button::new("Undo last"))
+                    .clicked()
+                {
+                    self.save(Action::Undo)
+                }
+            });
+        });
+    }
+
+    fn listing(&mut self, ui: &mut Ui) {
+        let mut jump = None;
+        let lines: Vec<_> = self
+            .graph
+            .lines
+            .values()
+            .chain(self.graph.data.values())
+            .collect();
+        let mut scroll = ScrollArea::both()
+            .id_salt("listing")
+            .auto_shrink([false, false]);
+        if self.scroll
+            && let Some(i) = lines.iter().position(|l| l.va == self.selected)
+        {
+            let limit = (lines.len() as f32 * 32. - ui.available_height()).max(0.);
+            scroll = scroll.vertical_scroll_offset(
+                (i as f32 * 32. - ui.available_height() / 2.).clamp(0., limit),
+            );
+        }
+        let width = ui.available_width().max(645.);
+        scroll.show_rows(ui, 27., lines.len(), |ui, range| {
+            for &line in &lines[range] {
+                let va = line.va;
+                let active = va == self.selected;
+                let (rect, r) = ui.allocate_exact_size(vec2(width, 27.), Sense::click());
+                let p = ui.painter();
+                if active || r.hovered() {
+                    p.rect_filled(rect, 3., if active { ACTIVE } else { PANEL });
+                }
+                let draw = |x, t: &str, color| {
+                    p.text(
+                        rect.left_center() + vec2(x, 0.),
+                        Align2::LEFT_CENTER,
+                        t,
+                        FontId::monospace(14.),
+                        color,
+                    );
+                };
+                let unresolved = self.graph.outgoing(va).any(|e| self.graph.unresolved(e));
+                let color = if line.owners.len() > 1 {
+                    GOLD
+                } else if self.graph.functions.contains_key(&va) || line.owners.is_empty() {
+                    TEAL
+                } else {
+                    MUTED
+                };
+                p.line_segment(
+                    [
+                        rect.left_top() + vec2(2., 2.),
+                        rect.left_bottom() + vec2(2., -2.),
+                    ],
+                    Stroke::new(if active { 4.0_f32 } else { 2.0_f32 }, color),
+                );
+                draw(
+                    14.,
+                    &format!("{va:010x}"),
+                    if active { TEAL } else { MUTED },
+                );
+                draw(120., &line.text, PAPER);
+                let label = if unresolved {
+                    "? unresolved".into()
+                } else if self.graph.functions.contains_key(&va) {
+                    self.name_at(va)
+                } else if let Some(v) = self
+                    .graph
+                    .outgoing(va)
+                    .find(|e| e.kind == Kind::Data)
+                    .and_then(|e| self.graph.data.get(&e.to?))
+                {
+                    v.text.clone()
+                } else {
+                    self.log.fields.get(&va).cloned().unwrap_or_default()
+                };
+                if !label.is_empty() {
+                    draw(
+                        (width - 240.).max(130. + line.text.len() as f32 * 8.5),
+                        &label,
+                        if unresolved { GOLD } else { TEAL },
+                    );
+                }
+                if r.clicked() {
+                    jump = Some(va)
+                }
+            }
+        });
+        if let Some(va) = jump {
+            self.go(va)
+        }
+    }
+
+    fn diagram(&mut self, ui: &mut Ui) {
+        // Each route connects the terminating instruction to a block leader.
+        let mut jump = None;
+        let blocks = &self.graph.blocks;
+        let mut scroll = ScrollArea::both()
+            .id_salt("graph")
+            .auto_shrink([false, false]);
+        if self.scroll
+            && let Some(i) = blocks
+                .iter()
+                .position(|b| (b.start..=b.last).contains(&self.selected))
+        {
+            let limit = (blocks.len() as f32 * 84. - ui.available_height()).max(0.);
+            scroll = scroll.vertical_scroll_offset(
+                (i as f32 * 84. - ui.available_height() / 2.).clamp(0., limit),
+            );
+        }
+        scroll.show(ui, |ui| {
+            let origin = ui.cursor().min;
+            let w = ui.available_width().max(465.);
+            ui.set_min_size(vec2(w, blocks.len() as f32 * 84.));
+            let node = |i: usize| {
+                Rect::from_min_size(origin + vec2(6., i as f32 * 84. + 4.), vec2(w - 127., 66.))
+            };
+            for (i, b) in blocks.iter().enumerate() {
+                let rect = node(i);
+                let active = (b.start..=b.last).contains(&self.selected);
+                let r = ui.interact(rect, ui.id().with(i), Sense::click());
+                if r.clicked() {
+                    jump = Some(b.start)
+                }
+                let p = ui.painter();
+                let end = &self.graph.lines[&b.last];
+                let incomplete = self
+                    .graph
+                    .outgoing(b.last)
+                    .any(|e| self.graph.unresolved(e));
+                let color = if incomplete {
+                    GOLD
+                } else if active {
+                    TEAL
+                } else {
+                    MUTED
+                };
+                p.rect_filled(rect, 5., if active || r.hovered() { ACTIVE } else { PANEL });
+                p.rect_stroke(rect, 5., Stroke::new(1.0_f32, color), StrokeKind::Inside);
+                let label = b
+                    .owners
+                    .iter()
+                    .map(|&v| self.name_at(v))
+                    .collect::<Vec<_>>()
+                    .join(" + ");
+                let inside = p.with_clip_rect(p.clip_rect().intersect(rect.shrink(4.)));
+                let desc = format!("{:#x}   {}", b.start, label);
+                inside.text(
+                    rect.left_top() + vec2(12., 9.),
+                    Align2::LEFT_TOP,
+                    &desc,
+                    FontId::monospace(14.),
+                    color,
+                );
+                inside.text(
+                    rect.left_top() + vec2(12., 35.),
+                    Align2::LEFT_TOP,
+                    format!(
+                        "{}   {}",
+                        end.text,
+                        if incomplete { "? unresolved" } else { "" }
+                    ),
+                    FontId::monospace(14.),
+                    PAPER,
+                );
+                r.on_hover_text(desc);
+                for (j, e) in self
+                    .graph
+                    .outgoing(b.last)
+                    .filter(|e| e.kind != Kind::Data)
+                    .enumerate()
+                {
+                    let Some(dst) =
+                        e.to.and_then(|v| blocks.binary_search_by_key(&v, |b| b.start).ok())
+                    else {
+                        continue;
+                    };
+                    let a = rect.right_center() + vec2(0., -16. + j as f32 * 16.);
+                    let z = node(dst).right_center() + vec2(0., 21.);
+                    let x = a.x + 61. + ((i * 2 + j) % 5) as f32 * 10.;
+                    let c = if e.kind == Kind::Next { MUTED } else { TEAL };
+                    let stroke = Stroke::new(1.5_f32, c);
+                    p.line_segment([a, pos2(x, a.y)], stroke);
+                    p.line_segment([pos2(x, a.y), pos2(x, z.y)], stroke);
+                    p.arrow(pos2(x, z.y), z - pos2(x, z.y), stroke);
+                    p.text(
+                        a + vec2(5., -2.),
+                        Align2::LEFT_BOTTOM,
+                        format!("{:?}", e.kind),
+                        FontId::monospace(11.),
+                        c,
+                    );
+                }
+            }
+        });
+        if let Some(va) = jump {
+            self.go(va)
+        }
+    }
+}
+
+impl eframe::App for Workbench {
+    fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
+        self.draw(ctx);
+    }
+}
+
+impl Workbench {
+    fn draw(&mut self, ctx: &Context) {
+        self.keys(ctx);
+        TopBottomPanel::top("title")
+            .frame(frame(INK))
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Revium").strong().size(23.).color(TEAL));
+                    ui.separator();
+                    ui.label(&self.name);
+                    ui.label(mono(
+                        if self.view.bytes.starts_with(b"MZ") {
+                            "PE32+  /  x86-64"
+                        } else {
+                            "ELF64  /  x86-64"
+                        },
+                        MUTED,
+                    ));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.label(mono(
+                            format!(
+                                "{} unresolved",
+                                self.graph
+                                    .edges
+                                    .iter()
+                                    .filter(|e| self.graph.unresolved(e))
+                                    .count()
+                            ),
+                            GOLD,
+                        ));
+                        ui.separator();
+                        ui.label(mono("OFFLINE", TEAL));
+                    });
+                });
+            });
+        TopBottomPanel::bottom("status").frame(frame(ACTIVE)).show(ctx,|ui|{
+            ui.horizontal(|ui|{
+                ui.label(mono(format!("{}   rev {}",&self.view.id[..12],self.log.revision),TEAL));
+                if self.error.is_empty(){
+                    ui.label("Up / Down  Move      Left / Right  History      Enter  Follow      X  Incoming      G  Graph      Ctrl+Z  Undo");
+                }else{ui.colored_label(GOLD,&self.error);}
+            });
+        });
+        SidePanel::left("outline")
+            .default_width(222.)
+            .width_range(170.0..=320.)
+            .frame(frame(PANEL))
+            .show(ctx, |ui| self.outline(ui));
+        SidePanel::right("details")
+            .default_width(278.)
+            .width_range(230.0..=380.)
+            .frame(frame(PANEL))
+            .show(ctx, |ui| self.evidence(ui));
+        CentralPanel::default().frame(frame(INK)).show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                if ui.selectable_label(!self.diagram, "Listing").clicked() {
+                    self.diagram = false;
+                    self.scroll = true
+                }
+                if ui.selectable_label(self.diagram, "Flow graph").clicked() {
+                    self.diagram = true;
+                    self.scroll = true
+                }
+                if ui
+                    .add_enabled(!self.back.is_empty(), Button::new("Back"))
+                    .clicked()
+                {
+                    self.history(false)
+                }
+                if ui
+                    .add_enabled(!self.forward.is_empty(), Button::new("Forward"))
+                    .clicked()
+                {
+                    self.history(true)
+                }
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if ui.button("Save location").clicked() {
+                        self.save(Action::Select)
+                    }
+                });
+            });
+            ui.add_space(7.);
+            ui.separator();
+            let height = (ui.available_height() - 120.).max(100.);
+            ui.allocate_ui(vec2(ui.available_width(), height), |ui| {
+                ui.set_max_height(height);
+                if self.diagram {
+                    self.diagram(ui)
+                } else {
+                    self.listing(ui)
+                }
+            });
+            self.scroll = false;
+            ui.separator();
+            let line = self.line(self.selected).unwrap();
+            caption(
+                ui,
+                format!(
+                    "FILE  {:#x}      /      {} SELECTED BYTES",
+                    line.file,
+                    line.bytes.len()
+                ),
+            );
+            let file = line.file as usize;
+            let begin = file
+                .saturating_sub(6)
+                .min(self.view.bytes.len().saturating_sub(32));
+            let end = (begin + 32).min(self.view.bytes.len());
+            let selected = file..file + line.bytes.len();
+            for (row, bytes) in self.view.bytes[begin..end].chunks(16).enumerate() {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 2.;
+                    let addr = begin + row * 16;
+                    ui.label(mono(format!("{addr:06x}  "), MUTED));
+                    for (i, b) in bytes.iter().enumerate() {
+                        let active = selected.contains(&(addr + i));
+                        let t = mono(format!(" {b:02X}"), if active { TEAL } else { MUTED });
+                        ui.label(if active {
+                            t.background_color(ACTIVE)
+                        } else {
+                            t
+                        });
+                    }
+                    if ui.available_width() > 145. {
+                        let ascii: String = bytes
+                            .iter()
+                            .map(|&v| {
+                                if v.is_ascii_graphic() {
+                                    v as char
+                                } else {
+                                    '·'
+                                }
+                            })
+                            .collect();
+                        ui.label(mono(format!("  {ascii}"), PAPER));
+                    }
+                });
+            }
+        });
+    }
+}
+#[cfg(test)]
+#[allow(dead_code)]
+#[path = "../../revium-analysis/tests/support/mod.rs"]
+mod support;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use revium_analysis::Image;
+    use revium_project::{Load, Manifest};
+
+    fn frame_input(ctx: &Context, app: &mut Workbench, events: Vec<Event>) {
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1250., 780.))),
+            events,
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| app.draw(ctx));
+    }
+    fn key(ctx: &Context, app: &mut Workbench, key: Key) {
+        let events = [true, false]
+            .into_iter()
+            .map(|pressed| Event::Key {
+                key,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            })
+            .collect();
+        frame_input(ctx, app, events);
+    }
+    #[test]
+    fn keyboard_trace_history_graph_and_saved_selection() -> Result<()> {
+        for bytes in [
+            support::preview::pe_specimen(),
+            support::preview::elf_specimen(),
+        ] {
+            let dir = tempfile::tempdir()?;
+            let path = dir.path().join("preview.revium");
+            let image = Image::parse(&bytes)?;
+            let graph = image.structure(None)?;
+            let base = graph.root;
+            let loads = image
+                .segments()
+                .iter()
+                .map(|s| Load {
+                    offset: s.mapping.file_start().0,
+                    va: s.mapping.va_start().0,
+                    stored: s.mapping.file_size(),
+                    mapped: s.mapping.memory_size(),
+                    executable: s.executable,
+                })
+                .collect();
+            let manifest = Manifest::new(&bytes, Some(base), loads);
+            Project::import(&path, &bytes, &manifest)?;
+            let db = Project::open(&path)?;
+            let view = db.load(None)?;
+            let mut app = Workbench::new("Preview".into(), db, view, Journal::default(), graph);
+            let ctx = Context::default();
+            theme(&ctx);
+            frame_input(&ctx, &mut app, vec![]);
+            app.search = "preview".into();
+            let index = app.index();
+            assert_eq!(index.len(), 1);
+            app.go(index[0].0);
+            key(&ctx, &mut app, Key::X);
+            assert_eq!(app.selected, base + 16);
+            key(&ctx, &mut app, Key::X);
+            assert_eq!(app.selected, base);
+            key(&ctx, &mut app, Key::ArrowLeft);
+            assert_eq!(app.selected, base + 16);
+            key(&ctx, &mut app, Key::ArrowRight);
+            key(&ctx, &mut app, Key::Enter);
+            assert_eq!(app.selected, base + 16);
+            key(&ctx, &mut app, Key::G);
+            assert!(app.diagram);
+            app.save(Action::Rename("draw_preview".into()));
+            app.go(base + 4104);
+            app.save(Action::Annotate("unknown units".into()));
+            app.save(Action::Undo);
+            assert!(app.error.is_empty());
+            assert_eq!(app.graph, image.structure(None)?);
+            drop(app);
+            let db = Project::open(&path)?;
+            let view = db.load(None)?;
+            let log = db.journal(&view)?;
+            let restored = Workbench::new("Preview".into(), db, view, log, image.structure(None)?);
+            assert_eq!(restored.selected, base + 4104);
+            assert_eq!(restored.name_at(base + 16), "draw_preview");
+            assert!(restored.field.is_empty());
+        }
+        Ok(())
+    }
+}

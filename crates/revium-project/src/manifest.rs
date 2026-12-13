@@ -5,6 +5,14 @@ use sha2::{Digest, Sha256};
 
 pub const MAX_ARTIFACT: usize = 64 * 1024 * 1024;
 const RECIPE: &str = "revium/elf64-le-x86_64/load-map/1";
+const PE_RECIPE: &str = "revium/pe32plus-x86_64/preferred-map/1";
+fn recipe(bytes: &[u8]) -> &'static str {
+    if bytes.starts_with(b"MZ") {
+        PE_RECIPE
+    } else {
+        RECIPE
+    }
+}
 const MAX_MANIFEST: usize = 256 * 1024;
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -44,7 +52,7 @@ pub struct Manifest {
 impl Manifest {
     pub fn new(bytes: &[u8], entry: Option<u64>, loads: Vec<Load>) -> Self {
         Self {
-            recipe: RECIPE.into(),
+            recipe: recipe(bytes).into(),
             artifact: format!("{:x}", Sha256::digest(bytes)),
             size: bytes.len() as u64,
             entry,
@@ -60,7 +68,7 @@ impl Manifest {
     }
 
     pub(crate) fn validate(&self, bytes: &[u8]) -> Result<()> {
-        ensure!(self.recipe == RECIPE, "unsupported analysis recipe");
+        ensure!(self.recipe == recipe(bytes), "unsupported analysis recipe");
         ensure!(
             (1..=MAX_ARTIFACT).contains(&bytes.len()) && self.size == bytes.len() as u64,
             "artifact length mismatch"

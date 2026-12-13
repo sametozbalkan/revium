@@ -1,0 +1,93 @@
+//! Inert display examples. Both formats have the same instruction offsets.
+use super::{put16, put32, put64, specimen};
+
+// +0 calls draw, +5 can skip to the shared tail, +7 returns.
+// +16 takes the address of Preview, +23 reads 40, +29 joins the tail.
+// +32 is an unresolved indirect jump. Padding is deliberately unreachable.
+const DEMO: &[u8] = &[
+    0xe8, 11, 0, 0, 0, 0x75, 25, 0xc3, 0, 0, 0, 0, 0, 0, 0, 0, 0x48, 0x8d, 0x0d, 0xe9, 0x0f, 0, 0,
+    0x8b, 0x05, 0xeb, 0x0f, 0, 0, 0xeb, 1, 0, 0xff, 0xe0,
+];
+
+pub fn elf_specimen() -> Vec<u8> {
+    let mut b = specimen();
+    let sh = b.len();
+    let start = 0x1100;
+    let va = 0x3ff100;
+    b.resize(start + DEMO.len(), 0);
+    put64(&mut b, 24, va);
+    put16(&mut b, 56, 2);
+    put16(&mut b, 60, 6);
+    b.copy_within(64..120, 120);
+    put32(&mut b, 68, 5);
+    for (offset, value) in [
+        (72, start as u64),
+        (80, va),
+        (88, va),
+        (96, DEMO.len() as u64),
+        (104, DEMO.len() as u64),
+    ] {
+        put64(&mut b, offset, value);
+    }
+    // Append an allocated executable section and bind the existing names to it.
+    put32(&mut b, sh + 4, 1);
+    put64(&mut b, sh + 8, 6);
+    put64(&mut b, sh + 16, va);
+    put64(&mut b, sh + 24, start as u64);
+    put64(&mut b, sh + 32, DEMO.len() as u64);
+    put64(&mut b, sh + 48, 1);
+    for (sym, offset, len) in [(0x128 + 24, 16, 15), (0x128 + 48, 0, 8)] {
+        b[sym + 4] = 0x12;
+        put16(&mut b, sym + 6, 5);
+        put64(&mut b, sym + 8, va + offset);
+        put64(&mut b, sym + 16, len);
+    }
+    b[start..].copy_from_slice(DEMO);
+    b
+}
+
+pub fn pe_specimen() -> Vec<u8> {
+    let mut b = vec![0u8; 0x600];
+    b[0..2].copy_from_slice(b"MZ");
+    put32(&mut b, 0x3c, 0x80);
+    b[0x80..0x84].copy_from_slice(b"PE\0\0");
+    put16(&mut b, 0x84, 0x8664);
+    put16(&mut b, 0x86, 2);
+    put16(&mut b, 0x94, 240);
+    put16(&mut b, 0x96, 0x0022);
+    put16(&mut b, 0x98, 0x020b);
+    put32(&mut b, 0x9c, 0x200);
+    put32(&mut b, 0xa0, 0x200);
+    put32(&mut b, 0xa8, 0x1000);
+    put32(&mut b, 0xac, 0x1000);
+    put64(&mut b, 0xb0, 0x1_4000_0000);
+    put32(&mut b, 0xb8, 0x1000);
+    put32(&mut b, 0xbc, 0x200);
+    put16(&mut b, 0xc0, 6);
+    put16(&mut b, 0xc8, 6);
+    put32(&mut b, 0xd0, 0x3000);
+    put32(&mut b, 0xd4, 0x200);
+    put16(&mut b, 0xdc, 3);
+    put64(&mut b, 0xe0, 0x10_0000);
+    put64(&mut b, 0xe8, 0x1000);
+    put64(&mut b, 0xf0, 0x10_0000);
+    put64(&mut b, 0xf8, 0x1000);
+    put32(&mut b, 0x104, 16);
+    b[0x188..0x190].copy_from_slice(b".text\0\0\0");
+    put32(&mut b, 0x190, 0x200);
+    put32(&mut b, 0x194, 0x1000);
+    put32(&mut b, 0x198, 0x200);
+    put32(&mut b, 0x19c, 0x200);
+    put32(&mut b, 0x1ac, 0x6000_0020);
+    b[0x1b0..0x1b8].copy_from_slice(b".rdata\0\0");
+    put32(&mut b, 0x1b8, 0x220);
+    put32(&mut b, 0x1bc, 0x2000);
+    put32(&mut b, 0x1c0, 0x200);
+    put32(&mut b, 0x1c4, 0x400);
+    put32(&mut b, 0x1d4, 0x4000_0040);
+    b[0x400..0x408].copy_from_slice(b"Preview\0");
+    put32(&mut b, 0x408, 40);
+    // The .rdata tail has no file bytes. VirtualSize exceeds SizeOfRawData.
+    b[0x200..0x200 + DEMO.len()].copy_from_slice(DEMO);
+    b
+}

@@ -175,3 +175,56 @@ fn over_budget_input_preserves_published_snapshot() {
     assert_eq!(snapshot(&show(&db)), A0);
     assert_eq!(ok(&[arg(&db), "history"]).lines().count(), 1);
 }
+#[test]
+fn structure_and_display_history_survive_independent_reconstruction() {
+    let dir = tempfile::tempdir().unwrap();
+    for (sample, root, format) in [
+        (support::preview::elf_specimen(), 0x3ff100u64, "ELF64"),
+        (support::preview::pe_specimen(), 0x140001000, "PE32+"),
+    ] {
+        let file = dir.path().join(format);
+        fs::write(&file, sample).unwrap();
+        assert!(ok(&[arg(&file), "info"]).contains(format));
+        let db = file.with_extension("revium");
+        let copy = file.with_extension("copy");
+        let json = file.with_extension("json");
+        let id = import(&file, &db);
+        assert_eq!(id, import(&file, &copy));
+        let view = ok(&[arg(&file), "structure", "--json"]);
+        let draw = format!("{:#x}", root + 16);
+        let field = format!("{:#x}", root + 4104);
+        let output = run(&[
+            arg(&db),
+            "--stats",
+            "edit",
+            &id,
+            "0",
+            &draw,
+            "rename",
+            "render_preview",
+        ]);
+        assert!(output.status.success() && output.stderr.is_empty());
+        ok(&[
+            arg(&db),
+            "edit",
+            &id,
+            "1",
+            &field,
+            "annotate",
+            "unit unconfirmed",
+        ]);
+        rejected(&[arg(&db), "edit", &id, "1", &field, "undo"]);
+        ok(&[arg(&db), "edit", &id, "2", &field, "undo"]);
+        ok(&[arg(&db), "export", arg(&json)]);
+        rejected(&[arg(&db), "export", arg(&json)]);
+        let result = ok(&[arg(&copy), "apply", &id, "0", arg(&json)]);
+        assert!(result.contains("\"appended\":3"));
+        assert_eq!(show(&db), show(&copy));
+        let shown = show(&copy);
+        assert!(shown.contains("render_preview") && !shown.contains("unit unconfirmed"));
+        assert!(shown.contains(&format!("Selection {field}")));
+        assert_eq!(view, ok(&[arg(&copy), "inspect", "structure", "--json"]));
+        assert!(ok(&[arg(&copy), "replay"]).contains("Replay matched"));
+        assert!(ok(&[arg(&copy), "verify"]).contains("Verified 1"));
+    }
+}

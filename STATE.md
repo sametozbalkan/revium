@@ -2,7 +2,7 @@
 
 **Last updated — 14 December 2026, Europe/Istanbul.**
 **Implementation authorized on 13 December 2026 following R0.**
-**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2 has not started.**
+**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2 is implemented locally for two small structural navigation cases.**
 
 ## Current mandate
 
@@ -13,9 +13,9 @@ The objective is an independent, general-purpose reverse engineering platform. T
 | Rust-centered, open-source, modular, cross-platform, mandatory MCP and plugin support | User requirements |
 | One program on a clean host, offline and independent of external RE suites or models | Primary acceptance workflow |
 | Version comparison | Major optional module with [V1–V3](docs/12-comparison.md), eligible after R2. No core dependency |
-| Initial scope | Proposed ELF64 and PE32+ x86-64 inputs on Windows x86-64, Linux x86-64 and macOS arm64 hosts. Host support and input coverage are separate |
+| Initial scope | Bounded ELF64 and PE32+ x86-64 inputs on Windows x86-64, Linux x86-64 and macOS arm64 hosts. Host support and input coverage are separate |
 | Later tracks | AArch64, Mach-O, richer native semantics, third-party providers and separately reviewed runtime context |
-| Still open | Name clearance, exact libraries, target coverage, UI stack, isolation, user evidence, budget and hardware access |
+| Still open | Name clearance, exact libraries, target coverage, long-term UI stack, isolation, user evidence, budget and hardware access |
 
 ## Evidence and completed work
 
@@ -36,4 +36,13 @@ Windows 11 x86-64 and Ubuntu 26.04 x86-64 under WSL2 passed 29 tests per profile
 
 The initial source branch is `prod` at [sametozbalkan/revium](https://github.com/sametozbalkan/revium). The project adopted [Apache-2.0](LICENSE) on 14 December 2026. All workspace packages inherit this license. The README uses the selected turquoise monogram. Private inputs, local project copies and compiled outputs remain outside Git.
 
-**Next milestone.** R2 structural analysis and the first interactive workbench. Keep comparison optional. When a native Apple Silicon host becomes available, reproduce the outstanding R1 host checks using the recorded commands.
+## R2 handoff
+
+The user authorized publication of **only** the Apache-2.0 change. Public `prod` is at `dc043be`. Keep R2 local on `r2` unless instructed otherwise. The [R2 record](docs/16-r2.md) contains runnable examples, evidence and boundaries. No GPT sub-agents were used. Ember contributed a fixture draft and journal tests. Neon reviewed persistence and failure cases.
+
+- Two synthetic x86-64 programs, symbol-rich ELF and stripped PE, exercise E2 and P04–P06. Each yields two function candidates, five blocks, nine resolved links and one explicit unknown. Incremental display edits preserve the immutable analysis.
+- The optional `desktop` feature provides an egui workbench with synchronized listing, graph, references, byte evidence, search, keyboard history and editing. CLI and GUI share the worker. Existing v1 projects need an explicit verified v2 copy for the edit journal. JSON history exchange is limited to one snapshot's display events.
+- A verified Windows → Ubuntu/WSL2 → Windows round trip passed in both formats. Native Windows and WSLg frames were inspected. WSLg logged graphics driver warnings. Hardware acceleration, standalone Linux, macOS, packaged distribution, large-image coverage and user studies remain unverified.
+- Windows and Ubuntu each passed 43 desktop debug and 42 CLI release tests. An independent GCC shared object retained the same structure after removal of private symbols. The public display names now deduplicate matching ELF tables.
+
+**Next task.** Measure graph layout and navigation under wider branching, then review the R3 semantic gate. Keep comparison optional. When a native Apple Silicon host becomes available, reproduce the outstanding R1 host checks using the recorded commands.

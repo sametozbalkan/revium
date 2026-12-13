@@ -1,5 +1,7 @@
 # The Revium workbench
 
+The [R2 native prototype](16-r2.md) implements the outline, listing, graph, references, byte evidence and display journal. The remaining interaction design below is a longer-term target.
+
 ## First session on one program
 
 An analyst opens an owned media-player executable without its source. They want to understand where the preview interval comes from and leave a useful note for tomorrow. This example is hypothetical.

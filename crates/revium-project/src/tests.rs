@@ -174,3 +174,181 @@ fn reject_invalid_or_mismatched_manifest_before_file_creation() -> Result<()> {
     assert!(!db.exists());
     Ok(())
 }
+fn fixture() -> Result<(tempfile::TempDir, std::path::PathBuf, String)> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("local.db");
+    let id = seed(&path)?;
+    Ok((dir, path, id))
+}
+
+#[test]
+fn stale_writer_is_rejected_across_two_handles() -> anyhow::Result<()> {
+    let (_dir, path, id) = fixture()?;
+    let mut writer_a = Project::open(&path)?;
+    let mut writer_b = Project::open(&path)?;
+
+    let initial = writer_a.journal(&writer_a.load(None)?)?.revision;
+    assert_eq!(
+        writer_a.edit(
+            &id,
+            initial,
+            Va(0x4001),
+            Action::Rename("first".to_string())
+        )?,
+        initial + 1
+    );
+    assert!(
+        writer_b
+            .edit(
+                &id,
+                initial,
+                Va(0x4001),
+                Action::Rename("stale".to_string())
+            )
+            .is_err()
+    );
+
+    let journal = writer_b.journal(&writer_b.load(None)?)?;
+    assert_eq!(journal.revision, initial + 1);
+    assert_eq!(
+        journal.labels.get(&0x4001).map(String::as_str),
+        Some("first")
+    );
+    assert_eq!(
+        writer_b.edit(
+            &id,
+            journal.revision,
+            Va(0x4001),
+            Action::Annotate("note".to_string())
+        )?,
+        initial + 2
+    );
+    Ok(())
+}
+
+#[test]
+fn undo_survives_backup_reopen_and_stops_at_beginning() -> anyhow::Result<()> {
+    let (dir, path, id) = fixture()?;
+    let mut db = Project::open(&path)?;
+
+    let rev = db.journal(&db.load(None)?)?.revision;
+    let rev = db.edit(&id, rev, Va(0x4001), Action::Rename("renamed".to_string()))?;
+    let rev = db.edit(&id, rev, Va(0x4001), Action::Annotate("note".to_string()))?;
+
+    let backup = dir.path().join("backup.sqlite");
+    db.backup(&backup)?;
+
+    let mut db = Project::open(&backup)?;
+    assert_eq!(db.verify()?, 1);
+
+    let journal = db.journal(&db.load(None)?)?;
+    assert_eq!(journal.revision, rev);
+    assert_eq!(
+        journal.labels.get(&0x4001).map(String::as_str),
+        Some("renamed")
+    );
+    assert_eq!(
+        journal.fields.get(&0x4001).map(String::as_str),
+        Some("note")
+    );
+
+    let rev = db.edit(&id, journal.revision, Va(0x4001), Action::Undo)?;
+    let journal = db.journal(&db.load(None)?)?;
+    assert_eq!(journal.revision, rev);
+    assert_eq!(
+        journal.labels.get(&0x4001).map(String::as_str),
+        Some("renamed")
+    );
+    assert!(journal.fields.is_empty());
+
+    let rev = db.edit(&id, journal.revision, Va(0x4001), Action::Undo)?;
+    let journal = db.journal(&db.load(None)?)?;
+    assert_eq!(journal.revision, rev);
+    assert!(journal.labels.is_empty());
+    assert!(journal.fields.is_empty());
+
+    assert!(
+        db.edit(&id, journal.revision, Va(0x4001), Action::Undo)
+            .is_err()
+    );
+    let after = db.journal(&db.load(None)?)?;
+    assert_eq!(after.revision, journal.revision);
+    assert!(after.labels.is_empty());
+    assert!(after.fields.is_empty());
+    Ok(())
+}
+
+#[test]
+fn upgrade_preserves_original_history_even_after_undo() -> Result<()> {
+    let (dir, path, id) = fixture()?;
+    connect(&path)?.execute_batch("DROP TABLE edit; PRAGMA user_version=1;")?;
+    let old = fs::read(&path)?;
+    let dest = dir.path().join("v2.db");
+    let mut p = Project::open(&path)?;
+    assert!(p.edit(&id, 0, Va(0x4001), Action::Select).is_err());
+    assert!(p.upgrade(&path).is_err());
+    assert!(Project::import(&path, b"MZ", &example(b"MZ")).is_err());
+    p.upgrade(&dest)?;
+    let mut upgraded = Project::open(&dest)?;
+    upgraded.edit(&id, 0, Va(0x4001), Action::Rename("draw".into()))?;
+    upgraded.edit(&id, 1, Va(0x4002), Action::Undo)?;
+    assert_original(&dest, &id)?;
+    assert_eq!(fs::read(&path)?, old);
+    Ok(())
+}
+
+#[test]
+fn exchange_checks_prefix_schema_and_unsupported_fields_atomically() -> Result<()> {
+    let (_dir, path, id) = fixture()?;
+    let (_other_dir, other, _) = fixture()?;
+    let mut db = Project::open(&path)?;
+    let mut dst = Project::open(&other)?;
+    db.edit(&id, 0, Va(0x4000), Action::Rename("draw".into()))?;
+    db.edit(&id, 1, Va(0x4001), Action::Annotate("units unknown".into()))?;
+    db.edit(&id, 2, Va(0x4001), Action::Undo)?;
+    let bytes = db.journal(&db.load(None)?)?.export()?;
+    let mut bad: serde_json::Value = serde_json::from_slice(&bytes)?;
+    bad["records"][1]["extra"] = true.into();
+    let report = dst.apply_exchange(&id, 0, &serde_json::to_vec(&bad)?)?;
+    assert_eq!(
+        (
+            report.input,
+            report.accepted,
+            report.rejected,
+            report.unsupported
+        ),
+        (3, 0, 2, 1)
+    );
+    assert!(report.reasons[0].contains("extra"));
+    bad["schema"] = "future".into();
+    assert!(
+        dst.apply_exchange(&id, 0, &serde_json::to_vec(&bad)?)
+            .is_err()
+    );
+    assert_eq!(dst.apply_exchange(&id, 0, &bytes)?.appended, 3);
+    assert_eq!(dst.apply_exchange(&id, 3, &bytes)?.appended, 0);
+    let log = dst.journal(&dst.load(None)?)?;
+    assert_eq!(log.selection, Some(0x4001));
+    assert_eq!(log.export()?, bytes);
+    dst.edit(&id, 3, Va(0x4000), Action::Rename("mine".into()))?;
+    db.edit(&id, 3, Va(0x4000), Action::Rename("theirs".into()))?;
+    let conflict = db.journal(&db.load(None)?)?.export()?;
+    assert_eq!(dst.apply_exchange(&id, 4, &conflict)?.rejected, 4);
+    assert_eq!(dst.journal(&dst.load(None)?)?.labels[&0x4000], "mine");
+    Ok(())
+}
+
+#[test]
+fn invalid_edits_and_broken_revision_sequence_fail_closed() -> Result<()> {
+    let (_dir, path, id) = fixture()?;
+    let mut db = Project::open(&path)?;
+    assert!(
+        db.edit(&id, 0, Va(0x4000), Action::Rename("bad\nname".into()))
+            .is_err()
+    );
+    assert!(db.edit(&id, 0, Va(0x4005), Action::Select).is_err());
+    db.edit(&id, 0, Va(0x4001), Action::Select)?;
+    db.0.execute_batch("UPDATE edit SET revision=3")?;
+    assert!(db.verify().is_err());
+    Ok(())
+}

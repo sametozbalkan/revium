@@ -17,6 +17,11 @@ serde_json.workspace = true
 anyhow.workspace = true
 clap = { version = "4.6", features = ["derive"] }
 
+eframe = { version = "0.33.3", optional = true, default-features = false, features = ["glow", "default_fonts", "x11", "wayland"] }
+
+[features]
+desktop = ["dep:eframe"]
+
 [[bin]]
 name = "revium"
 path = "src/main.rs"
