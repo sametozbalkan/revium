@@ -1,0 +1,54 @@
+# The Revium workbench
+
+## First session on one program
+
+An analyst opens an owned media-player executable without its source. They want to understand where the preview interval comes from and leave a useful note for tomorrow. This example is hypothetical.
+
+1. **Orient.** Inspect format, architecture, mapped ranges, entry metadata, symbols and analysis progress. Unsupported regions remain visible. Opening a file never runs it.
+2. **Navigate.** Search for the preview label, follow a reference into the listing and inspect the surrounding function and callers. Show when a name comes from a symbol, a heuristic or an analyst. An incomplete reference scan must never look like an empty result.
+3. **Understand.** Select a read in the listing. Highlight the corresponding bytes and data field. Open the graph and, for covered expressions, inspect pseudocode linked to those instructions. Explain why the field was interpreted as a little-endian integer.
+4. **Challenge.** The field contains 40. A value alone cannot establish milliseconds. Keep the unit unknown unless independent evidence supports it. Let the analyst propose a type, inspect its effect and undo the change without destroying the original observation.
+5. **Retain.** Rename the routine, attach a note and bookmark the field. Save, close and reopen at the same selection. Export chosen records and their origin without sending the input file.
+
+### Proposed workspace
+
+```text
+Player    ELF64 · x86-64     Analysis  Partial     Offline    MCP  Off
+Search symbols, addresses, strings and notes                      Ctrl+P
+
+Outline           Listing | Graph | Pseudocode       Evidence
+  Overview        Select preview interval            Field read
+  Functions       Selected instruction               Value      40
+  Strings         ↳ Mapped data field                Encoding   u32 LE
+  Imports                                            Unit       Unknown
+  Types           Hex | Data | References            Origin     Inferred
+  Bookmarks       Selected bytes and incoming uses   Show basis
+
+Back    Forward    Rename    Add note    Undo        Pending work  2
+```
+
+A selection contains a pinned snapshot, revision, entity and optional qualified span. Navigation history, saved tabs, bookmarks and MCP citations resolve the same coordinates. If an object is missing, show why and offer manual reselection. Links cannot start jobs, launch programs or import paths.
+
+## Interaction decisions
+
+**Reading.** Put the listing in the center, a collapsible outline on the left and a contextual evidence panel on the right. A second build temporarily splits the center. Keep hex, references, control flow and later pseudocode synchronized by selection, with a pin for independent navigation. Display file offsets and virtual addresses with explicit space labels. Use virtual rows and stable anchors so analysis arriving in the background cannot displace the line being read.
+
+**Editing.** Search and navigation must be keyboard accessible. Provide command search, familiar back/forward, jump to symbol or qualified address, rename, comment and “show why”. Keep draft proposals separate from saved decisions. Preview affected fields, stale inputs and conflicts before applying. A rejected proposal should remain rejected for the same evidence and become eligible again only after a material change. No bulk acceptance of ambiguous candidates.
+
+**Accessibility.** Pair color with text and shapes. Support adjustable density, font size, high contrast, reduced motion, platform shortcuts, screen-reader labels and a table alternative to every graph. Test an entire review with the mouse unplugged, then with a screen reader on each claimed desktop. Localize interface strings independently from stable machine identifiers. Include long Unicode labels and right-to-left text in layout tests.
+
+**Trust.** Show whether a result was observed, inferred, imported or asserted. Display producer, limitations, evidence and conflicting interpretations before any confidence score. Keep model prose visually separate. Distinguish cached results from fresh execution. Show what an external client can read and allow immediate revocation.
+
+
+## Additional workspaces
+
+- **Headless and batch.** Use the same fields, diagnostics and selection identifiers from the CLI. Distinguish the job exit state from coverage of each requested answer.
+- **Extension results.** Present provider findings alongside native facts with provenance and a way to hide the provider. A missing plugin must never prevent project opening.
+- **Compare versions.** Open the [optional comparison workspace](12-comparison.md) explicitly. It pins two selections and adds a review queue without changing ordinary navigation.
+- **Runtime context.** A future debugging workspace must distinguish a recorded observation from an inference about the binary. Opening an ordinary project stays passive.
+
+## Interoperability and exit
+
+Trial a versioned Ghidra names and comments export. Bind each record to the artifact digest and address space. Preview unmapped, conflicting and unsupported records. Round-trip Unicode and duplicate names, preserve unknown fields where safe and report conversion loss. Never modify the originating project. A user can take their own notes and references away in a documented format.
+
+The first-session acceptance test is [P10](09-review-cases.md). Completing it requires no external engine, model, version pair or optional plugin.

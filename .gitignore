@@ -1,0 +1,55 @@
+# Rust builds and local tools. Keep Cargo.lock for reproducible CLI builds.
+target/
+**/*.rs.bk
+*.profraw
+*.profdata
+/coverage/
+/dist/
+
+# Projects, backups and transaction files may contain the entire input.
+*.revium
+*.revium-*
+*.revium.bak
+*.revium.backup
+.revium-stage-*
+*.sqlite
+*.sqlite3
+*.db
+*.sqlite-*
+*.sqlite3-*
+*.db-*
+
+# Local samples and analysis output. Commit fixture generators instead.
+/samples/
+/artifacts/
+/scratch/
+*.elf
+*.exe
+*.dll
+*.dylib
+*.so
+*.so.*
+*.pdb
+*.dmp
+*.core
+*.bin
+
+# Per-machine credentials, drafts, editors and OS metadata
+/.local/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.log
+.idea/
+.vscode/
+.vs/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini

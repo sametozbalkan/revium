@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 248" width="940" height="248" role="img" aria-labelledby="title desc">
+  <title id="title">Revium sample load map</title>
+  <desc id="desc">Sixteen bytes starting at file offset 0x100 are mapped at address 0x400100. The following sixteen bytes are zero-filled. The mapping ends before 0x400120.</desc>
+  <defs>
+    <pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse">
+      <rect width="10" height="10" fill="#1b2c41"/>
+      <path d="M-1 1L1 -1M0 10L10 0M9 11L11 9" fill="none" stroke="#36516d" stroke-width="2"/>
+    </pattern>
+  </defs>
+  <rect width="940" height="248" rx="16" fill="#0c121e"/>
+  <g font-family="ui-monospace,Consolas,monospace" font-size="16" fill="#b3c6d8">
+    <g stroke="#435068" stroke-dasharray="4 5" fill="none">
+      <path d="M181 65V193M515 65V193M849 128V193"/>
+    </g>
+    <text x="34" y="95" font-weight="bold" fill="#eff6ff">FILE</text>
+    <text x="34" y="170" font-weight="bold" fill="#eff6ff">MEMORY</text>
+    <text x="181" y="45" text-anchor="middle">0x100</text>
+    <text x="515" y="45" text-anchor="middle">0x110</text>
+    <rect x="181" y="63" width="334" height="46" rx="5" fill="#123a3b" stroke="#36dfbb"/>
+    <rect x="181" y="138" width="334" height="50" rx="5" fill="#39e5bf"/>
+    <rect x="515" y="138" width="334" height="50" rx="5" fill="url(#hatch)" stroke="#92abc4"/>
+    <text x="348" y="92" text-anchor="middle" fill="#7af6dc">16 stored bytes</text>
+    <path d="M348 109v26m-6 -7l6 7 6 -7" stroke="#39e5bf" stroke-width="2" fill="none"/>
+    <g text-anchor="middle">
+      <text x="348" y="169" font-weight="bold" fill="#092422">File-backed</text>
+      <text x="682" y="169" font-weight="bold" fill="#eff6ff">16 zero-filled bytes</text>
+      <text x="181" y="220">0x400100</text>
+      <text x="515" y="220">0x400110</text>
+      <text x="849" y="220">0x400120</text>
+    </g>
+  </g>
+</svg>

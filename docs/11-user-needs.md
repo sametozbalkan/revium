@@ -1,0 +1,35 @@
+# Public issue signals and product tests
+
+On 13 December 2026 a GitHub API sample requested the first 80 open entries per repository and removed pull requests. The resulting pool contained 211 issue entries across the nine repositories in the [source review](10-source-review.md). The table selects relevant reports from that pool. The sample favors recent entries and excludes many older reports. The TypeScript REA repository had its issue tracker disabled at inspection. That is missing evidence. It cannot establish satisfaction.
+
+Reports may concern older versions, local configurations or work already underway. No reported defect was independently reproduced. Counts are unsuitable for ranking products. Each row below defines a Revium test, not an assertion about the current behavior of another tool.
+
+| Signal | User need | Revium experiment and stage |
+|---|---|---|
+| Binary Ninja [#8722](https://github.com/Vector35/binaryninja-api/issues/8722) reports high memory use on a large database | Understand resource limits before starting a heavy task | R1 · Apply an explicit memory budget to the stress fixture, expose per-worker usage and stop gracefully without discarding the last committed view |
+| ReVa [#328](https://github.com/cyberkaida/reverse-engineering-assistant/issues/328) reports incomplete results after a headless timeout | Know whether a search actually covered the input | R1 · Interrupt a pass after one shard. The CLI must distinguish partial, empty, pending and unsupported. Restart and compare with a clean run |
+| ReVa [#153](https://github.com/cyberkaida/reverse-engineering-assistant/issues/153) describes qualified name resolution trouble | Navigate overloaded and namespaced symbols without guessing | R1 · Resolve identical leaf names in two scopes. Preserve raw and display names and return alternatives for an ambiguous lookup |
+| Ghidra [#10471](https://github.com/NationalSecurityAgency/ghidra/issues/10471) reports bulk import memory growth. BinSync [#424](https://github.com/binsync/binsync/issues/424) reports state surviving tab closure | Release resources predictably in long sessions | R1/R5 · Run 100 open and close cycles. Measure live handles, leases, jobs and resident memory after warm-up. Reopen each project immediately |
+| Ghidra [#10488](https://github.com/NationalSecurityAgency/ghidra/issues/10488) questions how automated signatures survive reanalysis | Understand who supplied a result and when it was superseded | R3 · Record a synthetic imported proposal and a human choice, then rerun inference. Show the conflict and preserve both histories |
+| BinSync [#429](https://github.com/binsync/binsync/issues/429) reports incomplete type synchronization. rev.ng [#477](https://github.com/revng/revng/issues/477) describes an import problem | Know exactly which records were transferred | R2 · Using the native project exchange format, compare input, accepted, rejected and unsupported counts. Preserve field-level reasons and reject unrecognized schema versions explicitly |
+| Binary Ninja [#8719](https://github.com/Vector35/binaryninja-api/issues/8719), [#8718](https://github.com/Vector35/binaryninja-api/issues/8718) and [#8717](https://github.com/Vector35/binaryninja-api/issues/8717) describe ID precision, view consistency and pagination concerns | Receive the same answer in every client | R4 · Round-trip identifiers above 2^53 through JavaScript. Compare pinned view metadata and concatenate pages containing blank rows, Unicode and long lines byte for byte |
+| Binary Ninja [#8749](https://github.com/Vector35/binaryninja-api/issues/8749) tracks single-function MCP performance | Avoid restarting expensive work when clients repeat a query | R4 · Request one uncached function concurrently from two permitted readers. Count backend executions and report time to first result. Cancel one reader and verify the other |
+| IDA SDK [#69](https://github.com/HexRaysSA/ida-sdk/issues/69) asks for better access to plugin logic from tests | Test a plugin without opening the desktop | R4 · Run the same provider against recorded inputs through the SDK harness and the application. Compare outputs and diagnostics |
+| Binary Ninja [#8747](https://github.com/Vector35/binaryninja-api/issues/8747) requests visible MCP status | Tell when analysis is exposed to another client | R5 · Show active grant scope, last request and expiry. Revoke it and verify the next call fails. Distinguish granted access from a live connection |
+| Rizin [#7397](https://github.com/rizinorg/rizin/issues/7397) requests class-list search and refresh | Navigate changing result sets without losing position | R5 · Filter a long symbol list while analysis finishes. Preserve selection by ID and display newly available rows on explicit refresh |
+
+## Priorities for a single program
+
+Resolve ambiguous symbols, preserve partial coverage and make project close reliable before expanding formats. Require the same structured answers in each client. A user must be able to return from pseudocode to bytes, distinguish a missing result from an unfinished pass and see which source supplied a type. Test these needs in the [P series](09-review-cases.md). The issue sample does not establish their relative frequency.
+
+## Separate question for version comparison
+
+The most uncomfortable possibility is that authoring a structured check costs more than the future reviews it saves. Measure this explicitly. For each task record one-time setup **S**, manual review time per later release **M**, assisted review time **A**, and maintenance per later release **U**. The first release count at which the investment is recovered is the ceiling of **S / (M − A − U)** when the denominator is positive. When it is zero or negative there is no time saving to recover setup.
+
+For example, with 90 seconds of setup, 45 seconds of manual review, 10 seconds of assisted review and 5 seconds of maintenance, the check pays back after three later releases. This is illustrative arithmetic. Real trials must also measure wrong decisions, context switching, rejected suggestions and changes in check validity.
+
+In V1 compare free-text notes, a check attached with one field selection, and the participant's existing workflow. In V2 replay C03 on at least three subsequent variants. If checks are too expensive, offer automatically captured evidence links with optional human confirmation of a predicate. If those links cost more than they save, narrow the [comparison module](12-comparison.md) to explicit on-demand review. Never turn generated prose into a verified check without an explicit rule.
+
+## A second product opportunity
+
+The issue sample also suggests a practical independent deliverable — a small cross-client conformance kit for binary analysis results. Publish data-only fixtures for wide IDs, pagination, missing coverage, conflicting origins and canceled jobs with a reference validator. Use the kit for Revium first. Invite other projects only after it catches real integration problems. Its value is measurable even if users retain their existing analysis engine.

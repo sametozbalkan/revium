@@ -1,0 +1,52 @@
+# The independent analysis engine
+
+The goal is a native engine that can justify its own output. A third-party decompiler may enrich a project. It must never be needed to open a project, inspect original bytes, review a decision or export user work.
+
+## Earn trust from the bottom up
+
+| Layer | First useful result | Failure to expose |
+|---|---|---|
+| Container and mapping | Identify an image, occupied file ranges, mapped memory and entry metadata | Truncation, ambiguous overlays, unsupported relocations and bytes without a file backing |
+| Symbols and debug | Raw and demangled names, source spans, ranges and origin | Mismatched or missing debug identity, multiple ranges, aliases and inline frames |
+| Listing | Byte-aligned instructions at explicitly supported starts with references to original bytes | Invalid instructions, gaps, mode ambiguity and unknown control transfers |
+| Structure | Candidate function boundaries, basic blocks, edges and data references | Conflicting boundaries, shared blocks, unresolved indirect edges and incomplete coverage |
+| Data and types | Referenced objects, use sites, inferred widths and type constraints | Overlap, incompatible observations, unknown aliasing and unsupported layouts |
+| Semantics | Small verified expression subset with explicit effects and source spans | Unsupported instructions, unknown memory effects and assumptions about calls |
+| Presentation | Structured pseudocode for the verified subset, linked to the listing | Lost structure, unresolved types and opaque operations |
+
+Try [object](https://github.com/gimli-rs/object) for container metadata and [iced-x86](https://github.com/icedland/iced/blob/master/src/rust/iced-x86/README.md) for x86 decoding. Compare low-level format access against the unified reader where information is lost. Evaluate [gimli](https://github.com/gimli-rs/gimli) for DWARF and [symbolic](https://github.com/getsentry/symbolic) for multi-format debug support. Record a dependency's maintenance status, license, unsafe boundaries, input limits and exact version before adoption. A candidate library's format list does not define Revium support.
+
+Start from symbol-backed ranges on owned fixtures. Retain original names, aliases and source identity. Associate local sidecars only after checking the applicable build or debug identifier and recording their digest. Never fetch source or symbols implicitly. Later, represent stripped function discovery as hypotheses with explicit coverage. A guessed start must remain distinguishable from a debug-backed start. A function may own multiple ranges, and a range can participate in multiple interpretations.
+
+## Native analysis path
+
+Separate the loader, instruction set, calling convention and program model. A file format maps regions. A decoder produces architecture-specific instructions. An ABI describes conventions for a given platform. A host OS has no implicit authority to decide an input's ABI.
+
+**R1 — Mapping and decoding.** Preserve exact bytes and mapping provenance. Treat virtual-only ranges as a distinct case. Keep disassembly separate from presentation syntax. Show available symbols, imports, exports, strings and relocations with their sources. An absent symbol table is a supported state for navigation.
+
+**R2 — Structure and navigation.** Combine supported entry metadata, verified ranges and observed direct targets into function candidates. Track the origin of every boundary. Preserve shared blocks, ambiguous code and data, and unresolved successors. Maintain separate incoming and outgoing indexes for control, call and data references. Resolve a selection to its containing ranges without assuming a unique function. Provide text and graph projections of the same records.
+
+**R2–R3 — Data and interpretation.** Give data objects ranges, width, encoding and source. Keep raw and interpreted values side by side. Support named types, signatures and comments as reversible overlays. Preserve conflicting imported types, inferred constraints and explicit choices. A display rename refreshes the index. A type used by inference creates a new derived result with the original still inspectable.
+
+**Independence gate.** Run an owned fixture on a clean host with no external analysis tools, comparison provider, debug sidecar or network. Repeat with verified symbols and explain which conclusions changed. Record the stripped result separately.
+
+## R3 — Native semantics and decompilation
+
+Keep the evidence model independent from the intermediate representation (IR). Imported summaries may lack executable semantics. The first native IR should represent bit widths, signed operations, endianness, memory reads and writes, flags, branches, calls, returns and explicit unknown effects. Preserve one-to-many source mappings throughout. Specify overflow, shifts, exceptional cases and undefined values before simplifying them.
+
+Build a small, versioned sequence of transformations.
+
+- **Instruction effects.** Translate only a declared subset needed by fixture functions. An opaque operation conservatively clobbers all potentially affected state or ends the supported region.
+- **Control flow and SSA.** Check edge consistency, dominance, definition use and join arity. Preserve incomplete edges and memory effects. Restrict optimizations when aliasing is unknown.
+- **Typed expressions.** Model inferred types as constraints with sources. Keep incompatible interpretations visible. A user override is a separate input that can be removed and recomputed.
+- **Structured output.** Prefer explicit branches when loops or conditionals cannot be recovered faithfully. Link every meaningful expression to its source spans, assumptions and producing pass. Offer an unsimplified view and show why a transformation was applied.
+
+When available, compare a narrow native lifter with imported Ghidra p-code on the same owned corpus as a secondary control. The independent reference evaluator determines the release gate. [Ghidra's p-code reference](https://ghidra.re/ghidra_docs/languages/html/pcoderef.html) provides a useful semantic vocabulary. An adapter reduces initial coverage work but brings a second runtime and version coupling. A native subset gives tighter control over traceability and unknown effects. Investigate LLVM-based lowering only after demonstrating that machine-specific effects and source attribution survive a round trip.
+
+Use generated, pure arithmetic and control-flow fixtures. Compare a reference evaluator with each IR stage across exhaustive small domains and seeded larger domains. Verify memory effects and termination bounds. Offline researchers can run their own known source fixtures in the test build. Opening a project never executes the supplied binary. Preserve every minimized mismatch. Track unsupported coverage separately so dropping a difficult case cannot improve the published result.
+
+## How to expand
+
+Prioritize the first missing capability that blocks repeated user tasks. A PE loader tests portability of mappings. AArch64 tests whether the IR encodes x86 assumptions. Mach-O slices test the artifact model. Rust generics, C++ templates, identical code folding, inlining and split debug files test many-to-many relationships. Each new provider needs a maintainer, declared coverage, malformed and valid fixtures, a performance ceiling, explanation examples and a retirement path.
+
+Longer-term research can connect compiler output to source optimizations, import user-produced execution profiles as time-scoped evidence, or compare two analyzers on the same input. Keep observed execution distinct from static possibility. Plan debugging as a separate workspace after reviewing its authority and host requirements. Version matching operates above these layers through the [comparison contract](12-comparison.md). No engine stage requires a comparison ID.

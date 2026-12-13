@@ -1,0 +1,54 @@
+# Evaluation protocol
+
+All thresholds are provisional engineering or pilot targets. No user study or comparison benchmark exists. [R1 checks](15-r1.md) cover synthetic fixtures, recovery, resource controls and Windows/Linux parity. macOS testing remains open. Register the corpus, exclusions, hardware, baselines, thresholds and analysis plan before running a comparison. Publish failures, unsupported cases and raw denominators. Revise targets with a dated rationale before the next run.
+
+## Evidence ladder
+
+1. Freeze the [P01–P10 expectations](09-review-cases.md) and specify controls for one program at a time. No pair data, saved third-party database or network service may be needed.
+2. Use redistributable owned sources in C and Rust, then C++. Record compiler, flags, artifact hashes and truth manifests. Include stripped and debug-rich inputs, multiple optimization levels, layout variation and incomplete metadata. Isolate truth from the analyzer.
+3. Separate development and evaluation by project family. Hold out an unrelated library and extend to a second held-out family before generalizing. Mark ambiguous ground truth explicitly. Measure ordinary outcomes separately from provider-assisted results.
+4. Ask experienced users to complete comparable tasks on fresh artifacts in Revium and their usual tool. Counterbalance tool order and include familiarization. Never require disclosure of private projects.
+
+## Platform experiments and exit criteria
+
+| Experiment | What to measure | Proposed gate |
+|---|---|---|
+| E0 · Define scope | R0 paper walkthrough, starting environments, reference workflows and truth access | Every P case has a known expected outcome or explicit ambiguity, a negative case and a planned measurement. No runtime claim |
+| E1 · Read and recover | P01–P03, coordinate checks, deterministic replay, resource cleanup and recovery | Zero invented file spans or lost committed edits. Three clean runs agree across supported hosts. Partial work is labeled |
+| E2 · Recover and navigate | P04–P06, direct reference and boundary precision and recall, coverage, edits and index updates | All labeled edges in the supported small fixtures resolve both ways. Unknowns stay explicit. Clean and incremental results agree. Publish counts by format and symbol availability |
+| E3 · Interpret | P07–P08, reference evaluator versus each semantic stage, source spans and unsupported effects | Zero known mismatches in the declared subset. Every displayed expression resolves to evidence or an explicit unknown. Report coverage against a fixed denominator |
+| E4 · Extend | P09, SDK usability, real client behavior, isolation and page consistency | Two providers, one independently authored from public docs, two actual MCP clients, identical authorized records and no forbidden reads |
+| E5 · Ship independently | P10 and all earlier cases on packaged hosts, with optional modules absent | Complete the offline task, undo, reopen and export on every claimed host. Verify keyboard and screen-reader paths, project recovery and isolation. Publish limits |
+
+For function and reference recovery, precision is correct reported items divided by all reported items. Recall is correct recovered items divided by all known eligible items. Report guessed, ambiguous and unscored items as separate counts. Freeze eligibility before evaluation. A result of 98 correct items among 100 proposed with 200 expected yields 98% precision and 49% recall. A narrow correct subset is not evidence of broad coverage.
+
+## Controls and fairness
+
+- Run [issue-derived tests](11-user-needs.md) at the assigned stage. Compare equivalent tasks with Ghidra, Rizin or an available licensed workflow. Use identical inputs, time budgets per tool and declared availability of symbols. Keep source-based controls where the user normally has source.
+- Measure preparation, analysis, navigation, annotation, verification, export and total time. Compare verified correct completions, wrong confident answers, unsupported regions, abandonment and ability to resume. Compare identical engine results across interfaces to isolate UX.
+- Seek at least six pilot participants and twelve matched tasks per participant. Report per-participant medians, raw counts and repeat use on a different program. A small pilot is directional. If no participants are available, mark user value unverified.
+- Compare MCP-assisted and unassisted results including time to verify citations, data disclosed and whether the evidence actually supports the answer. Keep external engines and models outside the clean-host baseline.
+- Run [V1–V3](12-comparison.md) independently. Matching precision, annotation transfer and cross-release savings cannot substitute for the platform gates.
+
+## Initial performance budgets
+
+Use a named reference machine with roughly eight CPU cores, 16 GiB RAM and local SSD. Record actual hardware, OS, available memory, power profile, build flags and thermal conditions. Choose a 20 MiB native artifact with recorded function and reference counts plus a 200 MiB stress case. File size alone does not predict analysis cost.
+
+| Measurement | Proposed budget on the reference workload | If missed |
+|---|---|---|
+| Cold open to first usable symbol or listing page, including import | p95 ≤2 s for 20 MiB | Profile hashing, startup and eager parsing before adding threads |
+| Warm navigation to a visible indexed row during background work | p95 ≤75 ms | Bound the query and virtualize rendering. Inspect lock contention |
+| Cancel to visible acknowledgement, then worker quiescence | p95 ≤100 ms, then ≤2 s | Separate UI scheduling and add smaller work units |
+| Warm name edit to refreshed indexed view | p95 ≤150 ms, zero decoding work | Audit invalidation dependencies |
+| Peak combined resident memory for one open project | ≤1 GiB on 20 MiB. Stress case must respect configured quotas or stop cleanly | Measure per-fact footprint, cache and worker overlap |
+| Provenance overhead | Compare compact and full trace. Aim for ≤2× peak memory versus facts-only mode | Retain dependency edges and reconstruct detailed traces on demand |
+| Component overhead on 100,000 typed rows | Warm elapsed time ≤3× equivalent native routine, including marshaling. Report cold startup separately | Batch and project columns, then reconsider the boundary |
+| MCP warm page of 25 records | p95 ≤200 ms excluding model time, within response cap | Profile serialization, authorization and index use |
+
+Use an optimized build. Run at least 30 independent launches and 100 warm interactions per configuration. Report median, p95 using nearest rank, worst case, sample size, failures, peak resident memory across processes, bytes written and cache state. Separate fresh-project, warm-project and true cold filesystem conditions. If the OS cache cannot be controlled, label the result accurately. For small samples retain every timing.
+
+## Stop rules
+
+A missing host, unsupported case or unknown result remains visible. An observed wrong semantic result cannot be counted as supported. Stop the affected release on a lost revision or permission violation. Profile missed budgets before selecting a different implementation. Report every scope reduction against the original corpus.
+
+For each run retain an experiment ID, hypothesis, commit, environment, corpus digest, recipe, raw observations, baseline, exclusions, result, uncertainty, decision and reproducer. Publish only material approved for redistribution. Link evidence from [STATE.md](../STATE.md). Never replace a failed run with a cleaner rerun.

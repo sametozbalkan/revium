@@ -1,0 +1,61 @@
+# Revium roadmap
+
+**Design baseline — 13 December 2026. Implementation authorized after R0.** This is a plan for one developer assisted by agents. The critical path is independent program comprehension on a single input. A version comparison, external analyzer or model must never be a prerequisite.
+
+**R1 status.** The user deferred macOS arm64 testing because no Mac is available. R0 and R1 are complete for the available development hosts. The original three-host target remains open for macOS. [R1 evidence and limits](docs/15-r1.md) record the distinction. R2 has not started.
+
+## Product milestones
+
+Each stage builds a usable capability and a falsifiable acceptance test. E0–E5 refer to the [evaluation protocol](docs/07-evaluation.md). P cases exercise the platform. C cases exercise the separate comparison module.
+
+| Stage | Effort | Deliverable | Exit evidence |
+|---|---:|---|---|
+| R0 · Specify the platform | 2–4 weeks | Single-program task sheets, target matrix, corpus and evidence contracts | E0. Freeze expected results, unsupported cases and baseline methods. Record access gaps |
+| R1 · Load and navigate | 5–9 weeks | Rust workspace, offline CLI, ELF64 x86-64 mapping, names, strings, byte-backed listing, durable project | E1. P01–P03. Replay, interruption and recovery tests on declared hosts |
+| R2 · Understand structure | 8–14 weeks | Function candidates, basic blocks, direct references, data, graph, annotations, PE32+ x86-64 and an early desktop slice | E2. P04–P06. Complete a stripped and a symbol-rich task with no optional providers |
+| R3 · Explain behavior | 10–18 weeks | Native instruction effects, SSA, data flow, scoped type recovery and pseudocode for a declared subset | E3. P07–P08. Reference agreement, source mappings and conservative handling of unsupported effects |
+| R4 · Extend and automate | 6–10 weeks | Local MCP, portable component host, SDK, two providers and CLI parity | E4. P09. Two real clients, an external author trial and enforced budgets |
+| R5 · Independent public preview | 7–12 weeks | Integrated desktop, packaged builds, recovery, accessible navigation and published coverage | E5. P10 plus all earlier gates, clean-machine trial and reviewed release controls |
+| R6 · Broaden the engine | Re-estimate after R5 | More semantic coverage, AArch64, Mach-O, richer debug and type information, additional providers | One new axis at a time with its own declared coverage, owner, corpus and regressions |
+| R7 · Sustainable 1.0 | Evidence-driven | Durable projects, maintained SDK and mature analysis on explicitly supported combinations | Two release candidates, two upgrade rehearsals, a second release operator, recurring independent users and a maintained external integration |
+
+**Planning estimate.** R0–R5 total 38–67 focused developer-weeks, or roughly 48–84 with 25% contingency. Assume about 25 engineering hours per week plus reviews and maintenance. This replaces the earlier comparison-led estimate. It explicitly budgets native semantics before preview. The ranges are hypotheses, not observed velocity. They exclude optional modules, external review queues, participant recruitment delays and hardware procurement. Re-estimate after each gate. Broad decompiler coverage is a multi-year undertaking.
+
+## First decisions and delivery order
+
+### R0 — Design work before implementation
+
+1. Write the [P01–P10 cases](docs/09-review-cases.md) as blind tasks and answer sheets. Start with one owned media-player example and an unrelated small library. Identify observable facts, ambiguous interpretations and the evidence that would settle each.
+2. Specify a corpus matrix with rich and stripped symbols, valid and malformed inputs, and a held-out family. Keep source truth separate from the input available to the analyst. Identify reference workflows and record missing environments.
+3. Decide coordinate, coverage, identity and revision contracts on paper. Walk a selection from file offset to reference to saved annotation. Test the design with comparison disabled and no network or external engine.
+4. Estimate maintenance, distribution and licensing costs. Record the first implementation brief in [STATE.md](STATE.md). See the [R0 record](docs/13-r0.md) for the paper baseline.
+
+### R1–R2 — Make the engine useful early
+
+Begin with a bounded reader and CLI on developer-owned fixtures. Make file-backed and zero-filled ranges distinguishable before any graph work. Enable stable queries, staged publication, migration recovery and interruption diagnostics. Keep the decoder replaceable. Test the same ELF artifact on Windows x86-64, Linux x86-64 and macOS arm64.
+
+Add PE32+ to expose assumptions in the mapping model. Demonstrate symbol-independent navigation, conflict-preserving annotations and round-trip export on a small declared subset. Prototype a dense keyboard-driven listing by R2 so analysts can challenge the underlying model early. A successful compile cannot establish packaged host support.
+
+### R3–R5 — Connect semantics, automation and desktop
+
+Advance from explicit instruction effects to a small verified expression language. Keep a listing fallback for every incomplete region. Compare alternative implementations against known source fixtures. Publish the limits. Do not delay interactive feedback until a complete decompiler exists.
+
+Define query shapes in R1 and exercise them from CLI and desktop before stabilizing the SDK. Deliver [MCP and plugins](docs/05-extensions.md) in R4. The public preview requires both, including operation with all optional modules disabled. Complete clean-install, privacy, migration and [host isolation](docs/06-security.md) checks on every advertised target. Publish precise combinations of host, input, architecture and analysis capability.
+
+## Modules with independent schedules
+
+| Track | Earliest dependency | Deliverable and decision |
+|---|---|---|
+| V · Version comparison | R2 snapshots and annotations | V1 pairs and explains candidates. V2 adds claim checks and reversible transfer. V3 adds optional desktop and MCP surfaces. Use [C01–C10 and module gates](docs/12-comparison.md) |
+| I · Interoperability | R2 scoped records | Trial data-only symbol and comment exchange with explicit conversion losses. Preserve the original project and native workflow |
+| D · Runtime context | R3 address and provenance contracts | First evaluate offline profiles from owned programs. A future debugging workspace needs a distinct lifecycle, consent model, threat review and host tests |
+| F · Additional domains | R4 provider conformance | Trial managed-code metadata, additional containers or embedded targets according to recurring tasks. Promote maintained providers individually |
+
+With one developer these are scheduling options. Start V1 at the first available module slot after R2 and publish its cost separately if it enters the preview window. Preserve the module's roadmap even if its release comes later. A missed module target cannot block a core release unless it exposes a shared defect.
+
+## Stop and correction rules
+
+- Lost history, unauthorized disclosure, corrupted input mappings or known incorrect results presented as verified block the affected release.
+- On performance misses profile a realistic task before adding architectural complexity. Keep fast navigation available while expensive passes run.
+- If users struggle on one input, prioritize the failing step. If version matching performs poorly, revise the matcher or limit its scope. Neither outcome turns the core into a wrapper for another tool.
+- Maintain one active implementation milestone and one bounded research question. Update the [state](STATE.md) with results, uncertainty and remaining gates.

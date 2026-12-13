@@ -1,0 +1,100 @@
+use anyhow::{Context, Result, ensure};
+use revium_core::{FileOffset, Mapping, Resolution, Va, resolve};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+pub const MAX_ARTIFACT: usize = 64 * 1024 * 1024;
+const RECIPE: &str = "revium/elf64-le-x86_64/load-map/1";
+const MAX_MANIFEST: usize = 256 * 1024;
+
+#[derive(Serialize, Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Load {
+    pub offset: u64,
+    pub va: u64,
+    pub stored: u64,
+    pub mapped: u64,
+    pub executable: bool,
+}
+
+impl Load {
+    fn checked(&self, len: u64) -> Result<Mapping> {
+        Mapping::new(
+            FileOffset(self.offset),
+            Va(self.va),
+            self.stored,
+            self.mapped,
+            len,
+        )
+        .context("invalid segment in snapshot manifest")
+    }
+}
+
+/// An immutable, deterministic map. Only the loader is materialized in R1.
+#[derive(Serialize, Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Manifest {
+    recipe: String,
+    pub artifact: String,
+    size: u64,
+    pub entry: Option<u64>,
+    pub loads: Vec<Load>,
+}
+
+impl Manifest {
+    pub fn new(bytes: &[u8], entry: Option<u64>, loads: Vec<Load>) -> Self {
+        Self {
+            recipe: RECIPE.into(),
+            artifact: format!("{:x}", Sha256::digest(bytes)),
+            size: bytes.len() as u64,
+            entry,
+            loads,
+        }
+    }
+
+    pub fn decode(data: &[u8], bytes: &[u8]) -> Result<Self> {
+        ensure!(data.len() <= MAX_MANIFEST, "manifest limit exceeded");
+        let m: Self = serde_json::from_slice(data)?;
+        m.validate(bytes)?;
+        Ok(m)
+    }
+
+    pub(crate) fn validate(&self, bytes: &[u8]) -> Result<()> {
+        ensure!(self.recipe == RECIPE, "unsupported analysis recipe");
+        ensure!(
+            (1..=MAX_ARTIFACT).contains(&bytes.len()) && self.size == bytes.len() as u64,
+            "artifact length mismatch"
+        );
+        ensure!(
+            self.artifact == format!("{:x}", Sha256::digest(bytes)),
+            "artifact digest mismatch"
+        );
+        ensure!(
+            (1..=1024).contains(&self.loads.len()),
+            "invalid number of mappings"
+        );
+        for s in &self.loads {
+            s.checked(self.size)?;
+        }
+        Ok(())
+    }
+
+    pub fn id(&self) -> Result<String> {
+        // Schema order, integer serialization and the domain tag are part of v1.
+        let mut h = Sha256::new();
+        h.update(b"revium.snapshot.v1\0");
+        h.update(serde_json::to_vec(self)?);
+        Ok(format!("{:x}", h.finalize()))
+    }
+
+    pub(crate) fn accepts(&self, va: Va) -> bool {
+        matches!(
+            resolve(
+                self.loads
+                    .iter()
+                    .filter_map(|s| s.checked(self.size).ok()?.backing(va))
+            ),
+            Resolution::Unique(_)
+        )
+    }
+}
