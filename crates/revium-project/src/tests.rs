@@ -352,3 +352,93 @@ fn invalid_edits_and_broken_revision_sequence_fail_closed() -> Result<()> {
     assert!(db.verify().is_err());
     Ok(())
 }
+
+#[test]
+fn backup_reopen_preserves_conflict_and_undo_restores_proposal() -> Result<()> {
+    let (temp, path, id) = fixture()?;
+    let mut db = Project::open(&path)?;
+    let rev = db.edit(
+        &id,
+        0,
+        Va(0x4000),
+        Action::Propose {
+            source: "importer".to_owned(),
+            ty: WordType::I32,
+        },
+    )?;
+    let rev = db.edit(&id, rev, Va(0x4000), Action::Choose(WordType::U32))?;
+    assert_eq!(rev, 2);
+
+    let dest = temp.path().join("backup.sqlite");
+    db.backup(&dest)?;
+
+    let mut db = Project::open(&dest)?;
+    let snapshot = db.load(None)?;
+    let journal = db.journal(&snapshot)?;
+    let history = &journal.types[&0x4000];
+    assert_eq!(history.chosen, Some(WordType::U32));
+    assert_eq!(
+        history.proposals,
+        vec![("importer".to_owned(), WordType::I32)]
+    );
+    assert!(history.conflict());
+    assert!(db.edit(&id, 0, Va(0x4000), Action::Undo).is_err());
+
+    let rev = db.edit(&id, rev, Va(0x4000), Action::Undo)?;
+    assert_eq!(rev, 3);
+    let snapshot = db.load(None)?;
+    let journal = db.journal(&snapshot)?;
+    let history = &journal.types[&0x4000];
+    assert_eq!(history.chosen, None);
+    assert_eq!(
+        history.proposals,
+        vec![("importer".to_owned(), WordType::I32)]
+    );
+    assert!(!history.conflict());
+    Ok(())
+}
+
+#[test]
+fn v2_upgrade_and_typed_exchange_preserve_the_original() -> Result<()> {
+    let (dir, path, id) = fixture()?;
+    let mut old = Project::open(&path)?;
+    old.0.pragma_update(None, "user_version", 2)?;
+    old.edit(&id, 0, Va(0x4000), Action::Rename("size".into()))?;
+    let before = fs::read(&path)?;
+    assert!(
+        old.edit(&id, 1, Va(0x4000), Action::Choose(WordType::U32))
+            .is_err()
+    );
+    let dest = dir.path().join("v3.revium");
+    old.upgrade(&dest)?;
+    let mut db = Project::open(&dest)?;
+    let va = Va(0x4000);
+    assert!(
+        db.edit(&id, 1, Va(0x4002), Action::Choose(WordType::U32))
+            .is_err()
+    );
+    db.edit(
+        &id,
+        1,
+        va,
+        Action::Propose {
+            source: "external".into(),
+            ty: WordType::I32,
+        },
+    )?;
+    db.edit(&id, 2, va, Action::Choose(WordType::U32))?;
+    let bytes = db.journal(&db.load(None)?)?.export()?;
+    let (_other, other, _) = fixture()?;
+    let mut dst = Project::open(&other)?;
+    assert_eq!(dst.apply_exchange(&id, 0, &bytes)?.appended, 3);
+    let j = dst.journal(&dst.load(None)?)?;
+    assert_eq!(j.labels[&va.0], "size");
+    assert!(j.types[&va.0].conflict());
+    assert_eq!(j.export()?, bytes);
+    dst.edit(&id, 3, va, Action::ResetType)?;
+    assert!(dst.journal(&dst.load(None)?)?.types[&va.0].chosen.is_none());
+    dst.edit(&id, 4, va, Action::Undo)?;
+    assert!(dst.journal(&dst.load(None)?)?.types[&va.0].conflict());
+    assert_eq!(fs::read(path)?, before);
+    Ok(())
+}

@@ -2,7 +2,9 @@
 use super::{Query, worker};
 use anyhow::Result;
 use eframe::egui::*;
-use revium_analysis::semantics::{Op, Report, Trace};
+use revium_analysis::semantics::{Flow, Op, Report, Trace};
+use revium_project::WordType;
+mod program;
 use std::collections::BTreeMap;
 mod behavior;
 use revium_analysis::structure::{Kind, Line, Structure};
@@ -38,6 +40,7 @@ pub fn open(
     stats: bool,
     diagram: bool,
     explain: bool,
+    pseudocode: bool,
 ) -> Result<()> {
     let db = Project::open(path)?;
     let view = db.load(None)?;
@@ -59,7 +62,9 @@ pub fn open(
         .to_string_lossy()
         .into_owned();
     let mut app = Workbench::new(name, db, view, log, report);
-    app.mode = if explain {
+    app.mode = if pseudocode {
+        Mode::Program
+    } else if explain {
         Mode::Behavior
     } else if diagram {
         Mode::Graph
@@ -152,13 +157,15 @@ enum Mode {
     Listing,
     Graph,
     Behavior,
+    Program,
 }
 
 struct Workbench {
     traces: BTreeMap<u64, Trace>,
     covered: usize,
     show_effects: bool,
-    signed: bool,
+    flow: Flow,
+    joined_ssa: bool,
     routes: Vec<Route>,
     unresolved: usize,
     name: String,
@@ -180,7 +187,11 @@ struct Workbench {
 impl Workbench {
     fn new(name: String, db: Project, view: Snapshot, log: Journal, report: Report) -> Self {
         let covered = report.covered();
-        let Report { graph, traces } = report;
+        let Report {
+            graph,
+            traces,
+            flow,
+        } = report;
         let selected = log
             .selection
             .filter(|v| graph.lines.contains_key(v) || graph.data.contains_key(v))
@@ -201,7 +212,8 @@ impl Workbench {
             covered,
             traces,
             show_effects: false,
-            signed: false,
+            flow,
+            joined_ssa: false,
             scroll: true,
             editor: String::new(),
             field: String::new(),
@@ -326,6 +338,14 @@ impl Workbench {
             };
             self.scroll = true;
         }
+        if hit(Key::P) {
+            self.mode = if self.mode == Mode::Program {
+                Mode::Listing
+            } else {
+                Mode::Program
+            };
+            self.scroll = true;
+        }
         if hit(Key::B) {
             self.mode = if self.mode == Mode::Behavior {
                 Mode::Listing
@@ -421,7 +441,7 @@ impl Workbench {
             ui.separator();
             caption(ui, "COVERAGE");
             ui.label(format!(
-                "{} blocks   /   {} instructions",
+                "Blocks {}   /   Instructions {}",
                 self.graph.blocks.len(),
                 self.graph.lines.len()
             ));
@@ -497,6 +517,7 @@ impl Workbench {
             }
             ui.add_space(8.);
             ui.separator();
+            self.type_choices(ui);
             caption(ui, "DISPLAY NAME");
             ui.add(
                 TextEdit::singleline(&mut self.editor)
@@ -785,7 +806,7 @@ impl Workbench {
             ui.horizontal(|ui|{
                 ui.label(mono(format!("{}   rev {}",&self.view.id[..12],self.log.revision),TEAL));
                 if self.error.is_empty(){
-                    ui.label("Up / Down  Move      Left / Right  History      Enter  Follow      X  Incoming      G  Graph      B  Behavior      Ctrl+Z  Undo");
+                    ui.label("Up / Down  Move      Left / Right  History      Enter  Follow      X  Incoming      G  Graph      B  Behavior      P  Pseudocode      Ctrl+Z  Undo");
                 }else{ui.colored_label(GOLD,&self.error);}
             });
         });
@@ -805,6 +826,7 @@ impl Workbench {
                     (Mode::Listing, "Listing"),
                     (Mode::Graph, "Flow graph"),
                     (Mode::Behavior, "Behavior"),
+                    (Mode::Program, "Pseudocode"),
                 ] {
                     if ui.selectable_value(&mut self.mode, mode, title).clicked() {
                         self.scroll = true;
@@ -837,6 +859,7 @@ impl Workbench {
                     Mode::Listing => self.listing(ui),
                     Mode::Graph => self.diagram(ui),
                     Mode::Behavior => self.behavior(ui),
+                    Mode::Program => self.program(ui),
                 }
             });
             self.scroll = false;
@@ -955,6 +978,41 @@ mod tests {
         frame_input(ctx, app, events);
     }
     #[test]
+    fn pseudocode_and_joined_view_share_a_selection() -> Result<()> {
+        let bytes = support::preview::diamond(false);
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("diamond.revium");
+        let image = Image::parse(&bytes)?;
+        let mut wire = vec![];
+        super::super::render::render(None, &bytes, &mut wire)?;
+        let manifest = Manifest::decode(&wire, &bytes)?;
+        Project::import(&path, &bytes, &manifest)?;
+        let db = Project::open(&path)?;
+        let view = db.load(None)?;
+        let mut app = Workbench::new(
+            "Math".into(),
+            db,
+            view,
+            Journal::default(),
+            image.explain(None)?,
+        );
+        let ctx = Context::default();
+        theme(&ctx);
+        frame_input(&ctx, &mut app, vec![]);
+        key(&ctx, &mut app, Key::P);
+        assert_eq!(app.mode, Mode::Program);
+        app.go(0x200c);
+        frame_input(&ctx, &mut app, vec![]);
+        app.joined_ssa = true;
+        frame_input(&ctx, &mut app, vec![]);
+        assert_eq!(app.selected, 0x200c);
+        key(&ctx, &mut app, Key::G);
+        assert_eq!(app.mode, Mode::Graph);
+        assert_eq!(app.selected, 0x200c);
+        Ok(())
+    }
+
+    #[test]
     fn keyboard_trace_history_graph_and_saved_selection() -> Result<()> {
         for bytes in [
             support::preview::pe_specimen(),
@@ -1012,6 +1070,16 @@ mod tests {
             key(&ctx, &mut app, Key::Enter);
             assert_eq!(app.selected, base + 4104);
             assert_eq!(app.mode, Mode::Behavior);
+            app.save(Action::Propose {
+                source: "test".into(),
+                ty: WordType::U32,
+            });
+            app.save(Action::Choose(WordType::I32));
+            assert!(app.log.types[&app.selected].conflict());
+            key(&ctx, &mut app, Key::P);
+            assert_eq!(app.mode, Mode::Program);
+            key(&ctx, &mut app, Key::P);
+            assert_eq!(app.mode, Mode::Listing);
             app.go(base + 16);
             app.save(Action::Rename("draw_preview".into()));
             app.go(base + 4104);

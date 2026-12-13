@@ -8,15 +8,67 @@ use std::collections::BTreeMap;
 
 pub const MAX_EXCHANGE: usize = 16 * 1024 * 1024;
 const FORMAT: &str = "revium.edits/1";
+const TYPED_FORMAT: &str = "revium.edits/2";
 const MAX_EDITS: usize = 4096;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "lowercase")]
+pub enum WordType {
+    U32,
+    I32,
+}
+
+impl std::str::FromStr for WordType {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, String> {
+        match s {
+            "i32" => Ok(Self::I32),
+            "u32" => Ok(Self::U32),
+            _ => Err("expected u32 or i32".into()),
+        }
+    }
+}
+impl std::fmt::Display for WordType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::I32 => "i32",
+            Self::U32 => "u32",
+        })
+    }
+}
+#[derive(Debug, Default)]
+pub struct TypeHistory {
+    pub proposals: Vec<(String, WordType)>,
+    pub chosen: Option<WordType>,
+}
+impl TypeHistory {
+    pub fn conflict(&self) -> bool {
+        let first = self
+            .chosen
+            .as_ref()
+            .or_else(|| self.proposals.first().map(|p| &p.1));
+        self.proposals.iter().any(|(_, ty)| Some(ty) != first)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {
     Rename(String),
     Annotate(String),
     Undo,
     Select,
+    Propose { source: String, ty: WordType },
+    Choose(WordType),
+    ResetType,
+}
+impl Action {
+    fn is_type(&self) -> bool {
+        matches!(
+            self,
+            Self::Propose { .. } | Self::Choose(_) | Self::ResetType
+        )
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,6 +82,7 @@ struct Record {
 pub struct Journal {
     pub revision: i64,
     pub labels: BTreeMap<u64, String>,
+    pub types: BTreeMap<u64, TypeHistory>,
     pub fields: BTreeMap<u64, String>,
     pub selection: Option<u64>,
     snapshot_id: String,
@@ -44,7 +97,35 @@ impl Journal {
             view.manifest.accepts(Va(r.va)),
             "va is ambiguous or unmapped"
         );
+        if r.action.is_type() {
+            let file = view
+                .manifest
+                .file_offset(r.va)
+                .context("word needs four consecutive file bytes")?;
+            for i in 1..4 {
+                ensure!(
+                    r.va.checked_add(i)
+                        .and_then(|v| view.manifest.file_offset(v))
+                        == file.checked_add(i),
+                    "word needs four consecutive file bytes"
+                );
+            }
+        }
         match &r.action {
+            Action::Propose { source, ty } => {
+                ensure!(
+                    !source.trim().is_empty()
+                        && source.len() <= 128
+                        && !source.chars().any(char::is_control),
+                    "invalid proposal source"
+                );
+                self.types
+                    .entry(r.va)
+                    .or_default()
+                    .proposals
+                    .push((source.clone(), ty.clone()));
+            }
+            Action::Choose(_) | Action::ResetType => self.active.push(self.records.len()),
             Action::Rename(text) | Action::Annotate(text) => {
                 let max = if matches!(r.action, Action::Rename(_)) {
                     128
@@ -80,6 +161,8 @@ impl Journal {
                 Action::Annotate(s) => {
                     self.fields.insert(r.va, s.clone());
                 }
+                Action::Choose(ty) => self.types.entry(r.va).or_default().chosen = Some(ty.clone()),
+                Action::ResetType => self.types.entry(r.va).or_default().chosen = None,
                 _ => unreachable!(),
             }
         }
@@ -90,8 +173,13 @@ impl Journal {
     }
 
     pub fn export(&self) -> Result<Vec<u8>> {
+        let schema = if self.records.iter().any(|r| r.action.is_type()) {
+            TYPED_FORMAT
+        } else {
+            FORMAT
+        };
         Ok(serde_json::to_vec(
-            &serde_json::json!({"schema":FORMAT,"snapshot":self.snapshot_id,"records":self.records}),
+            &serde_json::json!({"schema":schema,"snapshot":self.snapshot_id,"records":self.records}),
         )?)
     }
 }
@@ -101,7 +189,8 @@ fn read(db: &Connection, view: &Snapshot) -> Result<Journal> {
         snapshot_id: view.id.clone(),
         ..Default::default()
     };
-    if version(db)? == 1 {
+    let schema = version(db)?;
+    if schema == 1 {
         return Ok(log);
     }
     let mut q =
@@ -112,7 +201,12 @@ fn read(db: &Connection, view: &Snapshot) -> Result<Journal> {
         ensure!(rev == log.revision + 1, "edit revision gap");
         let blob = row.get_ref(1)?.as_blob()?;
         ensure!(blob.len() <= 4096, "oversized edit");
-        log.push(view, serde_json::from_slice(blob)?)
+        let record: Record = serde_json::from_slice(blob)?;
+        ensure!(
+            schema == SCHEMA || !record.action.is_type(),
+            "type history in legacy project"
+        );
+        log.push(view, record)
             .with_context(|| format!("invalid edit {rev}"))?;
     }
     log.project();
@@ -120,6 +214,10 @@ fn read(db: &Connection, view: &Snapshot) -> Result<Journal> {
 }
 
 fn append(db: &Connection, id: &str, revision: i64, r: &Record) -> Result<()> {
+    ensure!(
+        !r.action.is_type() || version(db)? == SCHEMA,
+        "use upgrade to create a v3 copy for type edits"
+    );
     db.execute(
         "INSERT INTO edit(snapshot,revision,record) VALUES(?,?,?)",
         params![id, revision, serde_json::to_vec(r)?],
@@ -146,12 +244,12 @@ fn unsupported_key(value: &serde_json::Value) -> Option<&str> {
     }
     let action = fields.get("action")?;
     if let Some(name) = action.as_str() {
-        return (!matches!(name, "undo" | "select")).then_some(name);
+        return (!matches!(name, "undo" | "select" | "reset_type")).then_some(name);
     }
     action
         .as_object()?
         .keys()
-        .find(|k| !matches!(k.as_str(), "annotate" | "rename"))
+        .find(|k| !matches!(k.as_str(), "annotate" | "rename" | "choose" | "propose"))
         .map(String::as_str)
 }
 
@@ -179,10 +277,7 @@ impl Project {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        ensure!(
-            version(&tx)? == SCHEMA,
-            "use upgrade to create a v2 project first"
-        );
+        ensure!(version(&tx)? >= 2, "use upgrade to create a v3 copy first");
         ensure!(current(&tx)? == id, "stale snapshot. Reopen before editing");
         let view = snapshot(&tx, id.to_owned())?;
         let log = read(&tx, &view)?;
@@ -215,7 +310,10 @@ impl Project {
     ) -> Result<ExchangeReport> {
         ensure!(data.len() <= MAX_EXCHANGE, "exchange too large");
         let file: Exchange = serde_json::from_slice(data)?;
-        ensure!(file.schema == FORMAT, "unsupported exchange schema");
+        ensure!(
+            matches!(file.schema.as_str(), FORMAT | TYPED_FORMAT),
+            "unsupported exchange schema"
+        );
         ensure!(id == file.snapshot, "exchange snapshot mismatch");
         ensure!(file.records.len() <= MAX_EDITS, "edit budget exceeded");
         self.update(id, expected, |db, view, local| {
@@ -236,6 +334,10 @@ impl Project {
                 let result = serde_json::from_value::<Record>(value)
                     .map_err(anyhow::Error::from)
                     .and_then(|r| {
+                        ensure!(
+                            !r.action.is_type() || file.schema == TYPED_FORMAT,
+                            "typed record requires revium.edits/2"
+                        );
                         ensure!(
                             local.records.get(i).is_none_or(|old| old == &r),
                             "conflicting local decision"

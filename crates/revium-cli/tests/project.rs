@@ -258,3 +258,75 @@ fn explanations_agree_between_raw_worker_and_project_without_a_second_input() {
         }
     }
 }
+#[test]
+fn joined_pseudocode_round_trips_on_both_formats_and_defers_unsafe_assumptions() {
+    let dir = tempfile::tempdir().unwrap();
+    for pe in [false, true] {
+        let file = dir.path().join(if pe { "math.exe" } else { "math.elf" });
+        let project = file.with_extension(if pe { "pe.revium" } else { "elf.revium" });
+        let bytes = support::preview::diamond(pe);
+        fs::write(&file, &bytes).unwrap();
+        import(&file, &project);
+        let flat = ok(&[arg(&file), "pseudocode", "--ssa"]);
+        assert!(flat.contains("phi("));
+        let structured = ok(&[arg(&file), "pseudocode"]);
+        assert!(
+            structured.contains("if v1 {")
+                && structured.contains("} else {")
+                && structured.contains("8 / 8 modeled")
+        );
+        assert_eq!(structured, ok(&[arg(&project), "inspect", "pseudocode"]));
+        let json = ok(&[arg(&project), "inspect", "explain", "--json"]);
+        let decoded: revium_analysis::semantics::Report = serde_json::from_str(&json).unwrap();
+        decoded.verify_sources(&bytes).unwrap();
+        assert!(matches!(
+            decoded.flow,
+            revium_analysis::semantics::Flow::Ready(_)
+        ));
+    }
+    let incomplete = dir.path().join("incomplete.elf");
+    fs::write(&incomplete, support::preview::elf_specimen()).unwrap();
+    let partial = ok(&[arg(&incomplete), "pseudocode"]);
+    assert!(partial.contains("Partial analysis") && !partial.contains("return"));
+}
+
+#[test]
+fn imported_and_human_types_survive_reanalysis_and_undo() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("preview.elf");
+    let db = dir.path().join("preview.revium");
+    let imported = dir.path().join("imported.revium");
+    let json = dir.path().join("proposal.json");
+    fs::write(&file, support::preview::elf_specimen()).unwrap();
+    let id = import(&file, &db);
+    import(&file, &imported);
+    let original = ok(&[arg(&db), "inspect", "explain", "--json"]);
+    ok(&[
+        arg(&imported),
+        "edit",
+        &id,
+        "0",
+        "0x400108",
+        "propose",
+        "synthetic",
+        "i32",
+    ]);
+    ok(&[arg(&imported), "export", arg(&json)]);
+    ok(&[arg(&db), "apply", &id, "0", arg(&json)]);
+    ok(&[arg(&db), "edit", &id, "1", "0x400108", "choose", "u32"]);
+    assert_eq!(original, ok(&[arg(&db), "inspect", "explain", "--json"]));
+    let before = show(&db);
+    assert!(
+        before.contains("Human choice")
+            && before.contains("synthetic")
+            && before.contains("Type conflict")
+    );
+    ok(&[arg(&db), "edit", &id, "2", "0x400108", "undo"]);
+    let after = show(&db);
+    assert!(
+        after.contains("synthetic")
+            && !after.contains("Human choice")
+            && !after.contains("Type conflict")
+    );
+    assert!(ok(&[arg(&db), "verify"]).contains("Verified"));
+}

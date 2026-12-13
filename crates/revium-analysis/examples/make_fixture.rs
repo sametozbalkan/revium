@@ -15,9 +15,11 @@ fn main() -> std::io::Result<()> {
         (Some(flag), None) if flag == "--preview-elf" => support::preview::elf_specimen(),
         (Some(flag), None) if flag == "--preview-pe" => support::preview::pe_specimen(),
         (Some(flag), None) if flag == "--wide" => support::preview::wide_specimen(1023),
+        (Some(flag), None) if flag == "--diamond" => support::preview::diamond(false),
+        (Some(flag), None) if flag == "--diamond-pe" => support::preview::diamond(true),
         _ => {
             return Err(std::io::Error::other(
-                "usage: make_fixture OUTPUT [--stripped|--preview-elf|--preview-pe|--wide]",
+                "usage: make_fixture OUTPUT [--stripped|--preview-elf|--preview-pe|--wide|--diamond|--diamond-pe]",
             ));
         }
     };

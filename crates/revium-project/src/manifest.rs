@@ -95,6 +95,16 @@ impl Manifest {
         Ok(format!("{:x}", h.finalize()))
     }
 
+    pub(crate) fn file_offset(&self, va: u64) -> Option<u64> {
+        match resolve(
+            self.loads
+                .iter()
+                .filter_map(|s| s.checked(self.size).ok()?.backing(Va(va))),
+        ) {
+            Resolution::Unique(revium_core::Backing::File(f)) => Some(f.0),
+            _ => None,
+        }
+    }
     pub(crate) fn accepts(&self, va: Va) -> bool {
         matches!(
             resolve(

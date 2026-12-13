@@ -22,6 +22,8 @@ All thresholds are provisional engineering or pilot targets. No user study or co
 
 For function and reference recovery, precision is correct reported items divided by all reported items. Recall is correct recovered items divided by all known eligible items. Report guessed, ambiguous and unscored items as separate counts. Freeze eligibility before evaluation. A result of 98 correct items among 100 proposed with 200 expected yields 98% precision and 49% recall. A narrow correct subset is not evidence of broad coverage.
 
+The [R3 result](19-r3-gate.md) records the exact E3 subset, denominators, independent arithmetic controls and unsupported cases. The two formats share a calculation and the compiler controls share a source formula. They do not represent independent project families.
+
 ## Controls and fairness
 
 - Run [issue-derived tests](11-user-needs.md) at the assigned stage. Compare equivalent tasks with Ghidra, Rizin or an available licensed workflow. Use identical inputs, time budgets per tool and declared availability of symbols. Keep source-based controls where the user normally has source.

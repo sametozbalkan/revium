@@ -109,3 +109,23 @@ pub fn wide_specimen(choices: usize) -> Vec<u8> {
     put64(&mut bytes, 104, len);
     bytes
 }
+/// An inert arithmetic example. Compute ((a == b) ? a + b : a - b) XOR b.
+/// Both arms use modulo 2^32 arithmetic. No entrypoint is ever executed.
+pub fn diamond(pe: bool) -> Vec<u8> {
+    let code = [
+        0x89, 0xf8, 0x39, 0xf7, 0x75, 4, 0x01, 0xf0, 0xeb, 2, 0x29, 0xf0, 0x31, 0xf0, 0xc3,
+    ];
+    if pe {
+        let mut bytes = pe_specimen();
+        bytes[0x200..0x400].fill(0);
+        bytes[0x200..0x200 + code.len()].copy_from_slice(&code);
+        bytes
+    } else {
+        let mut bytes = wide_specimen(0);
+        bytes.truncate(0x100);
+        bytes.extend_from_slice(&code);
+        put64(&mut bytes, 96, code.len() as u64);
+        put64(&mut bytes, 104, code.len() as u64);
+        bytes
+    }
+}

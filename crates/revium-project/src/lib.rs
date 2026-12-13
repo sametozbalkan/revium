@@ -1,7 +1,7 @@
 //! Local, versioned SQLite projects. All writes are serialized transactions.
 mod journal;
 mod manifest;
-pub use journal::{Action, ExchangeReport, Journal, MAX_EXCHANGE};
+pub use journal::{Action, ExchangeReport, Journal, MAX_EXCHANGE, TypeHistory, WordType};
 #[cfg(test)]
 mod tests;
 use anyhow::{Context, Result, ensure};
@@ -11,7 +11,7 @@ use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior, limits::
 use std::{path::Path, time::Duration};
 
 const APPLICATION_ID: i64 = 0x52564d31;
-const SCHEMA: i64 = 2;
+const SCHEMA: i64 = 3;
 fn version(db: &Connection) -> Result<i64> {
     Ok(db.query_row("PRAGMA user_version", [], |r| r.get(0))?)
 }
@@ -120,8 +120,8 @@ impl Project {
         ensure!(app == APPLICATION_ID, "not a Revium project");
         let version = version(&db)?;
         ensure!(
-            matches!(version, 1 | SCHEMA),
-            "unsupported project schema {version}. Expected {SCHEMA}"
+            (1..=SCHEMA).contains(&version),
+            "unsupported project schema {version}. Expected 1 through {SCHEMA}"
         );
         let journal: String = db.query_row("PRAGMA journal_mode", [], |r| r.get(0))?;
         ensure!(journal == "delete", "unsupported journal mode");
@@ -136,8 +136,8 @@ impl Project {
             let tx =
                 db.0.transaction_with_behavior(TransactionBehavior::Immediate)?;
             ensure!(
-                version(&tx)? == SCHEMA || !bytes.starts_with(b"MZ"),
-                "PE imports need a v2 project. Use upgrade to create a copy"
+                version(&tx)? >= 2 || !bytes.starts_with(b"MZ"),
+                "PE imports need a v2 or newer project. Use upgrade to create a copy"
             );
             // Never silently move on from a damaged visible revision.
             snapshot(&tx, current(&tx)?)?;
@@ -257,7 +257,10 @@ impl Project {
     }
 
     pub fn upgrade(&self, path: &Path) -> Result<()> {
-        ensure!(version(&self.0)? == 1, "upgrade requires a v1 project");
+        ensure!(
+            version(&self.0)? < SCHEMA,
+            "upgrade requires a v1 or v2 project"
+        );
         self.verify()?;
         self.copy_to(path, true)
     }
@@ -283,7 +286,10 @@ impl Project {
             drop(backup);
             if upgrade {
                 let tx = dest.transaction()?;
-                tx.execute_batch(include_str!("journal.sql"))?;
+                if version(&tx)? == 1 {
+                    tx.execute_batch(include_str!("journal.sql"))?;
+                }
+                tx.pragma_update(None, "user_version", SCHEMA)?;
                 tx.commit()?;
             }
             Ok(())

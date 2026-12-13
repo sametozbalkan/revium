@@ -1,6 +1,9 @@
 use super::{Op, Slot, Step, Value};
 
-fn slot(r: Slot) -> &'static str {
+pub(super) fn slot(r: Slot) -> &'static str {
+    if r == super::ir::ZF {
+        return "zf";
+    }
     const NAMES: [&str; 16] = [
         "rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi", "r8", "r9", "r10", "r11", "r12",
         "r13", "r14", "r15",
@@ -8,10 +11,11 @@ fn slot(r: Slot) -> &'static str {
     NAMES.get(r.0 as usize).copied().unwrap_or("?")
 }
 
-fn expression<T: Copy>(op: Op<T>, read: impl Fn(T) -> String) -> String {
+pub(super) fn expression<T: Copy>(op: Op<T>, read: impl Fn(T) -> String) -> String {
     use Op::*;
     let word = |v| format!("low32({})", read(v));
     match op {
+        EntryMarker => "entry_marker()".into(),
         Copy32(a) => word(a),
         Constant32(n) => format!("{n}u32"),
         Add32(a, b) => format!("wrap_add32({}, {})", word(a), word(b)),
@@ -19,6 +23,17 @@ fn expression<T: Copy>(op: Op<T>, read: impl Fn(T) -> String) -> String {
         Xor32(a, b) => format!("xor32({}, {})", word(a), word(b)),
         Address64(va) => format!("address64({va:#x})"),
         ReadLe32 { span, .. } => format!("read_le32({:#x})", span.va),
+        Equal32(a, b) => format!("{} == {}", word(a), word(b)),
+        Branch {
+            zero,
+            on_equal,
+            taken,
+            other,
+        } => format!(
+            "if {}{} goto {taken:#x} else goto {other:#x}",
+            if on_equal { "" } else { "!" },
+            read(zero)
+        ),
         Jump(va) => format!("goto {va:#x}"),
         Return => "return".into(),
         Opaque(reason) => format!("unknown effect ({reason:?})  /  stop"),
@@ -34,7 +49,9 @@ impl Step {
         match self.definition {
             Some(id) => format!(
                 "v{id}: {} = {rhs}",
-                if matches!(self.raw, Op::Address64(_)) {
+                if matches!(self.raw, Op::Equal32(..)) {
+                    "bool"
+                } else if matches!(self.raw, Op::Address64(_)) {
                     "u64"
                 } else {
                     "u32"
@@ -47,7 +64,9 @@ impl Step {
     pub fn effect(&self) -> String {
         let rhs = expression(self.raw, |r| slot(r).into());
         match self.destination {
-            Some(r) if matches!(self.raw, Op::Address64(_)) => format!("{} = {rhs}", slot(r)),
+            Some(r) if matches!(self.raw, Op::Address64(_) | Op::Equal32(..)) => {
+                format!("{} = {rhs}", slot(r))
+            }
             Some(r) => format!(
                 "{} = zero_extend64({rhs}){}",
                 slot(r),

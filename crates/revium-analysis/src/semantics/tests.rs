@@ -1,8 +1,5 @@
 use super::*;
 use ir::checks;
-#[allow(dead_code)]
-#[path = "../../tests/support/mod.rs"]
-mod support;
 use support::preview::{elf_specimen, pe_specimen};
 
 #[test]

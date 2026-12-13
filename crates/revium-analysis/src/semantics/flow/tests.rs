@@ -1,0 +1,403 @@
+use super::super::support::preview::diamond;
+use super::*;
+use crate::Image;
+
+fn check_diamond(mut run: impl FnMut(u32, u32) -> Option<u32>) {
+    let reference = |a: u32, b: u32| -> u32 {
+        let v = if a == b {
+            a as i64 + b as i64
+        } else {
+            a as i64 - b as i64
+        };
+        (v ^ (b as i64)).rem_euclid(1_i64 << 32) as u32
+    };
+    let mut check = |a: u32, b: u32| {
+        let expected = reference(a, b);
+        let got = run(a, b);
+        assert_eq!(
+            got,
+            Some(expected),
+            "a={a} ({a:#010x}) b={b} ({b:#010x}) expected={expected} ({expected:#010x}) got={got:?}"
+        );
+    };
+    for a in 0..256 {
+        for b in 0..256 {
+            check(a, b);
+        }
+    }
+    let bounds = [
+        0,
+        1,
+        2,
+        255,
+        256,
+        32_767,
+        32_768,
+        65_535,
+        65_536,
+        i32::MAX as u32,
+        i32::MIN as u32,
+        i32::MIN as u32 + 1,
+        u32::MAX - 1,
+        u32::MAX,
+    ];
+    for &a in &bounds {
+        for &b in &bounds {
+            check(a, b);
+        }
+    }
+    let mut state = 0x9e37_79b9_u32;
+    let mut next = move || {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        state
+    };
+    for i in 0..512 {
+        let a = next();
+        let b = if i % 4 == 3 { a } else { next() };
+        check(a, b);
+    }
+}
+
+#[test]
+fn shape_and_sources() -> Result<()> {
+    for pe in [false, true] {
+        let bytes = diamond(pe);
+        let r = Image::parse(&bytes)?.explain(None)?;
+        r.verify_sources(&bytes)?;
+        let Flow::Ready(p) = &r.flow else {
+            panic!("{:?}", r.flow)
+        };
+        assert_eq!(p.nodes.len(), 4);
+        assert_eq!(r.covered(), 8);
+        let d = p.diamond().unwrap();
+        assert_eq!(d.yes.start, d.head.start + 6);
+        assert_eq!(d.no.start, d.head.start + 10);
+        assert_eq!(d.join.dominators, Set::from([d.head.start, d.join.start]));
+        assert_eq!(d.join.phis.len(), 1);
+        assert_eq!(d.join.phis[0].incoming.len(), 2);
+        for row in p.rows(false).into_iter().chain(p.rows(true)) {
+            assert!(!row.origins.is_empty());
+            for s in row.origins {
+                assert_eq!(s.slice(&bytes), Some(r.graph.lines[&s.va].bytes.as_slice()));
+            }
+        }
+    }
+    Ok(())
+}
+fn eval(op: Op<u32>) -> Option<u32> {
+    Some(match op {
+        Op::Copy32(n) | Op::Constant32(n) => n,
+        Op::Equal32(x, y) => u32::from(x == y),
+        Op::Add32(x, y) => x.wrapping_add(y),
+        Op::Sub32(x, y) => x.wrapping_sub(y),
+        Op::Xor32(x, y) => x ^ y,
+        _ => return None,
+    })
+}
+
+// Test builds only. Interpret the owned pure math nodes, never execute input bytes.
+fn local(r: &super::super::Report, a: u32, b: u32, ssa: bool) -> Option<u32> {
+    use super::super::Value;
+    let mut state = [0; 17];
+    state[7] = a;
+    state[6] = b;
+    let mut pc = r.graph.root;
+    for _ in 0..r.traces.len() {
+        let t = r.traces.get(&pc)?;
+        let entry = state;
+        let mut defs = [0; 16];
+        let mut next = None;
+        for (i, s) in t.steps.iter().enumerate() {
+            let op = if ssa {
+                s.ssa.map(|v| match v {
+                    Value::Input(slot) => entry[slot.0 as usize],
+                    Value::Definition(d) => defs[d],
+                })
+            } else {
+                s.raw.map(|reg| state[reg.0 as usize])
+            };
+            match op {
+                Op::EntryMarker => continue,
+                Op::Branch {
+                    zero,
+                    on_equal,
+                    taken,
+                    other,
+                } => {
+                    next = Some(if (zero != 0) == on_equal {
+                        taken
+                    } else {
+                        other
+                    })
+                }
+                Op::Jump(to) => next = Some(to),
+                Op::Return => return Some(state[0]),
+                _ => {
+                    defs[i] = eval(op)?;
+                    state[s.destination?.0 as usize] = defs[i];
+                }
+            }
+        }
+        let last = t.steps.last()?.source;
+        pc = next.unwrap_or(last.va + last.len as u64);
+    }
+    None
+}
+
+fn get(v: Use, values: &[u32], a: u32, b: u32) -> u32 {
+    match v {
+        Use::Input(Slot(7)) => a,
+        Use::Input(Slot(6)) => b,
+        Use::Input(_) => panic!("unexpected input"),
+        Use::Def(i) => values[i],
+    }
+}
+
+fn body(n: &Node, values: &mut [u32], a: u32, b: u32) -> Option<()> {
+    for line in &n.body {
+        values[line.output.id] = eval(line.expr.map(|v| get(v, values, a, b)))?;
+    }
+    Some(())
+}
+
+fn global(p: &Program, a: u32, b: u32) -> Option<u32> {
+    let mut values = [0; 32];
+    let mut pred = None;
+    let mut pc = p.nodes.first()?.start;
+    for _ in 0..p.nodes.len() {
+        let n = p.nodes.iter().find(|n| n.start == pc)?;
+        for phi in &n.phis {
+            values[phi.output.id] = get(*phi.incoming.get(&pred?)?, &values, a, b);
+        }
+        body(n, &mut values, a, b)?;
+        pred = Some(pc);
+        pc = match n.exit {
+            Exit::Next(to) => to,
+            Exit::If { condition, yes, no } => {
+                if get(condition, &values, a, b) != 0 {
+                    yes
+                } else {
+                    no
+                }
+            }
+            Exit::Return(v) => return Some(get(v?, &values, a, b)),
+        }
+    }
+    None
+}
+
+fn structured(d: &presentation::Diamond<'_>, a: u32, b: u32) -> Option<u32> {
+    let mut values = [0; 32];
+    body(d.head, &mut values, a, b)?;
+    let yes = get(d.condition, &values, a, b) != 0;
+    body(if yes { d.yes } else { d.no }, &mut values, a, b)?;
+    for (out, l, r) in &d.copies {
+        values[out.id] = get(if yes { *l } else { *r }, &values, a, b);
+    }
+    body(d.join, &mut values, a, b)?;
+    let Exit::Return(Some(v)) = d.join.exit else {
+        return None;
+    };
+    Some(get(v, &values, a, b))
+}
+
+#[test]
+fn independent_oracle_matches_all_four_stages_on_both_formats() -> Result<()> {
+    for pe in [false, true] {
+        let report = Image::parse(&diamond(pe))?.explain(None)?;
+        let Flow::Ready(p) = &report.flow else {
+            panic!()
+        };
+        let d = p.diamond().unwrap();
+        check_diamond(|a, b| {
+            let raw = local(&report, a, b, false);
+            assert_eq!(raw, local(&report, a, b, true));
+            assert_eq!(raw, global(p, a, b));
+            assert_eq!(raw, structured(&d, a, b));
+            raw
+        });
+    }
+    Ok(())
+}
+
+#[test]
+fn bad_phi_predecessors_missing_arms_and_sibling_uses_fail() -> Result<()> {
+    let bytes = diamond(false);
+    let mut report = Image::parse(&bytes)?.explain(None)?;
+    let Flow::Ready(p) = &mut report.flow else {
+        panic!()
+    };
+    let main = p.nodes[0].start;
+    let l = main + 6;
+    let r = main + 10;
+    let args = &mut p.nodes[3].phis[0].incoming;
+    let a = args[&l];
+    let b = args[&r];
+    args.insert(l, b);
+    args.insert(r, a);
+    assert!(p.validate().is_err());
+    p.nodes[3].phis[0].incoming.remove(&r);
+    assert!(p.validate().is_err());
+    p.nodes[3].phis[0].incoming = Map::from([(r, b), (l, a)]);
+    p.validate()?;
+    p.nodes[3].dominators.insert(l);
+    assert!(p.validate().is_err());
+    assert!(report.verify_sources(&bytes).is_err());
+    Ok(())
+}
+
+#[test]
+fn unproven_guards_opaque_paths_and_cycles_preserve_the_listing() -> Result<()> {
+    for (at, change) in [
+        (2, &[1, 0xf7][..]),
+        (5, &[0]),
+        (6, &[0xf8, 0x90]),
+        (8, &[0xeb, 0xf6]),
+    ] {
+        let mut bytes = diamond(false);
+        bytes[0x100 + at..0x100 + at + change.len()].copy_from_slice(change);
+        let r = Image::parse(&bytes)?.explain(None)?;
+        assert!(matches!(r.flow, Flow::Partial(_)), "case {at}");
+        assert!(!r.graph.lines.is_empty());
+        r.verify_sources(&bytes)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn compare_is_bound_to_the_correct_result_after_overflow() -> Result<()> {
+    let mut bytes = diamond(false);
+    // Increase the first operand by one before comparing the wrapped result with b.
+    let mut code = bytes.split_off(0x100);
+    code[2..4].copy_from_slice(&[0x39, 0xf0]);
+    code.splice(2..2, [0xb9, 1, 0, 0, 0, 0x01, 0xc8]);
+    for at in [96, 104] {
+        bytes[at..at + 8].copy_from_slice(&(code.len() as u64).to_le_bytes());
+    }
+    bytes.extend(code);
+    let r = Image::parse(&bytes)?.explain(None)?;
+    let Flow::Ready(p) = &r.flow else { panic!() };
+    for (a, b) in [(u32::MAX, 0), (u32::MAX, 1), (0, 1), (0, 2)] {
+        let x = a.wrapping_add(1);
+        let expected = Some(
+            (if x == b {
+                x.wrapping_add(b)
+            } else {
+                x.wrapping_sub(b)
+            }) ^ b,
+        );
+        assert_eq!(global(p, a, b), expected);
+        assert_eq!(structured(&p.diamond().unwrap(), a, b), expected);
+    }
+    Ok(())
+}
+#[test]
+fn missing_merge_and_stale_incoming_values_are_rejected() -> Result<()> {
+    let Flow::Ready(mut p) = Image::parse(&diamond(false))?.explain(None)?.flow else {
+        panic!()
+    };
+    let stale = Use::Def(p.nodes[0].body[0].output.id);
+    let first = p.nodes[1].start;
+    p.nodes[3].phis[0].incoming.insert(first, stale);
+    assert!(p.validate().is_err());
+    p.nodes[3].phis.clear();
+    assert!(p.validate().is_err());
+    Ok(())
+}
+
+#[test]
+fn equal_branch_inverts_the_two_paths() -> Result<()> {
+    let mut bytes = diamond(false);
+    bytes[0x104] = 0x74;
+    let r = Image::parse(&bytes)?.explain(None)?;
+    let Flow::Ready(p) = &r.flow else { panic!() };
+    let d = p.diamond().unwrap();
+    assert_eq!(d.yes.start, 0x200a);
+    for (a, b) in [(10u32, 10u32), (0, 1), (5, 7)] {
+        let expected = Some(
+            (if a == b {
+                a.wrapping_sub(b)
+            } else {
+                a.wrapping_add(b)
+            }) ^ b,
+        );
+        assert_eq!(structured(&d, a, b), expected);
+        assert_eq!(global(p, a, b), expected);
+    }
+    Ok(())
+}
+#[test]
+fn compiler_control_projections_match_the_word_formula() -> Result<()> {
+    // Only the bytes of the owned functions in word.c and word.rs.
+    let gcc: &[u8] = &[
+        0xf3, 0x0f, 0x1e, 0xfa, 0x29, 0xf7, 0x89, 0xf8, 0x31, 0xf0, 0xc3,
+    ];
+    let rust: &[u8] = &[0x89, 0xf8, 0x29, 0xf0, 0x31, 0xf0, 0xc3];
+    for (code, count) in [(gcc, 5), (rust, 4)] {
+        let mut bytes = diamond(false);
+        bytes.truncate(0x100);
+        bytes.extend_from_slice(code);
+        for at in [96, 104] {
+            bytes[at..at + 8].copy_from_slice(&(code.len() as u64).to_le_bytes());
+        }
+        let r = Image::parse(&bytes)?.explain(None)?;
+        r.verify_sources(&bytes)?;
+        assert_eq!(r.covered(), count);
+        let Flow::Ready(p) = &r.flow else { panic!() };
+        assert_eq!(p.rows(true).len(), count);
+        for a in (0u32..256).chain([u32::MAX]) {
+            for b in (0u32..256).chain([u32::MAX]) {
+                let expected = Some(((a as i64 - b as i64) ^ (b as i64)) as u32);
+                assert_eq!(local(&r, a, b, false), expected);
+                assert_eq!(local(&r, a, b, true), expected);
+                assert_eq!(global(p, a, b), expected);
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_partial_word_merge_does_not_claim_the_upper_half_at_exit() -> Result<()> {
+    for untouched in [0x107, 0x10b] {
+        let mut bytes = diamond(false);
+        // Leave the incoming accumulator intact on exactly one arm.
+        bytes[0x101] = 0xff;
+        bytes[untouched] = 0xf7;
+        bytes[0x10c] = 0xc3;
+        let Flow::Ready(p) = Image::parse(&bytes)?.explain(None)?.flow else {
+            panic!()
+        };
+        for structured in [false, true] {
+            let rows = p.rows(structured);
+            assert!(rows.iter().any(|r| r.text.contains("low32(in.rax)")));
+            assert!(rows.last().unwrap().text.contains("eax at exit"));
+        }
+    }
+    let mut bytes = diamond(false);
+    bytes[0x100..0x108].copy_from_slice(&[0x48, 0x8d, 0x05, 0, 0, 0, 0, 0xc3]);
+    let Flow::Ready(p) = Image::parse(&bytes)?.explain(None)?.flow else {
+        panic!()
+    };
+    assert!(p.rows(true).last().unwrap().text.contains("rax at exit"));
+    Ok(())
+}
+
+#[test]
+fn mixed_arm_with_no_write_uses_the_correct_entry_version() -> Result<()> {
+    let mut bytes = diamond(false);
+    // The false branch changes EDI instead of EAX. EAX keeps its prior definition.
+    bytes[0x10b] = 0xf7;
+    let r = Image::parse(&bytes)?.explain(None)?;
+    let Flow::Ready(p) = &r.flow else { panic!() };
+    let d = p.diamond().unwrap();
+    assert_eq!(d.copies.len(), 2);
+    for (a, b) in [(3u32, 5u32), (u32::MAX, 1), (8, 8)] {
+        let expected = Some((if a == b { a.wrapping_add(b) } else { a }) ^ b);
+        assert_eq!(structured(&d, a, b), expected);
+        assert_eq!(global(p, a, b), expected);
+    }
+    Ok(())
+}

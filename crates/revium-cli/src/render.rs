@@ -25,6 +25,13 @@ pub(crate) enum Query {
         #[arg(long,default_value_t=20,value_parser=clap::value_parser!(u16).range(1..=256))]
         limit: u16,
     },
+    /// Show typed pseudocode or cross-block SSA for a closed arithmetic region
+    Pseudocode {
+        #[arg(long,value_parser=parse_number)]
+        start: Option<u64>,
+        #[arg(long)]
+        ssa: bool,
+    },
     /// Show block-local value flow, source spans and unsupported effects
     Explain {
         #[arg(long,value_parser=parse_number)]
@@ -159,6 +166,45 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
             }
             if runs.next().is_some() {
                 writeln!(out, "[partial: more runs omitted]")?;
+            }
+        }
+        Query::Pseudocode { start, ssa } => {
+            use revium_analysis::semantics::Flow;
+            let report = image.explain(start.map(Va))?;
+            match &report.flow {
+                Flow::Ready(p) => {
+                    writeln!(
+                        out,
+                        "{}    Blocks {}    {} / {} modeled",
+                        if ssa { "Cross-block SSA" } else { "Pseudocode" },
+                        p.nodes.len(),
+                        report.covered(),
+                        report.graph.lines.len()
+                    )?;
+                    for row in p.rows(!ssa) {
+                        let sources = row
+                            .origins
+                            .iter()
+                            .map(|s| format!("{:#x}", s.va))
+                            .collect::<Vec<_>>()
+                            .join(", ");
+                        writeln!(
+                            out,
+                            "{sources:18}  {}{}",
+                            "    ".repeat(row.depth),
+                            row.text
+                        )?;
+                    }
+                }
+                Flow::Partial(reason) => {
+                    writeln!(out, "Partial analysis    {reason}")?;
+                    writeln!(
+                        out,
+                        "Modeled {} / {} instructions. Use explain for local effects or structure for the complete bounded listing.",
+                        report.covered(),
+                        report.graph.lines.len()
+                    )?;
+                }
             }
         }
         Query::Explain {

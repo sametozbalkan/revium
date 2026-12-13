@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Slot(pub u8);
 
+pub(super) const ZF: Slot = Slot(16);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Value {
     Input(Slot),
@@ -33,18 +35,30 @@ pub enum Stop {
     Unsupported,
     Prefix,
     MissingBytes,
+    UnknownFlags,
     AmbiguousCode,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Op<T> {
+    EntryMarker,
     Copy32(T),
     Constant32(u32),
     Add32(T, T),
     Sub32(T, T),
     Xor32(T, T),
     Address64(u64),
-    ReadLe32 { span: Span, bytes: [u8; 4] },
+    ReadLe32 {
+        span: Span,
+        bytes: [u8; 4],
+    },
+    Equal32(T, T),
+    Branch {
+        zero: T,
+        on_equal: bool,
+        taken: u64,
+        other: u64,
+    },
     Jump(u64),
     Return,
     Opaque(Stop),
@@ -53,6 +67,7 @@ pub enum Op<T> {
 impl<T: Copy> Op<T> {
     pub fn map<U>(self, mut read: impl FnMut(T) -> U) -> Op<U> {
         match self {
+            Self::EntryMarker => Op::EntryMarker,
             Self::Copy32(a) => Op::Copy32(read(a)),
             Self::Constant32(n) => Op::Constant32(n),
             Self::Add32(a, b) => Op::Add32(read(a), read(b)),
@@ -60,13 +75,28 @@ impl<T: Copy> Op<T> {
             Self::Xor32(a, b) => Op::Xor32(read(a), read(b)),
             Self::Address64(va) => Op::Address64(va),
             Self::ReadLe32 { span, bytes } => Op::ReadLe32 { span, bytes },
+            Self::Equal32(a, b) => Op::Equal32(read(a), read(b)),
+            Self::Branch {
+                zero,
+                on_equal,
+                taken,
+                other,
+            } => Op::Branch {
+                zero: read(zero),
+                on_equal,
+                taken,
+                other,
+            },
             Self::Jump(va) => Op::Jump(va),
             Self::Return => Op::Return,
             Self::Opaque(why) => Op::Opaque(why),
         }
     }
     pub fn ends_region(&self) -> bool {
-        matches!(self, Self::Opaque(_) | Self::Jump(_) | Self::Return)
+        matches!(
+            self,
+            Self::Opaque(_) | Self::Jump(_) | Self::Return | Self::Branch { .. }
+        )
     }
     pub fn flags_unknown(&self) -> bool {
         matches!(self, Self::Add32(..) | Self::Sub32(..) | Self::Xor32(..))
@@ -95,12 +125,20 @@ impl Trace {
         let mut last = [None; 256];
         for (i, s) in self.steps.iter().enumerate() {
             if s.source.len == 0
-                || s.raw.ends_region() != (s.destination.is_none())
+                || s.source.len > 15
+                || matches!(s.raw, Op::Equal32(..)) != (s.destination == Some(ZF))
+                || matches!(s.raw, Op::Branch{zero,..} if zero!=ZF || last[16].is_none())
+                || (s.raw.ends_region() || matches!(s.raw, Op::EntryMarker))
+                    != s.destination.is_none()
+                || (matches!(s.raw, Op::EntryMarker) && i != 0)
                 || s.definition != s.destination.map(|_| i)
                 || s.raw.map(|r| last[r.0 as usize].unwrap_or(Value::Input(r))) != s.ssa
                 || (s.raw.ends_region() && i + 1 != self.steps.len())
             {
                 return false;
+            }
+            if s.raw.flags_unknown() {
+                last[16] = None;
             }
             if let Some(slot) = s.destination {
                 last[slot.0 as usize] = Some(Value::Definition(i))

@@ -12,14 +12,14 @@
   <a href="#a-project-you-can-replay">Project workflow</a> ·
   <a href="docs/03-architecture.md">Architecture</a> ·
   <a href="ROADMAP.md">Roadmap</a> ·
-  <a href="docs/16-r2.md">R2 results</a>
+  <a href="docs/19-r3-gate.md">R3 results</a>
 </p>
 
 Follow a string to the instruction that uses it, find its caller, and save what you learn. Revium reads owned x86-64 ELF64 and PE32+ files offline. The CLI and optional desktop share a Rust reader and a portable SQLite project. Neither requires an account, an external suite or a model provider.
 
-**R3 development checkout.** Inspect [block-local value flow](docs/18-r3.md), compare individual register writes with SSA expressions and follow a file read to its bytes. The [navigation engine](docs/16-r2.md) is bounded. Whole-function decompilation, the plugin SDK and MCP server remain on the [roadmap](ROADMAP.md).
+**R3 development checkout.** Follow a value through a branch, see where the two paths merge, and jump from [typed pseudocode](docs/19-r3-gate.md) to the original instructions. If the analysis stops, inspect its reason and the remaining bytes. General decompilation, the plugin SDK and MCP server remain on the [roadmap](ROADMAP.md).
 
-![Revium's flow graph showing a block shared by two functions and an unresolved jump](docs/assets/r2-graph.png)
+![Revium shows both paths of a calculation and the instruction addresses behind the result](docs/assets/r3-pseudocode.png)
 
 > [!IMPORTANT]
 > Use trusted local files you own or have permission to study. The reader runs in a separate process with time and I/O limits, but has no OS sandbox. Projects and backups contain the **entire input file**.
@@ -36,9 +36,22 @@ cargo run --locked --bin revium -- target/player.elf info
 
 The example creates a 728-byte data fixture. It refuses to overwrite an existing file, so skip the generation step when repeating the walkthrough.
 
+### Follow a calculation
+
+This example adds two equal words or subtracts unequal ones, then applies XOR. Compare the two assignments inside the branches with the single merge in **Joined SSA**. Select an address to see the bytes that support it.
+
+```sh
+cargo run --locked --example make_fixture -- target/choice.elf --diamond
+cargo run --locked --bin revium -- target/choice.elf pseudocode --ssa
+cargo run --locked --bin revium -- target/choice.elf import target/choice.revium
+cargo run --locked --features desktop --bin revium -- target/choice.revium workbench --pseudocode
+```
+
+Use **P** for pseudocode, **B** for local effects and **G** for the graph. The desktop needs a graphical session with OpenGL support.
+
 ### Try the workbench
 
-Generate a second, symbol-rich example, import it once and open its graph. On later runs repeat just the last command. The desktop needs a graphical session with OpenGL support.
+Generate a second, symbol-rich example, import it once and open its graph. On later runs repeat just the last command.
 
 ```sh
 cargo run --locked --example make_fixture -- target/preview.elf --preview-elf
@@ -46,7 +59,7 @@ cargo run --locked --bin revium -- target/preview.elf import target/preview.revi
 cargo run --locked --features desktop --bin revium -- target/preview.revium workbench --graph
 ```
 
-Select `Preview` and press **X** twice to reach its caller. **G** switches between the graph and listing. The [R2 walkthrough](docs/16-r2.md) repeats the exercise without symbols, explains the unknown branch and shows how to exchange display edits. For a v1 database, use `revium old.revium upgrade new.revium` to create a copy with editing enabled.
+Select `Preview` and press **X** twice to reach its caller. **G** switches between the graph and listing. The [R2 walkthrough](docs/16-r2.md) repeats the exercise without symbols, explains the unknown branch and shows how to exchange display edits. For a v1 or v2 database, use `revium old.revium upgrade new.revium` to create a verified v3 copy with type history.
 
 ### What does a read mean?
 
@@ -57,7 +70,7 @@ cargo run --locked --bin revium -- target/preview.revium inspect explain
 cargo run --locked --bin revium -- target/preview.revium inspect explain --effects
 ```
 
-See the [R3 checkpoint](docs/18-r3.md) for supported forms, reference tests and limitations.
+Save an `i32` or `u32` interpretation in Evidence. **Reset** clears your choice and retains sourced proposals. The [R3 guide](docs/19-r3-gate.md) covers conflicts, undo, reference tests and limits.
 
 ### Which byte lives at `0x400110`?
 
@@ -119,7 +132,7 @@ The [project guide](docs/15-r1.md) covers notes, historical views, verified back
 | Crate | Responsibility |
 | --- | --- |
 | [revium-core](crates/revium-core) | File offsets, virtual addresses, checked ranges, and ambiguity |
-| [revium-analysis](crates/revium-analysis) | ELF and PE projections, symbols, strings, listings, blocks and references |
+| [revium-analysis](crates/revium-analysis) | ELF and PE projections, symbols, strings, listings, references, SSA and source-linked pseudocode |
 | [revium-project](crates/revium-project) | Snapshot identity, transactional imports, annotations, and recovery |
 | [revium-cli](crates/revium-cli) | CLI, optional native workbench, reader subprocess and resource limits |
 
@@ -130,7 +143,7 @@ The [project guide](docs/15-r1.md) covers notes, historical views, verified back
 | **R1 · Available for development** | Offline inspection, persistent projects, and replay. The test suite covers Windows x86-64 and Ubuntu x86-64 under WSL2. macOS arm64 is unverified. |
 | **R2 · Local development** | Bounded candidates, references, blocks, PE32+ input, edit history and the [desktop prototype](docs/16-r2.md) |
 | **R2.5 · Local development** | [Graph indexes and viewport rendering](docs/17-r25.md) |
-| **R3 · In progress** | [Block-local arithmetic and source evidence](docs/18-r3.md). Cross-block semantics remain open |
+| **R3 · Local development** | [Verified arithmetic subset](docs/19-r3-gate.md), cross-block joins, pseudocode and reversible type choices |
 | **R4–R5 · Planned** | [Plugins and MCP](docs/05-extensions.md) and a packaged preview |
 | **R6–R7 · Longer term** | Additional architectures, wider semantic coverage, stable project formats, and a maintained SDK |
 

@@ -62,7 +62,7 @@ enum Action {
         #[arg(long)]
         snapshot: Option<String>,
     },
-    /// Create a verified v2 copy of a v1 project
+    /// Create a verified v3 copy of a v1 or v2 project
     Upgrade { destination: PathBuf },
     /// Record a display edit against the expected snapshot and edit revision
     Edit {
@@ -91,6 +91,9 @@ enum Action {
         /// Open the block-local value-flow view
         #[arg(long, conflicts_with = "graph")]
         explain: bool,
+        /// Open the typed pseudocode view
+        #[arg(long,conflicts_with_all=["graph","explain"])]
+        pseudocode: bool,
     },
     /// Copy a consistent project to a new path and verify before publication
     Backup { destination: PathBuf },
@@ -104,7 +107,18 @@ enum Change {
     Annotate {
         text: String,
     },
-    /// Undo the last active rename or field annotation in this snapshot
+    /// Record a sourced external u32 or i32 proposal
+    Propose {
+        source: String,
+        ty: revium_project::WordType,
+    },
+    /// Save a display interpretation for four file bytes
+    Choose {
+        ty: revium_project::WordType,
+    },
+    /// Remove the human type choice and retain proposals
+    ResetType,
+    /// Undo the latest active human edit in this snapshot
     Undo,
     Select,
 }
@@ -166,6 +180,17 @@ fn run(cli: Cli, mut out: impl Write) -> Result<()> {
             for (va, text) in journal.fields {
                 writeln!(out, "Field {va:#x}  {text}")?;
             }
+            for (va, h) in journal.types {
+                for (source, ty) in &h.proposals {
+                    writeln!(out, "Proposal {va:#x}  {ty}  from {source}")?;
+                }
+                if let Some(ty) = &h.chosen {
+                    writeln!(out, "Human choice {va:#x}  {ty}")?;
+                }
+                if h.conflict() {
+                    writeln!(out, "Type conflict {va:#x}")?;
+                }
+            }
             db.notes(&view, |n| {
                 writeln!(
                     out,
@@ -179,7 +204,7 @@ fn run(cli: Cli, mut out: impl Write) -> Result<()> {
         }
         Action::Upgrade { destination } => {
             Project::open(path)?.upgrade(&destination)?;
-            writeln!(out, "Verified v2 copy created")?;
+            writeln!(out, "Verified v3 copy created")?;
         }
         Action::Edit {
             snapshot,
@@ -191,6 +216,9 @@ fn run(cli: Cli, mut out: impl Write) -> Result<()> {
             let edit = match change {
                 Change::Rename { name } => Edit::Rename(name),
                 Change::Annotate { text } => Edit::Annotate(text),
+                Change::Propose { source, ty } => Edit::Propose { source, ty },
+                Change::Choose { ty } => Edit::Choose(ty),
+                Change::ResetType => Edit::ResetType,
                 Change::Select => Edit::Select,
                 Change::Undo => Edit::Undo,
             };
@@ -221,7 +249,8 @@ fn run(cli: Cli, mut out: impl Write) -> Result<()> {
             start,
             graph,
             explain,
-        } => desktop::open(path, start, stats, graph, explain)?,
+            pseudocode,
+        } => desktop::open(path, start, stats, graph, explain, pseudocode)?,
         Action::History => Project::open(path)?.history(|rev, id| {
             writeln!(out, "Revision {rev}  Snapshot {id}")?;
             Ok(())

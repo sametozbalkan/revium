@@ -32,7 +32,7 @@ Separate the loader, instruction set, calling convention and program model. A fi
 
 ## R3 — Native semantics and decompilation
 
-The [first R3 implementation](18-r3.md) covers a small block-local subset. The following is the broader design target.
+The [R3 implementation](19-r3-gate.md) extends [local effects](18-r3.md) to one closed acyclic region. It checks dominance, incoming values for each predecessor, evidence spans and the projected types of definitions. Structured output covers a four-block conditional with a common return. Other accepted regions retain explicit edges. A field's signed display choice is separate from the inferred word width. The following is the broader design target.
 
 Keep the evidence model independent from the intermediate representation (IR). Imported summaries may lack executable semantics. The first native IR should represent bit widths, signed operations, endianness, memory reads and writes, flags, branches, calls, returns and explicit unknown effects. Preserve one-to-many source mappings throughout. Specify overflow, shifts, exceptional cases and undefined values before simplifying them.
 

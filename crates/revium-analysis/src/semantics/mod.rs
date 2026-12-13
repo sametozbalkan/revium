@@ -1,6 +1,8 @@
 //! Translate a bounded, owned arithmetic example into inspectable value flow.
-//! Each block starts with fresh inputs. No values cross an unknown effect.
+//! Local effects remain available when a closed SSA region cannot be proven.
 mod display;
+mod flow;
+pub use flow::{Flow, Program, SourceRow};
 mod ir;
 use crate::{
     Image,
@@ -17,6 +19,7 @@ use std::collections::BTreeMap;
 pub struct Report {
     pub graph: Structure,
     pub traces: BTreeMap<u64, Trace>,
+    pub flow: Flow,
 }
 
 impl Report {
@@ -26,8 +29,36 @@ impl Report {
             self.traces.len() == self.graph.blocks.len(),
             "block count mismatch"
         );
+        ensure!(
+            self.graph.lines.contains_key(&self.graph.root),
+            "missing entry"
+        );
+        for (&va, line) in self.graph.lines.iter().chain(self.graph.data.iter()) {
+            let start = usize::try_from(line.file)?;
+            ensure!(
+                line.va == va
+                    && !line.bytes.is_empty()
+                    && line.bytes.len() <= 16
+                    && bytes
+                        .get(start..)
+                        .is_some_and(|tail| tail.starts_with(&line.bytes)),
+                "invalid listing span"
+            );
+        }
+        let mut entries = self.graph.lines.keys();
         for block in &self.graph.blocks {
-            ensure!(block.start <= block.last, "inverted block");
+            ensure!(
+                block.start <= block.last
+                    && self.graph.lines.contains_key(&block.start)
+                    && self.graph.lines.contains_key(&block.last),
+                "invalid block interval"
+            );
+            for (&addr, _) in self.graph.lines.range(block.start..=block.last) {
+                ensure!(
+                    entries.next() == Some(&addr),
+                    "instruction partition mismatch"
+                );
+            }
             let Some(trace) = self.traces.get(&block.start) else {
                 anyhow::bail!("missing trace")
             };
@@ -45,13 +76,28 @@ impl Report {
                 );
                 if let Op::ReadLe32 { span, bytes: word } = step.raw {
                     ensure!(
-                        span.slice(bytes) == Some(word.as_slice()),
+                        span.slice(bytes) == Some(word.as_slice())
+                            && self
+                                .graph
+                                .data
+                                .get(&span.va)
+                                .is_some_and(|d| d.file == span.file && d.bytes.starts_with(&word))
+                            && self
+                                .graph
+                                .outgoing(va)
+                                .any(|e| e.kind == crate::structure::Kind::Data
+                                    && e.to == Some(span.va)),
                         "data evidence mismatch"
                     );
                 }
             }
             ensure!(lines.count() == trace.skipped, "missing instruction count");
         }
+        ensure!(entries.next().is_none(), "unassigned instruction");
+        ensure!(
+            self.flow == Flow::derive(&self.graph, &self.traces),
+            "derived flow disagrees with source traces"
+        );
         Ok(())
     }
 
@@ -84,7 +130,7 @@ impl Image<'_> {
         }
         for b in &graph.blocks {
             let mut trace = Trace::default();
-            let mut last = [None; 16];
+            let mut last = [None; 17];
             for (_, line) in graph.lines.range(b.start..=b.last) {
                 if trace.steps.last().is_some_and(|s| s.raw.ends_region()) {
                     trace.skipped += 1;
@@ -102,10 +148,20 @@ impl Image<'_> {
                 );
                 let (destination, raw) = if ambiguous.contains(&line.va) {
                     (None, Op::Opaque(Stop::AmbiguousCode))
+                } else if line.va == graph.root
+                    && ins.code() == Code::Endbr64
+                    && line.bytes.len() == 4
+                {
+                    // The query starts here. Keep the marker as evidence and
+                    // model only the subsequent integer register projection.
+                    (None, Op::EntryMarker)
                 } else {
-                    self.lift(&ins)
+                    self.lift(&ins, last[16].is_some())
                 };
                 let ssa = raw.map(|r| last[r.0 as usize].unwrap_or(Value::Input(r)));
+                if raw.flags_unknown() {
+                    last[16] = None;
+                }
                 let definition = destination.map(|slot| {
                     let i = trace.steps.len();
                     last[slot.0 as usize] = Some(Value::Definition(i));
@@ -122,10 +178,15 @@ impl Image<'_> {
             ensure!(trace.valid(), "invalid block-local value flow");
             traces.insert(b.start, trace);
         }
-        Ok(Report { graph, traces })
+        let flow = Flow::derive(&graph, &traces);
+        Ok(Report {
+            graph,
+            traces,
+            flow,
+        })
     }
 
-    fn lift(&self, ins: &Instruction) -> (Option<Slot>, Op<Slot>) {
+    fn lift(&self, ins: &Instruction, known_zero: bool) -> (Option<Slot>, Op<Slot>) {
         use Code::*;
         use Op::*;
         if ins.has_lock_prefix()
@@ -140,6 +201,20 @@ impl Image<'_> {
         let reg = |r: Register| Slot(r.number() as u8);
         let rip = ins.memory_base() == Register::RIP;
         let op = match ins.code() {
+            Je_rel8_64 | Jne_rel8_64 | Je_rel32_64 | Jne_rel32_64 => {
+                if !known_zero {
+                    return (None, Opaque(Stop::UnknownFlags));
+                }
+                return (
+                    None,
+                    Branch {
+                        zero: ir::ZF,
+                        on_equal: matches!(ins.code(), Je_rel8_64 | Je_rel32_64),
+                        taken: ins.near_branch_target(),
+                        other: ins.next_ip(),
+                    },
+                );
+            }
             Retnq => return (None, Return),
             Jmp_rel8_64 | Jmp_rel32_64 => return (None, Jump(ins.near_branch_target())),
             Lea_r64_m if rip && dst.is_gpr64() => Address64(ins.ip_rel_memory_address()),
@@ -152,6 +227,7 @@ impl Image<'_> {
                 ReadLe32 { span, bytes }
             }
             _ if !(dst.is_gpr32() && src.is_gpr32()) => return (None, Opaque(Stop::Unsupported)),
+            Cmp_rm32_r32 | Cmp_r32_rm32 => return (Some(ir::ZF), Equal32(reg(dst), reg(src))),
             Mov_rm32_r32 | Mov_r32_rm32 => Copy32(reg(src)),
             Add_rm32_r32 | Add_r32_rm32 => Add32(reg(dst), reg(src)),
             Sub_rm32_r32 | Sub_r32_rm32 => Sub32(reg(dst), reg(src)),
@@ -184,5 +260,9 @@ impl Image<'_> {
     }
 }
 
+#[cfg(test)]
+#[allow(dead_code)]
+#[path = "../../tests/support/mod.rs"]
+mod support;
 #[cfg(test)]
 mod tests;

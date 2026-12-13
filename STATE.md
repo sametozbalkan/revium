@@ -2,7 +2,7 @@
 
 **Last updated — 14 December 2026, Europe/Istanbul.**
 **Implementation authorized on 13 December 2026 following R0.**
-**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 in progress locally.**
+**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. Local R3 complete for the declared E3 subset.**
 
 ## Current mandate
 
@@ -51,6 +51,8 @@ Local R2.5 adds bidirectional indexes and viewport-aware graph rendering. The [m
 
 ## R3 handoff
 
-Local branch `r3` follows `r2.5` at `3cc0ccf`. The [first semantic checkpoint](docs/18-r3.md) adds narrow register effects, local SSA, evidence spans, explicit stop reasons, CLI `explain` and desktop Behavior. The v2 project schema is unchanged. Windows and Ubuntu under WSL2 each passed 57 desktop debug and 55 CLI release tests. Windows formatting and Clippy passed with and without the desktop. WSLg still emitted graphics driver warnings. Ember contributed reference tests. Neon reviewed graph, SSA and evidence invariants.
+Branch `r3` builds on the [block-local checkpoint](docs/18-r3.md) at `38e97e8`. The [R3 acceptance record](docs/19-r3-gate.md) covers P07, P08 and the type provenance case. The engine checks a closed acyclic region, propagates typed values through joins and shows links back to bytes. The CLI and desktop expose structured pseudocode, joined SSA, partial results and reversible type choices. Use a verified v3 copy for type edits to older projects.
 
-**Next task.** Validate an owned two-path arithmetic example across a join. Establish dominance, predecessor coverage and unknown-flag behavior before propagating values. E3 remains open. Keep comparison optional. When a native Apple Silicon host becomes available, reproduce the outstanding R1 host checks using the recorded commands.
+Windows and Ubuntu under WSL2 each passed 72 desktop debug and 69 CLI release tests. Windows formatting and Clippy passed with and without the desktop. WSLg produced a frame with driver warnings. Ember contributed arithmetic and journal test designs. Neon reviewed edge cases. No user study, native Mac test or broad decompiler evaluation has run.
+
+**Next milestone.** R4 covers [plugins and MCP](docs/05-extensions.md) with the E4 and P09 acceptance criteria. Work has not started. Keep the development branches local. Only the previously authorized license change went to `prod` after the initial publication. Preserve the optional comparison track and reproduce the outstanding R1 host checks when an Apple Silicon Mac becomes available.

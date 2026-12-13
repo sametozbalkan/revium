@@ -35,14 +35,6 @@ impl Workbench {
             ui.separator();
             ui.selectable_value(&mut self.show_effects, false, "SSA");
             ui.selectable_value(&mut self.show_effects, true, "Register effects");
-            if trace
-                .steps
-                .iter()
-                .any(|s| matches!(s.raw, Op::ReadLe32 { .. }))
-            {
-                ui.checkbox(&mut self.signed, "View file values as i32")
-                    .on_hover_text("Display only. Clear to restore unsigned values.");
-            }
         });
         ui.colored_label(
             MUTED,
@@ -78,7 +70,12 @@ impl Workbench {
                             });
                             ui.label(mono(text, if opaque { GOLD } else { PAPER }));
                             if let Op::ReadLe32 { span, .. } = step.raw
-                                && let Some(obs) = step.observation(self.signed)
+                                && let Some(obs) = step.observation(
+                                    self.log
+                                        .types
+                                        .get(&span.va)
+                                        .is_some_and(|h| h.chosen == Some(WordType::I32)),
+                                )
                             {
                                 if ui
                                     .link(mono(obs, TEAL))
