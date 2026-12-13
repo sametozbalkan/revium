@@ -59,7 +59,7 @@ Windows and Ubuntu under WSL2 each passed 72 desktop debug and 69 CLI release te
 
 ## R4 handoff
 
-Local `r4` starts from `05fe3c1`. The [implementation and measurements](docs/20-r4.md) cover immutable projections, opt-in Wasmtime components, the [experimental SDK](sdk/README.md), a desktop review window, a CLI query loop and five read-only MCP tools. Build with `cargo build --locked --features desktop,extensions`. Existing projects require no migration. No R4 push has been authorized.
+Local `r4` starts from `05fe3c1`. The [implementation and measurements](docs/20-r4.md) cover immutable projections, opt-in Wasmtime components, the [experimental SDK](sdk/README.md), a desktop review window, a CLI query loop and five read-only MCP tools. Build with `cargo build --locked --features desktop,extensions`. Existing projects require no migration. The R4 implementation commit is `81fc0c9`.
 
 P09 passed for the four owned ELF and PE fixtures. The Node and Python clients each verified 106 records in 36 pages on Windows. The two development hosts passed 81 all-feature debug tests and 74 default release tests each. Windows also passed four release extension integration tests. WSLg still emitted driver diagnostics. Apple Silicon remains deferred. Neon supplied boundary cases. Ember independently implemented the field guest from clarified SDK text.
 
@@ -67,6 +67,8 @@ P09 passed for the four owned ELF and PE fixtures. The Node and Python clients e
 
 Local `r4.5` starts from R4 commit `81fc0c9`. The [engine record](docs/21-r45.md) covers ELF and PE candidate discovery, the Functions tab, one conditional self-edge with verified word recurrences, structured output for a simple post-test loop and single-block stack store and reload tracking. Use `functions` or `workbench --functions` for discovery. The desktop and CLI share source-linked pseudocode. Previously approved R4 views retain their original scope.
 
-Windows and Ubuntu/WSL2 each passed 96 all-feature debug tests and 88 default release tests. The GCC 15.2.0 series controls reached 9/9 and 15/15 modeled instructions. The latter preserves explicit edges. Windows Node and Python clients each checked 90 records across four projections. Windows and WSLg rendered the loop. WSLg still reported driver diagnostics. Ember contributed arithmetic checks and stack tracking. Neon reviewed negative cases. No project migration, dependency change or remote publication was needed. The last published milestone remains R3.
+Windows and Ubuntu/WSL2 each passed 96 all-feature debug tests and 88 default release tests. The GCC 15.2.0 series controls reached 9/9 and 15/15 modeled instructions. The latter preserves explicit edges. Windows Node and Python clients each checked 90 records across four projections. Windows and WSLg rendered the loop. WSLg still reported driver diagnostics. Ember contributed arithmetic checks and stack tracking. Neon reviewed negative cases. No project migration or dependency change was needed.
+
+**Publication and pause.** On 14 December 2026 the user requested a push and paused development after R4.5. The publication covers the `r4` and `r4.5` branches and a fast-forward of `prod` through R4.5 implementation commit `9008398`.
 
 **Next task.** Keep R5 separate. Reassess effort and the host matrix before packaging. Arrange the [external developer trial](sdk/README.md#external-author-trial) with user authorization before closing E4. Keep the full cost of fresh component workers visible and compare a bounded reuse option before increasing guest scope. Production isolation, packaged R5 hosts, accessibility, live grant controls and broader user evaluation remain open. Preserve the optional comparison track.
