@@ -2,7 +2,7 @@
 
 **Last updated — 14 December 2026, Europe/Istanbul.**
 **Implementation authorized on 13 December 2026 following R0.**
-**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 and R4.5 published. The external SDK author trial is pending. R4.6 completed locally for the declared subset on both available development hosts. R5 has not started.**
+**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.6 published. The external SDK author trial is pending. R4.6 completed for the declared subset on both available development hosts. R5 has not started.**
 
 ## Current mandate
 
@@ -73,10 +73,12 @@ Windows and Ubuntu/WSL2 each passed 96 all-feature debug tests and 88 default re
 
 ## R4.6 handoff
 
-Local `r4.6` starts from `6c3af09`. The [R4.6 record](docs/22-r46.md) covers one natural loop across blocks, separate acyclic stack forwarding, x86-64 word operations, named PE code exports, input hints, readable pseudocode and links back to the underlying instructions. Run the [countdown walkthrough](README.md#follow-a-loop). ABI hints assume the usual platform convention. They cannot recover a full signature. Stack operations in cyclic regions remain partial.
+Branch `r4.6` starts from `6c3af09`. The [R4.6 record](docs/22-r46.md) covers one natural loop across blocks, separate acyclic stack forwarding, x86-64 word operations, named PE code exports, input hints, readable pseudocode and links back to the underlying instructions. Run the [countdown walkthrough](README.md#follow-a-loop). ABI hints assume the usual platform convention. They cannot recover a full signature. Stack operations in cyclic regions remain partial.
 
 Windows and Ubuntu/WSL2 each passed 117 all-feature debug tests and 108 default release tests. Windows also passed 113 desktop-only and 112 extensions-only tests. GCC and Rust controls matched the committed test sequences and cross-host pseudocode. On Windows both MCP clients each verified 134 records across 46 pages. WSLg rendered with driver diagnostics. The performance numbers in the record cover warm in-process work. No dependency or schema change was required.
 
-Two parallel Ember tasks supplied initial PE export discovery and input hint code with fixture tests. Neon reviewed the loop and stack model. The integration added path-sensitive validation, filtered unused merge inputs, checked complete export name mappings and tested navigation through simulated egui pointer events. No R4.6 publication was requested. The last published milestone remains R4.5.
+Two parallel Ember tasks supplied initial PE export discovery and input hint code with fixture tests. Neon reviewed the loop and stack model. The integration added path-sensitive validation, filtered unused merge inputs, checked complete export name mappings and tested navigation through simulated egui pointer events.
+
+**Publication.** On 14 December 2026 the user authorized publication of R4.6. Branches `r4.6` and `prod` include implementation commit `6b5e9f2` and this handoff. R5 remains unstarted.
 
 **Next task.** Keep R5 separate. Reassess effort and the host matrix before packaging. Arrange the [external developer trial](sdk/README.md#external-author-trial) with user authorization before closing E4. Keep the full cost of fresh component workers visible and compare a bounded reuse option before increasing guest scope. Production isolation, packaged R5 hosts, accessibility, live grant controls and broader user evaluation remain open. Preserve the optional comparison track.
