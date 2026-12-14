@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 const MAX_CANDIDATES: usize = 512;
+const MAX_EXPORTS: usize = 512;
+const MAX_EXPORT_NAME_BYTES: usize = 4096;
 #[derive(Default, Debug, Serialize, Deserialize)]
 pub struct Catalog {
     pub rows: BTreeMap<u64, Candidate>,
@@ -22,6 +24,8 @@ pub struct Candidate {
     pub calls: Vec<u64>,
     pub names: Vec<String>,
     pub elf: bool,
+    #[serde(default)]
+    pub export: bool,
     pub runtime_end: Option<u64>,
 }
 impl Candidate {
@@ -44,6 +48,9 @@ impl Candidate {
         }
         if self.elf {
             v.push("ELF function".into())
+        }
+        if self.export {
+            v.push("PE export".into())
         }
         if let Some(end) = self.runtime_end {
             v.push(format!("PE range to {end:#x}"))
@@ -149,6 +156,23 @@ impl Image<'_> {
                     .diagnostics
                     .push(format!("PE runtime ranges unavailable: {e}")),
             }
+            // Independent of the runtime table: a malformed export table is
+            // discarded whole, never costing entry, call or runtime rows.
+            match self.pe_exports() {
+                Ok(definitions) => {
+                    for (va, names) in definitions {
+                        if let Some(c) = out.add(self, va) {
+                            c.export = true;
+                            for name in names {
+                                if c.names.len() < 4 && !c.names.contains(&name) {
+                                    c.names.push(name);
+                                }
+                            }
+                        }
+                    }
+                }
+                Err(e) => out.diagnostics.push(format!("PE exports unavailable: {e}")),
+            }
         }
         Ok(out)
     }
@@ -212,5 +236,137 @@ impl Image<'_> {
             previous = end;
         }
         Ok(ranges)
+    }
+    // Named PE exports only, collected before merging like the ELF table.
+    // Structural defects (bounds, counts, strings, ordinals) return Err so
+    // the caller discards the whole table. Empty slots, forwarders (targets
+    // inside the export directory range) and non-code targets are valid
+    // table entries pointing elsewhere, so they are filtered per entry.
+    pub(super) fn pe_exports(&self) -> Result<BTreeMap<u64, Vec<String>>> {
+        let mut definitions = BTreeMap::new();
+        let dos = pe::ImageDosHeader::parse(self.bytes)?;
+        let mut offset = u64::from(dos.nt_headers_offset());
+        let (nt, dirs) = pe::ImageNtHeaders64::parse(self.bytes, &mut offset)?;
+        let Some(dir) = dirs.get(pe::IMAGE_DIRECTORY_ENTRY_EXPORT) else {
+            return Ok(definitions);
+        };
+        let export_rva = dir.virtual_address.get(Le);
+        let export_size = dir.size.get(Le);
+        if export_rva == 0 || export_size == 0 {
+            return Ok(definitions);
+        }
+        let optional = nt.optional_header();
+        let base = optional.image_base();
+        let size_of_image = u64::from(optional.size_of_image());
+        let export_end = u64::from(export_rva)
+            .checked_add(u64::from(export_size))
+            .context("export directory overflow")?;
+        ensure!(
+            export_size >= 40
+                && u64::from(export_rva) < size_of_image
+                && export_end <= size_of_image,
+            "export directory outside image"
+        );
+        let address = |rva: u32| {
+            base.checked_add(u64::from(rva))
+                .context("export RVA overflow")
+        };
+        let directory = self.region(address(export_rva)?, export_size as usize)?;
+        let (table, _) = object::pod::from_bytes::<pe::ImageExportDirectory>(directory)
+            .map_err(|_| anyhow::anyhow!("invalid export directory"))?;
+        let num_functions = table.number_of_functions.get(Le);
+        let num_names = table.number_of_names.get(Le);
+        ensure!(
+            (num_names as usize) <= MAX_EXPORTS
+                && (num_functions as usize) <= MAX_EXPORTS
+                && (num_names == 0 || num_functions > 0),
+            "invalid export counts"
+        );
+        if num_names == 0 {
+            return Ok(definitions);
+        }
+        let addr_functions = table.address_of_functions.get(Le);
+        let addr_names = table.address_of_names.get(Le);
+        let addr_ordinals = table.address_of_name_ordinals.get(Le);
+        ensure!(
+            addr_functions != 0 && addr_names != 0 && addr_ordinals != 0,
+            "missing export table"
+        );
+        // Counts are bounded before computing byte lengths.
+        let functions = self
+            .region(address(addr_functions)?, num_functions as usize * 4)?
+            .as_chunks::<4>()
+            .0;
+        let names = self
+            .region(address(addr_names)?, num_names as usize * 4)?
+            .as_chunks::<4>()
+            .0;
+        let ordinals = self
+            .region(address(addr_ordinals)?, num_names as usize * 2)?
+            .as_chunks::<2>()
+            .0;
+        for (&name, &ordinal) in names.iter().zip(ordinals) {
+            let name_rva = u32::from_le_bytes(name);
+            let index = usize::from(u16::from_le_bytes(ordinal));
+            let func_rva = u32::from_le_bytes(
+                *functions
+                    .get(index)
+                    .context("export ordinal out of range")?,
+            );
+            ensure!(name_rva != 0, "missing export name");
+            let raw_name = self.export_name(address(name_rva)?)?;
+            let name = raw_name[..raw_name.len().min(96)]
+                .escape_ascii()
+                .to_string();
+            if func_rva == 0
+                || (u64::from(func_rva) >= u64::from(export_rva)
+                    && u64::from(func_rva) < export_end)
+            {
+                continue;
+            }
+            let Some(func_va) = base.checked_add(u64::from(func_rva)) else {
+                continue;
+            };
+            if !self.is_code_start(func_va) {
+                continue;
+            }
+            let names = definitions.entry(func_va).or_default();
+            if names.len() < 4 && !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        Ok(definitions)
+    }
+    fn export_name(&self, va: u64) -> Result<&[u8]> {
+        let mut hits = self.segments.iter().map(|s| &s.mapping).filter(|m| {
+            let base = m.va_start().0;
+            matches!(base.checked_add(m.file_size()), Some(end) if base <= va && va < end)
+        });
+        let m = hits
+            .next()
+            .context("export name outside file-backed mapping")?;
+        ensure!(hits.next().is_none(), "ambiguous export name mapping");
+        let file = m
+            .file_start()
+            .0
+            .checked_add(va - m.va_start().0)
+            .context("export name overflow")?;
+        let file = usize::try_from(file)?;
+        let available = self.bytes.get(file..).context("truncated export name")?;
+        let end = available
+            .iter()
+            .take(MAX_EXPORT_NAME_BYTES + 1)
+            .position(|b| *b == 0)
+            .context("unterminated or overlong export name")?;
+        ensure!(end > 0, "empty export name");
+        Ok(&self.region(va, end + 1)?[..end])
+    }
+    fn is_code_start(&self, va: u64) -> bool {
+        let Ok((_, code)) = self.executable_bytes(Va(va)) else {
+            return false;
+        };
+        !Decoder::with_ip(64, code, va, DecoderOptions::NONE)
+            .decode()
+            .is_invalid()
     }
 }

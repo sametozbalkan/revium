@@ -33,16 +33,80 @@ impl Workbench {
                 MUTED,
             ));
         });
-        ui.colored_label(
-            MUTED,
-            if p.has_loop() {
-                "Post-test loop. Updates are simultaneous. Termination is unknown."
-            } else {
-                "Select a source address to inspect its bytes. Arithmetic wraps at 32 bits."
-            },
-        );
-        let rows = p.rows(!self.joined_ssa);
         let mut jump = None;
+        let pe = self.view.bytes.starts_with(b"MZ");
+        let hints = p.input_hints(pe);
+        if !hints.is_empty() {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(if pe {
+                        "Windows x64  ·  Possible inputs"
+                    } else {
+                        "System V  ·  Possible inputs"
+                    })
+                    .color(MUTED),
+                )
+                .on_hover_text(
+                    "Assumes the platform integer calling convention. The signature is unknown.",
+                );
+                for h in hints {
+                    // Keep branch-heavy functions from crowding out the listing.
+                    if h.sites.len() > 1 {
+                        ui.menu_button(
+                            mono(
+                                format!(
+                                    "#{} {}  ·  {} sites",
+                                    h.position,
+                                    h.register,
+                                    h.sites.len()
+                                ),
+                                TEAL,
+                            ),
+                            |ui| {
+                                ScrollArea::vertical().max_height(200.).show(ui, |ui| {
+                                    for site in &h.sites {
+                                        if ui
+                                            .button(mono(format!("{:#x}", site.va), PAPER))
+                                            .clicked()
+                                        {
+                                            jump = Some(site.va);
+                                            ui.close();
+                                        }
+                                    }
+                                });
+                            },
+                        );
+                        continue;
+                    }
+                    for site in h.sites {
+                        if ui
+                            .link(mono(
+                                format!("#{} {}  {:#x}", h.position, h.register, site.va),
+                                TEAL,
+                            ))
+                            .on_hover_text(
+                                "Inspect the first use or incoming merge edge on this path",
+                            )
+                            .clicked()
+                        {
+                            jump = Some(site.va);
+                        }
+                    }
+                }
+            });
+        }
+        if let Some(kind) = p.loop_kind() {
+            ui.colored_label(
+                MUTED,
+                format!("{kind}. Updates are simultaneous. Termination is unknown."),
+            );
+        } else {
+            ui.colored_label(
+                MUTED,
+                "Select a source address to inspect its bytes. Arithmetic wraps at 32 bits.",
+            );
+        }
+        let rows = p.rows(!self.joined_ssa);
         let mut aligned = false;
         let width = ui.available_width();
         ScrollArea::both()

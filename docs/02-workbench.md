@@ -6,6 +6,8 @@ The [R4 review window](20-r4.md) opens a separate, prepared projection with `pre
 
 The [R4.5 Functions tab](21-r45.md) opens with **F**. Its search covers names, addresses and evidence. Move with **Up** and **Down**, then press **Enter** to request the selected region. The old graph stays in place until the new report passes verification and draft checks. A successful switch resets local navigation history and retains the snapshot journal. Refresh discovery to collect direct calls from the new root.
 
+The [R4.6 pseudocode view](22-r46.md) links possible input registers to their first reads or incoming edges. Multiple sites for one register open a selection menu. Follow a link and use **Back** to return. The header distinguishes pre-test loops, post-test loops and explicit edges. A reload can link to both the load and a store in an earlier block.
+
 ## First session on one program
 
 An analyst opens an owned media-player executable without its source. They want to understand where the preview interval comes from and leave a useful note for tomorrow. This example is hypothetical.

@@ -157,3 +157,36 @@ pub fn arithmetic(pe: bool, code: &[u8]) -> Vec<u8> {
         bytes
     }
 }
+
+/// A zero-trip countdown with separate test and update blocks.
+/// PE and ELF use their respective first and second integer registers.
+pub fn countdown(pe: bool) -> Vec<u8> {
+    let (first, test, add, dec) = if pe {
+        (0xc8, 0xd2, 0xd0, 0xea)
+    } else {
+        (0xf8, 0xf6, 0xf0, 0xee)
+    };
+    arithmetic(
+        pe,
+        &[
+            0x89, first, 0x85, test, 0x74, 10, 0x6b, 0xc0, 37, 0x01, add, 0x83, dec, 1, 0xeb, 0xf2,
+            0xc3,
+        ],
+    )
+}
+
+/// Store once, branch, then reload the same word after the merge.
+pub fn saved_word(pe: bool) -> Vec<u8> {
+    let (store, cmp, first, second) = if pe {
+        (0x4c, 0xd1, 0xc8, 0xd0)
+    } else {
+        (0x7c, 0xf7, 0xf8, 0xf0)
+    };
+    arithmetic(
+        pe,
+        &[
+            0x89, store, 0x24, 0xf8, 0x39, cmp, 0x75, 4, 0x89, second, 0xeb, 4, 0x89, first, 0x31,
+            second, 0x8b, 0x4c, 0x24, 0xf8, 0x01, 0xc8, 0xc3,
+        ],
+    )
+}

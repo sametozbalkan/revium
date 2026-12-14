@@ -1,4 +1,4 @@
-//! Block-local little-endian words relative to an unchanged incoming RSP.
+//! Path-sensitive little-endian words relative to an unchanged incoming RSP.
 //! Offsets represent relative addresses, not an ABI or a local variable name.
 use super::{Op, Slot};
 pub(super) const COUNT: usize = 142;
@@ -35,16 +35,33 @@ impl Width {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Slots {
     entries: Vec<(i32, usize)>,
     moved: bool,
     file: bool,
+    wrote: bool,
 }
 impl Slots {
+    // A load needs the same definition along every path. A possible barrier
+    // on even one path is sufficient to prevent forwarding.
+    pub(super) fn merge<'a>(mut paths: impl Iterator<Item = &'a Self>) -> Self {
+        let Some(first) = paths.next() else {
+            return Self::default();
+        };
+        let mut shared = first.clone();
+        for other in paths {
+            shared.moved |= other.moved;
+            shared.file |= other.file;
+            shared.wrote |= other.wrote;
+            shared.entries.retain(|entry| other.entries.contains(entry));
+        }
+        shared
+    }
     fn store(&mut self, offset: i32, definition: usize) {
         self.entries
             .retain(|&(start, _)| start.abs_diff(offset) >= 4);
+        self.wrote = true;
         self.entries.push((offset, definition));
     }
     pub(super) fn load(&self, offset: i32, width: Width) -> Option<(i32, usize)> {
@@ -89,9 +106,12 @@ impl Slots {
                         .load(offset, width)
                         .is_some_and(|(b, _)| b == base && slot(b) == Some(source));
             }
+            Op::StackInput { offset, width } => {
+                return !self.file && !self.moved && offset >= -128 && offset <= -width.size();
+            }
             Op::ReadLe32 { .. } => {
                 self.file = true;
-                return self.entries.is_empty();
+                return !self.wrote;
             }
             _ => (),
         }

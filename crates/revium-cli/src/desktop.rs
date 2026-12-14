@@ -1018,6 +1018,62 @@ mod tests {
         frame_input(ctx, app, events);
     }
     #[test]
+    fn input_link_selects_the_loop_test_and_keeps_history() -> Result<()> {
+        for pe in [false, true] {
+            let bytes = support::preview::countdown(pe);
+            let image = Image::parse(&bytes)?;
+            let dir = tempfile::tempdir()?;
+            let path = dir.path().join("counter.revium");
+            let mut wire = vec![];
+            super::super::render::render(None, &bytes, &mut wire)?;
+            Project::import(&path, &bytes, &Manifest::decode(&wire, &bytes)?)?;
+            let db = Project::open(&path)?;
+            let view = db.load(None)?;
+            let mut app = Workbench::new(
+                "Countdown".into(),
+                db,
+                view,
+                Journal::default(),
+                image.explain(None)?,
+            );
+            let root = app.graph.root;
+            let ctx = Context::default();
+            theme(&ctx);
+            frame_input(&ctx, &mut app, vec![]);
+            key(&ctx, &mut app, Key::P);
+            let frame = ctx.run(RawInput::default(), |ctx| app.draw(ctx));
+            let prefix = if pe { "#2 rdx" } else { "#2 rsi" };
+            let pos = frame
+                .shapes
+                .iter()
+                .find_map(|shape| match &shape.shape {
+                    Shape::Text(t) if t.galley.text().starts_with(prefix) => {
+                        Some(t.visual_bounding_rect().center())
+                    }
+                    _ => None,
+                })
+                .expect("second argument visible");
+            frame_input(&ctx, &mut app, vec![Event::PointerMoved(pos)]);
+            for pressed in [true, false] {
+                frame_input(
+                    &ctx,
+                    &mut app,
+                    vec![Event::PointerButton {
+                        pos,
+                        button: PointerButton::Primary,
+                        pressed,
+                        modifiers: Modifiers::NONE,
+                    }],
+                );
+            }
+            assert_eq!(app.selected, root + 2);
+            app.history(false);
+            assert_eq!(app.selected, root);
+        }
+        Ok(())
+    }
+
+    #[test]
     fn switching_function_guards_drafts_and_resets_region_history() -> Result<()> {
         let mut bytes = support::preview::elf_specimen();
         bytes[0x1100] = 0xc3;

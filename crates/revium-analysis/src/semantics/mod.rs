@@ -2,7 +2,7 @@
 //! Local effects remain available when a closed SSA region cannot be proven.
 mod display;
 mod flow;
-pub use flow::{Flow, Program, SourceRow};
+pub use flow::{Flow, InputHint, Program, SourceRow};
 mod ir;
 mod stack;
 use crate::{
@@ -107,7 +107,11 @@ impl Report {
         self.traces
             .values()
             .flat_map(|t| &t.steps)
-            .filter(|s| !matches!(s.raw, Op::Opaque(_)))
+            .filter(|s| {
+                !matches!(s.raw, Op::Opaque(_))
+                    && !(matches!(s.raw, Op::StackInput { .. })
+                        && matches!(self.flow, Flow::Partial(_)))
+            })
             .count()
     }
 }
@@ -162,7 +166,15 @@ impl Image<'_> {
                     self.lift(
                         &ins,
                         last[16].is_some(),
-                        (graph.blocks.len() == 1).then_some(&slots),
+                        &slots,
+                        graph.blocks.len() > 1 && b.start != graph.root,
+                        trace.steps.last().and_then(|s| {
+                            if matches!(s.raw, Op::SubImmediate(..)) {
+                                s.destination
+                            } else {
+                                None
+                            }
+                        }),
                     )
                 };
                 let (destination, raw) = if slots.accept(raw, destination, trace.steps.len()) {
@@ -202,7 +214,9 @@ impl Image<'_> {
         &self,
         ins: &Instruction,
         known_zero: bool,
-        slots: Option<&stack::Slots>,
+        slots: &stack::Slots,
+        external_stack: bool,
+        previous_sub: Option<Slot>,
     ) -> (Option<Slot>, Op<Slot>) {
         use Code::*;
         use Op::*;
@@ -217,10 +231,7 @@ impl Image<'_> {
         let src = ins.op1_register();
         let reg = |r: Register| Slot(r.number() as u8);
         let rip = ins.memory_base() == Register::RIP;
-        if ins.memory_base() == Register::RSP
-            && ins.memory_index() == Register::None
-            && let Some(slots) = slots
-        {
+        if ins.memory_base() == Register::RSP && ins.memory_index() == Register::None {
             let offset = ins.memory_displacement64() as i32;
             if ins.code() == Mov_rm32_r32
                 && src.is_gpr32()
@@ -256,12 +267,26 @@ impl Image<'_> {
                         },
                     );
                 }
+                if external_stack {
+                    return (Some(reg(dst)), StackInput { offset, width });
+                }
                 return (None, Opaque(Stop::UnknownStack));
             }
         }
         let op = match ins.code() {
             Nop_rm32 | Nop_rm16 | Nop_rm64 => return (None, Padding),
             Je_rel8_64 | Jne_rel8_64 | Je_rel32_64 | Jne_rel32_64 => {
+                if let Some(word) = previous_sub {
+                    return (
+                        None,
+                        ResultBranch {
+                            word,
+                            on_equal: matches!(ins.code(), Je_rel8_64 | Je_rel32_64),
+                            taken: ins.near_branch_target(),
+                            other: ins.next_ip(),
+                        },
+                    );
+                }
                 if !known_zero {
                     return (None, Opaque(Stop::UnknownFlags));
                 }
@@ -303,6 +328,25 @@ impl Image<'_> {
                 )
             }
             Mov_r32_imm32 if dst.is_gpr32() => Constant32(ins.immediate32()),
+            Sub_rm32_imm8 if dst.is_gpr32() => SubImmediate(reg(dst), ins.immediate8to32() as u32),
+            Sub_rm32_imm32 | Sub_EAX_imm32 if dst.is_gpr32() => {
+                SubImmediate(reg(dst), ins.immediate32())
+            }
+            Dec_rm32 if dst.is_gpr32() => SubImmediate(reg(dst), 1),
+            Imul_r32_rm32_imm8 if dst.is_gpr32() && src.is_gpr32() => {
+                Multiply(reg(src), ins.immediate8to32() as u32)
+            }
+            Imul_r32_rm32_imm32 if dst.is_gpr32() && src.is_gpr32() => {
+                Multiply(reg(src), ins.immediate32())
+            }
+            And_rm32_imm32 | And_EAX_imm32 if dst.is_gpr32() => {
+                AndImmediate(reg(dst), ins.immediate32())
+            }
+            And_rm32_imm8 if dst.is_gpr32() => AndImmediate(reg(dst), ins.immediate8to32() as u32),
+            Shl_rm32_imm8 if dst.is_gpr32() => ShiftLeft(reg(dst), ins.immediate8() & 31),
+            Shr_rm32_imm8 if dst.is_gpr32() => ShiftRight(reg(dst), ins.immediate8() & 31),
+            Shl_rm32_1 if dst.is_gpr32() => ShiftLeft(reg(dst), 1),
+            Shr_rm32_1 if dst.is_gpr32() => ShiftRight(reg(dst), 1),
             Inc_rm32 if dst.is_gpr32() => AddImmediate(reg(dst), 1),
             Add_rm32_imm8 if dst.is_gpr32() => AddImmediate(reg(dst), ins.immediate8to32() as u32),
             Add_rm32_imm32 | Add_EAX_imm32 if dst.is_gpr32() => {
@@ -316,6 +360,7 @@ impl Image<'_> {
                 ReadLe32 { span, bytes }
             }
             _ if !(dst.is_gpr32() && src.is_gpr32()) => return (None, Opaque(Stop::Unsupported)),
+            Test_rm32_r32 => return (Some(ir::ZF), Test32(reg(dst), reg(src))),
             Cmp_rm32_r32 | Cmp_r32_rm32 => return (Some(ir::ZF), Equal32(reg(dst), reg(src))),
             Mov_rm32_r32 | Mov_r32_rm32 => Copy32(reg(src)),
             Add_rm32_r32 | Add_r32_rm32 => Add32(reg(dst), reg(src)),

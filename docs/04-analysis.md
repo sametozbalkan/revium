@@ -53,6 +53,12 @@ Use generated, pure arithmetic and control-flow fixtures. Compare a reference ev
 
 The SSA builder schedules a region with at most one conditional self-edge by excluding that edge from the forward order. The validator independently checks the incoming definitions on every edge, including the final write on the back edge. The simple three-block case can use a structured loop. Multiple paths into the body remain explicit. A separate single-block model links narrow stack reads to the last covering word store. Only the observed extension operation supplies signedness.
 
+## R4.6 — Follow values across blocks
+
+The [R4.6 record](22-r46.md) broadens the previous one-block loop to a single natural loop with one returning edge. Validate the latch definition and header dominance after the forward pass. For acyclic memory joins, intersect available stores by offset and SSA definition. A possible barrier on any incoming path prevents a read from relying on that store. Keep loop memory out of this subset.
+
+Use named code exports as additional PE evidence. Derive possible input positions from the file format and the live entry registers in a verified region. Keep these hints separate from saved type decisions. Show the source sites and preserve the unsimplified SSA view.
+
 ## How to expand
 
 Prioritize the first missing capability that blocks repeated user tasks. A PE loader tests portability of mappings. AArch64 tests whether the IR encodes x86 assumptions. Mach-O slices test the artifact model. Rust generics, C++ templates, identical code folding, inlining and split debug files test many-to-many relationships. Each new provider needs a maintainer, declared coverage, malformed and valid fixtures, a performance ceiling, explanation examples and a retirement path.

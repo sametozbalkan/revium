@@ -166,8 +166,8 @@ impl View {
                         row.origins.iter().map(|s| instruction(s.va)).collect(),
                     ));
                 }
-                if p.has_loop() {
-                    "post-test loop, termination unknown".into()
+                if let Some(kind) = p.loop_kind() {
+                    format!("{}, termination unknown", kind.to_ascii_lowercase())
                 } else {
                     "closed region".into()
                 }

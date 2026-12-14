@@ -204,6 +204,23 @@ impl Image<'_> {
         }
         ensure!(!result.lines.is_empty(), "no valid instruction at start");
         // Names decorate candidates. Results stay navigable without a symbol table.
+        if self.header.is_none() {
+            result.symbols = match self.pe_exports() {
+                Ok(names) => {
+                    let mut count = 0;
+                    for (va, labels) in names {
+                        if let Some(entry) = result.functions.get_mut(&va) {
+                            *entry = labels;
+                            count += 1;
+                        }
+                    }
+                    format!("PE export names in graph  {count}")
+                }
+                Err(e) => format!("PE exports unavailable: {e}"),
+            };
+            result.split_blocks();
+            return Ok(result);
+        }
         let names = self.visit_symbols(|sym, is_func| {
             if is_func
                 && let Some(labels) = result.functions.get_mut(&sym.va.0)

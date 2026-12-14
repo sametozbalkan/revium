@@ -188,8 +188,30 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
                         report.covered(),
                         report.graph.lines.len()
                     )?;
-                    if p.has_loop() {
-                        writeln!(out, "Post-test loop. Termination unknown.")?;
+                    if let Some(kind) = p.loop_kind() {
+                        writeln!(out, "{kind}. Termination unknown.")?;
+                    }
+                    let pe = data.starts_with(b"MZ");
+                    let hints = p.input_hints(pe);
+                    if !hints.is_empty() {
+                        writeln!(
+                            out,
+                            "Possible integer inputs under {} (ABI assumption)",
+                            if pe { "Windows x64" } else { "System V AMD64" }
+                        )?;
+                        for h in hints {
+                            let sites = h
+                                .sites
+                                .iter()
+                                .map(|s| format!("{:#x}", s.va))
+                                .collect::<Vec<_>>()
+                                .join(", ");
+                            writeln!(
+                                out,
+                                "  #{}  {}    first use or merge edge  {sites}",
+                                h.position, h.register
+                            )?;
+                        }
                     }
                     for row in p.rows(!ssa) {
                         let sources = row

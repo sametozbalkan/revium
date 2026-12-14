@@ -1,0 +1,256 @@
+//! Conservative hints for entry registers that a closed SSA program reads.
+//!
+//! A hint only records that an integer argument register held a live-in
+//! value at a first use on some path. It is not a function signature: the
+//! caller selects the ABI with `pe`, stack-passed arguments are not
+//! described, and registers that are not integer arguments in that ABI
+//! (scratch and callee-saved registers included) never produce a hint.
+//! Missing positions stay missing instead of being renumbered.
+
+use super::{Exit, Op, Program, Slot, Span, Use};
+use std::collections::{BTreeMap as Map, BTreeSet as Set};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InputHint {
+    pub position: usize,
+    pub register: &'static str,
+    pub sites: Vec<Span>,
+}
+impl Program {
+    /// Only keep phi inputs whose merged value is actually observed.
+    pub(super) fn live_inputs(&self) -> Set<usize> {
+        let mut used = Set::new();
+        let mut pending = Vec::new();
+        let mut phis = Map::new();
+        for n in &self.nodes {
+            for p in &n.phis {
+                phis.insert(p.output.id, p);
+            }
+            for a in &n.body {
+                if !matches!(a.expr,Op::Xor32(x,y) if x==y) {
+                    a.expr.map(|v| pending.push(v));
+                }
+            }
+            if let Exit::Return(Some(v)) = n.exit {
+                pending.push(v);
+            }
+        }
+        while let Some(v) = pending.pop() {
+            if let Use::Def(id) = v
+                && used.insert(id)
+                && let Some(p) = phis.get(&id)
+            {
+                pending.extend(p.incoming.values().copied());
+            }
+        }
+        used
+    }
+    pub fn input_hints(&self, pe: bool) -> Vec<InputHint> {
+        let Some(root) = self.nodes.first() else {
+            return vec![];
+        };
+        let index: Map<_, _> = self.nodes.iter().map(|n| (n.start, n)).collect();
+        let live = self.live_inputs();
+        // Slot numbers follow the frontend numbering used by display::slot.
+        let sysv = [
+            (Slot(7), "rdi"),
+            (Slot(6), "rsi"),
+            (Slot(2), "rdx"),
+            (Slot(1), "rcx"),
+            (Slot(8), "r8"),
+            (Slot(9), "r9"),
+        ];
+        let win = [
+            (Slot(1), "rcx"),
+            (Slot(2), "rdx"),
+            (Slot(8), "r8"),
+            (Slot(9), "r9"),
+        ];
+        let candidates: &[(Slot, &str)] = if pe { &win } else { &sysv };
+        let mut hints = Vec::new();
+        for (i, &(slot, register)) in candidates.iter().enumerate() {
+            // Traverse once per ABI register. A first read stops only its path.
+            let mut sites = Vec::new();
+            let mut todo = vec![root];
+            let mut visited = Set::new();
+            while let Some(n) = todo.pop() {
+                if !visited.insert(n.start) {
+                    continue;
+                }
+                if let Some(a) = n.body.iter().find(|a| {
+                    if matches!(a.expr,Op::Xor32(x,y) if x==y) {
+                        return false;
+                    }
+                    let mut uses = false;
+                    a.expr.map(|v| uses |= v == Use::Input(slot));
+                    uses
+                }) {
+                    sites.push(a.source);
+                    continue;
+                }
+                for to in n.exit.successors() {
+                    let Some(&next) = index.get(&to) else {
+                        continue;
+                    };
+                    if let Some(phi) = next.phis.iter().find(|p| {
+                        live.contains(&p.output.id)
+                            && p.incoming.get(&n.start) == Some(&Use::Input(slot))
+                    }) {
+                        // Prefer a concrete first read in the loop to an implicit
+                        // fall-through address that does not read this register.
+                        let site = next
+                            .dominators
+                            .contains(&n.start)
+                            .then(|| {
+                                next.body.iter().find(|a| {
+                                    let mut read = false;
+                                    a.expr.map(|v| read |= v == Use::Def(phi.output.id));
+                                    read && !matches!(a.expr,Op::Xor32(x,y) if x==y)
+                                })
+                            })
+                            .flatten()
+                            .map_or(n.end, |a| a.source);
+                        sites.push(site);
+                    } else {
+                        todo.push(next)
+                    }
+                }
+            }
+            sites.sort_by_key(|site| (site.va, site.file, site.len));
+            sites.dedup();
+            if !sites.is_empty() {
+                hints.push(InputHint {
+                    position: i + 1,
+                    register,
+                    sites,
+                });
+            }
+        }
+        hints
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::support::preview::arithmetic;
+    use super::super::Flow;
+    use crate::Image;
+
+    fn hints(pe: bool, code: &[u8]) -> Vec<(usize, &'static str, Vec<u64>)> {
+        let bytes = arithmetic(pe, code);
+        let report = Image::parse(&bytes)
+            .expect("parse fixture")
+            .explain(None)
+            .expect("explain fixture");
+        let Flow::Ready(program) = &report.flow else {
+            panic!("fixture flow is not ready")
+        };
+        let root = program.nodes[0].start;
+        program
+            .input_hints(pe)
+            .into_iter()
+            .map(|hint| {
+                (
+                    hint.position,
+                    hint.register,
+                    hint.sites.iter().map(|site| site.va - root).collect(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn missing_sysv_first_position_is_preserved() {
+        // mov eax, esi; add eax, esi; ret. The add is a second use.
+        let code = [0x89, 0xf0, 0x01, 0xf0, 0xc3];
+        assert_eq!(hints(false, &code), vec![(2, "rsi", vec![0])]);
+        assert_eq!(hints(true, &code), Vec::new());
+    }
+
+    #[test]
+    fn positions_follow_the_selected_abi() {
+        // mov eax, ecx; mov eax, r9d; ret.
+        let code = [0x89, 0xc8, 0x44, 0x89, 0xc8, 0xc3];
+        assert_eq!(
+            hints(false, &code),
+            vec![(4, "rcx", vec![0]), (6, "r9", vec![2])]
+        );
+        assert_eq!(
+            hints(true, &code),
+            vec![(1, "rcx", vec![0]), (4, "r9", vec![2])]
+        );
+    }
+
+    #[test]
+    fn xor_self_does_not_read_an_input() {
+        // xor ecx, ecx; mov eax, esi; add eax, ecx; ret.
+        let code = [0x31, 0xc9, 0x89, 0xf0, 0x01, 0xc8, 0xc3];
+        assert_eq!(hints(false, &code), vec![(2, "rsi", vec![2])]);
+        assert_eq!(hints(true, &code), Vec::new());
+    }
+
+    #[test]
+    fn scratch_and_callee_saved_registers_are_not_hints() {
+        // add eax, ebx; ret. Neither register is an integer argument.
+        let code = [0x01, 0xd8, 0xc3];
+        assert_eq!(hints(false, &code), Vec::new());
+        assert_eq!(hints(true, &code), Vec::new());
+    }
+
+    #[test]
+    fn phi_incoming_from_the_untouched_arm_is_the_site() {
+        // mov edx, eax only on the fall-through arm; the jne arm reaches
+        // the join with the entry rdx intact, then xor eax, edx uses the
+        // join phi. Its site is the end of that untouched arm block.
+        let code = [
+            0x89, 0xf8, 0x39, 0xf7, 0x75, 0x04, 0x89, 0xc2, 0xeb, 0x02, 0x89, 0xc3, 0x31, 0xd0,
+            0xc3,
+        ];
+        assert_eq!(
+            hints(false, &code),
+            vec![
+                (1, "rdi", vec![0]),
+                (2, "rsi", vec![2]),
+                (3, "rdx", vec![10])
+            ]
+        );
+        assert_eq!(hints(true, &code), vec![(2, "rdx", vec![10])]);
+    }
+
+    #[test]
+    fn first_use_on_each_arm_is_reported() {
+        // xor eax, edx on one arm and sub eax, edx on the other.
+        let code = [
+            0x89, 0xf8, 0x39, 0xf7, 0x75, 0x04, 0x31, 0xd0, 0xeb, 0x02, 0x29, 0xd0, 0xc3,
+        ];
+        assert_eq!(
+            hints(false, &code),
+            vec![
+                (1, "rdi", vec![0]),
+                (2, "rsi", vec![2]),
+                (3, "rdx", vec![6, 10])
+            ]
+        );
+    }
+
+    #[test]
+    fn duplicate_operands_share_one_site() {
+        // add edi, edi; ret.
+        let code = [0x01, 0xff, 0xc3];
+        assert_eq!(hints(false, &code), vec![(1, "rdi", vec![0])]);
+    }
+
+    #[test]
+    fn written_loop_counter_is_not_an_input() {
+        // The post-test sum loop: ecx is loaded with a constant before the
+        // loop, so only rdi (entry) and rsi (loop compare) are observed.
+        let code = [
+            0x89, 0xf8, 0xb9, 0, 0, 0, 0, 0x01, 0xc8, 0x83, 0xc1, 1, 0x39, 0xf1, 0x75, 0xf7, 0xc3,
+        ];
+        assert_eq!(
+            hints(false, &code),
+            vec![(1, "rdi", vec![0]), (2, "rsi", vec![12])]
+        );
+        assert_eq!(hints(true, &code), Vec::new());
+    }
+}

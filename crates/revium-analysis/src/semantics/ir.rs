@@ -49,6 +49,23 @@ pub enum Op<T> {
     Constant32(u32),
     Add32(T, T),
     AddImmediate(T, u32),
+    StackInput {
+        offset: i32,
+        width: super::Width,
+    },
+    Test32(T, T),
+    IsZero(T),
+    SubImmediate(T, u32),
+    Multiply(T, u32),
+    AndImmediate(T, u32),
+    ShiftLeft(T, u8),
+    ShiftRight(T, u8),
+    ResultBranch {
+        word: T,
+        on_equal: bool,
+        taken: u64,
+        other: u64,
+    },
     Store32 {
         offset: i32,
         source: T,
@@ -89,6 +106,25 @@ impl<T: Copy> Op<T> {
             Self::Constant32(n) => Op::Constant32(n),
             Self::Add32(a, b) => Op::Add32(read(a), read(b)),
             Self::AddImmediate(a, b) => Op::AddImmediate(read(a), b),
+            Self::StackInput { offset, width } => Op::StackInput { offset, width },
+            Self::ResultBranch {
+                word,
+                on_equal,
+                taken,
+                other,
+            } => Op::ResultBranch {
+                word: read(word),
+                on_equal,
+                taken,
+                other,
+            },
+            Self::Test32(a, b) => Op::Test32(read(a), read(b)),
+            Self::IsZero(a) => Op::IsZero(read(a)),
+            Self::SubImmediate(a, b) => Op::SubImmediate(read(a), b),
+            Self::Multiply(a, b) => Op::Multiply(read(a), b),
+            Self::AndImmediate(a, b) => Op::AndImmediate(read(a), b),
+            Self::ShiftLeft(a, b) => Op::ShiftLeft(read(a), b),
+            Self::ShiftRight(a, b) => Op::ShiftRight(read(a), b),
             Self::Store32 { offset, source } => Op::Store32 {
                 offset,
                 source: read(source),
@@ -130,13 +166,25 @@ impl<T: Copy> Op<T> {
     pub fn ends_region(&self) -> bool {
         matches!(
             self,
-            Self::Opaque(_) | Self::Jump(_) | Self::Return | Self::Branch { .. }
+            Self::Opaque(_)
+                | Self::Jump(_)
+                | Self::Return
+                | Self::Branch { .. }
+                | Self::ResultBranch { .. }
         )
     }
     pub fn flags_unknown(&self) -> bool {
         matches!(
             self,
-            Self::Add32(..) | Self::AddImmediate(..) | Self::Sub32(..) | Self::Xor32(..)
+            Self::SubImmediate(..)
+                | Self::Multiply(..)
+                | Self::AndImmediate(..)
+                | Self::ShiftLeft(..)
+                | Self::ShiftRight(..)
+                | Self::Add32(..)
+                | Self::AddImmediate(..)
+                | Self::Sub32(..)
+                | Self::Xor32(..)
         )
     }
 }
@@ -167,7 +215,9 @@ impl Trace {
                 || s.source.len == 0
                 || s.source.len > 15
                 || matches!(s.raw, Op::ScaledAdd(_,_,scale,_) if !matches!(scale,1|2|4|8))
-                || matches!(s.raw, Op::Equal32(..) | Op::MaskedZero(..))
+                || matches!(s.raw, Op::IsZero(_))
+                || matches!(s.raw, Op::ResultBranch{word,..} if i==0 || self.steps[i-1].destination!=Some(word) || !matches!(self.steps[i-1].raw,Op::SubImmediate(..)))
+                || matches!(s.raw, Op::Equal32(..) | Op::MaskedZero(..) | Op::Test32(..))
                     != (s.destination == Some(ZF))
                 || matches!(s.raw, Op::Branch{zero,..} if zero!=ZF || last[16].is_none())
                 || (s.raw.ends_region() || matches!(s.raw, Op::EntryMarker | Op::Padding))

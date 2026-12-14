@@ -12,13 +12,39 @@ pub(super) fn slot(r: Slot) -> &'static str {
 }
 
 pub(super) fn expression<T: Copy>(op: Op<T>, read: impl Fn(T) -> String) -> String {
+    expression_with(op, &read, |v| format!("low32({})", read(v)))
+}
+pub(super) fn expression_with<T: Copy>(
+    op: Op<T>,
+    read: impl Fn(T) -> String,
+    word: impl Fn(T) -> String,
+) -> String {
     use Op::*;
-    let word = |v| format!("low32({})", read(v));
     match op {
         EntryMarker => "entry_marker()".into(),
         Padding => "nop()".into(),
         Copy32(a) => word(a),
         Constant32(n) => format!("{n}u32"),
+        Test32(a, b) => format!("({} & {}) == 0", word(a), word(b)),
+        IsZero(a) => format!("{} == 0", word(a)),
+        StackInput { offset, width } => {
+            format!("{}(incoming_stack[rsp{offset:+}])", width.operation())
+        }
+        ResultBranch {
+            word: v,
+            on_equal,
+            taken,
+            other,
+        } => format!(
+            "if {} {} 0 goto {taken:#x} else goto {other:#x}",
+            word(v),
+            if on_equal { "==" } else { "!=" }
+        ),
+        SubImmediate(a, b) => format!("wrap_sub32({}, {b}u32)", word(a)),
+        Multiply(a, b) => format!("wrap_mul32({}, {b}u32)", word(a)),
+        ShiftLeft(a, b) => format!("{} << {b}", word(a)),
+        ShiftRight(a, b) => format!("{} >> {b}", word(a)),
+        AndImmediate(a, b) => format!("{} & {b:#x}", word(a)),
         Add32(a, b) => format!("wrap_add32({}, {})", word(a), word(b)),
         AddImmediate(a, b) => format!("wrap_add32({}, {b}u32)", word(a)),
         Store32 { offset, source } => format!("store_le32(rsp{offset:+}, {})", word(source)),
@@ -69,7 +95,10 @@ impl Step {
         match self.definition {
             Some(id) => format!(
                 "v{id}: {} = {rhs}",
-                if matches!(self.raw, Op::Equal32(..) | Op::MaskedZero(..)) {
+                if matches!(
+                    self.raw,
+                    Op::Equal32(..) | Op::MaskedZero(..) | Op::Test32(..)
+                ) {
                     "bool"
                 } else if matches!(self.raw, Op::Address64(_)) {
                     "u64"
@@ -97,7 +126,7 @@ impl Step {
             Some(r)
                 if matches!(
                     self.raw,
-                    Op::Address64(_) | Op::Equal32(..) | Op::MaskedZero(..)
+                    Op::Address64(_) | Op::Equal32(..) | Op::MaskedZero(..) | Op::Test32(..)
                 ) =>
             {
                 format!("{} = {rhs}", slot(r))
@@ -105,7 +134,9 @@ impl Step {
             Some(r) => format!(
                 "{} = zero_extend64({rhs}){}",
                 slot(r),
-                if self.raw.flags_unknown() {
+                if matches!(self.raw, Op::SubImmediate(..)) {
+                    "  /  zf = result == 0"
+                } else if self.raw.flags_unknown() {
                     "  /  flags unknown"
                 } else {
                     ""

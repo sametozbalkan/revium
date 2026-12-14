@@ -28,31 +28,62 @@ fn row(depth: usize, source: Span, text: String) -> SourceRow {
         origins: vec![source],
     }
 }
-fn assignments(out: &mut Vec<SourceRow>, n: &Node, depth: usize) {
-    let start = out.len();
-    if let Some(span) = n.marker {
-        out.push(row(depth, span, "entry_marker()".into()));
-    }
-    let mut stores = Map::new();
-    for a in &n.body {
-        let expr = display::expression(a.expr, name);
-        let mut line = row(depth, a.source, format!("{} = {expr}", label(a.output)));
-        if matches!(a.expr, Op::Store32 { .. }) {
-            stores.insert(a.output.id, a.source);
+struct Context<'a> {
+    stores: &'a Map<usize, Span>,
+    addresses: &'a Set<usize>,
+    structured: bool,
+}
+impl Context<'_> {
+    fn assignments(&self, out: &mut Vec<SourceRow>, n: &Node, depth: usize) {
+        let start = out.len();
+        if let Some(span) = n.marker {
+            out.push(row(depth, span, "entry_marker()".into()));
         }
-        if let Op::Reload {
-            source: Use::Def(id),
-            ..
-        } = a.expr
-            && let Some(span) = stores.get(&id)
-        {
-            line.origins.push(*span);
+
+        for (index, a) in n.body.iter().enumerate() {
+            let word = |v| match v {
+                Use::Def(id) if !self.addresses.contains(&id) => name(v),
+                _ => format!("low32({})", name(v)),
+            };
+            let expr = if self.structured {
+                match a.expr {
+                    Op::Test32(x, y) if x == y => format!("{} == 0", word(x)),
+                    Op::Xor32(x, y) if x == y => "0u32".into(),
+                    Op::ScaledAdd(x, y, 1, 0) => format!("wrap_add32({}, {})", word(x), word(y)),
+                    Op::ScaledAdd(x, y, k, 0) if x == y => {
+                        format!("wrap_mul32({}, {}u32)", word(x), k + 1)
+                    }
+                    Op::ScaledAdd(x, y, k, 0) => {
+                        format!("wrap_add32({}, wrap_mul32({}, {k}u32))", word(x), word(y))
+                    }
+                    expr => display::expression_with(expr, name, word),
+                }
+            } else {
+                display::expression(a.expr, name)
+            };
+            let mut line = row(depth, a.source, format!("{} = {expr}", label(a.output)));
+
+            // A result branch projects the preceding subtraction and its guard.
+            if let Op::IsZero(Use::Def(id)) = a.expr
+                && index > 0
+                && n.body[index - 1].output.id == id
+            {
+                line.origins.push(n.body[index - 1].source);
+            }
+            if let Op::Reload {
+                source: Use::Def(id),
+                ..
+            } = a.expr
+                && let Some(span) = self.stores.get(&id)
+            {
+                line.origins.push(*span);
+            }
+            out.push(line);
         }
-        out.push(line);
-    }
-    if !n.padding.is_empty() {
-        out.extend(n.padding.iter().map(|&s| row(depth, s, "nop()".into())));
-        out[start..].sort_by_key(|r| r.origins[0].va);
+        if !n.padding.is_empty() {
+            out.extend(n.padding.iter().map(|&s| row(depth, s, "nop()".into())));
+            out[start..].sort_by_key(|r| r.origins[0].va);
+        }
     }
 }
 fn exit(n: &Node, addresses: &Set<usize>) -> SourceRow {
@@ -87,6 +118,8 @@ pub(super) struct Diamond<'a> {
 
 pub(super) struct Loop<'a> {
     pub entry: &'a Node,
+    pub before: Option<&'a Node>,
+    pub after: Option<&'a Node>,
     pub body: &'a Node,
     pub tail: &'a Node,
     pub condition: Use,
@@ -95,30 +128,65 @@ pub(super) struct Loop<'a> {
 }
 
 impl Program {
-    pub(super) fn post_test(&self) -> Option<Loop<'_>> {
-        let [entry, body, tail] = self.nodes.as_slice() else {
+    pub(super) fn loop_plan(&self) -> Option<Loop<'_>> {
+        let entry = self.nodes.first()?;
+        let Exit::Next(head) = entry.exit else {
             return None;
+        };
+        let node = |va| self.nodes.iter().find(|n| n.start == va);
+        let header = node(head)?;
+        let (before, body) = match header.exit {
+            Exit::Next(next) => (Some(header), node(next)?),
+            Exit::If { .. } => (None, header),
+            _ => return None,
         };
         let Exit::If { condition, yes, no } = body.exit else {
             return None;
         };
-        if entry.exit != Exit::Next(body.start)
-            || !matches!(tail.exit, Exit::Return(_))
-            || !((yes == tail.start && no == body.start) || (yes == body.start && no == tail.start))
+        let (tail, other) = if matches!(node(yes)?.exit, Exit::Return(_)) {
+            (node(yes)?, no)
+        } else {
+            (node(no)?, yes)
+        };
+        if !matches!(tail.exit, Exit::Return(_)) {
+            return None;
+        }
+        let after = if other == head {
+            None
+        } else {
+            Some(node(other)?)
+        };
+        if after.is_some_and(|n| n.exit != Exit::Next(head))
+            || (before.is_some() && after.is_some())
         {
             return None;
         }
+        let latch = after.unwrap_or(body);
+        let mut seen = Set::new();
+        for n in [Some(entry), before, Some(body), after, Some(tail)]
+            .into_iter()
+            .flatten()
+        {
+            if !seen.insert(n.start) || (n.start != head && !n.phis.is_empty()) {
+                return None;
+            }
+        }
+        if seen.len() != self.nodes.len() {
+            return None;
+        }
         let mut copies = vec![];
-        for p in &body.phis {
+        for p in &header.phis {
             copies.push((
                 p.output,
                 *p.incoming.get(&entry.start)?,
-                *p.incoming.get(&body.start)?,
+                *p.incoming.get(&latch.start)?,
             ));
         }
         Some(Loop {
             entry,
+            before,
             body,
+            after,
             tail,
             condition,
             exit_on_true: yes == tail.start,
@@ -126,9 +194,23 @@ impl Program {
         })
     }
     pub fn has_loop(&self) -> bool {
-        self.nodes
-            .iter()
-            .any(|n| matches!(n.exit,Exit::If{yes,no,..} if yes==n.start || no==n.start))
+        self.nodes.iter().any(|n| {
+            n.exit
+                .successors()
+                .iter()
+                .any(|to| n.dominators.contains(to))
+        })
+    }
+    pub fn loop_kind(&self) -> Option<&'static str> {
+        if let Some(plan) = self.loop_plan() {
+            Some(if plan.after.is_some() {
+                "Pre-test loop"
+            } else {
+                "Post-test loop"
+            })
+        } else {
+            self.has_loop().then_some("Loop with explicit edges")
+        }
     }
 
     pub(super) fn diamond(&self) -> Option<Diamond<'_>> {
@@ -166,6 +248,13 @@ impl Program {
 
     pub fn rows(&self, structured: bool) -> Vec<SourceRow> {
         let mut out = vec![];
+        let stores = self
+            .nodes
+            .iter()
+            .flat_map(|n| &n.body)
+            .filter(|a| matches!(a.expr, Op::Store32 { .. }))
+            .map(|a| (a.output.id, a.source))
+            .collect();
         let addresses = self
             .nodes
             .iter()
@@ -177,8 +266,13 @@ impl Program {
             })
             .filter_map(|b| (b.ty == Type::Address64).then_some(b.id))
             .collect();
-        if structured && let Some(plan) = self.post_test() {
-            assignments(&mut out, plan.entry, 0);
+        let context = Context {
+            stores: &stores,
+            addresses: &addresses,
+            structured,
+        };
+        if structured && let Some(plan) = self.loop_plan() {
+            context.assignments(&mut out, plan.entry, 0);
             for (b, init, _) in &plan.copies {
                 let source = plan
                     .entry
@@ -193,18 +287,25 @@ impl Program {
                 ));
             }
             out.push(row(0, plan.body.end, "loop {".into()));
-            assignments(&mut out, plan.body, 1);
+            if let Some(before) = plan.before {
+                context.assignments(&mut out, before, 1);
+            }
+            context.assignments(&mut out, plan.body, 1);
             let neg = if plan.exit_on_true { "" } else { "!" };
             out.push(row(
                 1,
                 plan.body.end,
                 format!("if {neg}{} {{", name(plan.condition)),
             ));
-            assignments(&mut out, plan.tail, 2);
+            context.assignments(&mut out, plan.tail, 2);
             let mut ret = exit(plan.tail, &addresses);
             ret.depth = 2;
             out.push(ret);
             out.push(row(1, plan.body.end, "}".into()));
+            if let Some(after) = plan.after {
+                context.assignments(&mut out, after, 1);
+            }
+            let back = plan.after.unwrap_or(plan.body).end;
             if !plan.copies.is_empty() {
                 let lhs = plan
                     .copies
@@ -218,13 +319,13 @@ impl Program {
                     .map(|(_, _, next)| name(*next))
                     .collect::<Vec<_>>()
                     .join(", ");
-                out.push(row(1, plan.body.end, format!("({lhs}) = ({rhs})")));
+                out.push(row(1, back, format!("({lhs}) = ({rhs})")));
             }
-            out.push(row(0, plan.body.end, "}".into()));
+            out.push(row(0, back, "}".into()));
             return out;
         }
         if structured && let Some(d) = self.diamond() {
-            assignments(&mut out, d.head, 0);
+            context.assignments(&mut out, d.head, 0);
             for (b, _, _) in &d.copies {
                 out.push(SourceRow {
                     depth: 0,
@@ -237,7 +338,7 @@ impl Program {
                 if !is_yes {
                     out.push(row(0, d.head.end, "} else {".into()));
                 }
-                assignments(&mut out, arm, 1);
+                context.assignments(&mut out, arm, 1);
                 for (b, a, c) in &d.copies {
                     out.push(row(
                         1,
@@ -251,10 +352,11 @@ impl Program {
                 origins: vec![d.yes.end, d.no.end],
                 text: "}".into(),
             });
-            assignments(&mut out, d.join, 0);
+            context.assignments(&mut out, d.join, 0);
             out.push(exit(d.join, &addresses));
             return out;
         }
+        let used = structured.then(|| self.live_inputs());
         for n in &self.nodes {
             if self.nodes.len() > 1 {
                 out.push(row(
@@ -269,6 +371,9 @@ impl Program {
                 ));
             }
             for phi in &n.phis {
+                if used.as_ref().is_some_and(|u| !u.contains(&phi.output.id)) {
+                    continue;
+                }
                 let args = phi
                     .incoming
                     .iter()
@@ -287,7 +392,7 @@ impl Program {
                     text: format!("{} = phi({args})", label(phi.output)),
                 });
             }
-            assignments(&mut out, n, 0);
+            context.assignments(&mut out, n, 0);
             out.push(exit(n, &addresses));
         }
         out

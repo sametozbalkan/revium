@@ -17,6 +17,12 @@ fn main() -> std::io::Result<()> {
         (Some(flag), None) if flag == "--wide" => support::preview::wide_specimen(1023),
         (Some(flag), None) if flag == "--diamond" => support::preview::diamond(false),
         (Some(flag), None) if flag == "--diamond-pe" => support::preview::diamond(true),
+        (Some(flag), None) if flag == "--countdown" || flag == "--countdown-pe" => {
+            support::preview::countdown(flag == "--countdown-pe")
+        }
+        (Some(flag), None) if flag == "--saved-word" || flag == "--saved-word-pe" => {
+            support::preview::saved_word(flag == "--saved-word-pe")
+        }
         (Some(flag), None) if flag == "--sum-loop" || flag == "--sum-loop-pe" => {
             support::preview::sum_loop(flag == "--sum-loop-pe")
         }
@@ -25,7 +31,7 @@ fn main() -> std::io::Result<()> {
         }
         _ => {
             return Err(std::io::Error::other(
-                "usage: make_fixture OUTPUT [--stripped|--preview-elf|--preview-pe|--wide|--diamond|--diamond-pe|--sum-loop|--sum-loop-pe|--local-word|--local-word-pe]",
+                "usage: make_fixture OUTPUT [--stripped|--preview-elf|--preview-pe|--wide|--diamond|--diamond-pe|--sum-loop|--sum-loop-pe|--local-word|--local-word-pe|--countdown|--countdown-pe|--saved-word|--saved-word-pe]",
             ));
         }
     };

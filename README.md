@@ -13,14 +13,14 @@
   <a href="docs/03-architecture.md">Architecture</a> ·
   <a href="ROADMAP.md">Roadmap</a> ·
   <a href="docs/20-r4.md">MCP and plugins</a> ·
-  <a href="docs/21-r45.md">R4.5 guide</a>
+  <a href="docs/22-r46.md">R4.6 guide</a>
 </p>
 
 Follow a string to the instruction that uses it, find its caller, and save what you learn. Revium reads owned x86-64 ELF64 and PE32+ files offline. The CLI and optional desktop share a Rust reader and a portable SQLite project. Neither requires an account, an external suite or a model provider.
 
-**R4.5 development checkout.** Browse [function candidates](docs/21-r45.md), follow a running total through a loop and check how a stack word becomes a signed byte or an unsigned halfword. Select an address to see the original instruction. The experimental [component SDK](sdk/README.md) and [read-only MCP server](docs/20-r4.md) are optional.
+**R4.6 development checkout.** Follow a [countdown across multiple blocks](docs/22-r46.md), inspect possible input registers and trace a stack read to the same write on both sides of a branch. The experimental [component SDK](sdk/README.md) and [read-only MCP server](docs/20-r4.md) are optional.
 
-![Revium follows a running total and a counter through a loop with links to source addresses](docs/assets/r45-loop.png)
+![Revium shows a loop that can exit before the first update and clickable Windows x64 input hints](docs/assets/r46-countdown.png)
 
 > [!IMPORTANT]
 > Use trusted local files you own or have permission to study. The reader runs in a separate process with time and I/O limits, but has no OS sandbox. Projects and backups contain the **entire input file**.
@@ -39,17 +39,17 @@ The example creates a 728-byte data fixture. It refuses to overwrite an existing
 
 ### Follow a loop
 
-Compare the two values entering the loop with their updates at the bottom. Switch to **Joined SSA** to see which value comes from each incoming edge. **F** opens the function browser.
+The example multiplies a running value by 37 and adds the remaining count. Start with a count of zero and the first test goes straight to the return. Follow the second input link to the test, then choose **Joined SSA** to inspect the incoming values. Press **F** to browse function candidates.
 
 ```sh
-cargo run --locked --example make_fixture -- target/series.elf --sum-loop
-cargo run --locked --bin revium -- target/series.elf functions
-cargo run --locked --bin revium -- target/series.elf pseudocode
-cargo run --locked --bin revium -- target/series.elf import target/series.revium
-cargo run --locked --features desktop --bin revium -- target/series.revium workbench --pseudocode
+cargo run --locked --example make_fixture -- target/countdown.elf --countdown
+cargo run --locked --bin revium -- target/countdown.elf functions
+cargo run --locked --bin revium -- target/countdown.elf pseudocode
+cargo run --locked --bin revium -- target/countdown.elf import target/countdown.revium
+cargo run --locked --features desktop --bin revium -- target/countdown.revium workbench --pseudocode
 ```
 
-This example has one repeating block. Revium makes no termination claim. See [the compiler comparison and stack example](docs/21-r45.md) for exact limits.
+Revium shows possible integer inputs under an assumed calling convention. The [R4.6 guide](docs/22-r46.md) explains how to check that assumption, compare compiler outputs and follow a stored word across two branches.
 
 ### Follow a calculation
 
@@ -176,6 +176,7 @@ Select a proposal to follow its source. The window is local. Filters affect the 
 | **R3 · Local development** | [Verified arithmetic subset](docs/19-r3-gate.md), cross-block joins, pseudocode and reversible type choices |
 | **R4 · Development** | [Local MCP and components](docs/20-r4.md). External developer trial remains open |
 | **R4.5 · Local development** | [Function discovery, loop values and stack reads](docs/21-r45.md) across CLI, desktop and prepared views |
+| **R4.6 · Local development** | [Multi-block loops, stack values across branches, PE exports and input hints](docs/22-r46.md) |
 | **R5 · Planned** | Packaged preview and host acceptance |
 | **R6–R7 · Longer term** | Additional architectures, wider semantic coverage, stable project formats, and a maintained SDK |
 

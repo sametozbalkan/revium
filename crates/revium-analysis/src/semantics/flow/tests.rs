@@ -93,6 +93,13 @@ fn eval(op: Op<u32>) -> Option<u32> {
         Op::ScaledAdd(a, b, scale, offset) => {
             a.wrapping_add(b.wrapping_mul(scale)).wrapping_add(offset)
         }
+        Op::Test32(a, b) => u32::from(a & b == 0),
+        Op::IsZero(a) => u32::from(a == 0),
+        Op::SubImmediate(a, b) => a.wrapping_sub(b),
+        Op::Multiply(a, b) => a.wrapping_mul(b),
+        Op::AndImmediate(a, b) => a & b,
+        Op::ShiftLeft(a, b) => a.wrapping_shl(u32::from(b)),
+        Op::ShiftRight(a, b) => a.wrapping_shr(u32::from(b)),
         Op::Equal32(x, y) => u32::from(x == y),
         Op::Add32(x, y) | Op::AddImmediate(x, y) => x.wrapping_add(y),
         Op::Store32 { source, .. } => source,
@@ -122,10 +129,13 @@ fn eval(op: Op<u32>) -> Option<u32> {
 fn local(r: &super::super::Report, a: u32, b: u32, ssa: bool) -> Option<u32> {
     use super::super::Value;
     let mut state = [0; COUNT];
+    // Mirror arguments into both fixture ABIs. Test hints separately.
+    state[1] = a;
+    state[2] = b;
     state[7] = a;
     state[6] = b;
     let mut pc = r.graph.root;
-    for _ in 0..(r.traces.len() + 256) {
+    for _ in 0..(r.traces.len() + 512) {
         let t = r.traces.get(&pc)?;
         let entry = state;
         let mut defs = [0; 16];
@@ -141,6 +151,18 @@ fn local(r: &super::super::Report, a: u32, b: u32, ssa: bool) -> Option<u32> {
             };
             match op {
                 Op::EntryMarker | Op::Padding => continue,
+                Op::ResultBranch {
+                    word,
+                    on_equal,
+                    taken,
+                    other,
+                } => {
+                    next = Some(if (word == 0) == on_equal {
+                        taken
+                    } else {
+                        other
+                    })
+                }
                 Op::Branch {
                     zero,
                     on_equal,
@@ -169,7 +191,8 @@ fn local(r: &super::super::Report, a: u32, b: u32, ssa: bool) -> Option<u32> {
 
 fn get(v: Use, values: &[u32], a: u32, b: u32) -> u32 {
     match v {
-        Use::Input(Slot(2)) => 0, // Scratch register before xor edx, edx.
+        Use::Input(Slot(1)) => a,
+        Use::Input(Slot(2)) => b,
         Use::Input(Slot(7)) => a,
         Use::Input(Slot(6)) => b,
         Use::Input(_) => panic!("unexpected input"),
@@ -188,7 +211,7 @@ fn global(p: &Program, a: u32, b: u32) -> Option<u32> {
     let mut values = [0; 32];
     let mut pred = None;
     let mut pc = p.nodes.first()?.start;
-    for _ in 0..(p.nodes.len() + 256) {
+    for _ in 0..(p.nodes.len() + 512) {
         let n = p.nodes.iter().find(|n| n.start == pc)?;
         let previous = values;
         for phi in &n.phis {
@@ -447,7 +470,10 @@ fn projected_loop(plan: &presentation::Loop<'_>, a: u32, b: u32) -> Option<u32> 
     for (dst, init, _) in &plan.copies {
         values[dst.id] = get(*init, &values, a, b)
     }
-    for _ in 0..256 {
+    for _ in 0..257 {
+        if let Some(before) = plan.before {
+            body(before, &mut values, a, b)?;
+        }
         body(plan.body, &mut values, a, b)?;
         if (get(plan.condition, &values, a, b) != 0) == plan.exit_on_true {
             body(plan.tail, &mut values, a, b)?;
@@ -455,6 +481,9 @@ fn projected_loop(plan: &presentation::Loop<'_>, a: u32, b: u32) -> Option<u32> 
                 return None;
             };
             return Some(get(v, &values, a, b));
+        }
+        if let Some(after) = plan.after {
+            body(after, &mut values, a, b)?;
         }
         let before = values;
         for (dst, _, next) in &plan.copies {
@@ -472,7 +501,7 @@ fn post_test_loop_agrees_with_closed_form_at_every_stage() -> Result<()> {
         r.verify_sources(&bytes)?;
         assert_eq!(r.covered(), 7);
         let Flow::Ready(p) = &r.flow else { panic!() };
-        let plan = p.post_test().unwrap();
+        let plan = p.loop_plan().unwrap();
         assert_eq!(plan.copies.len(), 2);
         let rows = p.rows(true);
         assert!(rows.iter().any(|r| r.text.contains("(v2, v3) = (v4, v5)")));
@@ -514,7 +543,7 @@ fn loop_rejects_missing_self_and_wrong_versions_and_handles_reverse_guard() -> R
     let Flow::Ready(p) = Image::parse(&bytes)?.explain(None)?.flow else {
         panic!()
     };
-    let plan = p.post_test().unwrap();
+    let plan = p.loop_plan().unwrap();
     assert!(!plan.exit_on_true);
     assert_eq!(projected_loop(&plan, 123, 1), Some(124));
     assert_eq!(projected_loop(&plan, 123, 2), Some(123));
@@ -558,7 +587,7 @@ fn uninitialized_clobbered_or_aliased_stack_is_not_forwarded() -> Result<()> {
         analyze(&[&store, &[0x89, 0x74, 0x24, 0xfa], &read])?,
         analyze(&[&store, &[0x89, 0xfc], &read])?,
         analyze(&[&store, &[0x0f, 0xb7, 0x44, 0x24, 0xfb, 0xc3]])?,
-        analyze(&[&store, &[0xeb, 0], &read])?,
+        analyze(&[&store, &[0xeb, 0, 0x89, 0xfc], &read])?,
         analyze(&[&store, &[0x8b, 0x05, 0xf6, 0xff, 0xff, 0xff, 0xc3]])?,
     ] {
         assert!(matches!(case.flow, Flow::Partial(_)));
@@ -595,7 +624,7 @@ fn gcc_series_variants_match_the_same_reference() -> Result<()> {
             panic!("{:?}", r.flow)
         };
         assert!(p.has_loop());
-        assert_eq!(p.post_test().is_some(), count == 9);
+        assert_eq!(p.loop_plan().is_some(), count == 9);
         check_sum_loop(|a, b| {
             let got = global(p, a, b);
             assert_eq!(got, local(&r, a, b, false));
@@ -642,3 +671,5 @@ fn byte_test_does_not_guess_high_registers_or_reuse_clobbered_flags() -> Result<
     }
     Ok(())
 }
+
+mod expansion;

@@ -333,9 +333,14 @@ fn imported_and_human_types_survive_reanalysis_and_undo() {
 
 #[test]
 fn discovery_loops_and_stack_reads_survive_reopen() {
-    use support::preview::{local_word, sum_loop};
+    use support::preview::{countdown, local_word, saved_word, sum_loop};
     for pe in [false, true] {
-        for (bytes, expected) in [(sum_loop(pe), "loop {"), (local_word(pe), "sign_extend_i8")] {
+        for (bytes, expected) in [
+            (sum_loop(pe), "loop {"),
+            (local_word(pe), "sign_extend_i8"),
+            (countdown(pe), "Pre-test loop"),
+            (saved_word(pe), "read_u32"),
+        ] {
             let dir = tempfile::tempdir().unwrap();
             let raw = dir.path().join("control");
             let db = dir.path().join("saved.revium");
@@ -358,6 +363,13 @@ fn discovery_loops_and_stack_reads_survive_reopen() {
             fs::remove_file(&raw).unwrap();
             assert_eq!(text, ok(&[arg(&db), "inspect", "pseudocode"]));
             assert!(text.contains(expected), "{text}");
+            if matches!(expected, "Pre-test loop" | "read_u32") {
+                let abi = if pe { "Windows x64" } else { "System V AMD64" };
+                assert!(
+                    text.contains(abi) && text.contains(if pe { "#2  rdx" } else { "#2  rsi" }),
+                    "{text}"
+                );
+            }
         }
     }
 }
