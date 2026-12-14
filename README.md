@@ -13,14 +13,14 @@
   <a href="docs/03-architecture.md">Architecture</a> ·
   <a href="ROADMAP.md">Roadmap</a> ·
   <a href="docs/20-r4.md">MCP and plugins</a> ·
-  <a href="docs/22-r46.md">R4.6 guide</a>
+  <a href="docs/23-r47.md">R4.7 guide</a>
 </p>
 
 Follow a string to the instruction that uses it, find its caller, and save what you learn. Revium reads owned x86-64 ELF64 and PE32+ files offline. The CLI and optional desktop share a Rust reader and a portable SQLite project. Neither requires an account, an external suite or a model provider.
 
-**R4.6 development checkout.** Follow a [countdown across multiple blocks](docs/22-r46.md), inspect possible input registers and trace a stack read to the same write on both sides of a branch. The experimental [component SDK](sdk/README.md) and [read-only MCP server](docs/20-r4.md) are optional.
+**R4.7 development checkout.** [Trace a result across a direct call](docs/23-r47.md), follow the values carried by nested loops and inspect the reads behind a possible pointer layout. The experimental [component SDK](sdk/README.md) and [read-only MCP server](docs/20-r4.md) are optional.
 
-![Revium shows a loop that can exit before the first update and clickable Windows x64 input hints](docs/assets/r46-countdown.png)
+![The caller adds nine to a value computed by a helper. Each step links back to its address.](docs/assets/r47-leaf.png)
 
 > [!IMPORTANT]
 > Use trusted local files you own or have permission to study. The reader runs in a separate process with time and I/O limits, but has no OS sandbox. Projects and backups contain the **entire input file**.
@@ -36,6 +36,19 @@ cargo run --locked --bin revium -- target/player.elf info
 ```
 
 The example creates a 728-byte data fixture. It refuses to overwrite an existing file, so skip the generation step when repeating the walkthrough.
+
+### Trace a result across a call
+
+Where did the last addition get its input? This example starts at the caller’s return. Select `0x2011` in **Data flow** to follow the XOR in the helper. Press **Left** to go back, then select **Pseudocode** to see where the caller resumes.
+
+```sh
+cargo run --locked --example make_fixture -- target/leaf.elf --leaf
+cargo run --locked --bin revium -- target/leaf.elf pseudocode --dependencies 0x200b
+cargo run --locked --bin revium -- target/leaf.elf import target/leaf.revium
+cargo run --locked --features desktop --bin revium -- target/leaf.revium workbench --data-flow
+```
+
+**D** follows data dependencies from the current instruction. The [R4.7 guide](docs/23-r47.md) explains which calls qualify, how to read the signature hint, and why some regions keep explicit branches or stop at local effects.
 
 ### Follow a loop
 
@@ -177,6 +190,8 @@ Select a proposal to follow its source. The window is local. Filters affect the 
 | **R4 · Development** | [Local MCP and components](docs/20-r4.md). External developer trial remains open |
 | **R4.5 · Local development** | [Function discovery, loop values and stack reads](docs/21-r45.md) across CLI, desktop and prepared views |
 | **R4.6 · Local development** | [Multi-block loops, stack values across branches, PE exports and input hints](docs/22-r46.md) |
+| **R4.7 · Local development** | [Direct leaf calls, nested loops, switch recognition, field hints and data flow](docs/23-r47.md) |
+| **R4.8 · Planned** | C-like simplification, independent compiler comparisons, incremental analysis and desktop navigation |
 | **R5 · Planned** | Packaged preview and host acceptance |
 | **R6–R7 · Longer term** | Additional architectures, wider semantic coverage, stable project formats, and a maintained SDK |
 

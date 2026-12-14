@@ -336,6 +336,12 @@ fn discovery_loops_and_stack_reads_survive_reopen() {
     use support::preview::{countdown, local_word, saved_word, sum_loop};
     for pe in [false, true] {
         for (bytes, expected) in [
+            (support::preview::leaf(pe), "call 0x"),
+            (support::preview::cases(pe), "switch "),
+            (support::preview::grid(pe), "Loop with explicit edges"),
+            (support::preview::latches(pe), "Loop with explicit edges"),
+            (support::preview::fields(pe), "ptr64?"),
+            (support::preview::invariant(pe), "read_u32"),
             (sum_loop(pe), "loop {"),
             (local_word(pe), "sign_extend_i8"),
             (countdown(pe), "Pre-test loop"),
@@ -359,6 +365,19 @@ fn discovery_loops_and_stack_reads_survive_reopen() {
                 ok(&[arg(&raw), "pseudocode", "--ssa"]),
                 ok(&[arg(&db), "inspect", "pseudocode", "--ssa"])
             );
+            if expected == "call 0x" {
+                let r = revium_analysis::Image::parse(&bytes)
+                    .unwrap()
+                    .explain(None)
+                    .unwrap();
+                let va = format!("{:#x}", r.graph.root + 11);
+                let slice = ok(&[arg(&raw), "pseudocode", "--dependencies", &va]);
+                assert_eq!(
+                    slice,
+                    ok(&[arg(&db), "inspect", "pseudocode", "--dependencies", &va])
+                );
+                assert!(slice.contains("Data dependencies") && slice.contains("imul"));
+            }
             let text = ok(&[arg(&raw), "pseudocode"]);
             fs::remove_file(&raw).unwrap();
             assert_eq!(text, ok(&[arg(&db), "inspect", "pseudocode"]));

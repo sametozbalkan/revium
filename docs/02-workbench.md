@@ -8,6 +8,8 @@ The [R4.5 Functions tab](21-r45.md) opens with **F**. Its search covers names, a
 
 The [R4.6 pseudocode view](22-r46.md) links possible input registers to their first reads or incoming edges. Multiple sites for one register open a selection menu. Follow a link and use **Back** to return. The header distinguishes pre-test loops, post-test loops and explicit edges. A reload can link to both the load and a store in an earlier block.
 
+The [R4.7 Data flow view](23-r47.md) opens with **D** on a verified program. Select a contributing instruction to trace that value, then press **Left** to return. The signature hint summarizes observed input positions and the common exit register. Possible fields point at symbolic reads. Repeated sites and large groups open in a scrollable menu. These hints never write to the project journal.
+
 ## First session on one program
 
 An analyst opens an owned media-player executable without its source. They want to understand where the preview interval comes from and leave a useful note for tomorrow. This example is hypothetical.

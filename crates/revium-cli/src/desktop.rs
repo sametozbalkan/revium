@@ -45,7 +45,7 @@ pub fn open(
     stats: bool,
     diagram: bool,
     explain: bool,
-    pseudocode: bool,
+    (pseudocode, data_flow): (bool, bool),
     functions: bool,
 ) -> Result<()> {
     let db = Project::open(path)?;
@@ -78,9 +78,18 @@ pub fn open(
         .into_owned();
     let mut app = Workbench::new(name, db, view, log, report);
     app.browser.catalog = catalog;
+    app.data_flow = data_flow;
+    if data_flow
+        && app.log.selection.is_none()
+        && let Flow::Ready(p) = &app.flow
+        && let Some(site) = p.return_site()
+    {
+        app.selected = site.va;
+        app.refresh();
+    }
     app.mode = if functions {
         Mode::Functions
-    } else if pseudocode {
+    } else if pseudocode || data_flow {
         Mode::Program
     } else if explain {
         Mode::Behavior
@@ -186,6 +195,7 @@ struct Workbench {
     show_effects: bool,
     flow: Flow,
     joined_ssa: bool,
+    data_flow: bool,
     routes: Vec<Route>,
     unresolved: usize,
     name: String,
@@ -235,6 +245,7 @@ impl Workbench {
             show_effects: false,
             flow,
             joined_ssa: false,
+            data_flow: false,
             scroll: true,
             editor: String::new(),
             field: String::new(),
@@ -371,7 +382,13 @@ impl Workbench {
             };
             self.scroll = true;
         }
+        if hit(Key::D) && matches!(self.flow, Flow::Ready(_)) {
+            self.data_flow = self.mode != Mode::Program || !self.data_flow;
+            self.mode = Mode::Program;
+            self.scroll = true;
+        }
         if hit(Key::P) {
+            self.data_flow = false;
             self.mode = if self.mode == Mode::Program {
                 Mode::Listing
             } else {
@@ -843,7 +860,7 @@ impl Workbench {
                     ui.label(if self.mode == Mode::Functions {
                         "Up / Down  Select candidate      Enter  Analyze      F  Listing      P  Pseudocode"
                     } else {
-                        "Up / Down  Move    Left / Right  History    Enter  Follow    X  Incoming    F  Functions    G  Graph    B  Behavior    P  Pseudocode    Ctrl+Z  Undo"
+                        "Up / Down  Move    Left / Right  History    Enter  Follow    X  Incoming    F  Functions    G  Graph    B  Behavior    P  Pseudocode    D  Data flow    Ctrl+Z  Undo"
                     });
                 }else{ui.colored_label(GOLD,&self.error);}
             });
@@ -1017,6 +1034,67 @@ mod tests {
             .collect();
         frame_input(ctx, app, events);
     }
+    fn click_text(ctx: &Context, app: &mut Workbench, prefix: &str) {
+        let frame = ctx.run(RawInput::default(), |ctx| app.draw(ctx));
+        let pos = frame
+            .shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                Shape::Text(t) if t.galley.text().starts_with(prefix) => {
+                    Some(t.visual_bounding_rect().center())
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("missing link {prefix}"));
+        frame_input(ctx, app, vec![Event::PointerMoved(pos)]);
+        for pressed in [true, false] {
+            frame_input(
+                ctx,
+                app,
+                vec![Event::PointerButton {
+                    pos,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: Modifiers::NONE,
+                }],
+            );
+        }
+    }
+
+    #[test]
+    fn data_flow_follows_a_leaf_producer_and_back() -> Result<()> {
+        for pe in [false, true] {
+            let bytes = support::preview::leaf(pe);
+            let dir = tempfile::tempdir()?;
+            let path = dir.path().join("call.revium");
+            let mut wire = vec![];
+            super::super::render::render(None, &bytes, &mut wire)?;
+            Project::import(&path, &bytes, &Manifest::decode(&wire, &bytes)?)?;
+            let db = Project::open(&path)?;
+            let view = db.load(None)?;
+            let mut app = Workbench::new(
+                "Call".into(),
+                db,
+                view,
+                Journal::default(),
+                Image::parse(&bytes)?.explain(None)?,
+            );
+            let root = app.graph.root;
+            app.go(root + 11);
+            let ctx = Context::default();
+            theme(&ctx);
+            frame_input(&ctx, &mut app, vec![]);
+            key(&ctx, &mut app, Key::D);
+            assert!(app.data_flow);
+            click_text(&ctx, &mut app, &format!("{:#x}", root + 17));
+            assert_eq!(app.selected, root + 17);
+            key(&ctx, &mut app, Key::ArrowLeft);
+            assert_eq!(app.selected, root + 11);
+            assert!(app.data_flow);
+        }
+        Ok(())
+    }
+
     #[test]
     fn input_link_selects_the_loop_test_and_keeps_history() -> Result<()> {
         for pe in [false, true] {
@@ -1041,31 +1119,7 @@ mod tests {
             theme(&ctx);
             frame_input(&ctx, &mut app, vec![]);
             key(&ctx, &mut app, Key::P);
-            let frame = ctx.run(RawInput::default(), |ctx| app.draw(ctx));
-            let prefix = if pe { "#2 rdx" } else { "#2 rsi" };
-            let pos = frame
-                .shapes
-                .iter()
-                .find_map(|shape| match &shape.shape {
-                    Shape::Text(t) if t.galley.text().starts_with(prefix) => {
-                        Some(t.visual_bounding_rect().center())
-                    }
-                    _ => None,
-                })
-                .expect("second argument visible");
-            frame_input(&ctx, &mut app, vec![Event::PointerMoved(pos)]);
-            for pressed in [true, false] {
-                frame_input(
-                    &ctx,
-                    &mut app,
-                    vec![Event::PointerButton {
-                        pos,
-                        button: PointerButton::Primary,
-                        pressed,
-                        modifiers: Modifiers::NONE,
-                    }],
-                );
-            }
+            click_text(&ctx, &mut app, if pe { "#2 rdx" } else { "#2 rsi" });
             assert_eq!(app.selected, root + 2);
             app.history(false);
             assert_eq!(app.selected, root);
@@ -1141,6 +1195,11 @@ mod tests {
         assert_eq!(app.mode, Mode::Program);
         app.go(0x200c);
         frame_input(&ctx, &mut app, vec![]);
+        key(&ctx, &mut app, Key::D);
+        assert!(app.data_flow);
+        assert_eq!(app.selected, 0x200c);
+        key(&ctx, &mut app, Key::D);
+        assert!(!app.data_flow);
         app.joined_ssa = true;
         frame_input(&ctx, &mut app, vec![]);
         assert_eq!(app.selected, 0x200c);

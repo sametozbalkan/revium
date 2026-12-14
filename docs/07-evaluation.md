@@ -30,6 +30,8 @@ The [R4.5 follow-up](21-r45.md) reuses E2 and E3 with detached definitions, a po
 
 The [R4.6 controls](22-r46.md) add an independent Rust bit-field example and GCC arithmetic alongside generated ELF and PE samples. Check both zero and positive trip counts. Force one-path stack invalidation and reject ambiguous loops. Check the desktop links by dispatching pointer events to rendered labels. Record warm in-process analysis separately from projection time. The measurements exclude worker startup and UI painting.
 
+The [R4.7 controls](23-r47.md) compare caller and helper arithmetic, nested recurrences, two latch updates, invariant stack reads and equality chains with reference values. Replace a back-edge value or continuation with a stale one and require rejection. Preserve repeated field sites. Check source links through a saved project, keyboard and pointer navigation, and both MCP clients. Reserve independent unseen program families for R4.8.
+
 ## Controls and fairness
 
 - Run [issue-derived tests](11-user-needs.md) at the assigned stage. Compare equivalent tasks with Ghidra, Rizin or an available licensed workflow. Use identical inputs, time budgets per tool and declared availability of symbols. Keep source-based controls where the user normally has source.

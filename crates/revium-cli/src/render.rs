@@ -38,6 +38,9 @@ pub(crate) enum Query {
         start: Option<u64>,
         #[arg(long)]
         ssa: bool,
+        /// List transitive producers of an instruction by link-time VA
+        #[arg(long,value_parser=parse_number,conflicts_with="ssa")]
+        dependencies: Option<u64>,
     },
     /// Show block-local value flow, source spans and unsupported effects
     Explain {
@@ -175,7 +178,11 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
                 writeln!(out, "[partial: more runs omitted]")?;
             }
         }
-        Query::Pseudocode { start, ssa } => {
+        Query::Pseudocode {
+            start,
+            ssa,
+            dependencies,
+        } => {
             use revium_analysis::semantics::Flow;
             let report = image.explain(start.map(Va))?;
             match &report.flow {
@@ -192,6 +199,16 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
                         writeln!(out, "{kind}. Termination unknown.")?;
                     }
                     let pe = data.starts_with(b"MZ");
+                    writeln!(out, "Signature hint    {}", p.signature_hint(pe))?;
+                    for field in p.field_hints() {
+                        for site in field.sites {
+                            writeln!(
+                                out,
+                                "Possible field    {} + {:#x}    word32 read at {:#x}",
+                                field.register, field.offset, site.va
+                            )?;
+                        }
+                    }
                     let hints = p.input_hints(pe);
                     if !hints.is_empty() {
                         writeln!(
@@ -213,19 +230,35 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
                             )?;
                         }
                     }
-                    for row in p.rows(!ssa) {
-                        let sources = row
-                            .origins
-                            .iter()
-                            .map(|s| format!("{:#x}", s.va))
-                            .collect::<Vec<_>>()
-                            .join(", ");
-                        writeln!(
-                            out,
-                            "{sources:18}  {}{}",
-                            "    ".repeat(row.depth),
-                            row.text
-                        )?;
+                    if let Some(va) = dependencies {
+                        let sites = p.dependencies(va);
+                        anyhow::ensure!(
+                            !sites.is_empty(),
+                            "expected an instruction start in this region"
+                        );
+                        writeln!(out, "Data dependencies of {va:#x} (including selection)")?;
+                        for site in sites {
+                            writeln!(
+                                out,
+                                "{:#x}    {}",
+                                site.va, report.graph.lines[&site.va].text
+                            )?;
+                        }
+                    } else {
+                        for row in p.rows(!ssa) {
+                            let sources = row
+                                .origins
+                                .iter()
+                                .map(|s| format!("{:#x}", s.va))
+                                .collect::<Vec<_>>()
+                                .join(", ");
+                            writeln!(
+                                out,
+                                "{sources:18}  {}{}",
+                                "    ".repeat(row.depth),
+                                row.text
+                            )?;
+                        }
                     }
                 }
                 Flow::Partial(reason) => {

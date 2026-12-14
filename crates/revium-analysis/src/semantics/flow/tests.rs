@@ -100,6 +100,13 @@ fn eval(op: Op<u32>) -> Option<u32> {
         Op::AndImmediate(a, b) => a & b,
         Op::ShiftLeft(a, b) => a.wrapping_shl(u32::from(b)),
         Op::ShiftRight(a, b) => a.wrapping_shr(u32::from(b)),
+        Op::EqualImmediate(x, y) => u32::from(x == y),
+        Op::Neg32(x) => x.wrapping_neg(),
+        Op::Not32(x) => !x,
+        Op::Or32(x, y) | Op::OrImmediate(x, y) => x | y,
+        Op::And32(x, y) => x & y,
+        Op::XorImmediate(x, y) => x ^ y,
+        Op::Multiply32(x, y) => x.wrapping_mul(y),
         Op::Equal32(x, y) => u32::from(x == y),
         Op::Add32(x, y) | Op::AddImmediate(x, y) => x.wrapping_add(y),
         Op::Store32 { source, .. } => source,
@@ -195,6 +202,7 @@ fn get(v: Use, values: &[u32], a: u32, b: u32) -> u32 {
         Use::Input(Slot(2)) => b,
         Use::Input(Slot(7)) => a,
         Use::Input(Slot(6)) => b,
+        Use::Input(Slot(0 | 3 | 8)) => 0,
         Use::Input(_) => panic!("unexpected input"),
         Use::Def(i) => values[i],
     }
@@ -672,4 +680,5 @@ fn byte_test_does_not_guess_high_registers_or_reuse_clobbered_flags() -> Result<
     Ok(())
 }
 
+mod depth;
 mod expansion;

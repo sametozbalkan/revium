@@ -1,4 +1,4 @@
-//! Source-linked SSA for a closed region with at most one natural loop. Retain local traces
+//! Source-linked SSA for a closed region with reducible control flow. Retain local traces
 //! on every failure. In particular a missing path is never a constant.
 use super::{
     Op, Slot, Span, Trace, display,
@@ -65,6 +65,8 @@ pub struct Node {
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Program {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub call: Option<Call>,
     pub nodes: Vec<Node>,
 }
 
@@ -109,10 +111,22 @@ fn intersection(parents: &Set<u64>, nodes: &[Node], index: &Map<u64, usize>) -> 
 
 fn infer(expr: Op<Use>) -> Result<Type> {
     match expr {
-        Op::Equal32(..) | Op::MaskedZero(..) | Op::Test32(..) | Op::IsZero(..) => Ok(Type::Bool),
+        Op::Equal32(..)
+        | Op::EqualImmediate(..)
+        | Op::MaskedZero(..)
+        | Op::Test32(..)
+        | Op::IsZero(..) => Ok(Type::Bool),
         Op::ScaledAdd(_, _, 1 | 2 | 4 | 8, _) => Ok(Type::Word32),
         Op::Address64(_) => Ok(Type::Address64),
         Op::ReadLe32 { .. }
+        | Op::And32(..)
+        | Op::Or32(..)
+        | Op::Not32(..)
+        | Op::Neg32(..)
+        | Op::Multiply32(..)
+        | Op::XorImmediate(..)
+        | Op::OrImmediate(..)
+        | Op::Field32 { .. }
         | Op::Copy32(_)
         | Op::Constant32(_)
         | Op::Add32(..)
@@ -130,9 +144,13 @@ fn infer(expr: Op<Use>) -> Result<Type> {
     }
 }
 
+mod calls;
+pub use calls::Call;
+mod cases;
 mod cycle;
+mod dependencies;
 mod inputs;
-pub use inputs::InputHint;
+pub use inputs::{FieldHint, InputHint};
 impl Program {
     fn build(graph: &Structure, traces: &Map<u64, Trace>) -> Result<Self> {
         ensure!(
@@ -140,7 +158,7 @@ impl Program {
             "region exceeds 128 blocks or 512 instructions"
         );
         ensure!(graph.gaps.is_empty(), "missing target");
-        ensure!(graph.functions.len() == 1, "multiple candidates or calls");
+        let call = calls::identify(graph, traces)?;
         let mut parents: Map<_, Set<u64>> =
             graph.blocks.iter().map(|b| (b.start, Set::new())).collect();
         let mut children = Map::new();
@@ -159,6 +177,10 @@ impl Program {
                 .map(|e| (e.kind, e.to))
                 .collect::<Vec<_>>();
             let expected = match last.raw {
+                Op::DirectCall(target) => vec![
+                    (Kind::Call, Some(target)),
+                    (Kind::Next, Some(call.context("unproven call")?.resume)),
+                ],
                 Op::Return => vec![],
                 Op::Jump(v) => vec![(Kind::Jump, Some(v))],
                 Op::Branch { taken, other, .. } | Op::ResultBranch { taken, other, .. } => {
@@ -171,6 +193,13 @@ impl Program {
                 expected.len() == edges.len() && expected.iter().all(|pair| edges.contains(pair)),
                 "control edges disagree with block terminator"
             );
+            // The listing retains the call and fall-through edges. The value
+            // schedule follows the leaf first and resumes at its unique return.
+            let expected = match call {
+                Some(c) if b.start == graph.root => vec![(Kind::Call, Some(c.target))],
+                Some(c) if b.start == c.target => vec![(Kind::Next, Some(c.resume))],
+                _ => expected,
+            };
             let mut targets = vec![];
             for (_, dst) in expected {
                 let va = dst.context("unresolved destination")?;
@@ -186,12 +215,12 @@ impl Program {
             parents.get(&graph.root).is_some_and(Set::is_empty),
             "cycle at entry"
         );
-        let cycle = cycle::schedule(&mut parents, graph.root)?;
-        let header = cycle.as_ref().map(|c| c.header);
-        let mut written = Set::new();
-        if let Some(c) = &cycle {
+        let cycles = cycle::schedule(&mut parents, graph.root)?;
+        let mut written = Map::<u64, Set<u8>>::new();
+        for c in &cycles {
+            let slots = written.entry(c.header).or_default();
             for start in &c.members {
-                written.extend(
+                slots.extend(
                     traces[start]
                         .steps
                         .iter()
@@ -215,7 +244,7 @@ impl Program {
                 state[17..].copy_from_slice(&outputs[first][17..]);
             }
             let mut phis = vec![];
-            let carried = |i: usize| header == Some(start) && written.contains(&(i as u8));
+            let carried = |i: usize| written.get(&start).is_some_and(|s| s.contains(&(i as u8)));
             for (i, value) in state.iter_mut().enumerate().take(16) {
                 let incoming: Map<_, _> = preds.iter().map(|p| (*p, outputs[p][i])).collect();
                 let Some(&first) = incoming.values().next() else {
@@ -234,7 +263,7 @@ impl Program {
                     "incompatible join types"
                 );
                 ensure!(
-                    header != Some(start) || ty(&first) == Type::Word32,
+                    !written.contains_key(&start) || ty(&first) == Type::Word32,
                     "unsupported address recurrence"
                 );
                 let output = Binding {
@@ -257,7 +286,10 @@ impl Program {
                 match step.raw {
                     Op::Padding => padding.push(step.source),
                     Op::EntryMarker => {
-                        ensure!(step.source.va == graph.root, "unexpected entry");
+                        ensure!(
+                            graph.functions.contains_key(&step.source.va),
+                            "unexpected entry"
+                        );
                         marker = Some(step.source);
                     }
                     Op::ResultBranch {
@@ -302,6 +334,10 @@ impl Program {
                             no,
                         });
                     }
+                    Op::DirectCall(target) => exit = Some(Exit::Next(target)),
+                    Op::Return if call.is_some_and(|c| c.target == start) => {
+                        exit = Some(Exit::Next(call.unwrap().resume))
+                    }
                     Op::Return => {
                         exit = Some(Exit::Return(match state[0] {
                             Use::Input(_) => None,
@@ -327,11 +363,7 @@ impl Program {
                             }
                             other => other,
                         };
-                        ensure!(
-                            cycle.is_none()
-                                || !matches!(raw, Op::Store32 { .. } | Op::Reload { .. }),
-                            "stack state in a loop region"
-                        );
+                        check_loop_write(&cycles, start, raw, slot)?;
                         ensure!(
                             stack.accept(raw, Some(slot), bindings.len()),
                             "ambiguous stack access"
@@ -393,13 +425,15 @@ impl Program {
             }
         }
         ensure!(nodes.len() == parents.len(), "cycle or disconnected region");
-        if let Some(c) = cycle {
+        for c in &cycles {
             for phi in &mut nodes[index[&c.header]].phis {
-                phi.incoming
-                    .insert(c.latch, outputs[&c.latch][phi.output.slot.0 as usize]);
+                for &latch in &c.latches {
+                    phi.incoming
+                        .insert(latch, outputs[&latch][phi.output.slot.0 as usize]);
+                }
             }
         }
-        let result = Self { nodes };
+        let result = Self { nodes, call };
         result.validate()?;
         Ok(result)
     }
@@ -422,7 +456,7 @@ impl Program {
                 );
             }
         }
-        let cycle = cycle::schedule(&mut parents, self.nodes[0].start)?;
+        let cycles = cycle::schedule(&mut parents, self.nodes[0].start)?;
         let mut definitions = Map::<usize, (u64, Binding)>::new();
         let mut outputs = Map::<u64, [Use; COUNT]>::new();
         let mut index = Map::new();
@@ -454,12 +488,10 @@ impl Program {
                 state = outputs[first];
             }
             let mut slots = Set::new();
-            let back = cycle
-                .as_ref()
-                .filter(|c| c.header == n.start)
-                .map(|c| c.latch);
             let mut all_pred = pred.clone();
-            all_pred.extend(back);
+            if let Some(c) = cycles.iter().find(|c| c.header == n.start) {
+                all_pred.extend(&c.latches);
+            }
             for p in &n.phis {
                 ensure!(
                     p.output.slot.0 < 16
@@ -470,7 +502,7 @@ impl Program {
                 );
                 let slot = p.output.slot.0 as usize;
                 for (from, v) in &p.incoming {
-                    if Some(*from) == back {
+                    if !pred.contains(from) {
                         continue;
                     }
                     ensure!(outputs[from][slot] == *v, "stale phi input");
@@ -522,10 +554,19 @@ impl Program {
                     Use::Input(r) => r,
                     Use::Def(id) => definitions[&id].1.slot,
                 });
-                ensure!(
-                    cycle.is_none() || !matches!(raw, Op::Store32 { .. } | Op::Reload { .. }),
-                    "stack state in a loop region"
-                );
+                check_loop_write(&cycles, n.start, raw, ins.output.slot)?;
+                if let Op::Field32 { base, offset } = ins.expr {
+                    ensure!(
+                        matches!(base, Use::Input(Slot(0..=3 | 6..=15)))
+                            && offset <= 4092
+                            && self.nodes.len() == 1
+                            && !n.body.iter().any(|a| matches!(
+                                a.expr,
+                                Op::Store32 { .. } | Op::ReadLe32 { .. }
+                            )),
+                        "field base changed or memory conflicts"
+                    );
+                }
                 ensure!(
                     stack.accept(raw, Some(ins.output.slot), ins.output.id),
                     "invalid memory use"
@@ -569,13 +610,9 @@ impl Program {
             outputs.insert(n.start, state);
             index.insert(n.start, i);
         }
-        if let Some(c) = cycle {
+        self.validate_call()?;
+        for c in &cycles {
             let header = &self.nodes[index[&c.header]];
-            let latch = &self.nodes[index[&c.latch]];
-            ensure!(
-                latch.dominators.contains(&c.header),
-                "non-dominating header"
-            );
             let phis: Set<_> = header.phis.iter().map(|p| p.output.slot.0).collect();
             for n in self.nodes.iter().filter(|n| c.members.contains(&n.start)) {
                 for ins in &n.body {
@@ -585,28 +622,44 @@ impl Program {
                     );
                 }
             }
-            for phi in &header.phis {
-                let out = phi.output;
-                let v = outputs[&c.latch][out.slot.0 as usize];
-                let Use::Def(id) = v else {
-                    bail!("missing loop definition")
-                };
-                let (owner, b) = definitions.get(&id).context("missing loop value")?;
+            for &last in &c.latches {
+                let latch = &self.nodes[index[&last]];
                 ensure!(
-                    v == phi.incoming[&c.latch]
-                        && id != out.id
-                        && latch.dominators.contains(owner)
-                        && b.slot == out.slot
-                        && b.ty == Type::Word32
-                        && out.ty == Type::Word32,
-                    "invalid loop input"
+                    latch.dominators.contains(&c.header),
+                    "non-dominating header"
                 );
+                for phi in &header.phis {
+                    let out = phi.output;
+                    let v = outputs[&last][out.slot.0 as usize];
+                    let Use::Def(id) = v else {
+                        bail!("missing loop definition")
+                    };
+                    let (owner, b) = definitions.get(&id).context("missing loop value")?;
+                    ensure!(
+                        v == phi.incoming[&last]
+                            && latch.dominators.contains(owner)
+                            && b.slot == out.slot
+                            && b.ty == Type::Word32
+                            && out.ty == Type::Word32,
+                        "invalid loop input"
+                    );
+                }
             }
         }
         Ok(())
     }
 }
 
+// A value written before a loop is invariant only if no path around the
+// back edge can change its storage or the stack base.
+fn check_loop_write(cycles: &[cycle::Cycle], start: u64, raw: Op<Slot>, slot: Slot) -> Result<()> {
+    ensure!(
+        !(slot == Slot(4) || matches!(raw, Op::Store32 { .. }))
+            || !cycles.iter().any(|c| c.members.contains(&start)),
+        "stack mutation inside loop"
+    );
+    Ok(())
+}
 mod presentation;
 #[cfg(test)]
 mod tests;

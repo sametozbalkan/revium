@@ -59,6 +59,12 @@ The [R4.6 record](22-r46.md) broadens the previous one-block loop to a single na
 
 Use named code exports as additional PE evidence. Derive possible input positions from the file format and the live entry registers in a verified region. Keep these hints separate from saved type decisions. Show the source sites and preserve the unsimplified SSA view.
 
+## R4.7 — Trace values across a call and multiple cycles
+
+The [R4.7 record](23-r47.md) defines the accepted shapes. Keep structural call and fall-through edges intact. A separate value graph enters one verified register-only helper and returns to its continuation. Every use must refer to the current version of its register. A backward query visits each contributing definition once and includes source evidence for merges and calls.
+
+Find back edges using dominance on the original graph. Group latches by header. Solve the forward graph after removing those edges, then check each recurrence against its actual predecessor. A pre-loop stack word can survive only when every path preserves its storage and the stack base. Symbolic pointer reads have their own single-block rule. Treat displacement groups and ABI signatures as hypotheses.
+
 ## How to expand
 
 Prioritize the first missing capability that blocks repeated user tasks. A PE loader tests portability of mappings. AArch64 tests whether the IR encodes x86 assumptions. Mach-O slices test the artifact model. Rust generics, C++ templates, identical code folding, inlining and split debug files test many-to-many relationships. Each new provider needs a maintainer, declared coverage, malformed and valid fixtures, a performance ceiling, explanation examples and a retirement path.

@@ -16,7 +16,91 @@ pub struct InputHint {
     pub register: &'static str,
     pub sites: Vec<Span>,
 }
+/// Observed symbolic loads. No external memory is read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FieldHint {
+    pub register: &'static str,
+    pub offset: u32,
+    pub sites: Vec<Span>,
+}
+
 impl Program {
+    pub fn field_hints(&self) -> Vec<FieldHint> {
+        let mut groups = Map::new();
+        for a in self.nodes.iter().flat_map(|n| &n.body) {
+            if let Op::Field32 {
+                base: Use::Input(base),
+                offset,
+            } = a.expr
+            {
+                groups
+                    .entry((super::display::slot(base), offset))
+                    .or_insert_with(Vec::new)
+                    .push(a.source);
+            }
+        }
+        groups
+            .into_iter()
+            .map(|((register, offset), sites)| FieldHint {
+                register,
+                offset,
+                sites,
+            })
+            .collect()
+    }
+
+    /// Summarize observed low words and possible pointers under the chosen ABI.
+    pub fn signature_hint(&self, pe: bool) -> String {
+        use super::Type;
+        let fields = self.field_hints();
+        let args = self
+            .input_hints(pe)
+            .into_iter()
+            .map(|h| {
+                let ty = if fields.iter().any(|f| f.register == h.register) {
+                    "ptr64?"
+                } else {
+                    "word32"
+                };
+                format!("#{} {ty}", h.position)
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        let bindings: Map<_, _> = self
+            .nodes
+            .iter()
+            .flat_map(|n| {
+                n.phis
+                    .iter()
+                    .map(|p| p.output)
+                    .chain(n.body.iter().map(|a| a.output))
+            })
+            .map(|b| (b.id, b.ty))
+            .collect();
+        let exits: Set<_> = self
+            .nodes
+            .iter()
+            .filter_map(|n| match n.exit {
+                Exit::Return(Some(Use::Def(id))) => Some(match bindings.get(&id) {
+                    Some(Type::Word32) => "eax word32",
+                    Some(Type::Address64) => "rax address64",
+                    _ => "?",
+                }),
+                Exit::Return(_) => Some("?"),
+                _ => None,
+            })
+            .collect();
+        let result = if exits.len() == 1 {
+            exits.first().unwrap()
+        } else {
+            "?"
+        };
+        format!(
+            "fn({}) -> {result}",
+            if args.is_empty() { "?" } else { &args }
+        )
+    }
+
     /// Only keep phi inputs whose merged value is actually observed.
     pub(super) fn live_inputs(&self) -> Set<usize> {
         let mut used = Set::new();

@@ -4,7 +4,9 @@
 mod support;
 use revium_analysis::{Image, semantics::Flow};
 use std::{hint::black_box, time::Instant};
-use support::preview::{arithmetic, countdown, saved_word};
+use support::preview::{
+    arithmetic, cases, countdown, fields, grid, invariant, latches, leaf, saved_word,
+};
 
 fn main() -> anyhow::Result<()> {
     // A single store followed by 119 forward edges and a final load.
@@ -16,6 +18,12 @@ fn main() -> anyhow::Result<()> {
     for (name, bytes, blocks) in [
         ("countdown", countdown(false), 4),
         ("saved word", saved_word(true), 4),
+        ("leaf", leaf(false), 3),
+        ("grid", grid(false), 5),
+        ("latches", latches(true), 6),
+        ("fields", fields(false), 1),
+        ("cases", cases(true), 5),
+        ("invariant", invariant(false), 4),
         ("long chain", arithmetic(false, &chain), 120),
     ] {
         let pe = bytes.starts_with(b"MZ");

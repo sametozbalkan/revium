@@ -2,7 +2,7 @@
 //! Local effects remain available when a closed SSA region cannot be proven.
 mod display;
 mod flow;
-pub use flow::{Flow, InputHint, Program, SourceRow};
+pub use flow::{Call, FieldHint, Flow, InputHint, Program, SourceRow};
 mod ir;
 mod stack;
 use crate::{
@@ -109,8 +109,10 @@ impl Report {
             .flat_map(|t| &t.steps)
             .filter(|s| {
                 !matches!(s.raw, Op::Opaque(_))
-                    && !(matches!(s.raw, Op::StackInput { .. })
-                        && matches!(self.flow, Flow::Partial(_)))
+                    && !(matches!(
+                        s.raw,
+                        Op::StackInput { .. } | Op::DirectCall(_) | Op::Field32 { .. }
+                    ) && matches!(self.flow, Flow::Partial(_)))
             })
             .count()
     }
@@ -155,7 +157,7 @@ impl Image<'_> {
                 );
                 let (destination, raw) = if ambiguous.contains(&line.va) {
                     (None, Op::Opaque(Stop::AmbiguousCode))
-                } else if line.va == graph.root
+                } else if graph.functions.contains_key(&line.va)
                     && ins.code() == Code::Endbr64
                     && line.bytes.len() == 4
                 {
@@ -221,7 +223,9 @@ impl Image<'_> {
         use Code::*;
         use Op::*;
         if ins.has_lock_prefix()
-            || ins.has_segment_prefix()
+            || (ins.has_segment_prefix()
+                && !(ins.segment_prefix() == Register::CS
+                    && matches!(ins.code(), Nop_rm16 | Nop_rm32 | Nop_rm64)))
             || ins.has_rep_prefix()
             || ins.has_repne_prefix()
         {
@@ -300,6 +304,7 @@ impl Image<'_> {
                     },
                 );
             }
+            Call_rel32_64 => return (None, DirectCall(ins.near_branch_target())),
             Retnq => return (None, Return),
             Jmp_rel8_64 | Jmp_rel32_64 => return (None, Jump(ins.near_branch_target())),
             Lea_r64_m if rip && dst.is_gpr64() => Address64(ins.ip_rel_memory_address()),
@@ -326,6 +331,37 @@ impl Image<'_> {
                     ins.memory_index_scale(),
                     ins.memory_displacement64() as u32,
                 )
+            }
+            Cmp_rm32_imm8 if dst.is_gpr32() => {
+                return (
+                    Some(ir::ZF),
+                    EqualImmediate(reg(dst), ins.immediate8to32() as u32),
+                );
+            }
+            Cmp_rm32_imm32 | Cmp_EAX_imm32 if dst.is_gpr32() => {
+                return (Some(ir::ZF), EqualImmediate(reg(dst), ins.immediate32()));
+            }
+            Xor_rm32_imm8 if dst.is_gpr32() => XorImmediate(reg(dst), ins.immediate8to32() as u32),
+            Xor_rm32_imm32 | Xor_EAX_imm32 if dst.is_gpr32() => {
+                XorImmediate(reg(dst), ins.immediate32())
+            }
+            Or_rm32_imm8 if dst.is_gpr32() => OrImmediate(reg(dst), ins.immediate8to32() as u32),
+            Or_rm32_imm32 | Or_EAX_imm32 if dst.is_gpr32() => {
+                OrImmediate(reg(dst), ins.immediate32())
+            }
+            Not_rm32 if dst.is_gpr32() => Not32(reg(dst)),
+            Neg_rm32 if dst.is_gpr32() => Neg32(reg(dst)),
+            Mov_r32_rm32
+                if dst.is_gpr32()
+                    && ins.memory_base().is_gpr64()
+                    && !matches!(ins.memory_base(), Register::RSP | Register::RBP)
+                    && ins.memory_index() == Register::None
+                    && ins.memory_displacement64() <= 4092 =>
+            {
+                Field32 {
+                    base: reg(ins.memory_base()),
+                    offset: ins.memory_displacement64() as u32,
+                }
             }
             Mov_r32_imm32 if dst.is_gpr32() => Constant32(ins.immediate32()),
             Sub_rm32_imm8 if dst.is_gpr32() => SubImmediate(reg(dst), ins.immediate8to32() as u32),
@@ -360,6 +396,9 @@ impl Image<'_> {
                 ReadLe32 { span, bytes }
             }
             _ if !(dst.is_gpr32() && src.is_gpr32()) => return (None, Opaque(Stop::Unsupported)),
+            And_r32_rm32 | And_rm32_r32 => And32(reg(dst), reg(src)),
+            Or_r32_rm32 | Or_rm32_r32 => Or32(reg(dst), reg(src)),
+            Imul_r32_rm32 => Multiply32(reg(dst), reg(src)),
             Test_rm32_r32 => return (Some(ir::ZF), Test32(reg(dst), reg(src))),
             Cmp_rm32_r32 | Cmp_r32_rm32 => return (Some(ir::ZF), Equal32(reg(dst), reg(src))),
             Mov_rm32_r32 | Mov_r32_rm32 => Copy32(reg(src)),

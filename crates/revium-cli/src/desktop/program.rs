@@ -21,8 +21,24 @@ impl Workbench {
             }
         };
         ui.horizontal_wrapped(|ui| {
-            ui.selectable_value(&mut self.joined_ssa, false, "Pseudocode");
-            ui.selectable_value(&mut self.joined_ssa, true, "Joined SSA");
+            for (name, ssa) in [("Pseudocode", false), ("Joined SSA", true)] {
+                if ui
+                    .selectable_label(!self.data_flow && self.joined_ssa == ssa, name)
+                    .clicked()
+                {
+                    self.joined_ssa = ssa;
+                    self.data_flow = false;
+                    self.scroll = true;
+                }
+            }
+            if ui
+                .selectable_label(self.data_flow, "Data flow")
+                .on_hover_text("D  Follow contributing values")
+                .clicked()
+            {
+                self.data_flow = true;
+                self.scroll = true;
+            }
             ui.separator();
             ui.label(mono(
                 format!(
@@ -35,6 +51,42 @@ impl Workbench {
         });
         let mut jump = None;
         let pe = self.view.bytes.starts_with(b"MZ");
+        ui.horizontal_wrapped(|ui| {
+            let signature = format!("Signature hint   {}", p.signature_hint(pe));
+            ui.label(mono(signature, PAPER)).on_hover_text(
+                "Observed register uses only. Source types and argument count are uncertain.",
+            );
+            let fields = p.field_hints();
+            if fields.len() > 4 || fields.iter().any(|field| field.sites.len() > 1) {
+                ui.menu_button(format!("{} possible fields", fields.len()), |ui| {
+                    ScrollArea::vertical().max_height(200.).show(ui, |ui| {
+                        for field in &fields {
+                            for site in &field.sites {
+                                let text = format!(
+                                    "{} + {:#x}    read at {:#x}",
+                                    field.register, field.offset, site.va
+                                );
+                                if ui.button(mono(text, PAPER)).clicked() {
+                                    jump = Some(site.va);
+                                    ui.close();
+                                }
+                            }
+                        }
+                    });
+                });
+            } else {
+                for field in fields {
+                    let label = format!("{} + {:#x}", field.register, field.offset);
+                    if ui
+                        .link(mono(label, TEAL))
+                        .on_hover_text("Possible field. Inspect the word read.")
+                        .clicked()
+                    {
+                        jump = Some(field.sites[0].va);
+                    }
+                }
+            }
+        });
         let hints = p.input_hints(pe);
         if !hints.is_empty() {
             ui.horizontal_wrapped(|ui| {
@@ -95,27 +147,55 @@ impl Workbench {
                 }
             });
         }
-        if let Some(kind) = p.loop_kind() {
-            ui.colored_label(
-                MUTED,
-                format!("{kind}. Updates are simultaneous. Termination is unknown."),
-            );
+        let rows = if self.data_flow {
+            let sites = p.dependencies(self.selected);
+            if sites.is_empty() {
+                ui.colored_label(
+                    GOLD,
+                    "Choose an instruction in the listing to trace its inputs.",
+                );
+            } else {
+                let count = sites.len();
+                let summary = format!(
+                    "Result at {:#x}   /   {count} linked instructions including selection   /   Left to go back",
+                    self.selected
+                );
+                ui.colored_label(MUTED, summary);
+            }
+            sites
+                .into_iter()
+                .map(|site| revium_analysis::semantics::SourceRow {
+                    depth: 0,
+                    origins: vec![site],
+                    text: self.graph.lines[&site.va].text.clone(),
+                })
+                .collect()
         } else {
-            ui.colored_label(
-                MUTED,
-                "Select a source address to inspect its bytes. Arithmetic wraps at 32 bits.",
-            );
-        }
-        let rows = p.rows(!self.joined_ssa);
+            if let Some(kind) = p.loop_kind() {
+                ui.colored_label(
+                    MUTED,
+                    format!("{kind}. Updates are simultaneous. Termination is unknown."),
+                );
+            } else {
+                ui.colored_label(
+                    MUTED,
+                    "Select a source address to inspect its bytes. Arithmetic wraps at 32 bits.",
+                );
+            }
+            p.rows(!self.joined_ssa)
+        };
         let mut aligned = false;
         let width = ui.available_width();
         ScrollArea::both()
-            .id_salt(("program", self.joined_ssa))
+            .id_salt(("program", self.joined_ssa, self.data_flow))
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 for r in rows {
                     let selected = r.origins.iter().any(|s| s.va == self.selected);
-                    let color = if r.text.starts_with("if ")
+                    let color = if (self.data_flow && selected)
+                        || r.text.starts_with("call ")
+                        || r.text.starts_with("switch ")
+                        || r.text.starts_with("if ")
                         || r.text.starts_with("loop ")
                         || r.text.starts_with('}')
                         || r.text.starts_with("return")

@@ -86,6 +86,19 @@ pub enum Op<T> {
     MaskedZero(T, u8),
     ScaledAdd(T, T, u32, u32),
     Equal32(T, T),
+    EqualImmediate(T, u32),
+    Or32(T, T),
+    And32(T, T),
+    Multiply32(T, T),
+    XorImmediate(T, u32),
+    OrImmediate(T, u32),
+    Neg32(T),
+    Not32(T),
+    Field32 {
+        base: T,
+        offset: u32,
+    },
+    DirectCall(u64),
     Branch {
         zero: T,
         on_equal: bool,
@@ -146,6 +159,19 @@ impl<T: Copy> Op<T> {
             Self::ReadLe32 { span, bytes } => Op::ReadLe32 { span, bytes },
             Self::MaskedZero(a, mask) => Op::MaskedZero(read(a), mask),
             Self::ScaledAdd(a, b, scale, offset) => Op::ScaledAdd(read(a), read(b), scale, offset),
+            Self::EqualImmediate(x, k) => Op::EqualImmediate(read(x), k),
+            Self::Or32(x, y) => Op::Or32(read(x), read(y)),
+            Self::And32(x, y) => Op::And32(read(x), read(y)),
+            Self::Multiply32(x, y) => Op::Multiply32(read(x), read(y)),
+            Self::XorImmediate(x, k) => Op::XorImmediate(read(x), k),
+            Self::OrImmediate(x, k) => Op::OrImmediate(read(x), k),
+            Self::Neg32(x) => Op::Neg32(read(x)),
+            Self::Not32(x) => Op::Not32(read(x)),
+            Self::Field32 { base, offset } => Op::Field32 {
+                base: read(base),
+                offset,
+            },
+            Self::DirectCall(va) => Op::DirectCall(va),
             Self::Equal32(a, b) => Op::Equal32(read(a), read(b)),
             Self::Branch {
                 zero,
@@ -167,6 +193,7 @@ impl<T: Copy> Op<T> {
         matches!(
             self,
             Self::Opaque(_)
+                | Self::DirectCall(_)
                 | Self::Jump(_)
                 | Self::Return
                 | Self::Branch { .. }
@@ -176,7 +203,13 @@ impl<T: Copy> Op<T> {
     pub fn flags_unknown(&self) -> bool {
         matches!(
             self,
-            Self::SubImmediate(..)
+            Self::Or32(..)
+                | Self::And32(..)
+                | Self::Multiply32(..)
+                | Self::Neg32(..)
+                | Self::XorImmediate(..)
+                | Self::OrImmediate(..)
+                | Self::SubImmediate(..)
                 | Self::Multiply(..)
                 | Self::AndImmediate(..)
                 | Self::ShiftLeft(..)
@@ -217,8 +250,10 @@ impl Trace {
                 || matches!(s.raw, Op::ScaledAdd(_,_,scale,_) if !matches!(scale,1|2|4|8))
                 || matches!(s.raw, Op::IsZero(_))
                 || matches!(s.raw, Op::ResultBranch{word,..} if i==0 || self.steps[i-1].destination!=Some(word) || !matches!(self.steps[i-1].raw,Op::SubImmediate(..)))
-                || matches!(s.raw, Op::Equal32(..) | Op::MaskedZero(..) | Op::Test32(..))
-                    != (s.destination == Some(ZF))
+                || matches!(
+                    s.raw,
+                    Op::Equal32(..) | Op::EqualImmediate(..) | Op::MaskedZero(..) | Op::Test32(..)
+                ) != (s.destination == Some(ZF))
                 || matches!(s.raw, Op::Branch{zero,..} if zero!=ZF || last[16].is_none())
                 || (s.raw.ends_region() || matches!(s.raw, Op::EntryMarker | Op::Padding))
                     != s.destination.is_none()

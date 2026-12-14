@@ -17,11 +17,13 @@ Each stage builds a usable capability and a falsifiable acceptance test. E0–E5
 | R4 · Extend and automate | 6–10 weeks | Local MCP, portable component host, SDK, two providers and CLI parity | E4. P09. Two real clients, an external author trial and enforced budgets |
 | R4.5 · Broaden native analysis | Pulled forward from R6 | Function discovery, loop-carried values and local stack widths in the workbench | Repeat E2 and E3 controls on both formats, compare two optimization levels and replay P09 |
 | R4.6 · Follow values across blocks | Additional engine checkpoint | Multi-block loop SSA, stack joins, PE exports and ABI input evidence | E2 and E3 controls on both formats, GCC and Rust checks, desktop navigation, MCP replay and release measurements |
+| R4.7 · Analysis engine depth | Additional engine checkpoint | Direct leaf calls, nested loops and multiple latches, invariant stack reads, word semantics, switch cases, signature and field hints, desktop data dependencies | Verify value flow on ELF and PE, reject uncertain inputs, replay CLI and desktop links, retain MCP citations |
+| R4.8 · Decompiler and analysis quality | Estimate after corpus selection | C-like presentation, simplification, broader compiler controls, benchmarks, incremental work and desktop navigation | Compare raw SSA against simplified forms, measure held-out coverage, prove cold and incremental results agree |
 | R5 · Independent public preview | 7–12 weeks | Integrated desktop, packaged builds, recovery, accessible navigation and published coverage | E5. P10 plus all earlier gates, clean-machine trial and reviewed release controls |
 | R6 · Broaden the engine | Re-estimate after R5 | More semantic coverage, AArch64, Mach-O, richer debug and type information, additional providers | One new axis at a time with its own declared coverage, owner, corpus and regressions |
 | R7 · Sustainable 1.0 | Evidence-driven | Durable projects, maintained SDK and mature analysis on explicitly supported combinations | Two release candidates, two upgrade rehearsals, a second release operator, recurring independent users and a maintained external integration |
 
-**Original planning estimate.** The R0–R5 baseline before the R4.5 and R4.6 additions totaled 38–67 focused developer-weeks, or roughly 48–84 with 25% contingency. Assume about 25 engineering hours per week plus reviews and maintenance. Track both engine checkpoints separately and re-estimate the remaining work before packaging. These estimates remain provisional. They exclude optional modules, external review queues, participant recruitment delays and hardware procurement. Re-estimate after each gate. Broad decompiler coverage is a multi-year undertaking.
+**Original planning estimate.** The R0–R5 baseline before the R4.5–R4.8 additions totaled 38–67 focused developer-weeks, or roughly 48–84 with 25% contingency. Assume about 25 engineering hours per week plus reviews and maintenance. Track these engine checkpoints separately and re-estimate the remaining work before packaging. These estimates remain provisional. They exclude optional modules, external review queues, participant recruitment delays and hardware procurement. Re-estimate after each gate. Broad decompiler coverage is a multi-year undertaking.
 
 ## First decisions and delivery order
 
@@ -51,6 +53,24 @@ The [R4 development record](docs/20-r4.md) covers two component providers, local
 [R4.5](docs/21-r45.md) brings a narrow part of the R6 engine work forward. A compiler changed a basic sum into two paths feeding one loop. Retain both paths in SSA and check the result against the original formula. Browse disconnected functions without changing a prepared view. Keep broad memory recovery, general cycles and additional architectures on the R6 track.
 
 [R4.6](docs/22-r46.md) extends E3 to one natural loop and separately to stack values shared across acyclic branches. The minimum evidence includes the zero-iteration path, a clobber on just one path, representative compiled arithmetic and verified input links. Treat hidden arguments and alternate calling conventions as unresolved. Larger held-out program families remain necessary before broad accuracy claims.
+
+### R4.7 — Analysis engine depth
+
+The [R4.7 record](docs/23-r47.md) closes this checkpoint on bounded development controls. Call depth is one. Nested loops and multiple latches use explicit edges in the workbench. R4.8 follows before preview packaging.
+
+- Propagate 32-bit values through a direct call to a pure register-only leaf and back. Show evidence for likely integer inputs and observed exit registers. Keep unknown callees and recursive calls partial.
+- Verify nested natural loops and multiple latches. Carry an invariant stack word into a loop only when no iteration can invalidate it. Reject ambiguous cycles, aliasing and stale definitions.
+- Expand x86-64 word operations. Recognize a chain of comparisons as a switch only when the selector, cases and default are proven. Group read-only displacements from a stable input as possible pointer fields. Keep inferred layouts separate from human edits.
+- Connect backward data dependencies to source selections in the workbench. Exercise both formats, replay prepared views and test contrary examples.
+
+### R4.8 — Decompiler and analysis quality
+
+- Add C-like pseudocode alongside raw SSA. Remove redundant temporaries and propagate constants with evidence retained. Compare each rewrite to an independent value reference and preserve side effects.
+- Freeze independent C, C++ and Rust program families before measuring. Separate unsupported, incorrect and correct results by compiler and optimization level. Record cold and warm latency, memory, and analysis coverage.
+- Trial incremental analysis and bounded caching keyed by immutable inputs and analysis versions. Exercise invalidation and compare every reused result against a fresh run.
+- Refine desktop layout, keyboard navigation and movement between representations. Verify common workflows with users before release claims.
+
+### R5 — Package the validated subset
 
 R5 packages the validated subset. The public preview requires all prior gates and operation with all optional modules disabled. Complete clean-install, privacy, migration and [host isolation](docs/06-security.md) checks on every advertised target. Publish precise combinations of host, input, architecture and analysis capability.
 

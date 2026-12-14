@@ -69,6 +69,16 @@ pub(super) fn expression_with<T: Copy>(
             word(a),
             word(b)
         ),
+        DirectCall(va) => format!("call {va:#x}  /  inspect callee effects"),
+        Field32 { base, offset } => format!("read_le32({} + {offset:#x})", read(base)),
+        EqualImmediate(x, k) => format!("{} == {k}u32", word(x)),
+        Neg32(x) => format!("wrap_neg32({})", word(x)),
+        Not32(x) => format!("~{}", word(x)),
+        XorImmediate(x, k) => format!("{} ^ {k:#x}", word(x)),
+        OrImmediate(x, k) => format!("{} | {k:#x}", word(x)),
+        Or32(x, y) => format!("{} | {}", word(x), word(y)),
+        And32(x, y) => format!("{} & {}", word(x), word(y)),
+        Multiply32(x, y) => format!("wrap_mul32({}, {})", word(x), word(y)),
         Equal32(a, b) => format!("{} == {}", word(a), word(b)),
         Branch {
             zero,
@@ -97,7 +107,7 @@ impl Step {
                 "v{id}: {} = {rhs}",
                 if matches!(
                     self.raw,
-                    Op::Equal32(..) | Op::MaskedZero(..) | Op::Test32(..)
+                    Op::Equal32(..) | Op::EqualImmediate(..) | Op::MaskedZero(..) | Op::Test32(..)
                 ) {
                     "bool"
                 } else if matches!(self.raw, Op::Address64(_)) {
@@ -126,7 +136,11 @@ impl Step {
             Some(r)
                 if matches!(
                     self.raw,
-                    Op::Address64(_) | Op::Equal32(..) | Op::MaskedZero(..) | Op::Test32(..)
+                    Op::Address64(_)
+                        | Op::Equal32(..)
+                        | Op::EqualImmediate(..)
+                        | Op::MaskedZero(..)
+                        | Op::Test32(..)
                 ) =>
             {
                 format!("{} = {rhs}", slot(r))

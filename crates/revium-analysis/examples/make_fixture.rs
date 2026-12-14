@@ -29,9 +29,27 @@ fn main() -> std::io::Result<()> {
         (Some(flag), None) if flag == "--local-word" || flag == "--local-word-pe" => {
             support::preview::local_word(flag == "--local-word-pe")
         }
+        (Some(flag), None) if flag == "--leaf" || flag == "--leaf-pe" => {
+            support::preview::leaf(flag == "--leaf-pe")
+        }
+        (Some(flag), None) if flag == "--fields" || flag == "--fields-pe" => {
+            support::preview::fields(flag == "--fields-pe")
+        }
+        (Some(flag), None) if flag == "--cases" || flag == "--cases-pe" => {
+            support::preview::cases(flag == "--cases-pe")
+        }
+        (Some(flag), None) if flag == "--grid" || flag == "--grid-pe" => {
+            support::preview::grid(flag == "--grid-pe")
+        }
+        (Some(flag), None) if flag == "--latches" || flag == "--latches-pe" => {
+            support::preview::latches(flag == "--latches-pe")
+        }
+        (Some(flag), None) if flag == "--invariant" || flag == "--invariant-pe" => {
+            support::preview::invariant(flag == "--invariant-pe")
+        }
         _ => {
             return Err(std::io::Error::other(
-                "usage: make_fixture OUTPUT [--stripped|--preview-elf|--preview-pe|--wide|--diamond|--diamond-pe|--sum-loop|--sum-loop-pe|--local-word|--local-word-pe|--countdown|--countdown-pe|--saved-word|--saved-word-pe]",
+                "usage: make_fixture OUTPUT [--stripped|--preview-elf|--preview-pe|--wide|--diamond|--diamond-pe|--sum-loop|--sum-loop-pe|--local-word|--local-word-pe|--countdown|--countdown-pe|--saved-word|--saved-word-pe|--leaf[-pe]|--fields[-pe]|--cases[-pe]|--grid[-pe]|--latches[-pe]|--invariant[-pe]]",
             ));
         }
     };

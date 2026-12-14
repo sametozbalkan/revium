@@ -1,19 +1,19 @@
 use super::*;
 
-fn name(value: Use) -> String {
+pub(super) fn name(value: Use) -> String {
     match value {
         Use::Input(s) => format!("in.{}", display::slot(s)),
         Use::Def(id) => format!("v{id}"),
     }
 }
 // An incoming register has only a word projection at a word join.
-fn incoming(value: Use) -> String {
+pub(super) fn incoming(value: Use) -> String {
     match value {
         Use::Input(_) => format!("low32({})", name(value)),
         Use::Def(_) => name(value),
     }
 }
-fn label(b: Binding) -> String {
+pub(super) fn label(b: Binding) -> String {
     let ty = match b.ty {
         Type::Word32 => "u32",
         Type::Address64 => "address64",
@@ -21,7 +21,7 @@ fn label(b: Binding) -> String {
     };
     format!("v{}: {ty}", b.id)
 }
-fn row(depth: usize, source: Span, text: String) -> SourceRow {
+pub(super) fn row(depth: usize, source: Span, text: String) -> SourceRow {
     SourceRow {
         text,
         depth,
@@ -247,6 +247,9 @@ impl Program {
     }
 
     pub fn rows(&self, structured: bool) -> Vec<SourceRow> {
+        if structured && let Some(rows) = self.switch_rows() {
+            return rows;
+        }
         let mut out = vec![];
         let stores = self
             .nodes
@@ -271,6 +274,22 @@ impl Program {
             addresses: &addresses,
             structured,
         };
+        if structured
+            && let Some(c) = self.call
+            && let [caller, leaf, tail] = self.nodes.as_slice()
+        {
+            context.assignments(&mut out, caller, 0);
+            out.push(row(0, c.site, format!("call {:#x} {{", c.target)));
+            context.assignments(&mut out, leaf, 1);
+            out.push(row(
+                0,
+                c.leave,
+                format!("}}    // resume at {:#x}", c.resume),
+            ));
+            context.assignments(&mut out, tail, 0);
+            out.push(exit(tail, &addresses));
+            return out;
+        }
         if structured && let Some(plan) = self.loop_plan() {
             context.assignments(&mut out, plan.entry, 0);
             for (b, init, _) in &plan.copies {

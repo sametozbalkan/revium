@@ -190,3 +190,98 @@ pub fn saved_word(pe: bool) -> Vec<u8> {
         ],
     )
 }
+
+/// A direct helper computes a product, then returns to the caller's final add.
+pub fn leaf(pe: bool) -> Vec<u8> {
+    let (add, mul, mov) = if pe {
+        (0xc1, 0xca, 0xc8)
+    } else {
+        (0xc7, 0xfe, 0xf8)
+    };
+    arithmetic(
+        pe,
+        &[
+            0x83, add, 3, 0xe8, 4, 0, 0, 0, 0x83, 0xc0, 9, 0xc3, 0x0f, 0xaf, mul, 0x89, mov, 0x83,
+            0xf0, 85, 0xc3,
+        ],
+    )
+}
+
+pub fn fields(pe: bool) -> Vec<u8> {
+    let base = if pe { 1 } else { 7 };
+    arithmetic(
+        pe,
+        &[
+            0x8b,
+            base,
+            0x8b,
+            0x50 + base,
+            4,
+            0x21,
+            0xd0,
+            0x83,
+            0xf0,
+            21,
+            0xc3,
+        ],
+    )
+}
+
+pub fn cases(pe: bool) -> Vec<u8> {
+    let cmp = if pe { 0xf9 } else { 0xff };
+    arithmetic(
+        pe,
+        &[
+            0x83, cmp, 1, 0x74, 11, 0x83, cmp, 2, 0x74, 12, 0xb8, 99, 0, 0, 0, 0xc3, 0xb8, 10, 0,
+            0, 0, 0xc3, 0xb8, 20, 0, 0, 0, 0xc3,
+        ],
+    )
+}
+
+/// Two post-test loops, positive dimensions only. R8D holds the inner counter.
+pub fn grid(pe: bool) -> Vec<u8> {
+    let (mov, add, dec) = if pe {
+        (0xd0, 0xc8, 0xe9)
+    } else {
+        (0xf0, 0xf8, 0xef)
+    };
+    arithmetic(
+        pe,
+        &[
+            0xb8, 0, 0, 0, 0, 0x41, 0x89, mov, 0x44, 0x31, 0xc0, 1, add, 0x41, 0x83, 0xe8, 1, 0x75,
+            0xf5, 0x83, dec, 1, 0x75, 0xed, 0xc3,
+        ],
+    )
+}
+
+/// Alternate between two paths back to the same header.
+pub fn latches(pe: bool) -> Vec<u8> {
+    let (mov, test, odd, dec) = if pe {
+        (0xc8, 0xd2, 0xc2, 0xea)
+    } else {
+        (0xf8, 0xf6, 0xc6, 0xee)
+    };
+    arithmetic(
+        pe,
+        &[
+            0x89, mov, 0x85, test, 0x74, 22, 0x40, 0xf6, odd, 1, 0x74, 8, 0x83, 0xc0, 3, 0x83, dec,
+            1, 0xeb, 0xee, 0x83, 0xc0, 5, 0x83, dec, 1, 0xeb, 0xe6, 0xc3,
+        ],
+    )
+}
+
+/// Single word stored once before entering the loop.
+pub fn invariant(pe: bool) -> Vec<u8> {
+    let (store, test, dec) = if pe {
+        (0x4c, 0xd2, 0xea)
+    } else {
+        (0x7c, 0xf6, 0xee)
+    };
+    arithmetic(
+        pe,
+        &[
+            0x89, store, 0x24, 0xf8, 0xb8, 0, 0, 0, 0, 0x85, test, 0x74, 11, 0x8b, 0x4c, 0x24,
+            0xf8, 1, 0xc8, 0x83, dec, 1, 0xeb, 0xf1, 0xc3,
+        ],
+    )
+}
