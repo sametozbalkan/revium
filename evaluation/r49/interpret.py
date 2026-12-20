@@ -1,0 +1,140 @@
+"""Bounded independent interpreter of a closed arithmetic SSA subset."""
+import operator
+
+WORD = 2**32
+MASK = WORD - 1
+BINARY = {
+    "Add32": operator.add, "Sub32": operator.sub, "Multiply32": operator.mul,
+    "Xor32": operator.xor, "And32": operator.and_, "Or32": operator.or_,
+    "Equal32": operator.eq, "UnsignedLe32": operator.le, "UnsignedLt32": operator.lt,
+}
+IMMEDIATE = {
+    "AddImmediate": operator.add, "SubImmediate": operator.sub, "Multiply": operator.mul,
+    "AndImmediate": operator.and_, "AndWord32": operator.and_, "OrImmediate": operator.or_,
+    "XorImmediate": operator.xor, "EqualImmediate": operator.eq,
+    "ShiftLeft": operator.lshift, "ShiftRight": operator.rshift,
+}
+
+
+class Unscored(ValueError):
+    pass
+
+
+def tag(item):
+    if not isinstance(item, dict) or len(item) != 1:
+        raise ValueError("expected one tagged value")
+    return next(iter(item.items()))
+
+
+def expression(expr, read):
+    op, args = tag(expr)
+    if op in ("Constant32", "Address64"):
+        return args
+    if op in ("Copy32", "Not32", "Neg32", "IsZero", "Upper32"):
+        x = read(args)
+        return {"Copy32": x, "Not32": ~x, "Neg32": -x,
+                "IsZero": x == 0, "Upper32": x // WORD}[op]
+    if op in BINARY:
+        return BINARY[op](read(args[0]), read(args[1]))
+    if op in IMMEDIATE:
+        x, n = args
+        if op.startswith("Shift") and not 0 <= n < 32:
+            raise ValueError("shift outside word")
+        return IMMEDIATE[op](read(x), n)
+    if op == "ScaledAdd":
+        x, y, scale, offset = args
+        return read(x) + scale * read(y) + offset
+    if op == "Test32":
+        return read(args[0]) & read(args[1]) == 0
+    if op == "MaskedZero":
+        return read(args[0]) & args[1] == 0
+    if op == "Select32":
+        test, yes, no = map(read, args)
+        return yes if test else no
+    if op in ("RotateLeft32", "RotateRight32"):
+        x, count = map(read, args)
+        count = (count if op == "RotateLeft32" else -count) % 32
+        high, low = divmod(x * 2**count, WORD)
+        return low + high
+    if op == "Product64":
+        return read(args[0]) * read(args[1])
+    if op == "Quotient32":
+        x, y = map(read, args)
+        if not y:
+            raise ValueError("division by zero reached")
+        return x // y
+    if op == "TableByte":
+        index = read(args["index"])
+        if index >= len(args["bytes"]) or read(args["base"]) != args["span"]["va"]:
+            raise ValueError("unproven table access")
+        return args["bytes"][index]
+    raise Unscored(f"unknown expression {op}")
+
+
+def evaluate(nodes, root, a, b):
+    values = {}
+    inputs = {7: a, 6: b}
+
+    def read(use):
+        kind, index = tag(use)
+        if kind == "Input" and index in inputs:
+            return inputs[index]
+        if kind == "Def" and index in values:
+            return values[index]
+        raise Unscored(f"unknown input or definition {use}")
+
+    prev, current = None, root
+    for _ in range(128):
+        block = nodes[current]
+        # Read all old values before updating any destination on this edge.
+        values.update({p["output"]["id"]: read(p["incoming"][str(prev)])
+                       for p in block["phis"]})
+        for assignment in block["body"]:
+            out = assignment["output"]
+            value = expression(assignment["expr"], read)
+            if out["ty"] == "Word32":
+                value %= WORD
+            elif out["ty"] == "Bool":
+                if type(value) is not bool:
+                    raise ValueError("non-boolean predicate")
+            elif out["ty"] not in ("Address64", "Wide64") or not 0 <= value < 2**64:
+                raise Unscored("unsupported output type")
+            values[out["id"]] = value
+        kind, exit_op = tag(block["exit"])
+        if kind == "Return" and exit_op is not None:
+            return read(exit_op) & MASK
+        prev = current
+        if kind == "Next":
+            current = exit_op
+        elif kind == "If":
+            current = exit_op["yes" if read(exit_op["condition"]) else "no"]
+        else:
+            raise Unscored("unknown exit or no result")
+    raise Unscored("block visit budget exceeded")
+
+
+def score(report, address, expected, vectors):
+    if report["graph"]["root"] != address:
+        raise ValueError("unexpected entry address")
+    kind, flow = tag(report["flow"])
+    if kind == "Partial" and isinstance(flow, str):
+        return {"status": "unsupported", "reason": flow}
+    if kind != "Ready" or not vectors:
+        raise ValueError("invalid measurement")
+    nodes = {n["start"]: n for n in flow["nodes"]}
+    if len(nodes) != len(flow["nodes"]) or address not in nodes or len(nodes) > 128:
+        raise ValueError("invalid control graph")
+    if flow.get("call") is not None:
+        return {"status": "unscored", "reason": "interprocedural flow"}
+    try:
+        for a, b in vectors:
+            reference = expected(a, b)
+            if type(reference) is not int or not 0 <= reference < WORD:
+                raise ValueError("source oracle outside unsigned word")
+            actual = evaluate(nodes, address, a, b)
+            if actual != reference:
+                return {"status": "incorrect", "inputs": [a, b],
+                        "expected": reference, "actual": actual}
+    except Unscored as error:
+        return {"status": "unscored", "reason": str(error)}
+    return {"status": "correct", "vectors": len(vectors)}
