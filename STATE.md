@@ -2,7 +2,7 @@
 
 **Last updated — 20 December 2026, Europe/Istanbul.**
 **Implementation authorized on 13 December 2026 following R0.**
-**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.8 published. The external SDK author trial is pending. R4.9 is complete locally on the declared development checks. R5 has not started.**
+**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.9 published. The external SDK author trial is pending. R5 has not started.**
 
 ## Current mandate
 
@@ -103,11 +103,13 @@ The retained R4.7 executable matched 8/24 compiler rows. After the changes, 12 m
 
 ## R4.9 development result
 
-The user resumed development on 20 December 2026. Local branch `codex/r4.9` starts at published commit `b8da0fa`. The [R4.9 record](docs/25-r49.md) describes unsigned condition tracking, variable rotations, wide products, guarded quotients, bounded static byte reads and navigation to partial results. No publication requested.
+The user resumed development on 20 December 2026. Local branch `codex/r4.9` starts at published commit `b8da0fa`. The [R4.9 record](docs/25-r49.md) describes unsigned condition tracking, variable rotations, wide products, guarded quotients, bounded static byte reads and navigation to partial results.
 
 Helium High authored a separate collection and the desktop changes for syntax and partial navigation. Sol High supplied the measurement runner and typed printed-expression checker. Sol XHigh reviewed loader assumptions, register widths, division and predicate display. Codex implemented and integrated the engine, the independent SSA visitor, proof checks, source replay, fixtures and linked desktop layout.
 
 The first blind run matched four of 24 new rows on R4.8. Matched release comparisons then showed 24/24 SSA matches on the older collection and 12/24 on the new one. Twelve rows stayed partial. The printed checker matched 28 rows and left eight additional rows unscored. Neither checker reported an incorrect row. Windows and Ubuntu/WSL2 each passed 171 all-feature debug and 149 default release tests. Six cross-host text comparisons passed, as did both MCP clients with 110 records each. The Python harness passed 16 tests.
+
+**Publication.** On 20 December 2026 the user authorized publishing R4.9. The `r4.9` and `prod` branches include the completed development record at `3cc9211` and this handoff.
 
 ## Next decision
 
