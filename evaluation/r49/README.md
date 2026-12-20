@@ -15,3 +15,7 @@ The new ledger has four two-word functions in each of C, C++ and Rust, each at o
 ## R4.10 scorer revision
 
 The [whole-program study](../r410/README.md) also rechecks these known controls. The SSA visitor now handles low-byte and low-half zero extension plus normalized immediate rotates. The printed checker adds two narrow grammars, a guard with two direct returns and a zero-trip guard before a post-test loop. It interprets statements in display order, rejects unsupported copy patterns and stops after 64 iterations. No corpus sources, reference formulas or vectors changed. Compare both CLIs using this same revision. Historical [R4.9 results](../../docs/25-r49.md) used the earlier straight-line checker.
+
+## R4.12 scorer revision
+
+The SSA interpreter now handles signed low lanes, partial writes, proven wide copies and indexed word reads. Repeat both releases using the same visitor. The historical printed grammar stays fixed. The [R4.12 checks](../r412/README.md) report the two additional C++ palette results separately and compare the printed expressions against independently mapped file bytes.

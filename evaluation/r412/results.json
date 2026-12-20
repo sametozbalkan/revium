@@ -1,0 +1,1656 @@
+{
+  "r411": {
+    "cli": "8a8c8aae00cbdf9bbf739706c0941fef8fe59378169619b602ca4c82953e1064",
+    "compiler": {
+      "r48": {
+        "ssa": {
+          "correct": 24,
+          "incorrect": 0,
+          "unsupported": 0,
+          "unscored": 0
+        },
+        "printed": {
+          "correct": 20,
+          "incorrect": 0,
+          "unsupported": 0,
+          "unscored": 4
+        },
+        "vectors": 361,
+        "checker": "5af6fcb3b2fc81026edd996f7df19dfa7353cefb6159baf641f20893ce22516f",
+        "runner": {
+          "run.py": "345b81900c09268bd6ea7253e968225aed2230955f844f046c89938c6d5a9094",
+          "interpret.py": "d091ad6819a19567f73dce67caac7a4ce91f795c4c97b6d940de9ac61a09aac1"
+        },
+        "sources": {
+          "parcel.c": "72191b3728b8a88d927aaeba9238ce894f6b14e4d0997d5581ffc74bb21392fc",
+          "meter.cpp": "06504548236357f4327c21362c9dd090aea51d43f4427425c2c59c536050e0dc",
+          "grid.rs": "df8a642adea36ce989c64755ebdb7a0ba72339ee2b4702155d7ebdd9aa148c54",
+          "oracle.py": "7158396863ad950ac41db43032da505a3a8c99cd9c04e134c674eb6727f12738",
+          "README.md": "8ae1422d0d2325de0f4ea1395240e0bab6bc56835094f8492411de45c04e1ca7",
+          "run.py": "abaa2c3c6826a8f57b72ecb87fb8df5c2993839ed4be3ce8fc084810a5e1c0ff"
+        }
+      },
+      "r49": {
+        "ssa": {
+          "correct": 14,
+          "incorrect": 0,
+          "unsupported": 10,
+          "unscored": 0
+        },
+        "printed": {
+          "correct": 12,
+          "incorrect": 0,
+          "unsupported": 10,
+          "unscored": 2
+        },
+        "vectors": 900,
+        "checker": "5af6fcb3b2fc81026edd996f7df19dfa7353cefb6159baf641f20893ce22516f",
+        "runner": {
+          "run.py": "345b81900c09268bd6ea7253e968225aed2230955f844f046c89938c6d5a9094",
+          "interpret.py": "d091ad6819a19567f73dce67caac7a4ce91f795c4c97b6d940de9ac61a09aac1"
+        },
+        "sources": {
+          "garden.c": "752d5fa9839e6b92007379e7f8eac932294bdbc24ec28144917da7f743d46b6d",
+          "studio.cpp": "4aeec89abe4ab667a066b8ee4031da26957c9e1dcac1f4ac111f917addc8c517",
+          "orbit.rs": "759c24a36c4bd1bf5b1e508e2f9e53c8e1360313b0c9230766417d729bf16d8e",
+          "oracle.py": "8a2eb3a20d106dec274b5be2672058902427165c55ed7979015ca34c5713e967",
+          "vectors.py": "ec6e357054ef83d3b3b0fe6bd3b8e89520c8f4e04279477675306f7d541cbedc"
+        }
+      }
+    },
+    "lua": {
+      "image": "890b4bdd0f2b5606b63a38cf25b518fc0786a0f8fea9b7f243c83361de195851",
+      "catalog": [
+        [
+          14.416,
+          6132
+        ],
+        [
+          15.097,
+          6276
+        ],
+        [
+          9.768,
+          6248
+        ]
+      ],
+      "error": null,
+      "found": 512,
+      "truncated": true,
+      "reference": 695,
+      "matches": 510,
+      "misses": 185,
+      "spurious": [],
+      "unknown": 2,
+      "selection": [
+        [
+          10.022,
+          6132
+        ],
+        [
+          10.576,
+          6068
+        ],
+        [
+          12.798,
+          6084
+        ]
+      ],
+      "linked": 6,
+      "decoded": 2000,
+      "modeled": 216,
+      "rows": [
+        {
+          "start": "0x402a00",
+          "name": "luaD_throw.cold",
+          "linked": false,
+          "modeled": 1,
+          "decoded": 5,
+          "local_count": 3,
+          "local_modeled": 0,
+          "first": "mov rax,[0]"
+        },
+        {
+          "start": "0x402b70",
+          "name": "_dl_relocate_static_pie",
+          "linked": true,
+          "modeled": 2,
+          "decoded": 2,
+          "local_count": 2,
+          "local_modeled": 2,
+          "first": null
+        },
+        {
+          "start": "0x405520",
+          "name": "lua_status",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x405ba0",
+          "name": "lua_warning",
+          "linked": false,
+          "modeled": 3,
+          "decoded": 12,
+          "local_count": 12,
+          "local_modeled": 3,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x402a05",
+          "name": "correctgraylist.cold",
+          "linked": false,
+          "modeled": 0,
+          "decoded": 2,
+          "local_count": 2,
+          "local_modeled": 0,
+          "first": "mov rax,[0]"
+        },
+        {
+          "start": "0x402a0f",
+          "name": "genlink.cold",
+          "linked": false,
+          "modeled": 0,
+          "decoded": 2,
+          "local_count": 2,
+          "local_modeled": 0,
+          "first": "mov [0],rcx"
+        },
+        {
+          "start": "0x402a2a",
+          "name": "propagatemark.cold",
+          "linked": false,
+          "modeled": 0,
+          "decoded": 2,
+          "local_count": 2,
+          "local_modeled": 0,
+          "first": "mov [0],rcx"
+        },
+        {
+          "start": "0x402a34",
+          "name": "luaC_barrierback_.cold",
+          "linked": false,
+          "modeled": 0,
+          "decoded": 2,
+          "local_count": 2,
+          "local_modeled": 0,
+          "first": "mov [0],rdi"
+        },
+        {
+          "start": "0x4072e0",
+          "name": "luaL_pushresultsize",
+          "linked": false,
+          "modeled": 4,
+          "decoded": 87,
+          "local_count": 87,
+          "local_modeled": 4,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x408770",
+          "name": "pairscont",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x421110",
+          "name": "lua_setcstacklimit",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x402a3e",
+          "name": "statement.cold",
+          "linked": false,
+          "modeled": 1,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 1,
+          "first": "mov [8],eax"
+        },
+        {
+          "start": "0x40a5e0",
+          "name": "luaK_getlabel",
+          "linked": false,
+          "modeled": 1,
+          "decoded": 4,
+          "local_count": 4,
+          "local_modeled": 1,
+          "first": "mov [rdi+24h],eax"
+        },
+        {
+          "start": "0x40eae0",
+          "name": "lua_gethookmask",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x40eaf0",
+          "name": "lua_gethookcount",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x425ce0",
+          "name": "str_match",
+          "linked": false,
+          "modeled": 36,
+          "decoded": 232,
+          "local_count": 232,
+          "local_modeled": 36,
+          "first": "push r15"
+        },
+        {
+          "start": "0x406ae0",
+          "name": "luaL_fileresult",
+          "linked": false,
+          "modeled": 5,
+          "decoded": 47,
+          "local_count": 47,
+          "local_modeled": 5,
+          "first": "push r14"
+        },
+        {
+          "start": "0x42bd10",
+          "name": "luaV_finishset",
+          "linked": false,
+          "modeled": 22,
+          "decoded": 281,
+          "local_count": 281,
+          "local_modeled": 22,
+          "first": "mov [0],rdi"
+        },
+        {
+          "start": "0x40f5a0",
+          "name": "luaG_ordererror",
+          "linked": false,
+          "modeled": 4,
+          "decoded": 65,
+          "local_count": 65,
+          "local_modeled": 4,
+          "first": "push r12"
+        },
+        {
+          "start": "0x40b2d0",
+          "name": "luaK_exp2val",
+          "linked": false,
+          "modeled": 8,
+          "decoded": 51,
+          "local_count": 51,
+          "local_modeled": 8,
+          "first": "ja 000000000040AC30h"
+        },
+        {
+          "start": "0x41cb10",
+          "name": "errorlimit",
+          "linked": false,
+          "modeled": 1,
+          "decoded": 29,
+          "local_count": 29,
+          "local_modeled": 1,
+          "first": "push rbp"
+        },
+        {
+          "start": "0x419530",
+          "name": "luaM_realloc_",
+          "linked": false,
+          "modeled": 2,
+          "decoded": 33,
+          "local_count": 33,
+          "local_modeled": 2,
+          "first": "push r14"
+        },
+        {
+          "start": "0x422a00",
+          "name": "addlenmod",
+          "linked": false,
+          "modeled": 2,
+          "decoded": 29,
+          "local_count": 25,
+          "local_modeled": 0,
+          "first": "push r14"
+        },
+        {
+          "start": "0x42c640",
+          "name": "luaV_concat",
+          "linked": false,
+          "modeled": 29,
+          "decoded": 269,
+          "local_count": 269,
+          "local_modeled": 29,
+          "first": "push r15"
+        },
+        {
+          "start": "0x419fb0",
+          "name": "setpath",
+          "linked": false,
+          "modeled": 34,
+          "decoded": 381,
+          "local_count": 381,
+          "local_modeled": 34,
+          "first": "mov rax,[rdi+10h]"
+        },
+        {
+          "start": "0x406390",
+          "name": "warnfcont",
+          "linked": false,
+          "modeled": 6,
+          "decoded": 43,
+          "local_count": 37,
+          "local_modeled": 3,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x4246b0",
+          "name": "gmatch_aux",
+          "linked": false,
+          "modeled": 12,
+          "decoded": 82,
+          "local_count": 82,
+          "local_modeled": 12,
+          "first": "push r14"
+        },
+        {
+          "start": "0x4062c0",
+          "name": "l_alloc",
+          "linked": false,
+          "modeled": 3,
+          "decoded": 15,
+          "local_count": 13,
+          "local_modeled": 2,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x406b90",
+          "name": "luaL_execresult",
+          "linked": false,
+          "modeled": 4,
+          "decoded": 42,
+          "local_count": 42,
+          "local_modeled": 4,
+          "first": "push r12"
+        },
+        {
+          "start": "0x4084e0",
+          "name": "luaL_addgsub",
+          "linked": false,
+          "modeled": 3,
+          "decoded": 94,
+          "local_count": 94,
+          "local_modeled": 3,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x416920",
+          "name": "f_seek",
+          "linked": false,
+          "modeled": 14,
+          "decoded": 106,
+          "local_count": 106,
+          "local_modeled": 14,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x422530",
+          "name": "str_lower",
+          "linked": false,
+          "modeled": 4,
+          "decoded": 65,
+          "local_count": 65,
+          "local_modeled": 4,
+          "first": "push rbp"
+        }
+      ]
+    },
+    "minigzip": {
+      "image": "0563abb018a16142f86d976bc5d5196a0d5bb52a06b266c556594609f7053973",
+      "catalog": [
+        [
+          9.761,
+          6052
+        ],
+        [
+          9.447,
+          6176
+        ],
+        [
+          9.386,
+          6084
+        ]
+      ],
+      "error": null,
+      "found": 144,
+      "truncated": false,
+      "reference": 142,
+      "matches": 142,
+      "misses": 0,
+      "spurious": [],
+      "unknown": 2,
+      "selection": [
+        [
+          10.384,
+          6068
+        ],
+        [
+          12.72,
+          6220
+        ],
+        [
+          10.371,
+          6136
+        ]
+      ],
+      "linked": 5,
+      "decoded": 5943,
+      "modeled": 855,
+      "rows": [
+        {
+          "start": "0x401880",
+          "name": "_dl_relocate_static_pie",
+          "linked": true,
+          "modeled": 2,
+          "decoded": 2,
+          "local_count": 2,
+          "local_modeled": 2,
+          "first": null
+        },
+        {
+          "start": "0x407020",
+          "name": "gzseek",
+          "linked": false,
+          "modeled": 26,
+          "decoded": 183,
+          "local_count": 134,
+          "local_modeled": 15,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x4025c0",
+          "name": "get_crc_table",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x4073a0",
+          "name": "gz_intmax",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x40fee0",
+          "name": "zlibVersion",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x40fef0",
+          "name": "zlibCompileFlags",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x402250",
+          "name": "adler32",
+          "linked": false,
+          "modeled": 3,
+          "decoded": 295,
+          "local_count": 295,
+          "local_modeled": 3,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x402a50",
+          "name": "crc32",
+          "linked": false,
+          "modeled": 17,
+          "decoded": 279,
+          "local_count": 279,
+          "local_modeled": 17,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x40ff40",
+          "name": "zcfree",
+          "linked": false,
+          "modeled": 1,
+          "decoded": 5,
+          "local_count": 5,
+          "local_modeled": 1,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x40ff30",
+          "name": "zcalloc",
+          "linked": false,
+          "modeled": 4,
+          "decoded": 6,
+          "local_count": 6,
+          "local_modeled": 4,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x402570",
+          "name": "compress",
+          "linked": false,
+          "modeled": 17,
+          "decoded": 83,
+          "local_count": 83,
+          "local_modeled": 17,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x406c40",
+          "name": "gzopen",
+          "linked": false,
+          "modeled": 36,
+          "decoded": 209,
+          "local_count": 197,
+          "local_modeled": 30,
+          "first": "push r14"
+        },
+        {
+          "start": "0x406c60",
+          "name": "gzopen64",
+          "linked": false,
+          "modeled": 36,
+          "decoded": 209,
+          "local_count": 197,
+          "local_modeled": 30,
+          "first": "push r14"
+        },
+        {
+          "start": "0x401414",
+          "name": "file_compress.cold",
+          "linked": false,
+          "modeled": 17,
+          "decoded": 95,
+          "local_count": 95,
+          "local_modeled": 17,
+          "first": "mov rdi,rbx"
+        },
+        {
+          "start": "0x401426",
+          "name": "file_uncompress.cold",
+          "linked": false,
+          "modeled": 16,
+          "decoded": 91,
+          "local_count": 91,
+          "local_modeled": 16,
+          "first": "mov rdi,rbp"
+        },
+        {
+          "start": "0x40ac90",
+          "name": "inflateInit_",
+          "linked": false,
+          "modeled": 38,
+          "decoded": 171,
+          "local_count": 61,
+          "local_modeled": 14,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x404be0",
+          "name": "deflateSetHeader",
+          "linked": false,
+          "modeled": 18,
+          "decoded": 48,
+          "local_count": 17,
+          "local_modeled": 5,
+          "first": "test rdi,rdi"
+        },
+        {
+          "start": "0x407910",
+          "name": "gz_skip.constprop.0",
+          "linked": false,
+          "modeled": 16,
+          "decoded": 45,
+          "local_count": 45,
+          "local_modeled": 16,
+          "first": "push rbp"
+        },
+        {
+          "start": "0x40dde0",
+          "name": "build_tree",
+          "linked": false,
+          "modeled": 124,
+          "decoded": 516,
+          "local_count": 453,
+          "local_modeled": 114,
+          "first": "push r15"
+        },
+        {
+          "start": "0x404a00",
+          "name": "deflateResetKeep",
+          "linked": false,
+          "modeled": 49,
+          "decoded": 716,
+          "local_count": 56,
+          "local_modeled": 7,
+          "first": "push r12"
+        },
+        {
+          "start": "0x408940",
+          "name": "gzvprintf",
+          "linked": false,
+          "modeled": 17,
+          "decoded": 111,
+          "local_count": 111,
+          "local_modeled": 17,
+          "first": "test rdi,rdi"
+        },
+        {
+          "start": "0x407190",
+          "name": "gzeof",
+          "linked": false,
+          "modeled": 4,
+          "decoded": 9,
+          "local_count": 9,
+          "local_modeled": 4,
+          "first": "test rdi,rdi"
+        },
+        {
+          "start": "0x4040a0",
+          "name": "deflate_stored",
+          "linked": false,
+          "modeled": 90,
+          "decoded": 1124,
+          "local_count": 329,
+          "local_modeled": 60,
+          "first": "push r15"
+        },
+        {
+          "start": "0x407990",
+          "name": "gz_read",
+          "linked": false,
+          "modeled": 38,
+          "decoded": 142,
+          "local_count": 142,
+          "local_modeled": 38,
+          "first": "push r15"
+        },
+        {
+          "start": "0x402b50",
+          "name": "crc32_combine",
+          "linked": false,
+          "modeled": 48,
+          "decoded": 59,
+          "local_count": 59,
+          "local_modeled": 48,
+          "first": "mov r10,rsi"
+        },
+        {
+          "start": "0x408150",
+          "name": "gz_init",
+          "linked": false,
+          "modeled": 130,
+          "decoded": 1171,
+          "local_count": 64,
+          "local_modeled": 8,
+          "first": "push rbp"
+        },
+        {
+          "start": "0x40d6d0",
+          "name": "inflateCodesUsed",
+          "linked": false,
+          "modeled": 4,
+          "decoded": 25,
+          "local_count": 25,
+          "local_modeled": 4,
+          "first": "test rdi,rdi"
+        },
+        {
+          "start": "0x402c50",
+          "name": "crc32_combine_gen64",
+          "linked": false,
+          "modeled": 30,
+          "decoded": 41,
+          "local_count": 41,
+          "local_modeled": 30,
+          "first": "test rdi,rdi"
+        },
+        {
+          "start": "0x4073c0",
+          "name": "gz_load",
+          "linked": false,
+          "modeled": 23,
+          "decoded": 127,
+          "local_count": 44,
+          "local_modeled": 7,
+          "first": "push r13"
+        },
+        {
+          "start": "0x4088d0",
+          "name": "gzputs",
+          "linked": false,
+          "modeled": 10,
+          "decoded": 37,
+          "local_count": 37,
+          "local_modeled": 10,
+          "first": "test rdi,rdi"
+        },
+        {
+          "start": "0x408c20",
+          "name": "gzsetparams",
+          "linked": false,
+          "modeled": 20,
+          "decoded": 71,
+          "local_count": 71,
+          "local_modeled": 20,
+          "first": "push r13"
+        },
+        {
+          "start": "0x40dcf0",
+          "name": "pqdownheap",
+          "linked": false,
+          "modeled": 9,
+          "decoded": 61,
+          "local_count": 61,
+          "local_modeled": 9,
+          "first": "mov r9d,[rdi+14B4h]"
+        }
+      ]
+    },
+    "control": {
+      "image": "c65dc9b482ccd91aa145aa35873455096ba5f871fb891ed625d7e0870a9ba78c",
+      "catalog": [
+        [
+          52.351,
+          12484
+        ],
+        [
+          46.525,
+          12544
+        ],
+        [
+          43.937,
+          12484
+        ]
+      ],
+      "error": null,
+      "found": 512,
+      "truncated": true,
+      "reference": 0,
+      "matches": 0,
+      "misses": 0,
+      "spurious": [],
+      "unknown": 512
+    }
+  },
+  "r412": {
+    "cli": "ce45e24d5efde1534ee05670709e42a4cf567052d366d147f98b93c2dc5b74f8",
+    "compiler": {
+      "r48": {
+        "ssa": {
+          "correct": 24,
+          "incorrect": 0,
+          "unsupported": 0,
+          "unscored": 0
+        },
+        "printed": {
+          "correct": 20,
+          "incorrect": 0,
+          "unsupported": 0,
+          "unscored": 4
+        },
+        "vectors": 361,
+        "checker": "5af6fcb3b2fc81026edd996f7df19dfa7353cefb6159baf641f20893ce22516f",
+        "runner": {
+          "run.py": "345b81900c09268bd6ea7253e968225aed2230955f844f046c89938c6d5a9094",
+          "interpret.py": "d091ad6819a19567f73dce67caac7a4ce91f795c4c97b6d940de9ac61a09aac1"
+        },
+        "sources": {
+          "parcel.c": "72191b3728b8a88d927aaeba9238ce894f6b14e4d0997d5581ffc74bb21392fc",
+          "meter.cpp": "06504548236357f4327c21362c9dd090aea51d43f4427425c2c59c536050e0dc",
+          "grid.rs": "df8a642adea36ce989c64755ebdb7a0ba72339ee2b4702155d7ebdd9aa148c54",
+          "oracle.py": "7158396863ad950ac41db43032da505a3a8c99cd9c04e134c674eb6727f12738",
+          "README.md": "8ae1422d0d2325de0f4ea1395240e0bab6bc56835094f8492411de45c04e1ca7",
+          "run.py": "abaa2c3c6826a8f57b72ecb87fb8df5c2993839ed4be3ce8fc084810a5e1c0ff"
+        }
+      },
+      "r49": {
+        "ssa": {
+          "correct": 18,
+          "incorrect": 0,
+          "unsupported": 6,
+          "unscored": 0
+        },
+        "printed": {
+          "correct": 14,
+          "incorrect": 0,
+          "unsupported": 6,
+          "unscored": 4
+        },
+        "vectors": 900,
+        "checker": "5af6fcb3b2fc81026edd996f7df19dfa7353cefb6159baf641f20893ce22516f",
+        "runner": {
+          "run.py": "345b81900c09268bd6ea7253e968225aed2230955f844f046c89938c6d5a9094",
+          "interpret.py": "d091ad6819a19567f73dce67caac7a4ce91f795c4c97b6d940de9ac61a09aac1"
+        },
+        "sources": {
+          "garden.c": "752d5fa9839e6b92007379e7f8eac932294bdbc24ec28144917da7f743d46b6d",
+          "studio.cpp": "4aeec89abe4ab667a066b8ee4031da26957c9e1dcac1f4ac111f917addc8c517",
+          "orbit.rs": "759c24a36c4bd1bf5b1e508e2f9e53c8e1360313b0c9230766417d729bf16d8e",
+          "oracle.py": "8a2eb3a20d106dec274b5be2672058902427165c55ed7979015ca34c5713e967",
+          "vectors.py": "ec6e357054ef83d3b3b0fe6bd3b8e89520c8f4e04279477675306f7d541cbedc"
+        }
+      }
+    },
+    "lua": {
+      "image": "890b4bdd0f2b5606b63a38cf25b518fc0786a0f8fea9b7f243c83361de195851",
+      "catalog": [
+        [
+          11.433,
+          6344
+        ],
+        [
+          11.591,
+          6536
+        ],
+        [
+          14.821,
+          6520
+        ]
+      ],
+      "error": null,
+      "found": 512,
+      "truncated": true,
+      "reference": 695,
+      "matches": 510,
+      "misses": 185,
+      "spurious": [],
+      "unknown": 2,
+      "selection": [
+        [
+          10.177,
+          6428
+        ],
+        [
+          10.895,
+          6408
+        ],
+        [
+          10.445,
+          6472
+        ]
+      ],
+      "linked": 7,
+      "decoded": 2000,
+      "modeled": 219,
+      "rows": [
+        {
+          "start": "0x402a00",
+          "name": "luaD_throw.cold",
+          "linked": false,
+          "modeled": 1,
+          "decoded": 5,
+          "local_count": 3,
+          "local_modeled": 0,
+          "first": "mov rax,[0]"
+        },
+        {
+          "start": "0x402b70",
+          "name": "_dl_relocate_static_pie",
+          "linked": true,
+          "modeled": 2,
+          "decoded": 2,
+          "local_count": 2,
+          "local_modeled": 2,
+          "first": null
+        },
+        {
+          "start": "0x405520",
+          "name": "lua_status",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x405ba0",
+          "name": "lua_warning",
+          "linked": false,
+          "modeled": 3,
+          "decoded": 12,
+          "local_count": 12,
+          "local_modeled": 3,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x402a05",
+          "name": "correctgraylist.cold",
+          "linked": false,
+          "modeled": 0,
+          "decoded": 2,
+          "local_count": 2,
+          "local_modeled": 0,
+          "first": "mov rax,[0]"
+        },
+        {
+          "start": "0x402a0f",
+          "name": "genlink.cold",
+          "linked": false,
+          "modeled": 0,
+          "decoded": 2,
+          "local_count": 2,
+          "local_modeled": 0,
+          "first": "mov [0],rcx"
+        },
+        {
+          "start": "0x402a2a",
+          "name": "propagatemark.cold",
+          "linked": false,
+          "modeled": 0,
+          "decoded": 2,
+          "local_count": 2,
+          "local_modeled": 0,
+          "first": "mov [0],rcx"
+        },
+        {
+          "start": "0x402a34",
+          "name": "luaC_barrierback_.cold",
+          "linked": false,
+          "modeled": 0,
+          "decoded": 2,
+          "local_count": 2,
+          "local_modeled": 0,
+          "first": "mov [0],rdi"
+        },
+        {
+          "start": "0x4072e0",
+          "name": "luaL_pushresultsize",
+          "linked": false,
+          "modeled": 4,
+          "decoded": 87,
+          "local_count": 87,
+          "local_modeled": 4,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x408770",
+          "name": "pairscont",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x421110",
+          "name": "lua_setcstacklimit",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x402a3e",
+          "name": "statement.cold",
+          "linked": false,
+          "modeled": 1,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 1,
+          "first": "mov [8],eax"
+        },
+        {
+          "start": "0x40a5e0",
+          "name": "luaK_getlabel",
+          "linked": true,
+          "modeled": 4,
+          "decoded": 4,
+          "local_count": 4,
+          "local_modeled": 4,
+          "first": null
+        },
+        {
+          "start": "0x40eae0",
+          "name": "lua_gethookmask",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x40eaf0",
+          "name": "lua_gethookcount",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x425ce0",
+          "name": "str_match",
+          "linked": false,
+          "modeled": 36,
+          "decoded": 232,
+          "local_count": 232,
+          "local_modeled": 36,
+          "first": "push r15"
+        },
+        {
+          "start": "0x406ae0",
+          "name": "luaL_fileresult",
+          "linked": false,
+          "modeled": 5,
+          "decoded": 47,
+          "local_count": 47,
+          "local_modeled": 5,
+          "first": "push r14"
+        },
+        {
+          "start": "0x42bd10",
+          "name": "luaV_finishset",
+          "linked": false,
+          "modeled": 22,
+          "decoded": 281,
+          "local_count": 281,
+          "local_modeled": 22,
+          "first": "mov [0],rdi"
+        },
+        {
+          "start": "0x40f5a0",
+          "name": "luaG_ordererror",
+          "linked": false,
+          "modeled": 4,
+          "decoded": 65,
+          "local_count": 65,
+          "local_modeled": 4,
+          "first": "push r12"
+        },
+        {
+          "start": "0x40b2d0",
+          "name": "luaK_exp2val",
+          "linked": false,
+          "modeled": 8,
+          "decoded": 51,
+          "local_count": 51,
+          "local_modeled": 8,
+          "first": "ja 000000000040AC30h"
+        },
+        {
+          "start": "0x41cb10",
+          "name": "errorlimit",
+          "linked": false,
+          "modeled": 1,
+          "decoded": 29,
+          "local_count": 29,
+          "local_modeled": 1,
+          "first": "push rbp"
+        },
+        {
+          "start": "0x419530",
+          "name": "luaM_realloc_",
+          "linked": false,
+          "modeled": 2,
+          "decoded": 33,
+          "local_count": 33,
+          "local_modeled": 2,
+          "first": "push r14"
+        },
+        {
+          "start": "0x422a00",
+          "name": "addlenmod",
+          "linked": false,
+          "modeled": 2,
+          "decoded": 29,
+          "local_count": 25,
+          "local_modeled": 0,
+          "first": "push r14"
+        },
+        {
+          "start": "0x42c640",
+          "name": "luaV_concat",
+          "linked": false,
+          "modeled": 29,
+          "decoded": 269,
+          "local_count": 269,
+          "local_modeled": 29,
+          "first": "push r15"
+        },
+        {
+          "start": "0x419fb0",
+          "name": "setpath",
+          "linked": false,
+          "modeled": 34,
+          "decoded": 381,
+          "local_count": 381,
+          "local_modeled": 34,
+          "first": "mov rax,[rdi+10h]"
+        },
+        {
+          "start": "0x406390",
+          "name": "warnfcont",
+          "linked": false,
+          "modeled": 6,
+          "decoded": 43,
+          "local_count": 37,
+          "local_modeled": 3,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x4246b0",
+          "name": "gmatch_aux",
+          "linked": false,
+          "modeled": 12,
+          "decoded": 82,
+          "local_count": 82,
+          "local_modeled": 12,
+          "first": "push r14"
+        },
+        {
+          "start": "0x4062c0",
+          "name": "l_alloc",
+          "linked": false,
+          "modeled": 3,
+          "decoded": 15,
+          "local_count": 13,
+          "local_modeled": 2,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x406b90",
+          "name": "luaL_execresult",
+          "linked": false,
+          "modeled": 4,
+          "decoded": 42,
+          "local_count": 42,
+          "local_modeled": 4,
+          "first": "push r12"
+        },
+        {
+          "start": "0x4084e0",
+          "name": "luaL_addgsub",
+          "linked": false,
+          "modeled": 3,
+          "decoded": 94,
+          "local_count": 94,
+          "local_modeled": 3,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x416920",
+          "name": "f_seek",
+          "linked": false,
+          "modeled": 14,
+          "decoded": 106,
+          "local_count": 106,
+          "local_modeled": 14,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x422530",
+          "name": "str_lower",
+          "linked": false,
+          "modeled": 4,
+          "decoded": 65,
+          "local_count": 65,
+          "local_modeled": 4,
+          "first": "push rbp"
+        }
+      ],
+      "accesses": {
+        "Decoded": 497,
+        "Field": 16
+      },
+      "closed_accesses": 5
+    },
+    "minigzip": {
+      "image": "0563abb018a16142f86d976bc5d5196a0d5bb52a06b266c556594609f7053973",
+      "catalog": [
+        [
+          9.453,
+          6312
+        ],
+        [
+          13.304,
+          6284
+        ],
+        [
+          10.372,
+          6268
+        ]
+      ],
+      "error": null,
+      "found": 144,
+      "truncated": false,
+      "reference": 142,
+      "matches": 142,
+      "misses": 0,
+      "spurious": [],
+      "unknown": 2,
+      "selection": [
+        [
+          8.76,
+          6416
+        ],
+        [
+          9.128,
+          6236
+        ],
+        [
+          9.826,
+          6468
+        ]
+      ],
+      "linked": 5,
+      "decoded": 5943,
+      "modeled": 880,
+      "rows": [
+        {
+          "start": "0x401880",
+          "name": "_dl_relocate_static_pie",
+          "linked": true,
+          "modeled": 2,
+          "decoded": 2,
+          "local_count": 2,
+          "local_modeled": 2,
+          "first": null
+        },
+        {
+          "start": "0x407020",
+          "name": "gzseek",
+          "linked": false,
+          "modeled": 26,
+          "decoded": 183,
+          "local_count": 134,
+          "local_modeled": 15,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x4025c0",
+          "name": "get_crc_table",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x4073a0",
+          "name": "gz_intmax",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x40fee0",
+          "name": "zlibVersion",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x40fef0",
+          "name": "zlibCompileFlags",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x402250",
+          "name": "adler32",
+          "linked": false,
+          "modeled": 3,
+          "decoded": 295,
+          "local_count": 295,
+          "local_modeled": 3,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x402a50",
+          "name": "crc32",
+          "linked": false,
+          "modeled": 17,
+          "decoded": 279,
+          "local_count": 279,
+          "local_modeled": 17,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x40ff40",
+          "name": "zcfree",
+          "linked": false,
+          "modeled": 1,
+          "decoded": 5,
+          "local_count": 5,
+          "local_modeled": 1,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x40ff30",
+          "name": "zcalloc",
+          "linked": false,
+          "modeled": 4,
+          "decoded": 6,
+          "local_count": 6,
+          "local_modeled": 4,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x402570",
+          "name": "compress",
+          "linked": false,
+          "modeled": 17,
+          "decoded": 83,
+          "local_count": 83,
+          "local_modeled": 17,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x406c40",
+          "name": "gzopen",
+          "linked": false,
+          "modeled": 47,
+          "decoded": 209,
+          "local_count": 197,
+          "local_modeled": 41,
+          "first": "push r14"
+        },
+        {
+          "start": "0x406c60",
+          "name": "gzopen64",
+          "linked": false,
+          "modeled": 47,
+          "decoded": 209,
+          "local_count": 197,
+          "local_modeled": 41,
+          "first": "push r14"
+        },
+        {
+          "start": "0x401414",
+          "name": "file_compress.cold",
+          "linked": false,
+          "modeled": 17,
+          "decoded": 95,
+          "local_count": 95,
+          "local_modeled": 17,
+          "first": "mov rdi,rbx"
+        },
+        {
+          "start": "0x401426",
+          "name": "file_uncompress.cold",
+          "linked": false,
+          "modeled": 16,
+          "decoded": 91,
+          "local_count": 91,
+          "local_modeled": 16,
+          "first": "mov rdi,rbp"
+        },
+        {
+          "start": "0x40ac90",
+          "name": "inflateInit_",
+          "linked": false,
+          "modeled": 38,
+          "decoded": 171,
+          "local_count": 61,
+          "local_modeled": 14,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x404be0",
+          "name": "deflateSetHeader",
+          "linked": false,
+          "modeled": 18,
+          "decoded": 48,
+          "local_count": 17,
+          "local_modeled": 5,
+          "first": "test rdi,rdi"
+        },
+        {
+          "start": "0x407910",
+          "name": "gz_skip.constprop.0",
+          "linked": false,
+          "modeled": 16,
+          "decoded": 45,
+          "local_count": 45,
+          "local_modeled": 16,
+          "first": "push rbp"
+        },
+        {
+          "start": "0x40dde0",
+          "name": "build_tree",
+          "linked": false,
+          "modeled": 124,
+          "decoded": 516,
+          "local_count": 453,
+          "local_modeled": 114,
+          "first": "push r15"
+        },
+        {
+          "start": "0x404a00",
+          "name": "deflateResetKeep",
+          "linked": false,
+          "modeled": 49,
+          "decoded": 716,
+          "local_count": 56,
+          "local_modeled": 7,
+          "first": "push r12"
+        },
+        {
+          "start": "0x408940",
+          "name": "gzvprintf",
+          "linked": false,
+          "modeled": 18,
+          "decoded": 111,
+          "local_count": 111,
+          "local_modeled": 18,
+          "first": "test rdi,rdi"
+        },
+        {
+          "start": "0x407190",
+          "name": "gzeof",
+          "linked": false,
+          "modeled": 4,
+          "decoded": 9,
+          "local_count": 9,
+          "local_modeled": 4,
+          "first": "test rdi,rdi"
+        },
+        {
+          "start": "0x4040a0",
+          "name": "deflate_stored",
+          "linked": false,
+          "modeled": 92,
+          "decoded": 1124,
+          "local_count": 329,
+          "local_modeled": 62,
+          "first": "push r15"
+        },
+        {
+          "start": "0x407990",
+          "name": "gz_read",
+          "linked": false,
+          "modeled": 38,
+          "decoded": 142,
+          "local_count": 142,
+          "local_modeled": 38,
+          "first": "push r15"
+        },
+        {
+          "start": "0x402b50",
+          "name": "crc32_combine",
+          "linked": false,
+          "modeled": 48,
+          "decoded": 59,
+          "local_count": 59,
+          "local_modeled": 48,
+          "first": "mov r10,rsi"
+        },
+        {
+          "start": "0x408150",
+          "name": "gz_init",
+          "linked": false,
+          "modeled": 130,
+          "decoded": 1171,
+          "local_count": 64,
+          "local_modeled": 8,
+          "first": "push rbp"
+        },
+        {
+          "start": "0x40d6d0",
+          "name": "inflateCodesUsed",
+          "linked": false,
+          "modeled": 4,
+          "decoded": 25,
+          "local_count": 25,
+          "local_modeled": 4,
+          "first": "test rdi,rdi"
+        },
+        {
+          "start": "0x402c50",
+          "name": "crc32_combine_gen64",
+          "linked": false,
+          "modeled": 30,
+          "decoded": 41,
+          "local_count": 41,
+          "local_modeled": 30,
+          "first": "test rdi,rdi"
+        },
+        {
+          "start": "0x4073c0",
+          "name": "gz_load",
+          "linked": false,
+          "modeled": 23,
+          "decoded": 127,
+          "local_count": 44,
+          "local_modeled": 7,
+          "first": "push r13"
+        },
+        {
+          "start": "0x4088d0",
+          "name": "gzputs",
+          "linked": false,
+          "modeled": 10,
+          "decoded": 37,
+          "local_count": 37,
+          "local_modeled": 10,
+          "first": "test rdi,rdi"
+        },
+        {
+          "start": "0x408c20",
+          "name": "gzsetparams",
+          "linked": false,
+          "modeled": 20,
+          "decoded": 71,
+          "local_count": 71,
+          "local_modeled": 20,
+          "first": "push r13"
+        },
+        {
+          "start": "0x40dcf0",
+          "name": "pqdownheap",
+          "linked": false,
+          "modeled": 9,
+          "decoded": 61,
+          "local_count": 61,
+          "local_modeled": 9,
+          "first": "mov r9d,[rdi+14B4h]"
+        }
+      ],
+      "accesses": {
+        "Field": 95,
+        "Decoded": 700
+      },
+      "closed_accesses": 0
+    },
+    "control": {
+      "image": "c65dc9b482ccd91aa145aa35873455096ba5f871fb891ed625d7e0870a9ba78c",
+      "catalog": [
+        [
+          41.997,
+          12808
+        ],
+        [
+          43.524,
+          12812
+        ],
+        [
+          43.661,
+          12704
+        ]
+      ],
+      "error": null,
+      "found": 512,
+      "truncated": true,
+      "reference": 0,
+      "matches": 0,
+      "misses": 0,
+      "spurious": [],
+      "unknown": 512
+    }
+  },
+  "independent_tables": [
+    {
+      "optimization": 1,
+      "symbol": "studio_palette",
+      "address": 4188,
+      "status": "correct",
+      "vectors": 900,
+      "reads": 2
+    },
+    {
+      "optimization": 2,
+      "symbol": "studio_palette",
+      "address": 4208,
+      "status": "correct",
+      "vectors": 900,
+      "reads": 2
+    }
+  ]
+}

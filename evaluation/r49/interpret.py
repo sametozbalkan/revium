@@ -56,6 +56,14 @@ def expression(expr, read):
     if op == "Select32":
         test, yes, no = map(read, args)
         return yes if test else no
+    if op == "CopyWide":
+        return read(args)
+    if op == "SignExtend":
+        modulus = {"Byte": 256, "Half": 65536}[args[1]]
+        return (read(args[0]) + modulus // 2) % modulus - modulus // 2
+    if op == "InsertLow":
+        modulus = {"Byte": 256, "Half": 65536}[args[2]]
+        return read(args[0]) // modulus * modulus + read(args[1]) % modulus
     if op == "ZeroExtend":
         return read(args[0]) % {"Byte": 256, "Half": 65536}[args[1]]
     if op == "RotateImmediate":
@@ -77,6 +85,13 @@ def expression(expr, read):
         if not y:
             raise ValueError("division by zero reached")
         return x // y
+    if op == "TableWord":
+        index = read(args["index"])
+        if not (0 <= index < 16 and len(args["words"]) == 16 and args["span"]["len"] == 64
+                and read(args["base"]) == args["span"]["va"]):
+            raise ValueError("unproven word table access")
+        extra = read(args["add"]) if args["add"] is not None else 0
+        return args["words"][index] + extra
     if op == "TableByte":
         index = read(args["index"])
         if index >= len(args["bytes"]) or read(args["base"]) != args["span"]["va"]:
