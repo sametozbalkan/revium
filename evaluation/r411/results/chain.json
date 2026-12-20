@@ -1,0 +1,40 @@
+{
+  "elf": {
+    "status": "correct",
+    "vectors": 1162,
+    "entry": "0x2000",
+    "calls": [
+      {
+        "site": "0x2000",
+        "target": "0x200e",
+        "leave": "0x2013",
+        "resume": "0x2005"
+      },
+      {
+        "site": "0x2005",
+        "target": "0x2014",
+        "leave": "0x2017",
+        "resume": "0x200a"
+      }
+    ]
+  },
+  "pe": {
+    "status": "correct",
+    "vectors": 1162,
+    "entry": "0x140001000",
+    "calls": [
+      {
+        "site": "0x140001000",
+        "target": "0x14000100e",
+        "leave": "0x140001013",
+        "resume": "0x140001005"
+      },
+      {
+        "site": "0x140001005",
+        "target": "0x140001014",
+        "leave": "0x140001017",
+        "resume": "0x14000100a"
+      }
+    ]
+  }
+}
