@@ -77,6 +77,8 @@ pub fn open(
         .to_string_lossy()
         .into_owned();
     let mut app = Workbench::new(name, db, view, log, report);
+    app.browser
+        .remember_initial(&app.view.id, app.graph.root, raw);
     app.browser.catalog = catalog;
     app.data_flow = data_flow;
     if data_flow
