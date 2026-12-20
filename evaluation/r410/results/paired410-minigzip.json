@@ -1,0 +1,305 @@
+{
+  "cli": "d82d09f2a3bdd0e81890968d31c4650da29a8bb4a91a500a0929e53e3d0b60ff",
+  "image": "0563abb018a16142f86d976bc5d5196a0d5bb52a06b266c556594609f7053973",
+  "catalog": [
+    [
+      8.453,
+      6052
+    ],
+    [
+      8.338,
+      5992
+    ],
+    [
+      9.042,
+      5932
+    ]
+  ],
+  "error": null,
+  "found": 144,
+  "truncated": false,
+  "reference": 142,
+  "matches": 142,
+  "misses": 0,
+  "spurious": [],
+  "unknown": 2,
+  "selection": [
+    [
+      8.977,
+      5840
+    ],
+    [
+      8.668,
+      6052
+    ],
+    [
+      8.923,
+      5952
+    ]
+  ],
+  "rows": [
+    {
+      "start": "0x401880",
+      "name": "_dl_relocate_static_pie",
+      "decoded": 2,
+      "modeled": 2,
+      "linked": true
+    },
+    {
+      "start": "0x407020",
+      "name": "gzseek",
+      "decoded": 183,
+      "modeled": 26,
+      "partial": "Partial analysis    requires one direct arithmetic leaf"
+    },
+    {
+      "start": "0x4025c0",
+      "name": "get_crc_table",
+      "decoded": 3,
+      "modeled": 3,
+      "linked": true
+    },
+    {
+      "start": "0x4073a0",
+      "name": "gz_intmax",
+      "decoded": 3,
+      "modeled": 3,
+      "linked": true
+    },
+    {
+      "start": "0x40fee0",
+      "name": "zlibVersion",
+      "decoded": 3,
+      "modeled": 3,
+      "linked": true
+    },
+    {
+      "start": "0x40fef0",
+      "name": "zlibCompileFlags",
+      "decoded": 3,
+      "modeled": 3,
+      "linked": true
+    },
+    {
+      "start": "0x402250",
+      "name": "adler32",
+      "decoded": 295,
+      "modeled": 3,
+      "partial": "Partial analysis    opaque effect at 0x401de0"
+    },
+    {
+      "start": "0x402a50",
+      "name": "crc32",
+      "decoded": 279,
+      "modeled": 17,
+      "partial": "Partial analysis    opaque effect at 0x4025d0"
+    },
+    {
+      "start": "0x40ff40",
+      "name": "zcfree",
+      "decoded": 5,
+      "modeled": 1,
+      "partial": "Partial analysis    opaque effect at 0x401220"
+    },
+    {
+      "start": "0x40ff30",
+      "name": "zcalloc",
+      "decoded": 6,
+      "modeled": 4,
+      "partial": "Partial analysis    opaque effect at 0x401350"
+    },
+    {
+      "start": "0x402570",
+      "name": "compress",
+      "decoded": 83,
+      "modeled": 17,
+      "partial": "Partial analysis    call expansion budget reached, local listing only"
+    },
+    {
+      "start": "0x406c40",
+      "name": "gzopen",
+      "decoded": 209,
+      "modeled": 36,
+      "partial": "Partial analysis    requires one direct arithmetic leaf"
+    },
+    {
+      "start": "0x406c60",
+      "name": "gzopen64",
+      "decoded": 209,
+      "modeled": 36,
+      "partial": "Partial analysis    requires one direct arithmetic leaf"
+    },
+    {
+      "start": "0x401414",
+      "name": "file_compress.cold",
+      "decoded": 95,
+      "modeled": 17,
+      "partial": "Partial analysis    call expansion budget reached, local listing only"
+    },
+    {
+      "start": "0x401426",
+      "name": "file_uncompress.cold",
+      "decoded": 91,
+      "modeled": 16,
+      "partial": "Partial analysis    call expansion budget reached, local listing only"
+    },
+    {
+      "start": "0x40ac90",
+      "name": "inflateInit_",
+      "decoded": 171,
+      "modeled": 38,
+      "partial": "Partial analysis    requires one direct arithmetic leaf"
+    },
+    {
+      "start": "0x404be0",
+      "name": "deflateSetHeader",
+      "decoded": 48,
+      "modeled": 18,
+      "partial": "Partial analysis    requires one direct arithmetic leaf"
+    },
+    {
+      "start": "0x407910",
+      "name": "gz_skip.constprop.0",
+      "decoded": 45,
+      "modeled": 16,
+      "partial": "Partial analysis    call expansion budget reached, local listing only"
+    },
+    {
+      "start": "0x40dde0",
+      "name": "build_tree",
+      "decoded": 516,
+      "modeled": 124,
+      "partial": "Partial analysis    region exceeds 128 blocks or 512 instructions"
+    },
+    {
+      "start": "0x404a00",
+      "name": "deflateResetKeep",
+      "decoded": 716,
+      "modeled": 49,
+      "partial": "Partial analysis    region exceeds 128 blocks or 512 instructions"
+    },
+    {
+      "start": "0x408940",
+      "name": "gzvprintf",
+      "decoded": 111,
+      "modeled": 17,
+      "partial": "Partial analysis    call expansion budget reached, local listing only"
+    },
+    {
+      "start": "0x407190",
+      "name": "gzeof",
+      "decoded": 9,
+      "modeled": 4,
+      "partial": "Partial analysis    opaque effect at 0x407196"
+    },
+    {
+      "start": "0x4040a0",
+      "name": "deflate_stored",
+      "decoded": 1124,
+      "modeled": 90,
+      "partial": "Partial analysis    region exceeds 128 blocks or 512 instructions"
+    },
+    {
+      "start": "0x407990",
+      "name": "gz_read",
+      "decoded": 142,
+      "modeled": 38,
+      "partial": "Partial analysis    call expansion budget reached, local listing only"
+    },
+    {
+      "start": "0x402b50",
+      "name": "crc32_combine",
+      "decoded": 59,
+      "modeled": 48,
+      "partial": "Partial analysis    opaque effect at 0x402b54"
+    },
+    {
+      "start": "0x408150",
+      "name": "gz_init",
+      "decoded": 1171,
+      "modeled": 130,
+      "partial": "Partial analysis    region exceeds 128 blocks or 512 instructions"
+    },
+    {
+      "start": "0x40d6d0",
+      "name": "inflateCodesUsed",
+      "decoded": 25,
+      "modeled": 4,
+      "partial": "Partial analysis    opaque effect at 0x40d6d4"
+    },
+    {
+      "start": "0x402c50",
+      "name": "crc32_combine_gen64",
+      "decoded": 41,
+      "modeled": 30,
+      "partial": "Partial analysis    opaque effect at 0x402c54"
+    },
+    {
+      "start": "0x4073c0",
+      "name": "gz_load",
+      "decoded": 127,
+      "modeled": 23,
+      "partial": "Partial analysis    requires one direct arithmetic leaf"
+    },
+    {
+      "start": "0x4088d0",
+      "name": "gzputs",
+      "decoded": 37,
+      "modeled": 10,
+      "partial": "Partial analysis    call expansion budget reached, local listing only"
+    },
+    {
+      "start": "0x408c20",
+      "name": "gzsetparams",
+      "decoded": 71,
+      "modeled": 20,
+      "partial": "Partial analysis    call expansion budget reached, local listing only"
+    },
+    {
+      "start": "0x40dcf0",
+      "name": "pqdownheap",
+      "decoded": 61,
+      "modeled": 9,
+      "partial": "Partial analysis    opaque effect at 0x40dcf0"
+    }
+  ],
+  "opaque": {
+    "jmp": 28,
+    "test": 34,
+    "cmp": 83,
+    "push": 31,
+    "mov": 428,
+    "pop": 23,
+    "endbr64": 16,
+    "setne": 5,
+    "ja": 5,
+    "add": 87,
+    "sub": 15,
+    "lea": 35,
+    "xor": 24,
+    "cmovne": 2,
+    "nop": 4,
+    "movsx": 2,
+    "notrack": 2,
+    "js": 8,
+    "seta": 1,
+    "jg": 10,
+    "sar": 7,
+    "bt": 1,
+    "jl": 3,
+    "call": 1,
+    "jle": 6,
+    "movsxd": 23,
+    "je": 4,
+    "movzx": 9,
+    "xchg": 1,
+    "jge": 1,
+    "pxor": 3,
+    "sete": 3,
+    "jbe": 1,
+    "jne": 1
+  },
+  "linked": 5,
+  "decoded": 5943,
+  "modeled": 855
+}

@@ -11,3 +11,7 @@ The new ledger has four two-word functions in each of C, C++ and Rust, each at o
 - A partial report stays unsupported. A disagreement on any pair counts as incorrect. A correct row requires every pair to agree with the source formula. Record the first contrary example. Count the printed projection separately and disclose unsupported syntax.
 - Retain compiler and CLI identities, input hashes, repeated JSON agreement, first invocation, median of three further invocations and peak resident memory. Use matched release builds, host, feature sets and executable locations. Fresh processes may benefit from operating-system caching.
 - A change to the inputs or scoring policy requires a new revision. Document scorer fixes and re-score both builds. Report the old and new ledgers independently.
+
+## R4.10 scorer revision
+
+The [whole-program study](../r410/README.md) also rechecks these known controls. The SSA visitor now handles low-byte and low-half zero extension plus normalized immediate rotates. The printed checker adds two narrow grammars, a guard with two direct returns and a zero-trip guard before a post-test loop. It interprets statements in display order, rejects unsupported copy patterns and stops after 64 iterations. No corpus sources, reference formulas or vectors changed. Compare both CLIs using this same revision. Historical [R4.9 results](../../docs/25-r49.md) used the earlier straight-line checker.

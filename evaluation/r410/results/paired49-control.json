@@ -1,0 +1,26 @@
+{
+  "cli": "9e8d775bf09155df2709fea9766c82843613be28bf876243909c90992e88de65",
+  "image": "c65dc9b482ccd91aa145aa35873455096ba5f871fb891ed625d7e0870a9ba78c",
+  "catalog": [
+    [
+      32.135,
+      12576
+    ],
+    [
+      36.17,
+      12568
+    ],
+    [
+      37.388,
+      12612
+    ]
+  ],
+  "error": null,
+  "found": 1,
+  "truncated": false,
+  "reference": 0,
+  "matches": 0,
+  "misses": 0,
+  "spurious": [],
+  "unknown": 1
+}

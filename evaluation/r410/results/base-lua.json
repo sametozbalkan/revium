@@ -1,0 +1,249 @@
+{
+  "cli": "9e8d775bf09155df2709fea9766c82843613be28bf876243909c90992e88de65",
+  "image": "890b4bdd0f2b5606b63a38cf25b518fc0786a0f8fea9b7f243c83361de195851",
+  "catalog": [
+    [
+      14.134,
+      6080
+    ],
+    [
+      9.331,
+      5932
+    ],
+    [
+      10.105,
+      5896
+    ]
+  ],
+  "error": null,
+  "found": 1,
+  "truncated": false,
+  "reference": 695,
+  "matches": 1,
+  "misses": 694,
+  "spurious": [],
+  "unknown": 0,
+  "selection": [
+    [
+      10.107,
+      6104
+    ],
+    [
+      9.363,
+      6084
+    ],
+    [
+      9.798,
+      6144
+    ]
+  ],
+  "rows": [
+    {
+      "start": "0x402a00",
+      "name": "luaD_throw.cold",
+      "decoded": 5,
+      "modeled": 1,
+      "partial": "Partial analysis    callee or caller has unknown, stack or memory effects"
+    },
+    {
+      "start": "0x402b70",
+      "name": "_dl_relocate_static_pie",
+      "decoded": 2,
+      "modeled": 2,
+      "linked": true
+    },
+    {
+      "start": "0x405520",
+      "name": "lua_status",
+      "decoded": 3,
+      "modeled": 1,
+      "partial": "Partial analysis    opaque effect at 0x405524"
+    },
+    {
+      "start": "0x405ba0",
+      "name": "lua_warning",
+      "decoded": 12,
+      "modeled": 3,
+      "partial": "Partial analysis    opaque effect at 0x4214c0"
+    },
+    {
+      "start": "0x402a05",
+      "name": "correctgraylist.cold",
+      "decoded": 2,
+      "modeled": 0,
+      "partial": "Partial analysis    opaque effect at 0x402a05"
+    },
+    {
+      "start": "0x402a0f",
+      "name": "genlink.cold",
+      "decoded": 2,
+      "modeled": 0,
+      "partial": "Partial analysis    opaque effect at 0x402a0f"
+    },
+    {
+      "start": "0x402a2a",
+      "name": "propagatemark.cold",
+      "decoded": 2,
+      "modeled": 0,
+      "partial": "Partial analysis    opaque effect at 0x402a2a"
+    },
+    {
+      "start": "0x402a34",
+      "name": "luaC_barrierback_.cold",
+      "decoded": 2,
+      "modeled": 0,
+      "partial": "Partial analysis    opaque effect at 0x402a34"
+    },
+    {
+      "start": "0x4072e0",
+      "name": "luaL_pushresultsize",
+      "error": "Error: analysis worker stopped (exit status: 1): Error: structure budget exceeded, select a narrower start"
+    },
+    {
+      "start": "0x408770",
+      "name": "pairscont",
+      "decoded": 3,
+      "modeled": 3,
+      "linked": true
+    },
+    {
+      "start": "0x421110",
+      "name": "lua_setcstacklimit",
+      "decoded": 3,
+      "modeled": 3,
+      "linked": true
+    },
+    {
+      "start": "0x402a3e",
+      "name": "statement.cold",
+      "decoded": 3,
+      "modeled": 1,
+      "partial": "Partial analysis    opaque effect at 0x402a40"
+    },
+    {
+      "start": "0x40a5e0",
+      "name": "luaK_getlabel",
+      "decoded": 4,
+      "modeled": 1,
+      "partial": "Partial analysis    opaque effect at 0x40a5e7"
+    },
+    {
+      "start": "0x40eae0",
+      "name": "lua_gethookmask",
+      "decoded": 3,
+      "modeled": 3,
+      "linked": true
+    },
+    {
+      "start": "0x40eaf0",
+      "name": "lua_gethookcount",
+      "decoded": 3,
+      "modeled": 3,
+      "linked": true
+    },
+    {
+      "start": "0x425ce0",
+      "name": "str_match",
+      "error": "Error: analysis worker stopped (exit status: 1): Error: structure budget exceeded, select a narrower start"
+    },
+    {
+      "start": "0x406ae0",
+      "name": "luaL_fileresult",
+      "error": "Error: analysis worker stopped (exit status: 1): Error: structure budget exceeded, select a narrower start"
+    },
+    {
+      "start": "0x42bd10",
+      "name": "luaV_finishset",
+      "error": "Error: analysis worker stopped (exit status: 1): Error: structure budget exceeded, select a narrower start"
+    },
+    {
+      "start": "0x40f5a0",
+      "name": "luaG_ordererror",
+      "error": "Error: analysis worker stopped (exit status: 1): Error: structure budget exceeded, select a narrower start"
+    },
+    {
+      "start": "0x40b2d0",
+      "name": "luaK_exp2val",
+      "error": "Error: analysis worker stopped (exit status: 1): Error: structure budget exceeded, select a narrower start"
+    },
+    {
+      "start": "0x41cb10",
+      "name": "errorlimit",
+      "error": "Error: analysis worker stopped (exit status: 1): Error: structure budget exceeded, select a narrower start"
+    },
+    {
+      "start": "0x419530",
+      "name": "luaM_realloc_",
+      "error": "Error: analysis worker stopped (exit status: 1): Error: structure budget exceeded, select a narrower start"
+    },
+    {
+      "start": "0x422a00",
+      "name": "addlenmod",
+      "decoded": 29,
+      "modeled": 2,
+      "partial": "Partial analysis    requires one direct arithmetic leaf"
+    },
+    {
+      "start": "0x42c640",
+      "name": "luaV_concat",
+      "error": "Error: analysis worker stopped (exit status: 1): Error: structure budget exceeded, select a narrower start"
+    },
+    {
+      "start": "0x419fb0",
+      "name": "setpath",
+      "error": "Error: analysis worker stopped (exit status: 1): Error: structure budget exceeded, select a narrower start"
+    },
+    {
+      "start": "0x406390",
+      "name": "warnfcont",
+      "decoded": 43,
+      "modeled": 6,
+      "partial": "Partial analysis    requires one direct arithmetic leaf"
+    },
+    {
+      "start": "0x4246b0",
+      "name": "gmatch_aux",
+      "error": "Error: analysis worker stopped (exit status: 1): Error: structure budget exceeded, select a narrower start"
+    },
+    {
+      "start": "0x4062c0",
+      "name": "l_alloc",
+      "decoded": 15,
+      "modeled": 3,
+      "partial": "Partial analysis    requires one direct arithmetic leaf"
+    },
+    {
+      "start": "0x406b90",
+      "name": "luaL_execresult",
+      "error": "Error: analysis worker stopped (exit status: 1): Error: structure budget exceeded, select a narrower start"
+    },
+    {
+      "start": "0x4084e0",
+      "name": "luaL_addgsub",
+      "error": "Error: analysis worker stopped (exit status: 1): Error: structure budget exceeded, select a narrower start"
+    },
+    {
+      "start": "0x416920",
+      "name": "f_seek",
+      "error": "Error: analysis worker stopped (exit status: 1): Error: structure budget exceeded, select a narrower start"
+    },
+    {
+      "start": "0x422530",
+      "name": "str_lower",
+      "error": "Error: analysis worker stopped (exit status: 1): Error: structure budget exceeded, select a narrower start"
+    }
+  ],
+  "opaque": {
+    "jmp": 7,
+    "mov": 15,
+    "movzx": 1,
+    "endbr64": 3,
+    "push": 2,
+    "lea": 1,
+    "add": 3,
+    "sub": 1
+  },
+  "linked": 5,
+  "decoded": 136,
+  "modeled": 32
+}

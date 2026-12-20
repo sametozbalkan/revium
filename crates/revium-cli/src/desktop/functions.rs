@@ -916,11 +916,15 @@ mod tests {
     #[ignore = "local release timing on owned fixtures"]
     fn measure_region_reuse() -> Result<()> {
         const RUNS: usize = 101;
-        for (name, bytes) in [
+        let mut inputs = vec![
             ("ELF leaf", preview::leaf(false)),
             ("PE leaf", preview::leaf(true)),
             ("ELF 63 choices", preview::wide_specimen(63)),
-        ] {
+        ];
+        if let Some(path) = std::env::var_os("REVIUM_TIMING_IMAGE") {
+            inputs.push(("Local reference image", std::fs::read(path)?));
+        }
+        for (name, bytes) in inputs {
             let root = Image::parse(&bytes)?.entry().unwrap().0;
             let key = || CacheKey::new("measurement snapshot", root);
             let mut cache = Cache::default();
@@ -943,10 +947,14 @@ mod tests {
             cold.sort_unstable();
             warm.sort_unstable();
             println!(
-                "{name}: {} serialized bytes, median fresh {} ns, median reused {} ns ({RUNS} pairs; in-process renderer)",
+                "{name}: {} serialized bytes, median fresh {} ns, median reused {} ns, fresh/reused p95 {}/{} ns, worst {}/{} ns ({RUNS} pairs, in-process renderer)",
                 cache.take(&key()).unwrap().len(),
                 cold[RUNS / 2].as_nanos(),
                 warm[RUNS / 2].as_nanos(),
+                cold[95].as_nanos(),
+                warm[95].as_nanos(),
+                cold[RUNS - 1].as_nanos(),
+                warm[RUNS - 1].as_nanos(),
             );
         }
         Ok(())

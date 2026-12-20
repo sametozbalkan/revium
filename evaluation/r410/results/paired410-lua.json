@@ -1,0 +1,297 @@
+{
+  "cli": "d82d09f2a3bdd0e81890968d31c4650da29a8bb4a91a500a0929e53e3d0b60ff",
+  "image": "890b4bdd0f2b5606b63a38cf25b518fc0786a0f8fea9b7f243c83361de195851",
+  "catalog": [
+    [
+      14.028,
+      6180
+    ],
+    [
+      10.264,
+      6072
+    ],
+    [
+      14.551,
+      6008
+    ]
+  ],
+  "error": null,
+  "found": 512,
+  "truncated": true,
+  "reference": 695,
+  "matches": 510,
+  "misses": 185,
+  "spurious": [],
+  "unknown": 2,
+  "selection": [
+    [
+      9.375,
+      6092
+    ],
+    [
+      10.512,
+      6012
+    ],
+    [
+      9.857,
+      6044
+    ]
+  ],
+  "rows": [
+    {
+      "start": "0x402a00",
+      "name": "luaD_throw.cold",
+      "decoded": 5,
+      "modeled": 1,
+      "partial": "Partial analysis    callee or caller has unknown, stack or memory effects"
+    },
+    {
+      "start": "0x402b70",
+      "name": "_dl_relocate_static_pie",
+      "decoded": 2,
+      "modeled": 2,
+      "linked": true
+    },
+    {
+      "start": "0x405520",
+      "name": "lua_status",
+      "decoded": 3,
+      "modeled": 3,
+      "linked": true
+    },
+    {
+      "start": "0x405ba0",
+      "name": "lua_warning",
+      "decoded": 12,
+      "modeled": 3,
+      "partial": "Partial analysis    opaque effect at 0x4214c0"
+    },
+    {
+      "start": "0x402a05",
+      "name": "correctgraylist.cold",
+      "decoded": 2,
+      "modeled": 0,
+      "partial": "Partial analysis    opaque effect at 0x402a05"
+    },
+    {
+      "start": "0x402a0f",
+      "name": "genlink.cold",
+      "decoded": 2,
+      "modeled": 0,
+      "partial": "Partial analysis    opaque effect at 0x402a0f"
+    },
+    {
+      "start": "0x402a2a",
+      "name": "propagatemark.cold",
+      "decoded": 2,
+      "modeled": 0,
+      "partial": "Partial analysis    opaque effect at 0x402a2a"
+    },
+    {
+      "start": "0x402a34",
+      "name": "luaC_barrierback_.cold",
+      "decoded": 2,
+      "modeled": 0,
+      "partial": "Partial analysis    opaque effect at 0x402a34"
+    },
+    {
+      "start": "0x4072e0",
+      "name": "luaL_pushresultsize",
+      "decoded": 87,
+      "modeled": 4,
+      "partial": "Partial analysis    call expansion budget reached, local listing only"
+    },
+    {
+      "start": "0x408770",
+      "name": "pairscont",
+      "decoded": 3,
+      "modeled": 3,
+      "linked": true
+    },
+    {
+      "start": "0x421110",
+      "name": "lua_setcstacklimit",
+      "decoded": 3,
+      "modeled": 3,
+      "linked": true
+    },
+    {
+      "start": "0x402a3e",
+      "name": "statement.cold",
+      "decoded": 3,
+      "modeled": 1,
+      "partial": "Partial analysis    opaque effect at 0x402a40"
+    },
+    {
+      "start": "0x40a5e0",
+      "name": "luaK_getlabel",
+      "decoded": 4,
+      "modeled": 1,
+      "partial": "Partial analysis    opaque effect at 0x40a5e7"
+    },
+    {
+      "start": "0x40eae0",
+      "name": "lua_gethookmask",
+      "decoded": 3,
+      "modeled": 3,
+      "linked": true
+    },
+    {
+      "start": "0x40eaf0",
+      "name": "lua_gethookcount",
+      "decoded": 3,
+      "modeled": 3,
+      "linked": true
+    },
+    {
+      "start": "0x425ce0",
+      "name": "str_match",
+      "decoded": 232,
+      "modeled": 36,
+      "partial": "Partial analysis    call expansion budget reached, local listing only"
+    },
+    {
+      "start": "0x406ae0",
+      "name": "luaL_fileresult",
+      "decoded": 47,
+      "modeled": 5,
+      "partial": "Partial analysis    call expansion budget reached, local listing only"
+    },
+    {
+      "start": "0x42bd10",
+      "name": "luaV_finishset",
+      "decoded": 281,
+      "modeled": 22,
+      "partial": "Partial analysis    call expansion budget reached, local listing only"
+    },
+    {
+      "start": "0x40f5a0",
+      "name": "luaG_ordererror",
+      "decoded": 65,
+      "modeled": 4,
+      "partial": "Partial analysis    call expansion budget reached, local listing only"
+    },
+    {
+      "start": "0x40b2d0",
+      "name": "luaK_exp2val",
+      "decoded": 51,
+      "modeled": 8,
+      "partial": "Partial analysis    call expansion budget reached, local listing only"
+    },
+    {
+      "start": "0x41cb10",
+      "name": "errorlimit",
+      "decoded": 29,
+      "modeled": 1,
+      "partial": "Partial analysis    call expansion budget reached, local listing only"
+    },
+    {
+      "start": "0x419530",
+      "name": "luaM_realloc_",
+      "decoded": 33,
+      "modeled": 2,
+      "partial": "Partial analysis    call expansion budget reached, local listing only"
+    },
+    {
+      "start": "0x422a00",
+      "name": "addlenmod",
+      "decoded": 29,
+      "modeled": 2,
+      "partial": "Partial analysis    requires one direct arithmetic leaf"
+    },
+    {
+      "start": "0x42c640",
+      "name": "luaV_concat",
+      "decoded": 269,
+      "modeled": 29,
+      "partial": "Partial analysis    call expansion budget reached, local listing only"
+    },
+    {
+      "start": "0x419fb0",
+      "name": "setpath",
+      "decoded": 381,
+      "modeled": 34,
+      "partial": "Partial analysis    call expansion budget reached, local listing only"
+    },
+    {
+      "start": "0x406390",
+      "name": "warnfcont",
+      "decoded": 43,
+      "modeled": 6,
+      "partial": "Partial analysis    requires one direct arithmetic leaf"
+    },
+    {
+      "start": "0x4246b0",
+      "name": "gmatch_aux",
+      "decoded": 82,
+      "modeled": 12,
+      "partial": "Partial analysis    call expansion budget reached, local listing only"
+    },
+    {
+      "start": "0x4062c0",
+      "name": "l_alloc",
+      "decoded": 15,
+      "modeled": 3,
+      "partial": "Partial analysis    requires one direct arithmetic leaf"
+    },
+    {
+      "start": "0x406b90",
+      "name": "luaL_execresult",
+      "decoded": 42,
+      "modeled": 4,
+      "partial": "Partial analysis    call expansion budget reached, local listing only"
+    },
+    {
+      "start": "0x4084e0",
+      "name": "luaL_addgsub",
+      "decoded": 94,
+      "modeled": 3,
+      "partial": "Partial analysis    call expansion budget reached, local listing only"
+    },
+    {
+      "start": "0x416920",
+      "name": "f_seek",
+      "decoded": 106,
+      "modeled": 14,
+      "partial": "Partial analysis    call expansion budget reached, local listing only"
+    },
+    {
+      "start": "0x422530",
+      "name": "str_lower",
+      "decoded": 65,
+      "modeled": 4,
+      "partial": "Partial analysis    call expansion budget reached, local listing only"
+    }
+  ],
+  "opaque": {
+    "jmp": 7,
+    "mov": 228,
+    "endbr64": 16,
+    "sub": 12,
+    "cmp": 21,
+    "movsxd": 8,
+    "lea": 23,
+    "add": 32,
+    "push": 19,
+    "test": 22,
+    "je": 1,
+    "movsx": 1,
+    "movzx": 8,
+    "xchg": 1,
+    "notrack": 2,
+    "and": 1,
+    "ja": 1,
+    "pop": 7,
+    "pxor": 2,
+    "movsd": 4,
+    "jne": 1,
+    "comisd": 1,
+    "cvttsd2si": 1,
+    "addsd": 1,
+    "nop": 1,
+    "sete": 1
+  },
+  "linked": 6,
+  "decoded": 2000,
+  "modeled": 216
+}

@@ -1,0 +1,288 @@
+{
+  "cli": "9e8d775bf09155df2709fea9766c82843613be28bf876243909c90992e88de65",
+  "image": "0563abb018a16142f86d976bc5d5196a0d5bb52a06b266c556594609f7053973",
+  "catalog": [
+    [
+      8.556,
+      5932
+    ],
+    [
+      8.358,
+      5952
+    ],
+    [
+      9.519,
+      5976
+    ]
+  ],
+  "error": null,
+  "found": 1,
+  "truncated": false,
+  "reference": 142,
+  "matches": 1,
+  "misses": 141,
+  "spurious": [],
+  "unknown": 0,
+  "selection": [
+    [
+      8.2,
+      6040
+    ],
+    [
+      8.112,
+      6144
+    ],
+    [
+      8.123,
+      6176
+    ]
+  ],
+  "rows": [
+    {
+      "start": "0x401880",
+      "name": "_dl_relocate_static_pie",
+      "decoded": 2,
+      "modeled": 2,
+      "linked": true
+    },
+    {
+      "start": "0x407020",
+      "name": "gzseek",
+      "decoded": 183,
+      "modeled": 26,
+      "partial": "Partial analysis    requires one direct arithmetic leaf"
+    },
+    {
+      "start": "0x4025c0",
+      "name": "get_crc_table",
+      "decoded": 3,
+      "modeled": 3,
+      "linked": true
+    },
+    {
+      "start": "0x4073a0",
+      "name": "gz_intmax",
+      "decoded": 3,
+      "modeled": 3,
+      "linked": true
+    },
+    {
+      "start": "0x40fee0",
+      "name": "zlibVersion",
+      "decoded": 3,
+      "modeled": 3,
+      "linked": true
+    },
+    {
+      "start": "0x40fef0",
+      "name": "zlibCompileFlags",
+      "decoded": 3,
+      "modeled": 3,
+      "linked": true
+    },
+    {
+      "start": "0x402250",
+      "name": "adler32",
+      "decoded": 295,
+      "modeled": 3,
+      "partial": "Partial analysis    opaque effect at 0x401de0"
+    },
+    {
+      "start": "0x402a50",
+      "name": "crc32",
+      "decoded": 279,
+      "modeled": 17,
+      "partial": "Partial analysis    opaque effect at 0x4025d0"
+    },
+    {
+      "start": "0x40ff40",
+      "name": "zcfree",
+      "decoded": 5,
+      "modeled": 1,
+      "partial": "Partial analysis    opaque effect at 0x401220"
+    },
+    {
+      "start": "0x40ff30",
+      "name": "zcalloc",
+      "decoded": 6,
+      "modeled": 4,
+      "partial": "Partial analysis    opaque effect at 0x401350"
+    },
+    {
+      "start": "0x402570",
+      "name": "compress",
+      "error": "Error: analysis worker stopped (exit status: 1): Error: structure budget exceeded, select a narrower start"
+    },
+    {
+      "start": "0x406c40",
+      "name": "gzopen",
+      "decoded": 209,
+      "modeled": 35,
+      "partial": "Partial analysis    requires one direct arithmetic leaf"
+    },
+    {
+      "start": "0x406c60",
+      "name": "gzopen64",
+      "decoded": 209,
+      "modeled": 35,
+      "partial": "Partial analysis    requires one direct arithmetic leaf"
+    },
+    {
+      "start": "0x401414",
+      "name": "file_compress.cold",
+      "error": "Error: analysis worker stopped (exit status: 1): Error: structure budget exceeded, select a narrower start"
+    },
+    {
+      "start": "0x401426",
+      "name": "file_uncompress.cold",
+      "error": "Error: analysis worker stopped (exit status: 1): Error: structure budget exceeded, select a narrower start"
+    },
+    {
+      "start": "0x40ac90",
+      "name": "inflateInit_",
+      "decoded": 171,
+      "modeled": 38,
+      "partial": "Partial analysis    requires one direct arithmetic leaf"
+    },
+    {
+      "start": "0x404be0",
+      "name": "deflateSetHeader",
+      "decoded": 48,
+      "modeled": 18,
+      "partial": "Partial analysis    requires one direct arithmetic leaf"
+    },
+    {
+      "start": "0x407910",
+      "name": "gz_skip.constprop.0",
+      "error": "Error: analysis worker stopped (exit status: 1): Error: structure budget exceeded, select a narrower start"
+    },
+    {
+      "start": "0x40dde0",
+      "name": "build_tree",
+      "decoded": 516,
+      "modeled": 88,
+      "partial": "Partial analysis    region exceeds 128 blocks or 512 instructions"
+    },
+    {
+      "start": "0x404a00",
+      "name": "deflateResetKeep",
+      "decoded": 716,
+      "modeled": 49,
+      "partial": "Partial analysis    region exceeds 128 blocks or 512 instructions"
+    },
+    {
+      "start": "0x408940",
+      "name": "gzvprintf",
+      "error": "Error: analysis worker stopped (exit status: 1): Error: structure budget exceeded, select a narrower start"
+    },
+    {
+      "start": "0x407190",
+      "name": "gzeof",
+      "decoded": 9,
+      "modeled": 4,
+      "partial": "Partial analysis    opaque effect at 0x407196"
+    },
+    {
+      "start": "0x4040a0",
+      "name": "deflate_stored",
+      "decoded": 1124,
+      "modeled": 86,
+      "partial": "Partial analysis    region exceeds 128 blocks or 512 instructions"
+    },
+    {
+      "start": "0x407990",
+      "name": "gz_read",
+      "error": "Error: analysis worker stopped (exit status: 1): Error: structure budget exceeded, select a narrower start"
+    },
+    {
+      "start": "0x402b50",
+      "name": "crc32_combine",
+      "decoded": 59,
+      "modeled": 48,
+      "partial": "Partial analysis    opaque effect at 0x402b54"
+    },
+    {
+      "start": "0x408150",
+      "name": "gz_init",
+      "decoded": 1171,
+      "modeled": 130,
+      "partial": "Partial analysis    region exceeds 128 blocks or 512 instructions"
+    },
+    {
+      "start": "0x40d6d0",
+      "name": "inflateCodesUsed",
+      "decoded": 25,
+      "modeled": 4,
+      "partial": "Partial analysis    opaque effect at 0x40d6d4"
+    },
+    {
+      "start": "0x402c50",
+      "name": "crc32_combine_gen64",
+      "decoded": 41,
+      "modeled": 30,
+      "partial": "Partial analysis    opaque effect at 0x402c54"
+    },
+    {
+      "start": "0x4073c0",
+      "name": "gz_load",
+      "decoded": 127,
+      "modeled": 23,
+      "partial": "Partial analysis    requires one direct arithmetic leaf"
+    },
+    {
+      "start": "0x4088d0",
+      "name": "gzputs",
+      "error": "Error: analysis worker stopped (exit status: 1): Error: structure budget exceeded, select a narrower start"
+    },
+    {
+      "start": "0x408c20",
+      "name": "gzsetparams",
+      "error": "Error: analysis worker stopped (exit status: 1): Error: structure budget exceeded, select a narrower start"
+    },
+    {
+      "start": "0x40dcf0",
+      "name": "pqdownheap",
+      "decoded": 61,
+      "modeled": 9,
+      "partial": "Partial analysis    opaque effect at 0x40dcf0"
+    }
+  ],
+  "opaque": {
+    "jmp": 28,
+    "test": 27,
+    "cmp": 62,
+    "push": 25,
+    "mov": 359,
+    "pop": 20,
+    "endbr64": 14,
+    "setne": 5,
+    "ja": 5,
+    "add": 50,
+    "sub": 15,
+    "lea": 30,
+    "movzx": 43,
+    "xor": 24,
+    "movsx": 2,
+    "js": 8,
+    "seta": 1,
+    "jg": 10,
+    "sar": 7,
+    "bt": 1,
+    "jl": 2,
+    "call": 1,
+    "jle": 6,
+    "movsxd": 22,
+    "je": 4,
+    "xchg": 1,
+    "nop": 2,
+    "jge": 1,
+    "pxor": 3,
+    "sete": 3,
+    "cmovne": 1,
+    "jbe": 1,
+    "jne": 1
+  },
+  "linked": 5,
+  "decoded": 5268,
+  "modeled": 662
+}

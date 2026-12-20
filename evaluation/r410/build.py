@@ -3,6 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+import tempfile
 import tarfile
 
 ROOT = Path("target/r410").resolve()
@@ -20,8 +21,11 @@ def build(package, digest):
     archive = ROOT / (package + ".tar.gz")
     if sha(archive) != digest:
         raise ValueError(archive)
-    dest = ROOT / package
-    dest.mkdir()
+    with tempfile.TemporaryDirectory(prefix="revium-r410-") as temp:
+        return compile_image(package, digest, archive, Path(temp))
+
+
+def compile_image(package, digest, archive, dest):
     with tarfile.open(archive) as tar:
         tar.extractall(dest, filter="data")
     lua = package.startswith("lua")
