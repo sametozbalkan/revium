@@ -144,7 +144,9 @@ fn infer(expr: Op<Use>) -> Result<Type> {
     }
 }
 
+mod c_like;
 mod calls;
+mod reduce;
 pub use calls::Call;
 mod cases;
 mod cycle;
@@ -442,6 +444,11 @@ impl Program {
     // against a sibling branch or a future definition in the current block.
     pub fn validate(&self) -> Result<()> {
         ensure!(!self.nodes.is_empty(), "empty program");
+        ensure!(
+            self.nodes.len() <= 128
+                && self.nodes.iter().map(|n| n.body.len()).sum::<usize>() <= 512,
+            "program exceeds region limits"
+        );
         let mut parents: Map<_, Set<u64>> =
             self.nodes.iter().map(|n| (n.start, Set::new())).collect();
         ensure!(parents.len() == self.nodes.len(), "duplicate block");
@@ -500,6 +507,7 @@ impl Program {
                         && p.incoming.keys().eq(all_pred.iter()),
                     "invalid phi predecessors"
                 );
+                ensure!(p.output.id == definitions.len(), "noncanonical merge id");
                 let slot = p.output.slot.0 as usize;
                 for (from, v) in &p.incoming {
                     if !pred.contains(from) {
@@ -531,6 +539,18 @@ impl Program {
             let mut zf = None;
             let mut stack = Slots::merge(pred.iter().map(|p| &memory[p]));
             for (pos, ins) in n.body.iter().enumerate() {
+                ensure!(
+                    ins.output.id == definitions.len(),
+                    "noncanonical definition id"
+                );
+                ensure!(
+                    ins.source.len > 0
+                        && ins.source.len <= 15
+                        && ins.source.va >= n.start
+                        && ins.source.va <= n.end.va
+                        && (pos == 0 || n.body[pos - 1].source.va < ins.source.va),
+                    "invalid instruction order"
+                );
                 if let Op::IsZero(v) = ins.expr {
                     ensure!(
                         pos > 0
@@ -601,8 +621,14 @@ impl Program {
                     "invalid condition"
                 ),
                 Exit::Return(Some(v)) => ensure!(
-                    v == state[0] && check(v, &dom, &definitions)?.0 == Slot(0),
+                    matches!(v, Use::Def(_))
+                        && v == state[0]
+                        && check(v, &dom, &definitions)?.0 == Slot(0),
                     "invalid exit observation"
+                ),
+                Exit::Return(None) => ensure!(
+                    matches!(state[0], Use::Input(_)),
+                    "missing exit observation"
                 ),
                 _ => (),
             }

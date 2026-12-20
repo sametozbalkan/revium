@@ -1,0 +1,399 @@
+//! C-like projection of verified values. SSA and the analysis graph stay immutable.
+use super::*;
+use reduce::Plan;
+mod expr;
+
+fn ty(t: Type) -> &'static str {
+    match t {
+        Type::Word32 => "uint32_t",
+        Type::Address64 => "uintptr_t",
+        Type::Bool => "bool",
+    }
+}
+
+fn variable(b: Binding) -> String {
+    let prefix = match b.ty {
+        Type::Bool => "test",
+        Type::Address64 => "address",
+        Type::Word32 if b.slot.0 > 16 => "saved",
+        Type::Word32 => "value",
+    };
+    format!("{prefix}{}", b.id)
+}
+
+struct Inline {
+    text: String,
+    sites: Vec<Span>,
+}
+struct View {
+    plan: Plan,
+    inputs: Map<u8, String>,
+    pointers: Set<u8>,
+    bindings: Map<usize, Binding>,
+    uses: Map<usize, Vec<Option<u64>>>,
+    inline: Map<usize, Inline>,
+    rows: Vec<SourceRow>,
+}
+impl View {
+    fn new(p: &Program, pe: bool) -> Self {
+        let plan = Plan::build(p);
+        let mut bindings = Map::new();
+        let mut uses = Map::<usize, Vec<Option<u64>>>::new();
+        let mut inputs = Map::new();
+        let mut pointers = Set::new();
+        let hints = p.input_hints(pe);
+        let live = p.live_inputs();
+        let mut observe = |v, site| match v {
+            Use::Input(r) => {
+                let reg = display::slot(r);
+                inputs.entry(r.0).or_insert_with(|| {
+                    hints
+                        .iter()
+                        .find(|h| h.register == reg)
+                        .map_or_else(|| format!("in_{reg}"), |h| format!("arg{}", h.position))
+                });
+            }
+            Use::Def(id) => uses.entry(id).or_default().push(site),
+        };
+        for n in &p.nodes {
+            for phi in &n.phis {
+                if !live.contains(&phi.output.id) {
+                    continue;
+                }
+                bindings.insert(phi.output.id, phi.output);
+                // A merge observes the previous iteration or another block.
+                // Never substitute through the edge, including self-latches.
+                for v in phi.incoming.values() {
+                    observe(*v, None);
+                }
+            }
+            for a in &n.body {
+                let id = a.output.id;
+                bindings.insert(id, a.output);
+                if let Op::Field32 {
+                    base: Use::Input(r),
+                    ..
+                } = a.expr
+                {
+                    pointers.insert(r.0);
+                }
+                plan.exprs[&id].map(|v| observe(v, Some(n.start)));
+            }
+            if let Exit::If { condition: v, .. } | Exit::Return(Some(v)) = n.exit {
+                observe(v, Some(n.start));
+            }
+        }
+        Self {
+            plan,
+            inputs,
+            pointers,
+            bindings,
+            uses,
+            inline: Map::new(),
+            rows: vec![],
+        }
+    }
+    fn raw(&self, v: Use) -> String {
+        match v {
+            Use::Def(id) => self
+                .inline
+                .get(&id)
+                .map_or_else(|| variable(self.bindings[&id]), |e| e.text.clone()),
+            Use::Input(s) => self.inputs[&s.0].clone(),
+        }
+    }
+    fn word(&self, v: Use) -> String {
+        let wide = match v {
+            Use::Def(id) => self.bindings[&id].ty == Type::Address64,
+            Use::Input(s) => self.pointers.contains(&s.0),
+        };
+        if wide {
+            format!("(uint32_t){}", self.raw(v))
+        } else {
+            self.raw(v)
+        }
+    }
+    fn signature(&self, p: &Program) -> String {
+        let mut args = self
+            .inputs
+            .iter()
+            .map(|(slot, name)| {
+                let kind = if self.pointers.contains(slot) {
+                    "uintptr_t"
+                } else {
+                    "uint32_t"
+                };
+                (name, format!("{kind} {name}"))
+            })
+            .collect::<Vec<_>>();
+        args.sort_by_key(|(name, _)| *name);
+        let args = args
+            .into_iter()
+            .map(|(_, s)| s)
+            .collect::<Vec<_>>()
+            .join(", ");
+        let returns = p
+            .nodes
+            .iter()
+            .filter_map(|n| match n.exit {
+                Exit::Return(Some(Use::Def(id))) => Some(ty(self.bindings[&id].ty)),
+                Exit::Return(_) => Some("unknown"),
+                _ => None,
+            })
+            .collect::<Set<_>>();
+        let result = if returns.len() == 1 {
+            *returns.first().unwrap()
+        } else {
+            "unknown"
+        };
+        format!("{result} sub_{:x}({args}) {{", p.nodes[0].start)
+    }
+    fn push(&mut self, depth: usize, site: Span, text: impl Into<String>) {
+        self.rows.push(presentation::row(depth, site, text.into()));
+    }
+    fn sites(&self, site: Span, v: Use) -> Vec<Span> {
+        let mut sites = vec![site];
+        if let Use::Def(id) = v
+            && let Some(e) = self.inline.get(&id)
+        {
+            sites.extend_from_slice(&e.sites);
+        }
+        sites
+    }
+    fn body(&mut self, n: &Node, depth: usize) {
+        if let Some(m) = n.marker {
+            self.push(depth, m, "// entry marker");
+        }
+        let start = self.rows.len();
+        for a in &n.body {
+            let id = a.output.id;
+            if self.plan.absorbed.contains(&id) && !self.uses.contains_key(&id) {
+                continue;
+            }
+            let op = self.plan.exprs[&id];
+            let text = expr::render(op, |v| self.word(v), |v| self.raw(v));
+            let mut sites = self.plan.evidence[&id].clone();
+            op.map(|v| {
+                if let Use::Def(i) = v
+                    && let Some(e) = self.inline.get(&i)
+                {
+                    sites.extend_from_slice(&e.sites);
+                }
+            });
+            if let Op::Reload {
+                source: Use::Def(store),
+                ..
+            } = op
+            {
+                sites.extend_from_slice(&self.plan.evidence[&store]);
+            }
+            sites.sort_unstable_by_key(|s| s.va);
+            sites.dedup();
+            let effect = matches!(
+                op,
+                Op::ReadLe32 { .. } | Op::Field32 { .. } | Op::Store32 { .. } | Op::Reload { .. }
+            );
+            // Move only a pure single-use tree within the defining block.
+            // A read or store is always printed exactly once, even if unused.
+            if !effect
+                && self
+                    .uses
+                    .get(&id)
+                    .is_some_and(|v| v.as_slice() == [Some(n.start)])
+                && text.len() <= 64
+                && sites.len() <= 8
+            {
+                self.inline.insert(id, Inline { text, sites });
+            } else {
+                let b = a.output;
+                self.rows.push(SourceRow {
+                    depth,
+                    origins: sites,
+                    text: format!("{} {} = {text};", ty(b.ty), variable(b)),
+                });
+            }
+        }
+        for &site in &n.padding {
+            self.push(depth, site, "// alignment");
+        }
+        if !n.padding.is_empty() {
+            self.rows[start..].sort_by_key(|r| r.origins.iter().map(|s| s.va).max());
+        }
+    }
+    fn ret(&mut self, n: &Node, depth: usize) {
+        if let Exit::Return(Some(v)) = n.exit {
+            self.rows.push(SourceRow {
+                depth,
+                origins: self.sites(n.end, v),
+                text: format!("return {};", self.raw(v)),
+            });
+        } else {
+            self.push(depth, n.end, "return;  // result unknown");
+        }
+    }
+    fn guard(&mut self, n: &Node, depth: usize, v: Use, negate: bool) {
+        let neg = if negate { "!" } else { "" };
+        self.rows.push(SourceRow {
+            depth,
+            origins: self.sites(n.end, v),
+            text: format!("if ({neg}{}) {{", self.raw(v)),
+        });
+    }
+    fn control(&mut self, p: &Program) {
+        if let Some(rows) = p.case_rows(Some(&|v| self.word(v))) {
+            self.rows.extend(rows);
+            return;
+        }
+        if let Some(c) = p.call {
+            self.body(&p.nodes[0], 1);
+            self.push(1, c.site, format!("// enter sub_{:x}", c.target));
+            self.body(&p.nodes[1], 1);
+            self.push(1, c.leave, format!("// resume at {:#x}", c.resume));
+            self.body(&p.nodes[2], 1);
+            self.ret(&p.nodes[2], 1);
+            return;
+        }
+        if let Some(mut d) = p.diamond() {
+            d.copies
+                .retain(|(b, _, _)| self.bindings.contains_key(&b.id));
+            self.body(d.head, 1);
+            for &(b, _, _) in &d.copies {
+                self.push(1, d.head.end, format!("{} {};", ty(b.ty), variable(b)));
+            }
+            self.guard(d.head, 1, d.condition, false);
+            for (arm, yes) in [(d.yes, true), (d.no, false)] {
+                if !yes {
+                    self.push(1, d.head.end, "} else {");
+                }
+                self.body(arm, 2);
+                for &(b, l, r) in &d.copies {
+                    self.push(
+                        2,
+                        arm.end,
+                        format!("{} = {};", variable(b), self.raw(if yes { l } else { r })),
+                    );
+                }
+                if d.copies.is_empty() {
+                    self.push(2, arm.end, "// join");
+                }
+            }
+            self.push(1, d.no.end, "}");
+            self.body(d.join, 1);
+            self.ret(d.join, 1);
+            return;
+        }
+        if let Some(mut l) = p.loop_plan() {
+            l.copies
+                .retain(|(b, _, _)| self.bindings.contains_key(&b.id));
+            self.body(l.entry, 1);
+            for &(b, init, _) in &l.copies {
+                self.push(
+                    1,
+                    l.entry.end,
+                    format!("uint32_t {} = {};", variable(b), self.word(init)),
+                );
+            }
+            self.push(1, l.entry.end, "for (;;) {");
+            if let Some(n) = l.before {
+                self.body(n, 2);
+                self.push(2, n.end, "// fall through");
+            }
+            self.body(l.body, 2);
+            self.guard(l.body, 2, l.condition, !l.exit_on_true);
+            self.body(l.tail, 3);
+            self.ret(l.tail, 3);
+            self.push(2, l.body.end, "}");
+            if let Some(n) = l.after {
+                self.body(n, 2);
+            }
+            let back = l.after.unwrap_or(l.body).end;
+            // Direct assignments are safe if every RHS has its own SSA
+            // temporary. Otherwise stage the parallel copy before any write.
+            let stage = l
+                .copies
+                .iter()
+                .any(|(_, _, v)| l.copies.iter().any(|(b, _, _)| *v == Use::Def(b.id)));
+            for &(b, _, v) in &l.copies {
+                let name = if stage {
+                    format!("uint32_t next{}", b.id)
+                } else {
+                    variable(b)
+                };
+                self.push(2, back, format!("{name} = {};", self.word(v)));
+            }
+            if stage {
+                for &(b, _, _) in &l.copies {
+                    self.push(2, back, format!("{} = next{};", variable(b), b.id));
+                }
+            }
+            self.push(1, back, "}");
+            return;
+        }
+        self.explicit(p);
+    }
+    fn explicit(&mut self, p: &Program) {
+        // General reducible graphs retain explicit labels and simultaneous
+        // predecessor-indexed phi functions instead of guessed nesting.
+        for n in &p.nodes {
+            if p.nodes.len() > 1 {
+                self.push(0, first(n), format!("block_{:x}:", n.start));
+            }
+            for phi in &n.phis {
+                let b = phi.output;
+                if !self.bindings.contains_key(&b.id) {
+                    continue;
+                }
+                let arms = phi
+                    .incoming
+                    .iter()
+                    .map(|(from, v)| format!("block_{from:x}: {}", self.raw(*v)))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let origins = p
+                    .nodes
+                    .iter()
+                    .filter(|pred| phi.incoming.contains_key(&pred.start))
+                    .map(|pred| pred.end)
+                    .collect();
+                self.rows.push(SourceRow {
+                    depth: 1,
+                    origins,
+                    text: format!("{} {} = phi({arms});", ty(b.ty), variable(b)),
+                });
+            }
+            self.body(n, 1);
+            match n.exit {
+                Exit::Return(_) => self.ret(n, 1),
+                Exit::Next(to) => self.push(1, n.end, format!("goto block_{to:x};")),
+                Exit::If { condition, yes, no } => {
+                    self.guard(n, 1, condition, false);
+                    self.push(2, n.end, format!("goto block_{yes:x};"));
+                    self.push(1, n.end, "}");
+                    self.push(1, n.end, format!("goto block_{no:x};"));
+                }
+            }
+        }
+    }
+}
+
+fn first(n: &Node) -> Span {
+    n.marker
+        .into_iter()
+        .chain(n.padding.first().copied())
+        .chain(n.body.first().map(|a| a.source))
+        .min_by_key(|s| s.va)
+        .unwrap_or(n.end)
+}
+
+impl Program {
+    /// Render C-like pseudocode with source spans. Register arguments assume
+    /// the selected platform ABI. Intrinsics are symbolic, never executed.
+    pub fn c_like(&self, pe: bool) -> Result<Vec<SourceRow>> {
+        self.validate()?;
+        let mut view = View::new(self, pe);
+        view.push(0, first(&self.nodes[0]), view.signature(self));
+        view.control(self);
+        view.push(0, self.nodes.last().unwrap().end, "}");
+        Ok(view.rows)
+    }
+}

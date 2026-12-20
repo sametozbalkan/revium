@@ -308,6 +308,37 @@ impl Image<'_> {
             Retnq => return (None, Return),
             Jmp_rel8_64 | Jmp_rel32_64 => return (None, Jump(ins.near_branch_target())),
             Lea_r64_m if rip && dst.is_gpr64() => Address64(ins.ip_rel_memory_address()),
+            // LEA is low-word modular addition here. Reuse AddImmediate
+            // conservatively, forgetting flags instead of inventing a new ZF.
+            Lea_r32_m
+                if dst.is_gpr32()
+                    && ins.memory_base().is_gpr64()
+                    && ins.memory_index() == Register::None =>
+            {
+                AddImmediate(reg(ins.memory_base()), ins.memory_displacement64() as u32)
+            }
+            // Replace only the selected byte lane of the low word. A byte
+            // operation cannot justify a word-wide zero-flag observation.
+            Or_rm8_imm8 | Xor_rm8_imm8 | And_rm8_imm8 | Or_AL_imm8 | Xor_AL_imm8 | And_AL_imm8
+                if dst.is_gpr8() =>
+            {
+                let shift = if matches!(
+                    dst,
+                    Register::AH | Register::BH | Register::CH | Register::DH
+                ) {
+                    8
+                } else {
+                    0
+                };
+                let slot = reg(dst.full_register());
+                let mask = u32::from(ins.immediate8()) << shift;
+                let effect = match ins.code() {
+                    Or_rm8_imm8 | Or_AL_imm8 => OrImmediate(slot, mask),
+                    Xor_rm8_imm8 | Xor_AL_imm8 => XorImmediate(slot, mask),
+                    _ => AndImmediate(slot, mask | !(0xff << shift)),
+                };
+                return (Some(slot), effect);
+            }
             Test_rm8_imm8
                 if dst.is_gpr8()
                     && !matches!(

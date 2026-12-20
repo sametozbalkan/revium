@@ -98,6 +98,13 @@ fn predecessors(program: &Program) -> Option<Map<u64, Set<u64>>> {
 
 impl Program {
     pub(super) fn switch_rows(&self) -> Option<Vec<SourceRow>> {
+        self.case_rows(None)
+    }
+
+    pub(super) fn case_rows(
+        &self,
+        c_name: Option<&dyn Fn(Use) -> String>,
+    ) -> Option<Vec<SourceRow>> {
         if self.nodes.is_empty() {
             return None;
         }
@@ -224,6 +231,35 @@ impl Program {
         let input = input?;
 
         let mut rows = vec![];
+        if let Some(name) = c_name {
+            if let Some(site) = entry.marker {
+                rows.push(single(1, site, "// entry marker".into()));
+            }
+            rows.push(single(
+                1,
+                cases[0].head_source,
+                format!("switch ({}) {{", name(input)),
+            ));
+            for case in &cases {
+                rows.push(row(
+                    2,
+                    vec![
+                        case.head_source,
+                        case.head.end,
+                        case.assign.source,
+                        case.arm.end,
+                    ],
+                    format!("case {}u: return {}u;", case.selector, case.value),
+                ));
+            }
+            rows.push(row(
+                2,
+                vec![last.head.end, default_assign.source, default_arm.end],
+                format!("default: return {default_value}u;"),
+            ));
+            rows.push(single(1, default_arm.end, "}".into()));
+            return Some(rows);
+        }
         if let Some(span) = entry.marker {
             rows.push(single(0, span, "entry_marker()".into()));
         }

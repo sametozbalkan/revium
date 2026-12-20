@@ -249,6 +249,8 @@ impl Trace {
                 || s.source.len > 15
                 || matches!(s.raw, Op::ScaledAdd(_,_,scale,_) if !matches!(scale,1|2|4|8))
                 || matches!(s.raw, Op::IsZero(_))
+                || matches!(s.raw, Op::ShiftLeft(_, 32..) | Op::ShiftRight(_, 32..))
+                || matches!(s.raw, Op::Field32 {base,offset} if offset > 4092 || matches!(base.0, 4|5|16..))
                 || matches!(s.raw, Op::ResultBranch{word,..} if i==0 || self.steps[i-1].destination!=Some(word) || !matches!(self.steps[i-1].raw,Op::SubImmediate(..)))
                 || matches!(
                     s.raw,

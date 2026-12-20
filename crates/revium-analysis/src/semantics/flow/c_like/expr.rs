@@ -1,0 +1,65 @@
+use super::*;
+
+// Unsigned word operands make wraparound and logical right shift explicit.
+pub(super) fn render(
+    op: Op<Use>,
+    word: impl Fn(Use) -> String,
+    raw: impl Fn(Use) -> String,
+) -> String {
+    use Op::*;
+    match op {
+        Constant32(n) => format!("{n}u"),
+        Copy32(x) => word(x),
+        Add32(x, y) => format!("({} + {})", word(x), word(y)),
+        Sub32(x, y) => format!("({} - {})", word(x), word(y)),
+        Multiply32(x, y) => format!("({} * {})", word(x), word(y)),
+        And32(x, y) => format!("({} & {})", word(x), word(y)),
+        Or32(x, y) => format!("({} | {})", word(x), word(y)),
+        Xor32(x, y) => format!("({} ^ {})", word(x), word(y)),
+        AddImmediate(x, y) => format!("({} + {y}u)", word(x)),
+        SubImmediate(x, y) => format!("({} - {y}u)", word(x)),
+        Multiply(x, y) => format!("({} * {y}u)", word(x)),
+        AndImmediate(x, y) => format!("({} & {y:#x}u)", word(x)),
+        OrImmediate(x, y) => format!("({} | {y:#x}u)", word(x)),
+        XorImmediate(x, y) => format!("({} ^ {y:#x}u)", word(x)),
+        ShiftLeft(x, y) => format!("({} << {y}u)", word(x)),
+        ShiftRight(x, y) => format!("({} >> {y}u)", word(x)),
+        Neg32(x) => format!("(0u - {})", word(x)),
+        Not32(x) => format!("(~{})", word(x)),
+        ScaledAdd(x, y, k, d) => {
+            let rhs = if k == 1 {
+                word(y)
+            } else {
+                format!("{} * {k}u", word(y))
+            };
+            let offset = if d == 0 {
+                String::new()
+            } else {
+                format!(" + {d}u")
+            };
+            format!("({} + {rhs}{offset})", word(x))
+        }
+        EqualImmediate(x, y) => format!("({} == {y}u)", word(x)),
+        Equal32(x, y) => format!("({} == {})", word(x), word(y)),
+        Test32(x, y) if x == y => format!("({} == 0u)", word(x)),
+        Test32(x, y) => format!("(({} & {}) == 0u)", word(x), word(y)),
+        MaskedZero(x, m) => format!("(({} & {m:#x}u) == 0u)", word(x)),
+        IsZero(x) => format!("({} == 0u)", word(x)),
+        Address64(va) => format!("(uintptr_t){va:#x}ull"),
+        ReadLe32 { span, .. } => format!("read_le32({:#x}ull)", span.va),
+        Field32 { base, offset } => format!("read_le32({} + {offset:#x}u)", raw(base)),
+        Store32 { offset, source } => format!("store_le32(rsp{offset:+}, {})", word(source)),
+        Reload {
+            source,
+            base,
+            offset,
+            width,
+        } => format!(
+            "{}({}, {})",
+            width.operation(),
+            raw(source),
+            i64::from(offset) - i64::from(base)
+        ),
+        _ => unreachable!("only verified assignments have expressions"),
+    }
+}

@@ -38,6 +38,9 @@ pub(crate) enum Query {
         start: Option<u64>,
         #[arg(long)]
         ssa: bool,
+        /// C-like arithmetic with typed names and source-preserving simplification
+        #[arg(long,conflicts_with_all=["ssa","dependencies"])]
+        c_like: bool,
         /// List transitive producers of an instruction by link-time VA
         #[arg(long,value_parser=parse_number,conflicts_with="ssa")]
         dependencies: Option<u64>,
@@ -181,6 +184,7 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
         Query::Pseudocode {
             start,
             ssa,
+            c_like,
             dependencies,
         } => {
             use revium_analysis::semantics::Flow;
@@ -190,7 +194,13 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
                     writeln!(
                         out,
                         "{}    Blocks {}    {} / {} modeled",
-                        if ssa { "Cross-block SSA" } else { "Pseudocode" },
+                        if c_like {
+                            "C-like pseudocode"
+                        } else if ssa {
+                            "Cross-block SSA"
+                        } else {
+                            "Pseudocode"
+                        },
                         p.nodes.len(),
                         report.covered(),
                         report.graph.lines.len()
@@ -245,7 +255,8 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
                             )?;
                         }
                     } else {
-                        for row in p.rows(!ssa) {
+                        let rows = if c_like { p.c_like(pe)? } else { p.rows(!ssa) };
+                        for row in rows {
                             let sources = row
                                 .origins
                                 .iter()

@@ -258,6 +258,32 @@ fn explanations_agree_between_raw_worker_and_project_without_a_second_input() {
         }
     }
 }
+
+#[test]
+fn c_like_reopens_without_the_original_and_keeps_explicit_view_choices() {
+    for pe in [false, true] {
+        let temp = tempfile::tempdir().unwrap();
+        let file = temp.path().join("test");
+        let db = temp.path().join("test.revium");
+        fs::write(&file, support::preview::leaf(pe)).unwrap();
+        let output = ok(&[arg(&file), "pseudocode", "--c-like"]);
+        assert!(output.contains("uint32_t sub_") && output.contains("return (value3 + 9u);"));
+        rejected(&[arg(&file), "pseudocode", "--c-like", "--ssa"]);
+        rejected(&[
+            arg(&file),
+            "pseudocode",
+            "--c-like",
+            "--dependencies",
+            "0x2000",
+        ]);
+        import(&file, &db);
+        fs::remove_file(&file).unwrap();
+        assert_eq!(output, ok(&[arg(&db), "inspect", "pseudocode", "--c-like"]));
+        fs::write(&file, support::preview::arithmetic(pe, &[0x0f, 0x0b])).unwrap();
+        let partial = ok(&[arg(&file), "pseudocode", "--c-like"]);
+        assert!(partial.contains("Partial analysis") && !partial.contains("uint32_t sub_"));
+    }
+}
 #[test]
 fn joined_pseudocode_round_trips_on_both_formats_and_defers_unsafe_assumptions() {
     let dir = tempfile::tempdir().unwrap();

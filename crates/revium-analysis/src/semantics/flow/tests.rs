@@ -680,5 +680,7 @@ fn byte_test_does_not_guess_high_registers_or_reuse_clobbered_flags() -> Result<
     Ok(())
 }
 
+mod decompiler;
 mod depth;
 mod expansion;
+mod integrity;
