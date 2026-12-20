@@ -13,14 +13,14 @@
   <a href="docs/03-architecture.md">Architecture</a> ·
   <a href="ROADMAP.md">Roadmap</a> ·
   <a href="docs/20-r4.md">MCP and plugins</a> ·
-  <a href="docs/26-r410.md">R4.10 guide</a>
+  <a href="docs/27-r411.md">R4.11 guide</a>
 </p>
 
 Follow a string to the instruction that uses it, find its caller, and save what you learn. Revium reads owned x86-64 ELF64 and PE32+ files offline. The CLI and optional desktop share a Rust reader and a portable SQLite project. Neither requires an account, an external suite or a model provider.
 
-**R4.10 development checkout.** [Explore a stripped program](docs/26-r410.md), filter function starts by evidence and follow a call. When analysis stops, inspect the first unknown instruction and see which blocks remain readable. The experimental [component SDK](sdk/README.md) and [read-only MCP server](docs/20-r4.md) are optional.
+**R4.11 development checkout.** [Follow a value through two calls](docs/27-r411.md). Inspect the instructions that produced each input, then jump to the return. For a large caller, use `calls --local` to keep direct targets visible without expanding their bodies. The experimental [component SDK](sdk/README.md) and [read-only MCP server](docs/20-r4.md) are optional.
 
-![The workbench marks four modeled instructions and links each incomplete block to the listing.](docs/assets/r410-partial.png)
+![The Calls tab shows two verified direct calls on Windows x64 input with linked arguments and returns.](docs/assets/r411-relay.png)
 
 > [!IMPORTANT]
 > Use trusted local files you own or have permission to study. The reader runs in a separate process with time and I/O limits, but has no OS sandbox. Projects and backups contain the **entire input file**.
@@ -40,13 +40,14 @@ The example creates a 728-byte data fixture. It refuses to overwrite an existing
 ### Follow a call
 
 ```sh
-cargo run --locked --example make_fixture -- target/halves.elf --halves
-cargo run --locked --bin revium -- target/halves.elf pseudocode --c-like
-cargo run --locked --bin revium -- target/halves.elf import target/halves.revium
-cargo run --locked --features desktop --bin revium -- target/halves.revium workbench --c-like
+cargo run --locked --example make_fixture -- target/relay.elf --relay
+cargo run --locked --bin revium -- target/relay.elf calls
+cargo run --locked --bin revium -- target/relay.elf pseudocode --c-like
+cargo run --locked --bin revium -- target/relay.elf import target/relay.revium
+cargo run --locked --features desktop --bin revium -- target/relay.revium workbench --calls
 ```
 
-The helper reads the low 16 bits of its argument. Its caller rotates the result and adds a second input. Select the return expression to inspect its instructions. Press **F**, choose **direct calls**, then **Enter** to open the helper. The initial region remains available in **Recent**.
+Select the second call. The first leaf wrote the value it consumes at `0x2010`. Click that address to open the listing, or press **C** for both calls in one expression. **K** returns to Calls. The [R4.11 guide](docs/27-r411.md) also shows how to inspect a partially understood caller.
 
 The [whole-program measurements](docs/26-r410.md#whole-program-results) separate finding a function from understanding it. For example, Revium found all 142 reference starts in one stripped minigzip build. Just five of 32 sampled starts produced source-linked C-like output.
 
@@ -221,6 +222,9 @@ Add `--c-like` to `prepare` to share the simplified pseudocode. Review the new f
 | **R4.8 · Development** | [Linked C-like pseudocode, verified report reuse and compiler comparisons](docs/24-r48.md) |
 | **R4.9 · Development** | [Unsigned predicates, rotates, guarded arithmetic, static tables and independent compiler checks](docs/25-r49.md) |
 | **R4.10 · Development** | [Stripped ELF navigation, narrow loads, guarded loops and block coverage](docs/26-r410.md) |
+| **R4.11 · Development** | [Local function traversal, direct call chains and register evidence](docs/27-r411.md) |
+| **R4.12 · Planned** | [Instruction widths, pointers, stack and indexed memory](ROADMAP.md#r412--instructions-and-memory) |
+| **R4.13 · Planned** | [Decompiler readability, type inference and control flow](ROADMAP.md#r413--decompiler-quality) |
 | **R5 · Planned** | Packaged preview and host acceptance |
 | **R5.5 · Planned** | [Competitive benchmarking](ROADMAP.md#r55--competitive-benchmarking) of analysis accuracy, resource use and time to a verified answer, with and without AI assistance |
 | **R6–R7 · Longer term** | Additional architectures, wider semantic coverage, stable project formats, and a maintained SDK |

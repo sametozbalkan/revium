@@ -21,7 +21,7 @@ Each stage builds a usable capability and a falsifiable acceptance test. E0–E5
 | R4.8 · Decompiler and analysis quality | [Development checks complete](docs/24-r48.md) | C-like presentation, simplification, broader compiler controls, benchmarks, incremental work and desktop navigation | Compare raw SSA against simplified forms, measure held-out coverage, prove cold and incremental results agree |
 | R4.9 · Semantic coverage and validation | [Development checks complete](docs/25-r49.md) | Extend arithmetic, conditions and bounded reads, then test decompiler output on unseen programs | Preserve the R4.8 baseline, verify new results independently and explain remaining partial cases |
 | R4.10 · Analysis engine maturity | [Development checks complete](docs/26-r410.md) | Assess complete programs, improve native analysis and show coverage in the desktop | Compare with R4.9 on reproducible builds, retain verified results and define the subset ready for packaging |
-| R4.11 · Function and call analysis | In development | Work on one function and inspect bounded direct call chains | Preserve partial regions, verify argument, clobber and return evidence across calls |
+| R4.11 · Function and call analysis | [Development checks complete](docs/27-r411.md) | Work on one function and inspect bounded direct call chains | Preserve partial regions, verify argument, clobber and return evidence across calls |
 | R4.12 · Instructions and memory | Planned | Broaden word, pointer, stack, array and field coverage | Differential values and negative alias, width and lifetime controls |
 | R4.13 · Decompiler quality | Planned | Infer types and structure more branches and loops | Independently evaluate rendered paths and test source navigation |
 | R5 · Independent public preview | 7–12 weeks | Integrated desktop, packaged builds, recovery, accessible navigation and published coverage | E5. P10 plus all earlier gates, clean-machine trial and reviewed release controls |
@@ -129,6 +129,8 @@ Target the largest R4.10 gap. Of the 53 partial selections, 23 exhausted transit
 - Show source addresses, arguments, changed registers, return evidence and the continuation. Link them to a desktop call browser and keep the original selection reachable.
 - Prove a bounded sequence of direct register-only arithmetic leaves on ELF and PE. Reject recursion, ambiguous ownership, missing continuations and memory effects. Keep incomplete results explicit.
 - Check source-linked output independently on both ABIs. Repeat the 64 program selections, both compiler collections, desktop and client checks. Preserve known verified rows and report local work separately from complete output.
+
+**Development result.** The [R4.11 record](docs/27-r411.md) verifies 2–4 distinct direct leaves, preserves all 38 verified SSA and 32 printed rows, and independently checks the two-call fixture on both ABIs. The local walk reduces listing size in 14/64 selections. Whole-program linked output remains 11/64. The remaining targets are open.
 
 ### R4.12 — Instructions and memory
 

@@ -22,6 +22,8 @@ All thresholds are provisional engineering or pilot targets. No user study or co
 
 The [R4.10 study](26-r410.md) measures symbol-free discovery on two complete ELF images. Retain the original classified precision and report matches divided by all candidates alongside it. Record missing labels, budget fallback and unverified printed outcomes independently. Both images are now known controls.
 
+The [R4.11 study](27-r411.md) separates local navigation, verified register flow and printed correctness. Keep repeated observations distinct from unique addresses. Preserve both historical collection denominators when adding focused controls.
+
 For function and reference recovery, precision is correct reported items divided by all reported items. Recall is correct recovered items divided by all known eligible items. Report guessed, ambiguous and unscored items as separate counts. Freeze eligibility before evaluation. A result of 98 correct items among 100 proposed with 200 expected yields 98% precision and 49% recall. A narrow correct subset is not evidence of broad coverage.
 
 The [R3 result](19-r3-gate.md) records the exact E3 subset, denominators, independent arithmetic controls and unsupported cases. The two formats share a calculation and the compiler controls share a source formula. They do not represent independent project families.

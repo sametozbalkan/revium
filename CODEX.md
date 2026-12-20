@@ -37,9 +37,11 @@ For R4.9 and later semantic changes, keep the two [compiler collections](docs/25
 
 For R4.10 and later work, replay the [whole-program protocol](evaluation/r410/README.md) after discovery, traversal, semantics or presentation changes. Keep the first held-out observations unchanged. Use fresh paths for repeats and separately count uncertain starts, incomplete listings, locally modeled effects, printed rows and verified values. Bump the in-memory analysis version on regional contract changes. Check both explicit and structured output before claiming a rendering improvement.
 
+For call analysis, follow the [R4.11 checks](evaluation/r411/README.md). Keep separately named copies of matched release CLIs outside mutable build outputs and compare their hashes before combining observations. Distinguish nearby writes and reads from proven flow. A narrower listing must never count as increased semantic coverage.
+
 ## Agent collaboration
 
-Codex owns shared interfaces, design decisions, integration and final verification. For R4.9 and R4.10 the user chose Helium High and Sol High in parallel with a short Sol XHigh review when needed. Keep usage proportional to independent tasks and available quotas. Prefer short, scoped briefs and reuse existing context when appropriate.
+Codex owns shared interfaces, design decisions, integration and final verification. For R4.9 through R4.11 the user chose Helium High and Sol High in parallel with a short Sol XHigh review when needed. Keep usage proportional to independent tasks and available quotas. Prefer short, scoped briefs and reuse existing context when appropriate.
 
 | Role | Default assignment | Boundary |
 |---|---|---|

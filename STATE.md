@@ -2,11 +2,11 @@
 
 **Last updated — 21 December 2026, Europe/Istanbul.**
 **Implementation authorized on 13 December 2026 following R0.**
-**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.10 published. The external SDK author trial is pending. R5 has not started.**
+**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.10 published. R4.11 development checks complete locally. The external SDK author trial is pending. R5 has not started.**
 
 ## Current mandate
 
-The objective is an independent, general-purpose reverse engineering platform. The [roadmap](ROADMAP.md) puts native structural analysis, an interactive workbench and a verified semantic subset before the public preview. The original 38–67 focused developer-week estimate predates R4.5 through R4.10. No delivery date is committed.
+The objective is an independent, general-purpose reverse engineering platform. The [roadmap](ROADMAP.md) puts native structural analysis, an interactive workbench and a verified semantic subset before the public preview. The original 38–67 focused developer-week estimate predates R4.5 through R4.13. No delivery date is committed.
 
 | Decision | Status |
 |---|---|
@@ -22,7 +22,7 @@ The objective is an independent, general-purpose reverse engineering platform. T
 - [README.md](README.md) indexes the architecture, workbench, analysis, security, extensions, evaluation, stewardship and research documents. [CODEX.md](CODEX.md) records the authorized team workflow.
 - Prior research inspected selected files from nine public repositories. [Source findings](docs/10-source-review.md) retain pinned links. [Fifteen public issue reports](docs/11-user-needs.md) informed acceptance scenarios. That initial review did not benchmark third-party programs or reproduce reported defects.
 - The [case catalog](docs/09-review-cases.md) defines ten P cases for the platform and ten C cases for comparison. P01–P03 passed on both available development hosts. [E0–E5](docs/07-evaluation.md) define the acceptance gates. A cross-host backup trial passed. No user study has run.
-- Codex owns architecture, critical implementation and integration. For R4.9 and R4.10 the user chose Helium High and Sol High with a short Sol XHigh review if needed. See [CODEX.md](CODEX.md) for scope and limits.
+- Codex owns architecture, critical implementation and integration. For R4.9 through R4.11 the user chose Helium High and Sol High with a short Sol XHigh review if needed. See [CODEX.md](CODEX.md) for scope and limits.
 
 ## R1 handoff
 
@@ -120,6 +120,14 @@ The [R4.10 record](docs/26-r410.md) covers the eight approved phases. On 21 Dece
 - On R4.8 and R4.9 controls respectively, verified SSA rows were 24/24 and 14/24. Printed matches were 20/24 and 12/24. Ten rows stayed partial, six additional printed cases remained unscored and no checked case disagreed. Preserve the first held-out run. Use fresh independent families for R5.5.
 - Windows and Ubuntu/WSL2 each passed 194 debug all-feature tests, 158 default release tests and the separate reuse measurement. Eighteen Python tests passed. Both desktops rendered. Ten projects replayed on both hosts. Node and Python each checked 180 records over 62 pages on Windows with both example providers.
 
-**Next decision.** Consider a bounded engine and decompiler increment before R5. Of 53 partial selections, 23 reached the call expansion budget and nine required a single direct arithmetic leaf. If proceeding directly to R5, define the preview matrix and rehearse a clean installation on a supported host.
+## R4.11 handoff
+
+On 21 December 2026 the user approved R4.11–R4.13 before R5 and authorized implementation through R4.11. Work remains local on `codex/r4.11` based on published R4.10 at `6f562bd`. The [roadmap](ROADMAP.md#r411--function-and-call-analysis) is in `b565d17`, the engine in `dd923da` and the CLI and desktop in `065e570`. No R4.11 publication was requested.
+
+Sol High implemented ordered call chains. Two Helium High tasks contributed the call browser and printed checker. Codex integrated them with local traversal, ABI hints, register observations, source verification, desktop navigation and [matched checks](evaluation/r411/README.md). The [report](docs/27-r411.md) records a fixed release binary after replacing a preliminary measurement with a different digest.
+
+Both hosts passed 206 all-feature and 166 default release tests plus the selected timing check. Twelve projects replayed on each. Each Windows MCP client verified 244 records over 84 pages. The two-call fixture matched 1,162 input pairs per ABI. All 38 SSA and 32 printed compiler rows survived. Local listings shrank on 14/64 selections. Full linked projections stayed at 11/64. Keep the targets of 39/64 linked and 46/48 SSA visible as goals for the combined increments.
+
+**Next task when authorized.** Start R4.12 by classifying the first unsupported memory and register operations on the existing selections. Freeze width and alias controls before extending the lifter. R4.12, R4.13 and R5 remain unstarted.
 
 Reassess R5 scope, effort and the advertised host matrix before packaging. Keep the [external author trial](sdk/README.md#external-author-trial) open until an independent developer participates with user authorization. Compare component worker costs separately from desktop reuse. Production isolation, live permission controls, accessibility, clean installs, macOS arm64 and broader user evaluation remain open. Preserve the optional comparison track.
