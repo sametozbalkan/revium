@@ -21,6 +21,9 @@ pub enum Command {
         destination: PathBuf,
         #[arg(long,value_parser=super::parse_number)]
         start: Option<u64>,
+        /// Include C-like pseudocode in this projection instead of the default rendering
+        #[arg(long)]
+        c_like: bool,
         /// Reviewed manifest. Repeat to enable more providers for this projection only.
         #[arg(long)]
         provider: Vec<PathBuf>,
@@ -56,6 +59,7 @@ pub fn run(path: &Path, command: Command, stats: bool, out: &mut impl Write) -> 
     match command {
         Command::Prepare {
             destination,
+            c_like,
             start,
             provider,
         } => {
@@ -74,7 +78,16 @@ pub fn run(path: &Path, command: Command, stats: bool, out: &mut impl Write) -> 
             )?;
             let report: Report = serde_json::from_slice(&raw)?;
             report.verify_sources(&snapshot.bytes)?;
-            let mut view = View::project(&report, snapshot.id, revision);
+            let mut view = if c_like {
+                View::project_c_like(
+                    &report,
+                    snapshot.id,
+                    revision,
+                    snapshot.bytes.starts_with(b"MZ"),
+                )?
+            } else {
+                View::project(&report, snapshot.id, revision)
+            };
             for manifest in provider {
                 plugin::Provider::load(&manifest)?.apply(&mut view)?;
             }

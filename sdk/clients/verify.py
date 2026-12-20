@@ -61,7 +61,22 @@ async def verify(exe, path):
                 assert set(r["parents"]) <= {p["id"] for p in rows}
             await query("list_references", dict(scope, entity=rows[0]["id"], direction="out"))
             for mode in ("instruction", "pseudocode"):
-                await query("get_listing", dict(scope, representation=mode))
+                expected = [row for row in rows if row["kind"] == mode]
+                args = dict(scope, representation=mode, limit=7)
+                if mode == "pseudocode" and not expected:
+                    assert await query("get_listing", args) == {"error": "UNSUPPORTED"}
+                    continue
+                listing, cli_args = [], args.copy()
+                while True:
+                    page, cursor = await query("get_listing", args, cli_args)
+                    listing.extend(page["records"])
+                    assert len(listing) <= len(expected)
+                    if not cursor:
+                        break
+                    assert page["records"]
+                    args["cursor"] = page["next_cursor"]
+                    cli_args["cursor"] = cursor
+                assert listing == expected
             for args in [dict(scope, fact="absent"), dict(scope, snapshot="other", fact=rows[0]["id"])]:
                 assert await query("get_evidence", args) == {"error": "OUT_OF_SCOPE"}
             print(json.dumps(dict(client="python", protocol=version, pages=pages, records=len(rows), view=view)))

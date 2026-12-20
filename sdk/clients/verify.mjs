@@ -56,9 +56,20 @@ try {
     for (const representation of ['instruction','pseudocode']) {
         const expected = rows.filter(r => r.kind === representation);
         const partial = representation === 'pseudocode' && expected.length === 0;
-        const result = await call('get_listing',{...scope,representation},partial);
-        if (partial) assert.equal(result, 'UNSUPPORTED');
-        else assert.deepEqual(result.records,expected);
+        const args = {...scope, representation, limit:7};
+        if (partial) {
+            assert.equal(await call('get_listing', args, true), 'UNSUPPORTED');
+            continue;
+        }
+        const listing = [];
+        do {
+            const page = await call('get_listing',args);
+            listing.push(...page.records);
+            args.cursor = page.next_cursor;
+            assert.ok(!args.cursor || page.records.length > 0);
+            assert.ok(listing.length <= expected.length);
+        } while (args.cursor);
+        assert.deepEqual(listing,expected);
     }
     assert.equal(await call('get_evidence',{...scope,fact:'unavailable'},true),'OUT_OF_SCOPE');
     assert.equal(await call('list_entities',{...scope,view:'other'},true),'OUT_OF_SCOPE');

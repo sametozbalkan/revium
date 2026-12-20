@@ -77,6 +77,29 @@ impl View {
         groups
     }
     pub fn project(report: &Report, snapshot: String, revision: i64) -> Self {
+        Self::project_rows(report, snapshot, revision, None)
+    }
+
+    /// Choose a C-like rendering at preparation time. The grant still covers
+    /// only a single immutable projection and never triggers analysis.
+    pub fn project_c_like(
+        report: &Report,
+        snapshot: String,
+        revision: i64,
+        pe: bool,
+    ) -> Result<Self> {
+        let rows = match &report.flow {
+            Flow::Ready(p) => Some(p.c_like(pe)?),
+            Flow::Partial(_) => None,
+        };
+        Ok(Self::project_rows(report, snapshot, revision, rows))
+    }
+    fn project_rows(
+        report: &Report,
+        snapshot: String,
+        revision: i64,
+        rows: Option<Vec<revium_analysis::semantics::SourceRow>>,
+    ) -> Self {
         let graph = &report.graph;
         let mut records = vec![];
         for (&va, line) in &graph.lines {
@@ -157,19 +180,28 @@ impl View {
         }
         let status = match &report.flow {
             Flow::Ready(p) => {
-                for (i, row) in p.rows(true).into_iter().enumerate() {
+                let c_like = rows.is_some();
+                for (i, row) in rows.unwrap_or_else(|| p.rows(true)).into_iter().enumerate() {
                     records.push(native(
                         format!("expr:{i}"),
                         "pseudocode",
-                        row.text,
+                        if c_like {
+                            format!("{}{}", "    ".repeat(row.depth), row.text)
+                        } else {
+                            row.text
+                        },
                         row.origins[0].va,
                         row.origins.iter().map(|s| instruction(s.va)).collect(),
                     ));
                 }
-                if let Some(kind) = p.loop_kind() {
-                    format!("{}, termination unknown", kind.to_ascii_lowercase())
+                let status = p.loop_kind().map_or_else(
+                    || "closed region".to_string(),
+                    |kind| format!("{}, termination unknown", kind.to_ascii_lowercase()),
+                );
+                if c_like {
+                    format!("{status}, C-like pseudocode (inferred)")
                 } else {
-                    "closed region".into()
+                    status
                 }
             }
             Flow::Partial(reason) => format!("partial: {reason}"),

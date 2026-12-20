@@ -230,3 +230,42 @@ fn enforce_batch_and_capability_limits() {
         }
     }
 }
+
+#[test]
+fn simplified_view_has_its_own_grant_and_preserves_each_parent() {
+    for pe in [false, true] {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let bytes = support::preview::leaf(pe);
+        fs::write(root.join("leaf"), &bytes).unwrap();
+        run(root, &["leaf", "import", "leaf.revium"], true);
+        run(root, &["leaf.revium", "prepare", "standard"], true);
+        run(
+            root,
+            &["leaf.revium", "prepare", "simplified", "--c-like"],
+            true,
+        );
+        let baseline = fs::read(root.join("standard")).unwrap();
+        let revised = fs::read(root.join("simplified")).unwrap();
+        assert!(revium_view::Session::open(&revised, &digest(&baseline), 30).is_err());
+        let view = View::decode(&revised).unwrap();
+        assert!(view.coverage.contains("C-like"));
+        let product = view
+            .records
+            .iter()
+            .find(|r| r.kind == "pseudocode" && r.text.contains("^ 0x55u"))
+            .unwrap();
+        let base = u64::from_str_radix(&view.root[2..], 16).unwrap();
+        assert_eq!(
+            product.parents,
+            [12, 15, 17].map(|n| format!("insn:{:x}", base + n))
+        );
+        for parent in &product.parents {
+            assert!(
+                view.records
+                    .iter()
+                    .any(|r| r.id == *parent && r.span.is_some())
+            );
+        }
+    }
+}
