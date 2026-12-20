@@ -35,9 +35,11 @@ For changes to simplification or regional reuse, keep the [R4.8 corpus](evaluati
 
 For R4.9 and later semantic changes, keep the two [compiler collections](docs/25-r49.md#compiler-evidence) separate. Preserve both sets of source formulas and vectors. Use the [extended runner](evaluation/r49/README.md) with matched executables and unique labels. Changes to the scorer require remeasuring both versions. Report SSA and printed checks independently, including unscored and partial rows.
 
+For R4.10 and later work, replay the [whole-program protocol](evaluation/r410/README.md) after discovery, traversal, semantics or presentation changes. Keep the first held-out observations unchanged. Use fresh paths for repeats and separately count uncertain starts, incomplete listings, locally modeled effects, printed rows and verified values. Bump the in-memory analysis version on regional contract changes. Check both explicit and structured output before claiming a rendering improvement.
+
 ## Agent collaboration
 
-Codex owns shared interfaces, design decisions, integration and final verification. For R4.9 the user chose Helium High and Sol High in parallel with a short Sol XHigh review when needed. Keep usage proportional to independent tasks and available quotas. Prefer short, scoped briefs and reuse existing context when appropriate.
+Codex owns shared interfaces, design decisions, integration and final verification. For R4.9 and R4.10 the user chose Helium High and Sol High in parallel with a short Sol XHigh review when needed. Keep usage proportional to independent tasks and available quotas. Prefer short, scoped briefs and reuse existing context when appropriate.
 
 | Role | Default assignment | Boundary |
 |---|---|---|

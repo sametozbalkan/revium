@@ -2,7 +2,7 @@
 
 **Design baseline — 13 December 2026. Implementation authorized after R0.** This is a plan for one developer assisted by agents. The critical path is independent program comprehension on a single input. A version comparison, external analyzer or model must never be a prerequisite.
 
-**R1 status.** The user deferred macOS arm64 testing because no Mac is available. R0 and R1 are complete for the available development hosts. The original three-host target remains open for macOS. [R1 evidence and limits](docs/15-r1.md) record the distinction. The local [R2 implementation](docs/16-r2.md) exercises E2 and P04–P06 on two synthetic examples, with an additional GCC comparison before and after stripping private symbols. Larger independent programs and interactive user evaluation remain open.
+**R1 status.** The user deferred macOS arm64 testing because no Mac is available. R0 and R1 are complete for the available development hosts. The original three-host target remains open for macOS. [R1 evidence and limits](docs/15-r1.md) record the distinction. The local [R2 implementation](docs/16-r2.md) exercises E2 and P04–P06 on two synthetic examples, with an additional GCC comparison before and after stripping private symbols. [R4.10](docs/26-r410.md) adds two independent whole-program builds. Interactive user evaluation remains open.
 
 ## Product milestones
 
@@ -20,7 +20,7 @@ Each stage builds a usable capability and a falsifiable acceptance test. E0–E5
 | R4.7 · Analysis engine depth | Additional engine checkpoint | Direct leaf calls, nested loops and multiple latches, invariant stack reads, word semantics, switch cases, signature and field hints, desktop data dependencies | Verify value flow on ELF and PE, reject uncertain inputs, replay CLI and desktop links, retain MCP citations |
 | R4.8 · Decompiler and analysis quality | [Development checks complete](docs/24-r48.md) | C-like presentation, simplification, broader compiler controls, benchmarks, incremental work and desktop navigation | Compare raw SSA against simplified forms, measure held-out coverage, prove cold and incremental results agree |
 | R4.9 · Semantic coverage and validation | [Development checks complete](docs/25-r49.md) | Extend arithmetic, conditions and bounded reads, then test decompiler output on unseen programs | Preserve the R4.8 baseline, verify new results independently and explain remaining partial cases |
-| R4.10 · Analysis engine maturity | Planned before R5 | Assess complete programs, improve native analysis and show coverage in the desktop | Compare with R4.9 on reproducible builds, retain verified results and define the subset ready for packaging |
+| R4.10 · Analysis engine maturity | [Development checks complete](docs/26-r410.md) | Assess complete programs, improve native analysis and show coverage in the desktop | Compare with R4.9 on reproducible builds, retain verified results and define the subset ready for packaging |
 | R5 · Independent public preview | 7–12 weeks | Integrated desktop, packaged builds, recovery, accessible navigation and published coverage | E5. P10 plus all earlier gates, clean-machine trial and reviewed release controls |
 | R5.5 · Competitive benchmarking | Planned after R5 | Compare the packaged preview with established tools on matched analyst tasks | Reproducible results by task, independently checked claims and a ranked list of gaps for R6 |
 | R6 · Broaden the engine | Re-estimate after R5.5 | More semantic coverage, AArch64, Mach-O, richer debug and type information, additional providers | One new axis at a time with its own declared coverage, owner, corpus and regressions |
@@ -104,7 +104,7 @@ The [R4.7 record](docs/23-r47.md) closes this checkpoint on bounded development 
 
 ### R4.10 — Analysis engine maturity
 
-**Planned.** Measure how much of a complete program an analyst can navigate and explain. Keep the [R4.8 and R4.9 collections](docs/25-r49.md#compiler-evidence) as known regressions. The [six remaining functions](docs/25-r49.md#remaining-partial-results) suggest where to investigate first. Use the frequency and impact of those gaps in independent programs to prioritize engine work.
+**Development checks complete.** The [R4.10 record](docs/26-r410.md) covers all eight phases. Stripped ELF discovery matched 510/695 Lua starts and 142/142 minigzip starts. Just 11 of 64 sampled starts produced linked pseudocode. All prior verified compiler rows survived. Independent checks added two SSA matches and four printed matches.
 
 | Phase | Focus | Evidence to collect |
 | --- | --- | --- |
@@ -117,9 +117,7 @@ The [R4.7 record](docs/23-r47.md) closes this checkpoint on bounded development 
 | 7 | Desktop navigation and coverage | Search for a function, follow a call, inspect the first unsupported instruction and return to the original selection. Show which parts of the selected region are modeled and why analysis stopped. |
 | 8 | Regression and integration checks | Replay CLI, saved projects, desktop, MCP clients and plugin examples on available hosts. Repeat the offline workflow with optional features disabled. Record untested hosts separately. |
 
-**Decision before R5.** Report function discovery precision and recall where reference boundaries are reliable, modeled instructions per decoded instruction, and functions with source-linked pseudocode per attempted function. Keep incorrect, partial and unscored outcomes visible. Record the first held-out run separately from later tuning.
-
-Preserve previously verified results and demonstrate an independently checked improvement on a complete-program task. Exclude any known incorrect interpretation from the supported subset. Document remaining gaps and move broader coverage work alongside R5 packaging. The [preview acceptance checks](docs/07-evaluation.md) still apply.
+**Decision before R5.** Package the offline navigation workflow and clearly bounded analysis subset. Keep partial results visible. Track wider loads, indirect control flow, additional calling patterns, larger catalogs and the five remaining compiler functions alongside packaging. Retain both [programs and regression checks](evaluation/r410/README.md). Reserve new families for R5.5. The [preview acceptance checks](docs/07-evaluation.md) remain open.
 
 ### R5 — Package the validated subset
 

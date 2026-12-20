@@ -13,14 +13,14 @@
   <a href="docs/03-architecture.md">Architecture</a> ·
   <a href="ROADMAP.md">Roadmap</a> ·
   <a href="docs/20-r4.md">MCP and plugins</a> ·
-  <a href="docs/25-r49.md">R4.9 guide</a>
+  <a href="docs/26-r410.md">R4.10 guide</a>
 </p>
 
 Follow a string to the instruction that uses it, find its caller, and save what you learn. Revium reads owned x86-64 ELF64 and PE32+ files offline. The CLI and optional desktop share a Rust reader and a portable SQLite project. Neither requires an account, an external suite or a model provider.
 
-**R4.9 development checkout.** [Follow a conditional value](docs/25-r49.md) from the comparison to the return. Inspect a bounded table read, compare simplified expressions with the original SSA or jump to the first instruction the engine could not model. The experimental [component SDK](sdk/README.md) and [read-only MCP server](docs/20-r4.md) are optional.
+**R4.10 development checkout.** [Explore a stripped program](docs/26-r410.md), filter function starts by evidence and follow a call. When analysis stops, inspect the first unknown instruction and see which blocks remain readable. The experimental [component SDK](sdk/README.md) and [read-only MCP server](docs/20-r4.md) are optional.
 
-![A comparison selects the smaller unsigned word before a variable-count rotate.](docs/assets/r49-blend.png)
+![The workbench marks four modeled instructions and links each incomplete block to the listing.](docs/assets/r410-partial.png)
 
 > [!IMPORTANT]
 > Use trusted local files you own or have permission to study. The reader runs in a separate process with time and I/O limits, but has no OS sandbox. Projects and backups contain the **entire input file**.
@@ -36,6 +36,19 @@ cargo run --locked --bin revium -- target/player.elf info
 ```
 
 The example creates a 728-byte data fixture. It refuses to overwrite an existing file, so skip the generation step when repeating the walkthrough.
+
+### Follow a call
+
+```sh
+cargo run --locked --example make_fixture -- target/halves.elf --halves
+cargo run --locked --bin revium -- target/halves.elf pseudocode --c-like
+cargo run --locked --bin revium -- target/halves.elf import target/halves.revium
+cargo run --locked --features desktop --bin revium -- target/halves.revium workbench --c-like
+```
+
+The helper reads the low 16 bits of its argument. Its caller rotates the result and adds a second input. Select the return expression to inspect its instructions. Press **F**, choose **direct calls**, then **Enter** to open the helper. The initial region remains available in **Recent**.
+
+The [whole-program measurements](docs/26-r410.md#whole-program-results) separate finding a function from understanding it. For example, Revium found all 142 reference starts in one stripped minigzip build. Just five of 32 sampled starts produced source-linked C-like output.
 
 ### Follow a conditional value
 
@@ -207,7 +220,7 @@ Add `--c-like` to `prepare` to share the simplified pseudocode. Review the new f
 | **R4.7 · Local development** | [Direct leaf calls, nested loops, switch recognition, field hints and data flow](docs/23-r47.md) |
 | **R4.8 · Development** | [Linked C-like pseudocode, verified report reuse and compiler comparisons](docs/24-r48.md) |
 | **R4.9 · Development** | [Unsigned predicates, rotates, guarded arithmetic, static tables and independent compiler checks](docs/25-r49.md) |
-| **R4.10 · Planned** | [Analysis engine maturity](ROADMAP.md#r410--analysis-engine-maturity) across complete programs, with function discovery, decompiler checks and desktop coverage |
+| **R4.10 · Development** | [Stripped ELF navigation, narrow loads, guarded loops and block coverage](docs/26-r410.md) |
 | **R5 · Planned** | Packaged preview and host acceptance |
 | **R5.5 · Planned** | [Competitive benchmarking](ROADMAP.md#r55--competitive-benchmarking) of analysis accuracy, resource use and time to a verified answer, with and without AI assistance |
 | **R6–R7 · Longer term** | Additional architectures, wider semantic coverage, stable project formats, and a maintained SDK |
