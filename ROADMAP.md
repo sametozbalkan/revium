@@ -22,7 +22,7 @@ Each stage builds a usable capability and a falsifiable acceptance test. E0–E5
 | R4.9 · Semantic coverage and validation | [Development checks complete](docs/25-r49.md) | Extend arithmetic, conditions and bounded reads, then test decompiler output on unseen programs | Preserve the R4.8 baseline, verify new results independently and explain remaining partial cases |
 | R4.10 · Analysis engine maturity | [Development checks complete](docs/26-r410.md) | Assess complete programs, improve native analysis and show coverage in the desktop | Compare with R4.9 on reproducible builds, retain verified results and define the subset ready for packaging |
 | R4.11 · Function and call analysis | [Development checks complete](docs/27-r411.md) | Work on one function and inspect bounded direct call chains | Preserve partial regions, verify argument, clobber and return evidence across calls |
-| R4.12 · Instructions and memory | Planned | Broaden word, pointer, stack, array and field coverage | Differential values and negative alias, width and lifetime controls |
+| R4.12 · Instructions and memory | [Development checks complete](docs/28-r412.md) | Broaden word, pointer, stack, array and field coverage | Differential values and negative alias, width and lifetime controls |
 | R4.13 · Decompiler quality | Planned | Infer types and structure more branches and loops | Independently evaluate rendered paths and test source navigation |
 | R5 · Independent public preview | 7–12 weeks | Integrated desktop, packaged builds, recovery, accessible navigation and published coverage | E5. P10 plus all earlier gates, clean-machine trial and reviewed release controls |
 | R5.5 · Competitive benchmarking | Planned after R5 | Compare the packaged preview with established tools on matched analyst tasks | Reproducible results by task, independently checked claims and a ranked list of gaps for R6 |
@@ -135,6 +135,8 @@ Target the largest R4.10 gap. Of the 53 partial selections, 23 exhausted transit
 ### R4.12 — Instructions and memory
 
 Prioritize common unsupported loads and stores using R4.11 observations. Test partial register writes, signed and unsigned extensions, flags, stack lifetime and overlapping accesses. Add bounded pointer arithmetic and indexed array reads only where the extent and source are proven. Keep inferred field layouts editable and distinct from analyst decisions. Reject ambiguous aliases and widths.
+
+**Development result.** The [R4.12 record](docs/28-r412.md) covers signed loads, low register writes, bounded indexed word reads and disjoint field copies. CLI and desktop distinguish decoded accesses from verified flow. The matched controls reached 42/48 SSA, 34/48 printed with the historical checker and 36/48 with independent table checks. Linked projections reached 12/64. Register saves and 64-bit pointer effects still limit complete analysis.
 
 ### R4.13 — Decompiler quality
 

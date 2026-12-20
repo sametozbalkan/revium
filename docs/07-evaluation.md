@@ -24,6 +24,8 @@ The [R4.10 study](26-r410.md) measures symbol-free discovery on two complete ELF
 
 The [R4.11 study](27-r411.md) separates local navigation, verified register flow and printed correctness. Keep repeated observations distinct from unique addresses. Preserve both historical collection denominators when adding focused controls.
 
+The [R4.12 study](28-r412.md) compares each previously modeled local address and every verified compiler row. Separate decoded access observations, modeled instructions, linked projections and expression checks. Record the fixed printed grammar score before including any additional rows verified by the [independent table checker](../evaluation/r412/check_tables.py).
+
 For function and reference recovery, precision is correct reported items divided by all reported items. Recall is correct recovered items divided by all known eligible items. Report guessed, ambiguous and unscored items as separate counts. Freeze eligibility before evaluation. A result of 98 correct items among 100 proposed with 200 expected yields 98% precision and 49% recall. A narrow correct subset is not evidence of broad coverage.
 
 The [R3 result](19-r3-gate.md) records the exact E3 subset, denominators, independent arithmetic controls and unsupported cases. The two formats share a calculation and the compiler controls share a source formula. They do not represent independent project families.

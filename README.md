@@ -13,14 +13,14 @@
   <a href="docs/03-architecture.md">Architecture</a> ·
   <a href="ROADMAP.md">Roadmap</a> ·
   <a href="docs/20-r4.md">MCP and plugins</a> ·
-  <a href="docs/27-r411.md">R4.11 guide</a>
+  <a href="docs/28-r412.md">R4.12 guide</a>
 </p>
 
 Follow a string to the instruction that uses it, find its caller, and save what you learn. Revium reads owned x86-64 ELF64 and PE32+ files offline. The CLI and optional desktop share a Rust reader and a portable SQLite project. Neither requires an account, an external suite or a model provider.
 
-**R4.11 development checkout.** [Follow a value through two calls](docs/27-r411.md). Inspect the instructions that produced each input, then jump to the return. For a large caller, use `calls --local` to keep direct targets visible without expanding their bodies. The experimental [component SDK](sdk/README.md) and [read-only MCP server](docs/20-r4.md) are optional.
+**R4.12 development checkout.** [Inspect memory reads and writes](docs/28-r412.md). Follow a table access to its bytes, compare signed and unsigned loads, and record your interpretation beside the engine’s observations. The experimental [component SDK](sdk/README.md) and [read-only MCP server](docs/20-r4.md) are optional.
 
-![The Calls tab shows two verified direct calls on Windows x64 input with linked arguments and returns.](docs/assets/r411-relay.png)
+![Memory shows indexed reads, their instruction addresses and the checked 64-byte table.](docs/assets/r412-memory.png)
 
 > [!IMPORTANT]
 > Use trusted local files you own or have permission to study. The reader runs in a separate process with time and I/O limits, but has no OS sandbox. Projects and backups contain the **entire input file**.
@@ -36,6 +36,17 @@ cargo run --locked --bin revium -- target/player.elf info
 ```
 
 The example creates a 728-byte data fixture. It refuses to overwrite an existing file, so skip the generation step when repeating the walkthrough.
+
+### Inspect memory
+
+```sh
+cargo run --locked --example make_fixture -- target/lanes.exe --lanes-pe
+cargo run --locked --bin revium -- target/lanes.exe memory --local
+cargo run --locked --bin revium -- target/lanes.exe import target/lanes.revium
+cargo run --locked --features desktop --bin revium -- target/lanes.revium workbench --memory
+```
+
+The file is a passive test input. Press **M** to switch between Memory and Listing. Compare the halfword reads at offsets 2 and 4. One zero-extends the value and the other preserves its sign. Select a row and save a field annotation in Evidence. For an example with a file-backed array, see the [table walkthrough](docs/28-r412.md#try-a-fixed-table).
 
 ### Follow a call
 
@@ -223,7 +234,7 @@ Add `--c-like` to `prepare` to share the simplified pseudocode. Review the new f
 | **R4.9 · Development** | [Unsigned predicates, rotates, guarded arithmetic, static tables and independent compiler checks](docs/25-r49.md) |
 | **R4.10 · Development** | [Stripped ELF navigation, narrow loads, guarded loops and block coverage](docs/26-r410.md) |
 | **R4.11 · Development** | [Local function traversal, direct call chains and register evidence](docs/27-r411.md) |
-| **R4.12 · Planned** | [Instruction widths, pointers, stack and indexed memory](ROADMAP.md#r412--instructions-and-memory) |
+| **R4.12 · Development** | [Register widths, indexed tables, field copies and memory evidence](docs/28-r412.md) |
 | **R4.13 · Planned** | [Decompiler readability, type inference and control flow](ROADMAP.md#r413--decompiler-quality) |
 | **R5 · Planned** | Packaged preview and host acceptance |
 | **R5.5 · Planned** | [Competitive benchmarking](ROADMAP.md#r55--competitive-benchmarking) of analysis accuracy, resource use and time to a verified answer, with and without AI assistance |

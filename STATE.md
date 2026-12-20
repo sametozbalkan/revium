@@ -2,7 +2,7 @@
 
 **Last updated — 21 December 2026, Europe/Istanbul.**
 **Implementation authorized on 13 December 2026 following R0.**
-**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.11 published. The external SDK author trial is pending. R5 has not started.**
+**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.11 published. R4.12 development checks complete locally. The external SDK author trial is pending. R5 has not started.**
 
 ## Current mandate
 
@@ -22,7 +22,7 @@ The objective is an independent, general-purpose reverse engineering platform. T
 - [README.md](README.md) indexes the architecture, workbench, analysis, security, extensions, evaluation, stewardship and research documents. [CODEX.md](CODEX.md) records the authorized team workflow.
 - Prior research inspected selected files from nine public repositories. [Source findings](docs/10-source-review.md) retain pinned links. [Fifteen public issue reports](docs/11-user-needs.md) informed acceptance scenarios. That initial review did not benchmark third-party programs or reproduce reported defects.
 - The [case catalog](docs/09-review-cases.md) defines ten P cases for the platform and ten C cases for comparison. P01–P03 passed on both available development hosts. [E0–E5](docs/07-evaluation.md) define the acceptance gates. A cross-host backup trial passed. No user study has run.
-- Codex owns architecture, critical implementation and integration. For R4.9 through R4.11 the user chose Helium High and Sol High with a short Sol XHigh review if needed. See [CODEX.md](CODEX.md) for scope and limits.
+- Codex owns architecture, critical implementation and integration. For R4.9 through R4.12 the user chose Helium High and Sol High with a short Sol XHigh review if needed. See [CODEX.md](CODEX.md) for scope and limits.
 
 ## R1 handoff
 
@@ -128,6 +128,14 @@ Sol High implemented ordered call chains. Two Helium High tasks contributed the 
 
 Both hosts passed 206 all-feature and 166 default release tests plus the selected timing check. Twelve projects replayed on each. Each Windows MCP client verified 244 records over 84 pages. The two-call fixture matched 1,162 input pairs per ABI. All 38 SSA and 32 printed compiler rows survived. Local listings shrank on 14/64 selections. Full linked projections stayed at 11/64. Keep the targets of 39/64 linked and 46/48 SSA visible as goals for the combined increments.
 
-**Next task when authorized.** Start R4.12 by classifying the first unsupported memory and register operations on the existing selections. Freeze width and alias controls before extending the lifter. R4.12, R4.13 and R5 remain unstarted.
+## R4.12 handoff
+
+On 21 December 2026 both remote branches `r4.11` and `prod` were verified at `a0cd86f`. The user authorized the next development milestone. R4.12 stays on local `codex/r4.12`. The [acceptance controls](evaluation/r412/README.md) began at `31a366c`, followed by engine `e5c2f57` and CLI and desktop `f0f1166`. The matched evaluation is in `2d6974d`.
+
+Sol High contributed table reads and wide copies. Helium High contributed the Memory panel and a printed expression checker. The checker job timed out before its final report. Codex reviewed and completed the checker, integrated the engine and desktop, verified the saved outputs and repeated the [matched study](docs/28-r412.md). The frozen release and per-selection results reproduced byte for byte locally.
+
+Windows and Ubuntu/WSL2 each passed 224 all-feature tests, 179 default release tests and the separate timing check. Sixteen projects verified and replayed on each host. Both Windows MCP clients checked 320 records across 112 pages each. Compiler results reached 42/48 correct SSA and 34/48 correct printed rows under the existing grammar. Two further printed rows passed the independent table checker. Source-linked projections reached 12/64. Most memory observations remain local.
+
+**Next task when authorized.** R4.13 is planned. Start by freezing independent readability, type and control-flow controls. Review saved-register prologues and wide pointer barriers against the remaining 52 partial selections. Preserve the 39/64 linked and 46/48 SSA goals as open targets. R5 has not started.
 
 Reassess R5 scope, effort and the advertised host matrix before packaging. Keep the [external author trial](sdk/README.md#external-author-trial) open until an independent developer participates with user authorization. Compare component worker costs separately from desktop reuse. Production isolation, live permission controls, accessibility, clean installs, macOS arm64 and broader user evaluation remain open. Preserve the optional comparison track.
