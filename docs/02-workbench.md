@@ -12,6 +12,8 @@ The [R4.7 Data flow view](23-r47.md) opens with **D** on a verified program. Sel
 
 Press **C** in [R4.8](24-r48.md) to read a simplified expression beside its assembly. Select **×N** to inspect any contributing site. Hover over a temporary for local line references. The optional assembly pane collapses when the center panel is narrow. **Recent** reopens roots from this window. Save or clear a draft before switching functions.
 
+[R4.9](25-r49.md) wraps long expressions and keeps conditional selections and address assignments visible. On a partial result, **First unknown instruction** jumps to the lowest opaque instruction address in the listing. Return with **Left**. This shortcut is available only when there is a matching instruction.
+
 ## First session on one program
 
 An analyst opens an owned media-player executable without its source. They want to understand where the preview interval comes from and leave a useful note for tomorrow. This example is hypothetical.

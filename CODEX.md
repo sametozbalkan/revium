@@ -33,9 +33,11 @@ For documentation, validate links, fenced examples, consistency of stage names, 
 
 For changes to simplification or regional reuse, keep the [R4.8 corpus](evaluation/r48/README.md) frozen. Follow the [replay instructions](docs/24-r48.md#reproduce-the-measurements) for the original SSA and printed projection. Record partial and unscored cases. Compare reuse against a fresh report and exercise rejection paths. Check both feature-independent analysis and the linked desktop when output changes.
 
+For R4.9 and later semantic changes, keep the two [compiler collections](docs/25-r49.md#compiler-evidence) separate. Preserve both sets of source formulas and vectors. Use the [extended runner](evaluation/r49/README.md) with matched executables and unique labels. Changes to the scorer require remeasuring both versions. Report SSA and printed checks independently, including unscored and partial rows.
+
 ## Agent collaboration
 
-Codex owns shared interfaces, design decisions, integration and final verification. The user approved parallel Helium and Sol work for R4.8. Keep usage proportional to independent tasks and available quotas. Prefer short, scoped briefs and reuse existing context when appropriate.
+Codex owns shared interfaces, design decisions, integration and final verification. For R4.9 the user chose Helium High and Sol High in parallel with a short Sol XHigh review when needed. Keep usage proportional to independent tasks and available quotas. Prefer short, scoped briefs and reuse existing context when appropriate.
 
 | Role | Default assignment | Boundary |
 |---|---|---|

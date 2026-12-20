@@ -71,6 +71,10 @@ Find back edges using dominance on the original graph. Group latches by header. 
 
 The desktop may reuse a verified report from the same snapshot, root and analysis version. Verify source bytes again before display. A cache miss or rejected payload takes the fresh path. The project journal and prepared views remain independent of that cache.
 
+## R4.9 — Check conditions, width and memory evidence
+
+The [R4.9 engine](25-r49.md) tracks one unsigned predicate from a live comparison. It separates byte writes from word writes, guards high products with zero-extension evidence, and requires a nonzero divisor and a dead remainder for division. Read a four-byte table only under the declared mapping and mask checks. Replay the relevant instruction translations when verifying a contextual report.
+
 ## How to expand
 
 Prioritize the first missing capability that blocks repeated user tasks. A PE loader tests portability of mappings. AArch64 tests whether the IR encodes x86 assumptions. Mach-O slices test the artifact model. Rust generics, C++ templates, identical code folding, inlining and split debug files test many-to-many relationships. Each new provider needs a maintainer, declared coverage, malformed and valid fixtures, a performance ceiling, explanation examples and a retirement path.

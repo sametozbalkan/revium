@@ -13,14 +13,14 @@
   <a href="docs/03-architecture.md">Architecture</a> ·
   <a href="ROADMAP.md">Roadmap</a> ·
   <a href="docs/20-r4.md">MCP and plugins</a> ·
-  <a href="docs/24-r48.md">R4.8 guide</a>
+  <a href="docs/25-r49.md">R4.9 guide</a>
 </p>
 
 Follow a string to the instruction that uses it, find its caller, and save what you learn. Revium reads owned x86-64 ELF64 and PE32+ files offline. The CLI and optional desktop share a Rust reader and a portable SQLite project. Neither requires an account, an external suite or a model provider.
 
-**R4.8 development checkout.** [Read C-like pseudocode next to assembly](docs/24-r48.md). Select an expression to see the instructions behind it, follow a value across a helper call, or compare the simplified form with the original SSA. The experimental [component SDK](sdk/README.md) and [read-only MCP server](docs/20-r4.md) are optional.
+**R4.9 development checkout.** [Follow a conditional value](docs/25-r49.md) from the comparison to the return. Inspect a bounded table read, compare simplified expressions with the original SSA or jump to the first instruction the engine could not model. The experimental [component SDK](sdk/README.md) and [read-only MCP server](docs/20-r4.md) are optional.
 
-![The caller adds nine to a value computed by a helper. Each step links back to its address.](docs/assets/r48-leaf.png)
+![A comparison selects the smaller unsigned word before a variable-count rotate.](docs/assets/r49-blend.png)
 
 > [!IMPORTANT]
 > Use trusted local files you own or have permission to study. The reader runs in a separate process with time and I/O limits, but has no OS sandbox. Projects and backups contain the **entire input file**.
@@ -36,6 +36,19 @@ cargo run --locked --bin revium -- target/player.elf info
 ```
 
 The example creates a 728-byte data fixture. It refuses to overwrite an existing file, so skip the generation step when repeating the walkthrough.
+
+### Follow a conditional value
+
+Which input survives the comparison? Open the first **×3** menu to see the instructions that select the smaller word. Follow the second menu to see how the rotate count reaches the return.
+
+```sh
+cargo run --locked --example make_fixture -- target/blend.elf --blend
+cargo run --locked --bin revium -- target/blend.elf pseudocode --c-like
+cargo run --locked --bin revium -- target/blend.elf import target/blend.revium
+cargo run --locked --features desktop --bin revium -- target/blend.revium workbench --c-like
+```
+
+The [R4.9 guide](docs/25-r49.md) includes a byte-table example and separate results for the SSA and printed expressions.
 
 ### Trace a result across a call
 
@@ -193,7 +206,7 @@ Add `--c-like` to `prepare` to share the simplified pseudocode. Review the new f
 | **R4.6 · Local development** | [Multi-block loops, stack values across branches, PE exports and input hints](docs/22-r46.md) |
 | **R4.7 · Local development** | [Direct leaf calls, nested loops, switch recognition, field hints and data flow](docs/23-r47.md) |
 | **R4.8 · Development** | [Linked C-like pseudocode, verified report reuse and compiler comparisons](docs/24-r48.md) |
-| **R4.9 · Planned** | [Broader arithmetic, conditions, bounded reads and decompiler checks on unseen programs](ROADMAP.md#r49--semantic-coverage-and-validation) |
+| **R4.9 · Local development** | [Unsigned predicates, rotates, guarded arithmetic, static tables and independent compiler checks](docs/25-r49.md) |
 | **R5 · Planned** | Packaged preview and host acceptance |
 | **R6–R7 · Longer term** | Additional architectures, wider semantic coverage, stable project formats, and a maintained SDK |
 

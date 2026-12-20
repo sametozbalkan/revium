@@ -2,7 +2,7 @@
 
 **Last updated — 20 December 2026, Europe/Istanbul.**
 **Implementation authorized on 13 December 2026 following R0.**
-**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.8 published. The external SDK author trial is pending. Work is paused. R4.9 is planned. R4.9 and R5 implementation have not started.**
+**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.8 published. The external SDK author trial is pending. R4.9 is complete locally on the declared development checks. R5 has not started.**
 
 ## Current mandate
 
@@ -22,7 +22,7 @@ The objective is an independent, general-purpose reverse engineering platform. T
 - [README.md](README.md) indexes the architecture, workbench, analysis, security, extensions, evaluation, stewardship and research documents. [CODEX.md](CODEX.md) records the authorized team workflow.
 - Prior research inspected selected files from nine public repositories. [Source findings](docs/10-source-review.md) retain pinned links. [Fifteen public issue reports](docs/11-user-needs.md) informed acceptance scenarios. No third-party program was benchmarked or reported defect reproduced.
 - The [case catalog](docs/09-review-cases.md) defines ten P cases for the platform and ten C cases for comparison. P01–P03 passed on both available development hosts. [E0–E5](docs/07-evaluation.md) define the acceptance gates. A cross-host backup trial passed. No user study has run.
-- Codex owns architecture, critical implementation and integration. For R4.8 the user authorized parallel Helium High and GPT-6.2 Sol High or XHigh assignments. See [CODEX.md](CODEX.md) for scope and limits.
+- Codex owns architecture, critical implementation and integration. For R4.9 the user chose Helium High and Sol High with a short Sol XHigh review if needed. See [CODEX.md](CODEX.md) for scope and limits.
 
 ## R1 handoff
 
@@ -101,8 +101,16 @@ The retained R4.7 executable matched 8/24 compiler rows. After the changes, 12 m
 
 **Publication and pause.** On 20 December 2026 GitHub confirmed R4.8 commit `c58a7ca` on both `r4.8` and `prod`. The user requested a roadmap entry for R4.9 and a pause before implementation.
 
+## R4.9 development result
+
+The user resumed development on 20 December 2026. Local branch `codex/r4.9` starts at published commit `b8da0fa`. The [R4.9 record](docs/25-r49.md) describes unsigned condition tracking, variable rotations, wide products, guarded quotients, bounded static byte reads and navigation to partial results. No publication requested.
+
+Helium High authored a separate collection and the desktop changes for syntax and partial navigation. Sol High supplied the measurement runner and typed printed-expression checker. Sol XHigh reviewed loader assumptions, register widths, division and predicate display. Codex implemented and integrated the engine, the independent SSA visitor, proof checks, source replay, fixtures and linked desktop layout.
+
+The first blind run matched four of 24 new rows on R4.8. Matched release comparisons then showed 24/24 SSA matches on the older collection and 12/24 on the new one. Twelve rows stayed partial. The printed checker matched 28 rows and left eight additional rows unscored. Neither checker reported an incorrect row. Windows and Ubuntu/WSL2 each passed 171 all-feature debug and 149 default release tests. Six cross-host text comparisons passed, as did both MCP clients with 110 records each. The Python harness passed 16 tests.
+
 ## Next decision
 
-Wait for the user to resume development. The first [R4.9 task](ROADMAP.md#r49--semantic-coverage-and-validation) is to freeze new independent examples and scoring rules. Keep the 24 R4.8 regression rows separate from fresh evidence.
+Review the [six remaining functions](docs/25-r49.md#remaining-partial-results) and the independent checker's control-flow limits when choosing the supported preview scope. Retain both corpora as known regressions.
 
 Reassess R5 scope, effort and the advertised host matrix before packaging. Keep the [external author trial](sdk/README.md#external-author-trial) open until an independent developer participates with user authorization. Compare component worker costs separately from desktop reuse. Production isolation, live permission controls, accessibility, clean installs, macOS arm64 and broader user evaluation remain open. Preserve the optional comparison track.

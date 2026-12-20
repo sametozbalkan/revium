@@ -19,7 +19,7 @@ Each stage builds a usable capability and a falsifiable acceptance test. E0–E5
 | R4.6 · Follow values across blocks | Additional engine checkpoint | Multi-block loop SSA, stack joins, PE exports and ABI input evidence | E2 and E3 controls on both formats, GCC and Rust checks, desktop navigation, MCP replay and release measurements |
 | R4.7 · Analysis engine depth | Additional engine checkpoint | Direct leaf calls, nested loops and multiple latches, invariant stack reads, word semantics, switch cases, signature and field hints, desktop data dependencies | Verify value flow on ELF and PE, reject uncertain inputs, replay CLI and desktop links, retain MCP citations |
 | R4.8 · Decompiler and analysis quality | [Development checks complete](docs/24-r48.md) | C-like presentation, simplification, broader compiler controls, benchmarks, incremental work and desktop navigation | Compare raw SSA against simplified forms, measure held-out coverage, prove cold and incremental results agree |
-| R4.9 · Semantic coverage and validation | Planned | Extend arithmetic, conditions and bounded reads, then test decompiler output on unseen programs | Preserve the R4.8 baseline, verify new results independently and explain remaining partial cases |
+| R4.9 · Semantic coverage and validation | [Development checks complete](docs/25-r49.md) | Extend arithmetic, conditions and bounded reads, then test decompiler output on unseen programs | Preserve the R4.8 baseline, verify new results independently and explain remaining partial cases |
 | R5 · Independent public preview | 7–12 weeks | Integrated desktop, packaged builds, recovery, accessible navigation and published coverage | E5. P10 plus all earlier gates, clean-machine trial and reviewed release controls |
 | R6 · Broaden the engine | Re-estimate after R5 | More semantic coverage, AArch64, Mach-O, richer debug and type information, additional providers | One new axis at a time with its own declared coverage, owner, corpus and regressions |
 | R7 · Sustainable 1.0 | Evidence-driven | Durable projects, maintained SDK and mature analysis on explicitly supported combinations | Two release candidates, two upgrade rehearsals, a second release operator, recurring independent users and a maintained external integration |
@@ -86,7 +86,7 @@ The [R4.7 record](docs/23-r47.md) closes this checkpoint on bounded development 
 
 ### R4.9 — Semantic coverage and validation
 
-**Planned before R5.** The [R4.8 compiler results](docs/24-r48.md#compiler-results) leave six functions partial at two optimization levels each. Use all 24 rows as regression controls. Measure generalization separately on new, independently authored programs.
+**Development scope.** The [R4.8 compiler results](docs/24-r48.md#compiler-results) leave six functions partial at two optimization levels each. Use all 24 rows as regression controls. Measure generalization separately on new, independently authored programs.
 
 | Order | Work | Acceptance evidence |
 | --- | --- | --- |
@@ -97,6 +97,8 @@ The [R4.7 record](docs/23-r47.md) closes this checkpoint on bounded development 
 | 5 | Carry new results and partial explanations through the workbench, CLI and prepared MCP views. | Verify linked assembly and byte navigation on ELF and PE, project replay, cached versus fresh results and both SDK clients. |
 
 **Exit criteria.** Retain all 12 previously correct rows and increase verified coverage without a known wrong result. Publish separate counts for correct, incorrect, partial and unscored cases for each corpus. Record every remaining blocker and compare release latency and memory with R4.8 under matched conditions. Reassess R5 readiness after reviewing the evidence.
+
+**Development result.** The [R4.9 record](docs/25-r49.md) covers all five steps. Verified SSA rows rose from 12 to 24 on the older collection and from 4 to 12 on the newer one. The new functions became known after the baseline run. Twelve rows remain partial and the independent printed-expression checker leaves eight additional rows unscored. The two timing runs disagree on direction. Keep the supported subset explicit when planning R5.
 
 ### R5 — Package the validated subset
 
