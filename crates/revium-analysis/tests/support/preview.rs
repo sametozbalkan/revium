@@ -131,6 +131,21 @@ pub fn sum_loop(pe: bool) -> Vec<u8> {
     )
 }
 
+/// Two distinct arithmetic leaves. The second consumes EAX returned by the first.
+pub fn relay(pe: bool) -> Vec<u8> {
+    let (arg1, arg2) = if pe { (0xc8, 0xc2) } else { (0xf8, 0xc6) };
+    arithmetic(
+        pe,
+        &[
+            0xe8, 9, 0, 0, 0, // call +14
+            0xe8, 10, 0, 0, 0, // call +20
+            0x83, 0xc0, 9, 0xc3, // add eax,9 and return
+            0x89, arg1, 0x83, 0xc0, 3, 0xc3, // first + 3
+            0x0f, 0xaf, arg2, 0xc3, // multiply by second
+        ],
+    )
+}
+
 /// A direct call to a leaf extracting the low half of the first argument.
 /// The caller rotates the return word by five bits and adds the second input.
 pub fn halves(pe: bool) -> Vec<u8> {

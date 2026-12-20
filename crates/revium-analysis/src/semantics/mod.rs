@@ -1,6 +1,8 @@
 //! Translate a bounded, owned arithmetic example into inspectable value flow.
 //! Local effects remain available when a closed SSA region cannot be proven.
 mod arithmetic;
+mod overview;
+pub use overview::{CallSite, RegisterUse, RegisterWrite, call_sites};
 mod display;
 mod flow;
 pub use flow::{Call, FieldHint, Flow, InputHint, Program, SourceRow};
@@ -109,27 +111,42 @@ impl Report {
             ensure!(lines.count() == trace.skipped, "missing instruction count");
         }
         ensure!(entries.next().is_none(), "unassigned instruction");
+        let has_calls = self
+            .graph
+            .edges
+            .iter()
+            .any(|e| e.kind == crate::structure::Kind::Call)
+            || self
+                .traces
+                .values()
+                .flat_map(|t| &t.steps)
+                .any(|s| matches!(s.raw, Op::DirectCall(_)));
+        if has_calls {
+            Image::parse(bytes)?.verify_call_listing(&self.graph)?;
+        }
         // Replay context-sensitive lifts from the checked bytes. A consistent
         // pair of serialized traces and SSA cannot establish these proofs.
-        if self.traces.values().flat_map(|t| &t.steps).any(|s| {
-            matches!(
-                s.raw,
-                Op::ZeroExtend(..)
-                    | Op::NarrowField { .. }
-                    | Op::RotateImmediate(..)
-                    | Op::ByteLogic32(..)
-                    | Op::Product64(..)
-                    | Op::Upper32(..)
-                    | Op::Select32(..)
-                    | Op::UnsignedLe32(..)
-                    | Op::UnsignedLt32(..)
-                    | Op::TableByte { .. }
-                    | Op::Quotient32(..)
-                    | Op::AndImmediate(..)
-                    | Op::RotateLeft32(..)
-                    | Op::RotateRight32(..)
-            )
-        }) {
+        if has_calls
+            || self.traces.values().flat_map(|t| &t.steps).any(|s| {
+                matches!(
+                    s.raw,
+                    Op::ZeroExtend(..)
+                        | Op::NarrowField { .. }
+                        | Op::RotateImmediate(..)
+                        | Op::ByteLogic32(..)
+                        | Op::Product64(..)
+                        | Op::Upper32(..)
+                        | Op::Select32(..)
+                        | Op::UnsignedLe32(..)
+                        | Op::UnsignedLt32(..)
+                        | Op::TableByte { .. }
+                        | Op::Quotient32(..)
+                        | Op::AndImmediate(..)
+                        | Op::RotateLeft32(..)
+                        | Op::RotateRight32(..)
+                )
+            })
+        {
             ensure!(
                 Image::parse(bytes)?.lift_graph(&self.graph)? == self.traces,
                 "contextual instruction evidence mismatch"
@@ -153,7 +170,14 @@ impl Report {
 
 impl Image<'_> {
     pub fn explain(&self, seed: Option<Va>) -> Result<Report> {
-        let graph = self.structure(seed)?;
+        self.explain_graph(self.structure(seed)?)
+    }
+
+    pub fn explain_local(&self, seed: Option<Va>) -> Result<Report> {
+        self.explain_graph(self.function_structure(seed)?)
+    }
+
+    fn explain_graph(&self, graph: Structure) -> Result<Report> {
         let traces = self.lift_graph(&graph)?;
         let flow = Flow::derive(&graph, &traces);
         Ok(Report {

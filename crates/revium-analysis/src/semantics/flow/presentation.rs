@@ -275,20 +275,20 @@ impl Program {
             addresses: &addresses,
             structured,
         };
-        if structured
-            && let Some(c) = self.call
-            && let [caller, leaf, tail] = self.nodes.as_slice()
-        {
-            context.assignments(&mut out, caller, 0);
-            out.push(row(0, c.site, format!("call {:#x} {{", c.target)));
-            context.assignments(&mut out, leaf, 1);
-            out.push(row(
-                0,
-                c.leave,
-                format!("}}    // resume at {:#x}", c.resume),
-            ));
-            context.assignments(&mut out, tail, 0);
-            out.push(exit(tail, &addresses));
+        if structured && self.call.is_some() && self.nodes.len() == 2 * self.calls().count() + 1 {
+            let (pairs, tail) = self.nodes.as_chunks::<2>();
+            for (call, [caller, leaf]) in self.calls().zip(pairs) {
+                context.assignments(&mut out, caller, 0);
+                out.push(row(0, call.site, format!("call {:#x} {{", call.target)));
+                context.assignments(&mut out, leaf, 1);
+                out.push(row(
+                    0,
+                    call.leave,
+                    format!("}}    // resume at {:#x}", call.resume),
+                ));
+            }
+            context.assignments(&mut out, &tail[0], 0);
+            out.push(exit(&tail[0], &addresses));
             return out;
         }
         if structured && let Some(plan) = self.loop_plan() {

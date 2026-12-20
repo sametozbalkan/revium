@@ -16,6 +16,9 @@ fn main() -> std::io::Result<()> {
         (Some(flag), None) if flag == "--record" || flag == "--record-pe" => {
             support::preview::record(flag == "--record-pe")
         }
+        (Some(flag), None) if flag == "--relay" || flag == "--relay-pe" => {
+            support::preview::relay(flag == "--relay-pe")
+        }
         (None, None) => support::specimen(),
         (Some(flag), None) if flag == "--stripped" => support::stripped_specimen(),
         (Some(flag), None) if flag == "--preview-elf" => support::preview::elf_specimen(),

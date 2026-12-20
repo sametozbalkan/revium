@@ -251,13 +251,16 @@ impl View {
             self.rows.extend(rows);
             return;
         }
-        if let Some(c) = p.call {
-            self.body(&p.nodes[0], 1);
-            self.push(1, c.site, format!("// enter sub_{:x}", c.target));
-            self.body(&p.nodes[1], 1);
-            self.push(1, c.leave, format!("// resume at {:#x}", c.resume));
-            self.body(&p.nodes[2], 1);
-            self.ret(&p.nodes[2], 1);
+        if p.call.is_some() {
+            let (pairs, tail) = p.nodes.as_chunks::<2>();
+            for (call, [caller, leaf]) in p.calls().zip(pairs) {
+                self.body(caller, 1);
+                self.push(1, call.site, format!("// enter sub_{:x}", call.target));
+                self.body(leaf, 1);
+                self.push(1, call.leave, format!("// resume at {:#x}", call.resume));
+            }
+            self.body(&tail[0], 1);
+            self.ret(&tail[0], 1);
             return;
         }
         if self.early_returns(p) || self.guarded_loop(p).is_some() {

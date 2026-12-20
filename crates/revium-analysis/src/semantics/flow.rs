@@ -68,6 +68,8 @@ pub struct Node {
 pub struct Program {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub call: Option<Call>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    extra_calls: Vec<Call>,
     pub nodes: Vec<Node>,
 }
 
@@ -176,10 +178,12 @@ impl Program {
         );
         ensure!(
             !graph.local_only,
-            "call expansion budget reached, local listing only"
+            "local listing only, callees not expanded"
         );
         ensure!(graph.gaps.is_empty(), "missing target");
-        let call = calls::identify(graph, traces)?;
+        let calls = calls::identify(graph, traces)?;
+        let by_site: Map<_, _> = calls.iter().map(|c| (c.site.va, c)).collect();
+        let by_target: Map<_, _> = calls.iter().map(|c| (c.target, c)).collect();
         let mut parents: Map<_, Set<u64>> =
             graph.blocks.iter().map(|b| (b.start, Set::new())).collect();
         let mut children = Map::new();
@@ -197,6 +201,7 @@ impl Program {
                 .filter(|e| e.kind != Kind::Data)
                 .map(|e| (e.kind, e.to))
                 .collect::<Vec<_>>();
+            let call = by_site.get(&b.last);
             let expected = match last.raw {
                 Op::DirectCall(target) => vec![
                     (Kind::Call, Some(target)),
@@ -216,10 +221,12 @@ impl Program {
             );
             // The listing retains the call and fall-through edges. The value
             // schedule follows the leaf first and resumes at its unique return.
-            let expected = match call {
-                Some(c) if b.start == graph.root => vec![(Kind::Call, Some(c.target))],
-                Some(c) if b.start == c.target => vec![(Kind::Next, Some(c.resume))],
-                _ => expected,
+            let expected = if let Some(c) = call {
+                vec![(Kind::Call, Some(c.target))]
+            } else if let Some(c) = by_target.get(&b.start) {
+                vec![(Kind::Next, Some(c.resume))]
+            } else {
+                expected
             };
             let mut targets = vec![];
             for (_, dst) in expected {
@@ -365,14 +372,15 @@ impl Program {
                         });
                     }
                     Op::DirectCall(target) => exit = Some(Exit::Next(target)),
-                    Op::Return if call.is_some_and(|c| c.target == start) => {
-                        exit = Some(Exit::Next(call.unwrap().resume))
-                    }
                     Op::Return => {
-                        exit = Some(Exit::Return(match state[0] {
-                            Use::Input(_) => None,
-                            v => Some(v),
-                        }))
+                        exit = Some(if let Some(c) = by_target.get(&start) {
+                            Exit::Next(c.resume)
+                        } else {
+                            Exit::Return(match state[0] {
+                                Use::Input(_) => None,
+                                v => Some(v),
+                            })
+                        })
                     }
                     Op::Jump(va) => exit = Some(Exit::Next(va)),
                     Op::Opaque(_) => bail!("opaque path"),
@@ -469,7 +477,12 @@ impl Program {
                 }
             }
         }
-        let result = Self { nodes, call };
+        let mut calls = calls.into_iter();
+        let result = Self {
+            nodes,
+            call: calls.next(),
+            extra_calls: calls.collect(),
+        };
         result.validate()?;
         Ok(result)
     }

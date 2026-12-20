@@ -81,12 +81,12 @@ impl Program {
             return Vec::new();
         }
 
-        if let Some(c) = self.call
-            && (va == c.site.va || va == c.leave.va)
-            && let Some(leaf) = nodes_by_start.get(&c.target)
-            && let Some(last) = leaf.body.iter().rev().find(|a| a.output.slot == Slot(0))
-        {
-            pending.push(Use::Def(last.output.id));
+        for c in self.calls().filter(|c| va == c.site.va || va == c.leave.va) {
+            if let Some(leaf) = nodes_by_start.get(&c.target)
+                && let Some(last) = leaf.body.iter().rev().find(|a| a.output.slot == Slot(0))
+            {
+                pending.push(Use::Def(last.output.id));
+            }
         }
         while let Some(value) = pending.pop() {
             let Use::Def(id) = value else {
@@ -111,12 +111,13 @@ impl Program {
             }
         }
 
-        if let Some(c) = self.call
-            && let Some(leaf) = nodes_by_start.get(&c.target)
-            && leaf.body.iter().any(|a| visited.contains(&a.output.id))
-        {
-            spans.insert(span_key(c.site));
-            spans.insert(span_key(c.leave));
+        for c in self.calls() {
+            if let Some(leaf) = nodes_by_start.get(&c.target)
+                && leaf.body.iter().any(|a| visited.contains(&a.output.id))
+            {
+                spans.insert(span_key(c.site));
+                spans.insert(span_key(c.leave));
+            }
         }
         spans
             .into_iter()

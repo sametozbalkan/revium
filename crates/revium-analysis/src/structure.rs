@@ -155,6 +155,42 @@ impl Image<'_> {
         self.walk(root, true)
     }
 
+    /// Follow in-function branches and call continuations, never a call edge.
+    /// Tail jumps remain branches. This does not infer a symbol extent.
+    pub fn function_structure(&self, seed: Option<Va>) -> Result<Structure> {
+        let root = seed
+            .or_else(|| self.entry())
+            .context("no entry, supply --start")?;
+        let mut graph = self.walk(root.0, false)?;
+        graph.local_only = graph.edges.iter().any(|e| e.kind == Kind::Call);
+        Ok(graph)
+    }
+
+    // Check each supplied instruction against its actual virtual mapping and
+    // decoder edges. Do not repeat an unbounded transitive walk in the client.
+    pub(crate) fn verify_call_listing(&self, graph: &Structure) -> Result<()> {
+        ensure!(graph.lines.len() <= 2048, "oversized call listing");
+        let mut formatter = IntelFormatter::new();
+        for (&va, line) in &graph.lines {
+            let (actual, edges) = self.decode_line(va, &mut formatter)?;
+            ensure!(
+                actual.file == line.file
+                    && actual.bytes == line.bytes
+                    && actual.text == line.text
+                    && graph.outgoing(va).eq(edges.iter()),
+                "call listing mismatch at {va:#x}"
+            );
+        }
+        ensure!(
+            graph
+                .edges
+                .iter()
+                .all(|e| graph.lines.contains_key(&e.from)),
+            "edge outside call listing"
+        );
+        Ok(())
+    }
+
     fn walk(&self, root: u64, follow_calls: bool) -> Result<Structure> {
         self.executable_bytes(Va(root))?;
         let mut result = Structure {
