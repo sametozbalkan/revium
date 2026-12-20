@@ -2,7 +2,7 @@
 
 **Last updated — 21 December 2026, Europe/Istanbul.**
 **Implementation authorized on 13 December 2026 following R0.**
-**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.10 published. R4.11 development checks complete locally. The external SDK author trial is pending. R5 has not started.**
+**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.11 published. The external SDK author trial is pending. R5 has not started.**
 
 ## Current mandate
 
@@ -122,7 +122,7 @@ The [R4.10 record](docs/26-r410.md) covers the eight approved phases. On 21 Dece
 
 ## R4.11 handoff
 
-On 21 December 2026 the user approved R4.11–R4.13 before R5 and authorized implementation through R4.11. Work remains local on `codex/r4.11` based on published R4.10 at `6f562bd`. The [roadmap](ROADMAP.md#r411--function-and-call-analysis) is in `b565d17`, the engine in `dd923da` and the CLI and desktop in `065e570`. No R4.11 publication was requested.
+On 21 December 2026 the user approved R4.11–R4.13 before R5 and authorized implementation through R4.11. R4.11 builds on published R4.10 at `6f562bd`. The [roadmap](ROADMAP.md#r411--function-and-call-analysis) is in `b565d17`, the engine in `dd923da` and the CLI and desktop in `065e570`. The user authorized publishing the R4.11 record at `4bd9f23` and this handoff to `r4.11` and `prod` on 21 December 2026.
 
 Sol High implemented ordered call chains. Two Helium High tasks contributed the call browser and printed checker. Codex integrated them with local traversal, ABI hints, register observations, source verification, desktop navigation and [matched checks](evaluation/r411/README.md). The [report](docs/27-r411.md) records a fixed release binary after replacing a preliminary measurement with a different digest.
 
