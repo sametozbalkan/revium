@@ -56,6 +56,13 @@ def expression(expr, read):
     if op == "Select32":
         test, yes, no = map(read, args)
         return yes if test else no
+    if op == "ZeroExtend":
+        return read(args[0]) % {"Byte": 256, "Half": 65536}[args[1]]
+    if op == "RotateImmediate":
+        x, n = read(args[0]), args[1]
+        if not 0 <= n < 32:
+            raise ValueError("invalid normalized rotate")
+        return ((x << n) | (x >> (32 - n))) % (1 << 32)
     if op in ("RotateLeft32", "RotateRight32"):
         x, count = map(read, args)
         count = (count if op == "RotateLeft32" else -count) % 32

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Independently check the straight-line arithmetic in Revium's C-like output."""
+"""Independently check the bounded unsigned arithmetic in Revium's C-like output."""
 
 import argparse
 import hashlib
@@ -200,8 +200,6 @@ def parse_program(data, address, known_sites, blocks):
     signature = SIGNATURE.fullmatch(rows[0])
     if signature is None or int(signature[2], 16) != address:
         raise ValueError("C-like function signature does not identify the recorded entry address")
-    if blocks != 1:
-        raise Unscored(f"structured or cross-block control flow ({blocks} blocks)")
     if signature[1] != "uint32_t":
         raise Unscored(f"unsupported return type {signature[1]}")
     if not 3 <= len(rows) <= STATEMENT_LIMIT + 3:
@@ -213,6 +211,8 @@ def parse_program(data, address, known_sites, blocks):
         if match is None or match[1] in args:
             raise Unscored(f"unsupported argument declaration: {declaration!r}")
         args.append(match[1])
+    if blocks != 1:
+        return args, [], parse_paths(rows[1:-1], dict.fromkeys(args, "word"), blocks)
     ret = RETURN.fullmatch(rows[-2])
     if ret is None:
         raise Unscored("no final word-valued return")
@@ -240,6 +240,90 @@ def parse_program(data, address, known_sites, blocks):
     return args, declarations, return_tree
 
 
+def parse_paths(rows, types, blocks):
+    """Accept two exact grammars. Reject stray statements and unknown paths."""
+    rows = [r for r in rows if r not in ("// entry marker", "// alignment")]
+
+    def take(pattern):
+        match = re.fullmatch(pattern, rows.pop(0)) if rows else None
+        if not match:
+            raise Unscored(f"unrecognized control flow ({blocks} blocks)")
+        return match
+
+    def typed(text, kind):
+        tree = parse_expression(text, types)
+        if tree[0] != kind:
+            raise Unscored("incorrect path expression type")
+        return tree
+
+    def declaration_list():
+        out = []
+        while rows and ASSIGNMENT.fullmatch(rows[0]):
+            kind, name, expr = take(ASSIGNMENT).groups()
+            if kind != "uint32_t" or name in types or not NAMES["word"].fullmatch(name):
+                raise Unscored("unsupported path binding")
+            out.append((name, typed(expr, "word")))
+            types[name] = "word"
+        return out
+
+    def guard():
+        return typed(take(r"if \((.+)\) \{")[1], "bool")
+
+    def ret():
+        return typed(take(RETURN)[1], "word")
+
+    prefix = declaration_list()
+    test, first = guard(), ret()
+    if blocks == 3:
+        take(r"\} else \{")
+        second = ret()
+        take(r"\}")
+        if rows:
+            raise Unscored("unexpected code after branch")
+        return ("paths", prefix, test, first, second, None)
+    if blocks != 4:
+        raise Unscored("unsupported control flow")
+    take(r"\}")
+    init = declaration_list()
+    take(r"for \(;;\) \{")
+    body = declaration_list()
+    stop, second = guard(), ret()
+    take(r"\}")
+    updates = []
+    while rows and rows[0] != "}":
+        dst, src = take(r"(value\d+) = (value\d+);").groups()
+        if dst not in dict(init) or src not in dict(body):
+            raise Unscored("unrecognized loop update")
+        updates.append((dst, src))
+    take(r"\}")
+    if rows or not updates or len(dict(updates)) != len(updates):
+        raise Unscored("unexpected loop structure")
+    return ("paths", prefix, test, first, second, (init, body, stop, updates))
+
+
+def evaluate_paths(program, bindings):
+    _, prefix, test, first, second, loop = program
+
+    def assign(statements):
+        for name, expr in statements:
+            bindings[name] = value(expr, bindings)
+
+    assign(prefix)
+    if value(test, bindings):
+        return value(first, bindings)
+    if loop is None:
+        return value(second, bindings)
+    init, body, stop, updates = loop
+    assign(init)
+    for _ in range(64):
+        assign(body)
+        if value(stop, bindings):
+            return value(second, bindings)
+        for dst, src in updates:
+            bindings[dst] = bindings[src]
+    raise Unscored("loop exceeded 64 iterations")
+
+
 def score_program(program, expected, vectors):
     args, declarations, ret = program
     for a, b in vectors:
@@ -247,7 +331,8 @@ def score_program(program, expected, vectors):
         bindings = {name: inputs[name] for name in args}
         for name, expression in declarations:
             bindings[name] = value(expression, bindings)
-        actual, reference = value(ret, bindings), expected(a, b)
+        actual = evaluate_paths(ret, bindings) if ret[0] == 'paths' else value(ret, bindings)
+        reference = expected(a, b)
         if type(reference) is not int or not 0 <= reference <= WORD_MAX:
             raise ValueError("source oracle outside unsigned word")
         if actual != reference:

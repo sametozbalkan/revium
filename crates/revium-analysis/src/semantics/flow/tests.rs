@@ -99,6 +99,8 @@ fn eval(op: Op<u32>) -> Option<u32> {
         Op::SubImmediate(a, b) => a.wrapping_sub(b),
         Op::Multiply(a, b) => a.wrapping_mul(b),
         Op::Quotient32(a, 0, b) => a.checked_div(b)?,
+        Op::RotateImmediate(a, n) => a.rotate_left(n.into()),
+        Op::ZeroExtend(x, w) => x & w.mask(),
         Op::RotateLeft32(a, b) => a.rotate_left(b),
         Op::RotateRight32(a, b) => a.rotate_right(b),
         Op::Select32(c, x, y) => {
@@ -698,3 +700,4 @@ mod decompiler;
 mod depth;
 mod expansion;
 mod integrity;
+mod maturity;

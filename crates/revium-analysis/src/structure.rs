@@ -95,6 +95,8 @@ pub struct Structure {
     pub edges: Edges,
     pub gaps: BTreeMap<u64, String>,
     pub symbols: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub local_only: bool,
 }
 
 impl Structure {
@@ -150,6 +152,10 @@ impl Image<'_> {
             .or_else(|| self.entry())
             .context("no entry, supply --start")?
             .0;
+        self.walk(root, true)
+    }
+
+    fn walk(&self, root: u64, follow_calls: bool) -> Result<Structure> {
         self.executable_bytes(Va(root))?;
         let mut result = Structure {
             root,
@@ -160,6 +166,7 @@ impl Image<'_> {
             edges: Edges::default(),
             gaps: BTreeMap::new(),
             symbols: String::new(),
+            local_only: !follow_calls,
         };
         let mut work = VecDeque::from([(root, root)]);
         let mut seen = BTreeSet::new();
@@ -167,6 +174,20 @@ impl Image<'_> {
         while let Some((owner, va)) = work.pop_front() {
             if !seen.insert((owner, va)) || result.gaps.contains_key(&va) {
                 continue;
+            }
+            // Retry at most once, dropping the entire transitive walk. Do not
+            // expose a prefix of a truncated callee as a complete function.
+            if follow_calls
+                && result.functions.len() > 1
+                && (seen.len() > 8192
+                    || (!result.lines.contains_key(&va)
+                        && result.lines.len() + result.gaps.len() >= 2048))
+            {
+                let mut local = self.walk(root, false)?;
+                local
+                    .symbols
+                    .push_str(" · call expansion budget reached, local listing only");
+                return Ok(local);
             }
             ensure!(seen.len() <= 8192, "ownership budget exceeded");
             if !result.lines.contains_key(&va) {
@@ -191,7 +212,9 @@ impl Image<'_> {
                 match edge.kind {
                     Kind::Call => {
                         result.functions.entry(target).or_default();
-                        work.push_back((target, target));
+                        if follow_calls {
+                            work.push_back((target, target));
+                        }
                     }
                     Kind::Data => {
                         if let Some(line) = self.data_line(target) {

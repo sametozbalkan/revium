@@ -7,6 +7,8 @@ use object::{
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+mod elf_unwind;
+
 const MAX_CANDIDATES: usize = 512;
 const MAX_EXPORTS: usize = 512;
 const MAX_EXPORT_NAME_BYTES: usize = 4096;
@@ -24,6 +26,8 @@ pub struct Candidate {
     pub calls: Vec<u64>,
     pub names: Vec<String>,
     pub elf: bool,
+    #[serde(default)]
+    pub elf_unwind: bool,
     #[serde(default)]
     pub export: bool,
     pub runtime_end: Option<u64>,
@@ -48,6 +52,9 @@ impl Candidate {
         }
         if self.elf {
             v.push("ELF function".into())
+        }
+        if self.elf_unwind {
+            v.push("ELF unwind start".into())
         }
         if self.export {
             v.push("PE export".into())
@@ -98,6 +105,12 @@ impl Image<'_> {
                             c.calls.push(e.from);
                         }
                     }
+                    if g.local_only {
+                        out.diagnostics.push(
+                            "Call expansion budget reached, direct calls from local listing only"
+                                .into(),
+                        );
+                    }
                     if !g.gaps.is_empty() {
                         out.diagnostics
                             .push(format!("{} gaps in reachable code", g.gaps.len()))
@@ -143,6 +156,19 @@ impl Image<'_> {
                     }
                 }
             }
+            match self.elf_unwind_starts() {
+                Ok((starts, rejected)) => {
+                    out.rejected += rejected;
+                    for va in starts {
+                        if let Some(c) = out.add(self, va) {
+                            c.elf_unwind = true;
+                        }
+                    }
+                }
+                Err(e) => out
+                    .diagnostics
+                    .push(format!("ELF unwind starts unavailable: {e}")),
+            }
         } else {
             match self.runtime_ranges() {
                 Ok(ranges) => {
@@ -179,22 +205,29 @@ impl Image<'_> {
 
     // Require a single unambiguous contiguous file interval, including its interior.
     fn region(&self, va: u64, len: usize) -> Result<&[u8]> {
+        Ok(self.region_with_owner(va, len)?.1)
+    }
+    fn region_with_owner(&self, va: u64, len: usize) -> Result<(&Segment, &[u8])> {
         let end = va.checked_add(len as u64).context("range overflow")?;
-        let mut hits = self.segments.iter().map(|s| &s.mapping).filter(|m| {
+        let mut hits = self.segments.iter().filter(|s| {
+            let m = &s.mapping;
             let base = m.va_start().0;
             m.memory_size() != 0 && base < end && va < base + m.memory_size()
         });
-        let m = hits.next().context("missing mapping")?;
+        let segment = hits.next().context("missing mapping")?;
+        let m = &segment.mapping;
         let base = m.va_start().0;
         ensure!(
             hits.next().is_none() && va >= base && end <= base + m.file_size(),
             "ambiguous or incomplete range"
         );
         let file = usize::try_from(m.file_start().0 + (va - base))?;
-        self.bytes
+        let data = self
+            .bytes
             .get(file..)
             .and_then(|s| s.get(..len))
-            .context("truncated range")
+            .context("truncated range")?;
+        Ok((segment, data))
     }
     fn runtime_ranges(&self) -> Result<Vec<(u64, u64)>> {
         let dos = pe::ImageDosHeader::parse(self.bytes)?;

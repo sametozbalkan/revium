@@ -2,6 +2,7 @@
 use super::*;
 use reduce::Plan;
 mod expr;
+mod paths;
 
 fn ty(t: Type) -> &'static str {
     match t {
@@ -72,11 +73,7 @@ impl View {
             for a in &n.body {
                 let id = a.output.id;
                 bindings.insert(id, a.output);
-                if let Op::Field32 {
-                    base: Use::Input(r),
-                    ..
-                } = a.expr
-                {
+                if let Some((Use::Input(r), _, _)) = a.expr.field() {
                     pointers.insert(r.0);
                 }
                 plan.exprs[&id].map(|v| observe(v, Some(n.start)));
@@ -197,6 +194,7 @@ impl View {
                     | Op::Quotient32(..)
                     | Op::ReadLe32 { .. }
                     | Op::Field32 { .. }
+                    | Op::NarrowField { .. }
                     | Op::Store32 { .. }
                     | Op::Reload { .. }
             );
@@ -260,6 +258,9 @@ impl View {
             self.push(1, c.leave, format!("// resume at {:#x}", c.resume));
             self.body(&p.nodes[2], 1);
             self.ret(&p.nodes[2], 1);
+            return;
+        }
+        if self.early_returns(p) || self.guarded_loop(p).is_some() {
             return;
         }
         if let Some(mut d) = p.diamond() {
@@ -395,6 +396,14 @@ fn first(n: &Node) -> Span {
 }
 
 impl Program {
+    pub fn c_like_loop_kind(&self) -> Option<&'static str> {
+        let kind = self.loop_kind()?;
+        if self.nodes.len() == 4 && paths::guarded(self).is_some() {
+            return Some("Guarded post-test loop");
+        }
+        Some(kind)
+    }
+
     /// Render C-like pseudocode with source spans. Register arguments assume
     /// the selected platform ABI. Intrinsics are symbolic, never executed.
     pub fn c_like(&self, pe: bool) -> Result<Vec<SourceRow>> {

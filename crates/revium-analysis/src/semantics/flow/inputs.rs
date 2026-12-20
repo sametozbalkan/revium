@@ -21,6 +21,7 @@ pub struct InputHint {
 pub struct FieldHint {
     pub register: &'static str,
     pub offset: u32,
+    pub bits: u32,
     pub sites: Vec<Span>,
 }
 
@@ -28,22 +29,19 @@ impl Program {
     pub fn field_hints(&self) -> Vec<FieldHint> {
         let mut groups = Map::new();
         for a in self.nodes.iter().flat_map(|n| &n.body) {
-            if let Op::Field32 {
-                base: Use::Input(base),
-                offset,
-            } = a.expr
-            {
+            if let Some((Use::Input(base), offset, bits)) = a.expr.field() {
                 groups
-                    .entry((super::display::slot(base), offset))
+                    .entry((super::display::slot(base), offset, bits))
                     .or_insert_with(Vec::new)
                     .push(a.source);
             }
         }
         groups
             .into_iter()
-            .map(|((register, offset), sites)| FieldHint {
+            .map(|((register, offset, bits), sites)| FieldHint {
                 register,
                 offset,
+                bits,
                 sites,
             })
             .collect()

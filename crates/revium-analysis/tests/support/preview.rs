@@ -131,6 +131,38 @@ pub fn sum_loop(pe: bool) -> Vec<u8> {
     )
 }
 
+/// A direct call to a leaf extracting the low half of the first argument.
+/// The caller rotates the return word by five bits and adds the second input.
+pub fn halves(pe: bool) -> Vec<u8> {
+    let (source, add) = if pe { (0xc1, 0xd0) } else { (0xc7, 0xf0) };
+    arithmetic(
+        pe,
+        &[
+            0xe8, 6, 0, 0, 0, 0xc1, 0xc0, 5, 0x01, add, 0xc3, 0x0f, 0xb7, source, 0xc3,
+        ],
+    )
+}
+
+pub fn record(pe: bool) -> Vec<u8> {
+    let base = if pe { 1 } else { 7 };
+    arithmetic(
+        pe,
+        &[
+            0x0f,
+            0xb6,
+            0x40 + base,
+            10,
+            0x0f,
+            0xb7,
+            0x50 + base,
+            12,
+            0x01,
+            0xd0,
+            0xc3,
+        ],
+    )
+}
+
 /// Return the smaller unsigned input rotated by the low five bits of the second.
 pub fn blend(pe: bool) -> Vec<u8> {
     let (load, cmp, source, count) = if pe {

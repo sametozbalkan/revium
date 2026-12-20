@@ -43,7 +43,32 @@ pub enum Stop {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Narrow {
+    Byte,
+    Half,
+}
+
+impl Narrow {
+    pub fn bits(self) -> u32 {
+        match self {
+            Self::Byte => 8,
+            Self::Half => 16,
+        }
+    }
+    pub fn mask(self) -> u32 {
+        (1 << self.bits()) - 1
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Op<T> {
+    ZeroExtend(T, Narrow),
+    RotateImmediate(T, u8),
+    NarrowField {
+        base: T,
+        offset: u32,
+        width: Narrow,
+    },
     EntryMarker,
     Padding,
     Copy32(T),
@@ -127,8 +152,45 @@ pub enum Op<T> {
 }
 
 impl<T: Copy> Op<T> {
+    /// Effects requiring a global proof do not count in partial reports.
+    pub fn modeled(self, partial: bool) -> bool {
+        !matches!(self, Self::Opaque(_))
+            && !(partial
+                && matches!(
+                    self,
+                    Self::StackInput { .. }
+                        | Self::DirectCall(_)
+                        | Self::Field32 { .. }
+                        | Self::NarrowField { .. }
+                        | Self::Quotient32(..)
+                ))
+    }
+
+    pub fn field(self) -> Option<(T, u32, u32)> {
+        match self {
+            Self::Field32 { base, offset } => Some((base, offset, 32)),
+            Self::NarrowField {
+                base,
+                offset,
+                width,
+            } => Some((base, offset, width.bits())),
+            _ => None,
+        }
+    }
+
     pub fn map<U>(self, mut read: impl FnMut(T) -> U) -> Op<U> {
         match self {
+            Self::ZeroExtend(x, w) => Op::ZeroExtend(read(x), w),
+            Self::RotateImmediate(x, n) => Op::RotateImmediate(read(x), n),
+            Self::NarrowField {
+                base,
+                offset,
+                width,
+            } => Op::NarrowField {
+                base: read(base),
+                offset,
+                width,
+            },
             Self::EntryMarker => Op::EntryMarker,
             Self::Padding => Op::Padding,
             Self::Copy32(a) => Op::Copy32(read(a)),
@@ -242,6 +304,7 @@ impl<T: Copy> Op<T> {
             Self::Or32(..)
                 | Self::And32(..)
                 | Self::Multiply32(..)
+                | Self::RotateImmediate(..)
                 | Self::RotateLeft32(..)
                 | Self::RotateRight32(..)
                 | Self::Product64(..)
@@ -293,7 +356,10 @@ impl Trace {
                 || matches!(s.raw, Op::ScaledAdd(_,_,scale,_) if !matches!(scale,1|2|4|8))
                 || matches!(s.raw, Op::IsZero(_))
                 || matches!(s.raw, Op::ShiftLeft(_, 32..) | Op::ShiftRight(_, 32..))
-                || matches!(s.raw, Op::Field32 {base,offset} if offset > 4092 || matches!(base.0, 4|5|16..))
+                || s.raw.field().is_some_and(|(base, offset, _)| {
+                    offset > 4092 || matches!(base.0, 4 | 5 | 16..)
+                })
+                || matches!(s.raw, Op::RotateImmediate(_, 32..))
                 || matches!(s.raw, Op::ResultBranch{word,..} if i==0 || self.steps[i-1].destination!=Some(word) || !matches!(self.steps[i-1].raw,Op::SubImmediate(..) | Op::AndImmediate(..)))
                 || matches!(
                     s.raw,

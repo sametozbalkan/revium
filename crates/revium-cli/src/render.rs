@@ -205,7 +205,11 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
                         report.covered(),
                         report.graph.lines.len()
                     )?;
-                    if let Some(kind) = p.loop_kind() {
+                    if let Some(kind) = if c_like {
+                        p.c_like_loop_kind()
+                    } else {
+                        p.loop_kind()
+                    } {
                         writeln!(out, "{kind}. Termination unknown.")?;
                     }
                     let pe = data.starts_with(b"MZ");
@@ -214,8 +218,8 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
                         for site in field.sites {
                             writeln!(
                                 out,
-                                "Possible field    {} + {:#x}    word32 read at {:#x}",
-                                field.register, field.offset, site.va
+                                "Possible field    {} + {:#x}    word{} read at {:#x}",
+                                field.register, field.offset, field.bits, site.va
                             )?;
                         }
                     }

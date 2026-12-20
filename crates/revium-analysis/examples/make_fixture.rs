@@ -10,6 +10,12 @@ fn main() -> std::io::Result<()> {
         .next()
         .ok_or_else(|| std::io::Error::other("expected a new output path"))?;
     let bytes = match (args.next(), args.next()) {
+        (Some(flag), None) if flag == "--halves" || flag == "--halves-pe" => {
+            support::preview::halves(flag == "--halves-pe")
+        }
+        (Some(flag), None) if flag == "--record" || flag == "--record-pe" => {
+            support::preview::record(flag == "--record-pe")
+        }
         (None, None) => support::specimen(),
         (Some(flag), None) if flag == "--stripped" => support::stripped_specimen(),
         (Some(flag), None) if flag == "--preview-elf" => support::preview::elf_specimen(),

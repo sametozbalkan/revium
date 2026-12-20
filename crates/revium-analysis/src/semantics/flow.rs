@@ -138,6 +138,9 @@ fn infer(expr: Op<Use>) -> Result<Type> {
         | Op::XorImmediate(..)
         | Op::OrImmediate(..)
         | Op::Field32 { .. }
+        | Op::NarrowField { .. }
+        | Op::RotateImmediate(..)
+        | Op::ZeroExtend(..)
         | Op::Copy32(_)
         | Op::Constant32(_)
         | Op::Add32(..)
@@ -170,6 +173,10 @@ impl Program {
         ensure!(
             graph.blocks.len() <= 128 && graph.lines.len() <= 512,
             "region exceeds 128 blocks or 512 instructions"
+        );
+        ensure!(
+            !graph.local_only,
+            "call expansion budget reached, local listing only"
         );
         ensure!(graph.gaps.is_empty(), "missing target");
         let call = calls::identify(graph, traces)?;
@@ -638,7 +645,7 @@ impl Program {
                     );
                 }
                 check_loop_write(&cycles, n.start, raw, ins.output.slot)?;
-                if let Op::Field32 { base, offset } = ins.expr {
+                if let Some((base, offset, _)) = ins.expr.field() {
                     ensure!(
                         matches!(base, Use::Input(Slot(0..=3 | 6..=15)))
                             && offset <= 4092

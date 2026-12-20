@@ -80,6 +80,8 @@ fn fold(op: Op<u32>) -> Option<u32> {
         Sub32(x, y) | SubImmediate(x, y) => x.wrapping_sub(y),
         Multiply32(x, y) | Multiply(x, y) => x.wrapping_mul(y),
         Or32(x, y) | OrImmediate(x, y) => x | y,
+        RotateImmediate(x, n) => x.rotate_left(n.into()),
+        ZeroExtend(x, w) => x & w.mask(),
         RotateLeft32(x, n) => x.rotate_left(n),
         RotateRight32(x, n) => x.rotate_right(n),
         And32(x, y) | AndImmediate(x, y) => x & y,

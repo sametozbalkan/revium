@@ -12,7 +12,7 @@ use crate::{
 };
 use anyhow::{Result, ensure};
 use iced_x86::{Code, Decoder, DecoderOptions, Instruction, Register};
-pub use ir::{Op, Slot, Span, Step, Stop, Trace, Value};
+pub use ir::{Narrow, Op, Slot, Span, Step, Stop, Trace, Value};
 use revium_core::{Backing, FileOffset, Resolution, Va};
 use serde::{Deserialize, Serialize};
 pub use stack::Width;
@@ -114,7 +114,10 @@ impl Report {
         if self.traces.values().flat_map(|t| &t.steps).any(|s| {
             matches!(
                 s.raw,
-                Op::ByteLogic32(..)
+                Op::ZeroExtend(..)
+                    | Op::NarrowField { .. }
+                    | Op::RotateImmediate(..)
+                    | Op::ByteLogic32(..)
                     | Op::Product64(..)
                     | Op::Upper32(..)
                     | Op::Select32(..)
@@ -143,16 +146,7 @@ impl Report {
         self.traces
             .values()
             .flat_map(|t| &t.steps)
-            .filter(|s| {
-                !matches!(s.raw, Op::Opaque(_))
-                    && !(matches!(
-                        s.raw,
-                        Op::StackInput { .. }
-                            | Op::DirectCall(_)
-                            | Op::Field32 { .. }
-                            | Op::Quotient32(..)
-                    ) && matches!(self.flow, Flow::Partial(_)))
-            })
+            .filter(|s| s.raw.modeled(matches!(self.flow, Flow::Partial(_))))
             .count()
     }
 }
@@ -457,16 +451,59 @@ impl Image<'_> {
             }
             Not_rm32 if dst.is_gpr32() => Not32(reg(dst)),
             Neg_rm32 if dst.is_gpr32() => Neg32(reg(dst)),
-            Mov_r32_rm32
+            Movzx_r32_rm8 | Movzx_r32_rm16
+                if dst.is_gpr32()
+                    && (src.is_gpr16()
+                        || src.is_gpr8()
+                            && !matches!(
+                                src,
+                                Register::AH | Register::BH | Register::CH | Register::DH
+                            )) =>
+            {
+                ZeroExtend(
+                    reg(src.full_register()),
+                    if src.is_gpr16() {
+                        ir::Narrow::Half
+                    } else {
+                        ir::Narrow::Byte
+                    },
+                )
+            }
+            Rol_rm32_1 | Ror_rm32_1 | Rol_rm32_imm8 | Ror_rm32_imm8 if dst.is_gpr32() => {
+                let n = if matches!(ins.code(), Rol_rm32_1 | Ror_rm32_1) {
+                    1
+                } else {
+                    ins.immediate8()
+                };
+                RotateImmediate(
+                    reg(dst),
+                    if matches!(ins.code(), Ror_rm32_1 | Ror_rm32_imm8) {
+                        n.wrapping_neg()
+                    } else {
+                        n
+                    } & 31,
+                )
+            }
+            Mov_r32_rm32 | Movzx_r32_rm8 | Movzx_r32_rm16
                 if dst.is_gpr32()
                     && ins.memory_base().is_gpr64()
                     && !matches!(ins.memory_base(), Register::RSP | Register::RBP)
                     && ins.memory_index() == Register::None
                     && ins.memory_displacement64() <= 4092 =>
             {
-                Field32 {
-                    base: reg(ins.memory_base()),
-                    offset: ins.memory_displacement64() as u32,
+                let base = reg(ins.memory_base());
+                let offset = ins.memory_displacement64() as u32;
+                match ins.code() {
+                    Mov_r32_rm32 => Field32 { base, offset },
+                    _ => NarrowField {
+                        base,
+                        offset,
+                        width: if ins.code() == Movzx_r32_rm8 {
+                            ir::Narrow::Byte
+                        } else {
+                            ir::Narrow::Half
+                        },
+                    },
                 }
             }
             Mov_r32_imm32 if dst.is_gpr32() => Constant32(ins.immediate32()),

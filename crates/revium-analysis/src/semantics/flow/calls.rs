@@ -17,6 +17,7 @@ fn pure(raw: Op<Slot>, output: Option<Slot>) -> bool {
                 | Op::Reload { .. }
                 | Op::StackInput { .. }
                 | Op::Field32 { .. }
+                | Op::NarrowField { .. }
                 | Op::TableByte { .. }
                 | Op::Quotient32(..)
                 | Op::ReadLe32 { .. }

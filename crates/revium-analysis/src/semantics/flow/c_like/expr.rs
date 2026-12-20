@@ -11,6 +11,13 @@ pub(super) fn render(
         Constant32(n) => format!("{n}u"),
         TableByte { base, index, .. } => format!("read_byte({} + {})", raw(base), word(index)),
         Quotient32(lo, _, d) => format!("div32({}, {})", word(lo), word(d)),
+        RotateImmediate(x, n) => format!("rotate_left32({}, {n}u)", word(x)),
+        ZeroExtend(x, w) => format!("({} & {:#x}u)", word(x), w.mask()),
+        NarrowField {
+            base,
+            offset,
+            width,
+        } => format!("read_le{}({} + {offset:#x}u)", width.bits(), raw(base)),
         RotateLeft32(x, n) => format!("rotate_left32({}, {})", word(x), word(n)),
         RotateRight32(x, n) => format!("rotate_right32({}, {})", word(x), word(n)),
         Product64(x, y) => format!("mul_wide32({}, {})", word(x), word(y)),

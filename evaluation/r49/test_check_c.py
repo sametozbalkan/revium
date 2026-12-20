@@ -67,6 +67,27 @@ class ProjectionTests(unittest.TestCase):
         with self.assertRaisesRegex(Unscored, "control flow"):
             parsed("goto block_1003;", "return arg1;", blocks=2)
 
+    def test_guarded_paths(self):
+        branch = ["if ((arg1 < arg2)) {", "return arg1;", "} else {", "return arg2;", "}"]
+        cases = [(1, 2), (2, 1), (1, 1)]
+        self.assertEqual(score_program(parsed(*branch, blocks=3), min, cases)["status"], "correct")
+        self.assertEqual(score_program(parsed(*branch, blocks=3), max, cases)["status"], "incorrect")
+        with self.assertRaises(Unscored):
+            parsed(*branch, "return 9u;", blocks=3)
+
+    def test_zero_trip_loop_and_timeout(self):
+        code = ["if ((arg1 == 0u)) {", "return arg2;", "}", "uint32_t value1 = arg1;",
+                "for (;;) {", "uint32_t value2 = (value1 - 1u);", "if ((value2 == 0u)) {",
+                "return value1;", "}", "value1 = value2;", "}"]
+        loop = parsed(*code, blocks=4)
+        result = score_program(loop, lambda a, b: 1 if a else b, [(0, 7), (12, 8)])
+        self.assertEqual(result["status"], "correct")
+        with self.assertRaisesRegex(Unscored, "iterations"):
+            score_program(loop, lambda *_: 1, [(65, 8)])
+        code[-2] = "value1 = value1;"
+        with self.assertRaises(Unscored):
+            parsed(*code, blocks=4)
+
     def test_unsigned_division_rejects_zero(self):
         program = parsed("return div32(arg1, arg2);")
         self.assertEqual(score_program(program, lambda _, __: 0x7FFFFFFF,
