@@ -63,6 +63,21 @@ impl Narrow {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Op<T> {
     ZeroExtend(T, Narrow),
+    SignExtend(T, Narrow),
+    InsertLow(T, T, Narrow),
+    SignedField {
+        base: T,
+        offset: u32,
+        width: Narrow,
+    },
+    CopyWide(T),
+    TableWord {
+        base: T,
+        index: T,
+        span: Span,
+        words: [u32; 16],
+        add: Option<T>,
+    },
     RotateImmediate(T, u8),
     NarrowField {
         base: T,
@@ -91,6 +106,11 @@ pub enum Op<T> {
         on_equal: bool,
         taken: u64,
         other: u64,
+    },
+    WriteField32 {
+        base: T,
+        offset: u32,
+        source: T,
     },
     Store32 {
         offset: i32,
@@ -161,7 +181,9 @@ impl<T: Copy> Op<T> {
                     Self::StackInput { .. }
                         | Self::DirectCall(_)
                         | Self::Field32 { .. }
+                        | Self::WriteField32 { .. }
                         | Self::NarrowField { .. }
+                        | Self::SignedField { .. }
                         | Self::Quotient32(..)
                 ))
     }
@@ -169,7 +191,12 @@ impl<T: Copy> Op<T> {
     pub fn field(self) -> Option<(T, u32, u32)> {
         match self {
             Self::Field32 { base, offset } => Some((base, offset, 32)),
-            Self::NarrowField {
+            Self::SignedField {
+                base,
+                offset,
+                width,
+            }
+            | Self::NarrowField {
                 base,
                 offset,
                 width,
@@ -180,6 +207,31 @@ impl<T: Copy> Op<T> {
 
     pub fn map<U>(self, mut read: impl FnMut(T) -> U) -> Op<U> {
         match self {
+            Self::SignExtend(x, w) => Op::SignExtend(read(x), w),
+            Self::InsertLow(x, y, w) => Op::InsertLow(read(x), read(y), w),
+            Self::SignedField {
+                base,
+                offset,
+                width,
+            } => Op::SignedField {
+                base: read(base),
+                offset,
+                width,
+            },
+            Self::CopyWide(x) => Op::CopyWide(read(x)),
+            Self::TableWord {
+                base,
+                index,
+                span,
+                words,
+                add,
+            } => Op::TableWord {
+                base: read(base),
+                index: read(index),
+                span,
+                words,
+                add: add.map(read),
+            },
             Self::ZeroExtend(x, w) => Op::ZeroExtend(read(x), w),
             Self::RotateImmediate(x, n) => Op::RotateImmediate(read(x), n),
             Self::NarrowField {
@@ -216,6 +268,15 @@ impl<T: Copy> Op<T> {
             Self::AndImmediate(a, b) => Op::AndImmediate(read(a), b),
             Self::ShiftLeft(a, b) => Op::ShiftLeft(read(a), b),
             Self::ShiftRight(a, b) => Op::ShiftRight(read(a), b),
+            Self::WriteField32 {
+                base,
+                offset,
+                source,
+            } => Op::WriteField32 {
+                base: read(base),
+                offset,
+                source: read(source),
+            },
             Self::Store32 { offset, source } => Op::Store32 {
                 offset,
                 source: read(source),
@@ -308,6 +369,7 @@ impl<T: Copy> Op<T> {
                 | Self::RotateLeft32(..)
                 | Self::RotateRight32(..)
                 | Self::Product64(..)
+                | Self::TableWord { add: Some(_), .. }
                 | Self::Upper32(..)
                 | Self::ByteLogic32(..)
                 | Self::Quotient32(..)
@@ -370,6 +432,8 @@ impl Trace {
                         | Op::MaskedZero(..)
                         | Op::Test32(..)
                 ) != (s.destination == Some(ZF))
+                || matches!(s.raw, Op::TableWord{span,add,..} if span.len!=64 || (add.is_some() && s.destination!=add))
+                || matches!(s.raw, Op::InsertLow(dst,..) if s.destination!=Some(dst))
                 || matches!(s.raw, Op::TableByte{span,..} if span.len!=4)
                 || matches!(s.raw, Op::Quotient32(lo,hi,d) if lo!=Slot(0) || hi!=Slot(2) || matches!(d.0,0|2|4|16..) || s.destination!=Some(lo))
                 || matches!(s.raw, Op::Select32(c,a,b) if c!=ZF || last[16].is_none() || a.0>=16 || b.0>=16)

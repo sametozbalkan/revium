@@ -131,6 +131,67 @@ pub fn sum_loop(pe: bool) -> Vec<u8> {
     )
 }
 
+/// Read two words from the same proven sixteen-element array.
+pub fn palette(pe: bool) -> Vec<u8> {
+    let (mut b, data, mask, base, index) = if pe {
+        (pe_specimen(), 0x400, 0xe1, 0x15, 0x8a)
+    } else {
+        let mut b = elf_specimen();
+        // Expanding .rodata would overwrite the old .strtab and null
+        // symbol. Relocate both tables into the gap before .text.
+        let sh = u64::from_le_bytes(b[40..48].try_into().unwrap()) as usize;
+        put64(&mut b, sh + 64 + 32, 64);
+        put64(&mut b, sh + 2 * 64 + 24, 0x400);
+        put64(&mut b, sh + 2 * 64 + 32, 48);
+        put64(&mut b, sh + 3 * 64 + 24, 0x440);
+        put64(&mut b, sh + 3 * 64 + 32, 9);
+        b.copy_within(0x128 + 48..0x128 + 72, 0x418);
+        put32(&mut b, 0x418, 1);
+        put64(&mut b, 0x428, 17);
+        b[0x440..0x449].copy_from_slice(b"\0palette\0");
+        put64(&mut b, 152, 64);
+        put64(&mut b, 160, 64);
+        (b, 0x100, 0xe7, 0x0d, 0xb9)
+    };
+    let code = if pe { 0x200 } else { 0x1100 };
+    let body = [
+        0x83, mask, 15, 0x48, 0x8d, base, 0xf6, 0x0f, 0, 0, 0x8b, 4, index, 3, 4, index, 0xc3,
+    ];
+    b[code..code + DEMO.len()].fill(0);
+    b[code..code + body.len()].copy_from_slice(&body);
+    for i in 0..16 {
+        put32(&mut b, data + i * 4, i as u32 * 0x10001 + 3);
+    }
+    b
+}
+
+/// Signed byte, unsigned halfword and signed halfword from one incoming base.
+pub fn lanes(pe: bool) -> Vec<u8> {
+    let base = if pe { 1 } else { 7 };
+    arithmetic(
+        pe,
+        &[
+            0x0f,
+            0xbe,
+            0x40 | base,
+            1,
+            0x0f,
+            0xb7,
+            0x50 | base,
+            2,
+            0x01,
+            0xd0,
+            0x0f,
+            0xbf,
+            0x50 | base,
+            4,
+            0x01,
+            0xd0,
+            0xc3,
+        ],
+    )
+}
+
 /// Two distinct arithmetic leaves. The second consumes EAX returned by the first.
 pub fn relay(pe: bool) -> Vec<u8> {
     let (arg1, arg2) = if pe { (0xc8, 0xc2) } else { (0xf8, 0xc6) };

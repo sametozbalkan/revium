@@ -15,13 +15,25 @@ impl Program {
                         for v in [x, y] {
                             let input =
                                 before(v).context("wide product requires a local word write")?;
-                            // Byte operations preserve the previous upper half.
+                            // Partial register writes preserve the previous upper half.
                             ensure!(
                                 input.output.ty == Type::Word32
-                                    && !matches!(input.expr, Op::ByteLogic32(..)),
+                                    && !matches!(
+                                        input.expr,
+                                        Op::ByteLogic32(..) | Op::InsertLow(..)
+                                    ),
                                 "unknown upper bits in product"
                             );
                         }
+                    }
+                    Op::CopyWide(source) => {
+                        let source = before(source).context("missing local wide product")?;
+                        ensure!(
+                            a.output.slot != Slot(4)
+                                && source.output.ty == Type::Wide64
+                                && matches!(source.expr, Op::Product64(..)),
+                            "unproven wide copy"
+                        );
                     }
                     Op::TableByte {
                         base, index, span, ..
@@ -36,6 +48,36 @@ impl Program {
                                 ),
                             "unproven byte table bounds"
                         );
+                    }
+                    Op::TableWord {
+                        base,
+                        index,
+                        span,
+                        add,
+                        ..
+                    } => {
+                        let base = before(base).context("missing word table base")?;
+                        let index = before(index).context("missing word table index")?;
+                        ensure!(
+                            self.nodes.len() == 1
+                                && span.len == 64
+                                && span.va.checked_add(64).is_some()
+                                && span.file.checked_add(64).is_some()
+                                && base.output.ty == Type::Address64
+                                && matches!(base.expr, Op::Address64(va) if va == span.va)
+                                && index.output.ty == Type::Word32
+                                && matches!(index.expr, Op::AndImmediate(_, 0..=15)),
+                            "unproven word table bounds"
+                        );
+                        if let Some(add) = add {
+                            let prior = before(add).context("missing prior word table result")?;
+                            ensure!(
+                                prior.output.slot == a.output.slot
+                                    && prior.output.ty == Type::Word32
+                                    && matches!(prior.expr, Op::TableWord { .. }),
+                                "unproven word table addend"
+                            );
+                        }
                     }
                     Op::Quotient32(_, high, divisor) => {
                         // With EDX zero, every quotient by a nonzero word fits EAX.

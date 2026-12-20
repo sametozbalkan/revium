@@ -1,7 +1,9 @@
 //! Path-sensitive little-endian words relative to an unchanged incoming RSP.
 //! Offsets represent relative addresses, not an ABI or a local variable name.
 use super::{Op, Slot};
-pub(super) const COUNT: usize = 142;
+// A terminal symbolic store is an effect, never a readable stack slot.
+pub(super) const FIELD_WRITE: Slot = Slot(142);
+pub(super) const COUNT: usize = 143;
 pub(super) fn slot(offset: i32) -> Option<Slot> {
     (-128..=-4)
         .contains(&offset)
@@ -77,6 +79,17 @@ impl Slots {
             self.moved = true;
             self.entries.clear();
         }
+        if let Op::WriteField32 {
+            base,
+            offset,
+            source,
+        } = op
+        {
+            return dest == Some(FIELD_WRITE)
+                && matches!(base.0,0..=3|6..=15)
+                && source.0 < 16
+                && offset <= 4092;
+        }
         if !matches!(op, Op::Store32 { .. }) && dest.is_some_and(|s| s.0 > 16) {
             return false;
         }
@@ -110,7 +123,7 @@ impl Slots {
             Op::StackInput { offset, width } => {
                 return !self.file && !self.moved && offset >= -128 && offset <= -width.size();
             }
-            Op::TableByte { .. } | Op::ReadLe32 { .. } => {
+            Op::TableByte { .. } | Op::TableWord { .. } | Op::ReadLe32 { .. } => {
                 self.file = true;
                 return !self.wrote;
             }

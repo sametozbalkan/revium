@@ -188,9 +188,19 @@ impl View {
             }
             sites.sort_unstable_by_key(|s| s.va);
             sites.dedup();
+            if matches!(op, Op::WriteField32 { .. }) {
+                self.rows.push(SourceRow {
+                    depth,
+                    origins: sites,
+                    text: format!("{text};"),
+                });
+                continue;
+            }
             let effect = matches!(
                 op,
                 Op::TableByte { .. }
+                    | Op::TableWord { .. }
+                    | Op::SignedField { .. }
                     | Op::Quotient32(..)
                     | Op::ReadLe32 { .. }
                     | Op::Field32 { .. }

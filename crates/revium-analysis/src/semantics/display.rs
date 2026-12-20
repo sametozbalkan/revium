@@ -23,6 +23,35 @@ pub(super) fn expression_with<T: Copy>(
     match op {
         EntryMarker => "entry_marker()".into(),
         Padding => "nop()".into(),
+        TableWord {
+            base, index, add, ..
+        } => {
+            let value = format!("read_le32({} + ({} * 4))", read(base), word(index));
+            if let Some(x) = add {
+                format!("({} + {value})", word(x))
+            } else {
+                value
+            }
+        }
+        CopyWide(x) => read(x),
+        InsertLow(x, y, w) => format!(
+            "(({} & {:#x}) | ({} & {:#x}))",
+            word(x),
+            !w.mask(),
+            word(y),
+            w.mask()
+        ),
+        SignExtend(x, w) => format!("sign_extend_i{}({} & {:#x})", w.bits(), word(x), w.mask()),
+        SignedField {
+            base,
+            offset,
+            width,
+        } => format!(
+            "sign_extend_i{}(read_le{}({} + {offset:#x}))",
+            width.bits(),
+            width.bits(),
+            read(base)
+        ),
         TableByte {
             base, index, span, ..
         } => format!(
@@ -76,6 +105,11 @@ pub(super) fn expression_with<T: Copy>(
         AndImmediate(a, b) => format!("{} & {b:#x}", word(a)),
         Add32(a, b) => format!("wrap_add32({}, {})", word(a), word(b)),
         AddImmediate(a, b) => format!("wrap_add32({}, {b}u32)", word(a)),
+        WriteField32 {
+            base,
+            offset,
+            source,
+        } => format!("store_le32({} + {offset:#x}, {})", read(base), word(source)),
         Store32 { offset, source } => format!("store_le32(rsp{offset:+}, {})", word(source)),
         Reload {
             offset,
@@ -144,7 +178,10 @@ impl Step {
                         | Op::Test32(..)
                 ) {
                     "bool"
-                } else if matches!(self.raw, Op::Address64(_) | Op::Product64(..)) {
+                } else if matches!(
+                    self.raw,
+                    Op::Address64(_) | Op::Product64(..) | Op::CopyWide(..)
+                ) {
                     "u64"
                 } else {
                     "u32"
@@ -166,10 +203,10 @@ impl Step {
         }
         let rhs = expression(self.raw, |r| slot(r).into());
         match self.destination {
-            Some(r) if matches!(self.raw, Op::ByteLogic32(..)) => {
+            Some(r) if matches!(self.raw, Op::ByteLogic32(..) | Op::InsertLow(..)) => {
                 format!("low32({}) = {rhs}  /  upper bits unchanged", slot(r))
             }
-            Some(_) if matches!(self.raw, Op::Store32 { .. }) => rhs,
+            Some(_) if matches!(self.raw, Op::Store32 { .. } | Op::WriteField32 { .. }) => rhs,
             Some(r)
                 if matches!(
                     self.raw,

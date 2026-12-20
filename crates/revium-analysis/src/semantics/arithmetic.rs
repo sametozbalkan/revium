@@ -39,13 +39,22 @@ pub(super) fn special(
             // Low 64 bits of signed and unsigned products agree.
             Some((Some(slot(dst)), Product64(slot(dst), slot(src))))
         }
+        Mov_r64_rm64 | Mov_rm64_r64 if dst.is_gpr64() && src.is_gpr64() && dst != Register::RSP => {
+            let producer = trace
+                .steps
+                .iter()
+                .rev()
+                .find(|s| s.destination == Some(slot(src)))?;
+            matches!(producer.raw, Product64(..)).then_some((Some(slot(dst)), CopyWide(slot(src))))
+        }
         Shr_rm64_imm8 if dst.is_gpr64() && ins.immediate8() & 63 == 32 => {
             let producer = trace
                 .steps
                 .iter()
                 .rev()
                 .find(|s| s.destination == Some(slot(dst)))?;
-            matches!(producer.raw, Product64(..)).then_some((Some(slot(dst)), Upper32(slot(dst))))
+            matches!(producer.raw, Product64(..) | CopyWide(..))
+                .then_some((Some(slot(dst)), Upper32(slot(dst))))
         }
         Cmovbe_r32_rm32 | Cmova_r32_rm32 | Cmovb_r32_rm32 | Cmovae_r32_rm32 | Jb_rel8_64
         | Jb_rel32_64 | Jae_rel8_64 | Jae_rel32_64 | Jbe_rel8_64 | Jbe_rel32_64 | Ja_rel8_64
@@ -106,11 +115,11 @@ pub(super) fn special(
 }
 
 impl Image<'_> {
-    pub(super) fn table_at(&self, va: u64) -> Option<(Span, [u8; 4])> {
+    fn table_mapping(&self, va: u64, len: u64) -> Option<&revium_core::Mapping> {
         if !self.static_tables {
             return None;
         }
-        let end = va.checked_add(4)?;
+        let end = va.checked_add(len)?;
         let mut touched = self.segments.iter().filter(|s| {
             let start = s.mapping.va_start().0;
             start < end && start.saturating_add(s.mapping.memory_size()) > va
@@ -119,7 +128,45 @@ impl Image<'_> {
         if !s.read_only || s.executable || touched.next().is_some() {
             return None;
         }
+        Some(&s.mapping)
+    }
+
+    pub(super) fn table_at(&self, va: u64) -> Option<(Span, [u8; 4])> {
+        self.table_mapping(va, 4)?;
         self.word_at(va)
+    }
+
+    pub(super) fn word_table_at(&self, va: u64) -> Option<(Span, [u32; 16])> {
+        const LEN: u8 = 64;
+        let mapping = self.table_mapping(va, u64::from(LEN))?;
+        let Backing::File(file) = mapping.backing(Va(va))? else {
+            return None;
+        };
+        let end = file.0.checked_add(u64::from(LEN))?;
+        if end > mapping.file_start().0 + mapping.file_size()
+            || self.segments.iter().map(|s| &s.mapping).any(|other| {
+                let start = other.file_start().0;
+                !std::ptr::eq(other, mapping)
+                    && other.file_size() != 0
+                    && start < end
+                    && start + other.file_size() > file.0
+            })
+        {
+            return None;
+        }
+        let span = Span {
+            va,
+            file: file.0,
+            len: LEN,
+        };
+        let mut words = [0; 16];
+        for (word, bytes) in words
+            .iter_mut()
+            .zip(span.slice(self.bytes)?.as_chunks::<4>().0)
+        {
+            *word = u32::from_le_bytes(*bytes);
+        }
+        Some((span, words))
     }
 
     pub(super) fn table_read(
@@ -127,10 +174,11 @@ impl Image<'_> {
         ins: &Instruction,
         trace: &Trace,
     ) -> Option<(Option<Slot>, Op<Slot>)> {
-        if ins.code() != Code::Movzx_r32_rm8
+        let destination = ins.op0_register();
+        if !destination.is_gpr32()
+            || ins.op1_kind() != iced_x86::OpKind::Memory
             || !ins.memory_base().is_gpr64()
             || !ins.memory_index().is_gpr64()
-            || ins.memory_index_scale() != 1
             || ins.memory_displacement64() != 0
             || ins.has_segment_prefix()
             || ins.has_lock_prefix()
@@ -139,6 +187,7 @@ impl Image<'_> {
         {
             return None;
         }
+        let destination = Slot(destination.number() as u8);
         let a = Slot(ins.memory_base().number() as u8);
         let b = Slot(ins.memory_index().number() as u8);
         let last = |r| {
@@ -149,6 +198,32 @@ impl Image<'_> {
                 .find(|s| s.destination == Some(r))
                 .map(|s| s.raw)
         };
+        if matches!(ins.code(), Code::Mov_r32_rm32 | Code::Add_r32_rm32)
+            && ins.memory_index_scale() == 4
+        {
+            let (Some(Op::Address64(va)), Some(Op::AndImmediate(_, 0..=15))) = (last(a), last(b))
+            else {
+                return None;
+            };
+            let add = (ins.code() == Code::Add_r32_rm32).then_some(destination);
+            if add.is_some() && !matches!(last(destination), Some(Op::TableWord { .. })) {
+                return None;
+            }
+            let (span, words) = self.word_table_at(va)?;
+            return Some((
+                Some(destination),
+                Op::TableWord {
+                    base: a,
+                    index: b,
+                    span,
+                    words,
+                    add,
+                },
+            ));
+        }
+        if ins.code() != Code::Movzx_r32_rm8 || ins.memory_index_scale() != 1 {
+            return None;
+        }
         // Scale one allows either register order.
         for (base, index) in [(a, b), (b, a)] {
             if let (Some(Op::Address64(va)), Some(Op::AndImmediate(_, 0..=3))) =
@@ -156,7 +231,7 @@ impl Image<'_> {
             {
                 let (span, bytes) = self.table_at(va)?;
                 return Some((
-                    Some(Slot(ins.op0_register().number() as u8)),
+                    Some(destination),
                     Op::TableByte {
                         base,
                         index,

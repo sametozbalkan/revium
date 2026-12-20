@@ -122,9 +122,13 @@ fn infer(expr: Op<Use>) -> Result<Type> {
         | Op::Test32(..)
         | Op::IsZero(..) => Ok(Type::Bool),
         Op::ScaledAdd(_, _, 1 | 2 | 4 | 8, _) => Ok(Type::Word32),
-        Op::Product64(..) => Ok(Type::Wide64),
+        Op::CopyWide(..) | Op::Product64(..) => Ok(Type::Wide64),
         Op::Address64(_) => Ok(Type::Address64),
         Op::ReadLe32 { .. }
+        | Op::TableWord { .. }
+        | Op::SignedField { .. }
+        | Op::SignExtend(..)
+        | Op::InsertLow(..)
         | Op::TableByte { .. }
         | Op::Quotient32(..)
         | Op::And32(..)
@@ -152,6 +156,7 @@ fn infer(expr: Op<Use>) -> Result<Type> {
         | Op::AndImmediate(..)
         | Op::ShiftLeft(_, 0..=31)
         | Op::ShiftRight(_, 0..=31)
+        | Op::WriteField32 { .. }
         | Op::Store32 { .. }
         | Op::Reload { .. }
         | Op::Sub32(..)
@@ -638,7 +643,7 @@ impl Program {
                         );
                         continue;
                     }
-                    if matches!(ins.expr, Op::Upper32(..)) {
+                    if matches!(ins.expr, Op::Upper32(..) | Op::CopyWide(..)) {
                         ensure!(ty == Type::Wide64, "missing wide product");
                     }
                     ensure!(
@@ -651,6 +656,9 @@ impl Program {
                     Use::Input(r) => r,
                     Use::Def(id) => definitions[&id].1.slot,
                 });
+                if let Op::InsertLow(dst, ..) = raw {
+                    ensure!(dst == ins.output.slot, "invalid partial write");
+                }
                 if let Op::Quotient32(lo, hi, d) = raw {
                     ensure!(
                         lo == Slot(0) && hi == Slot(2) && !matches!(d.0, 0 | 2 | 4 | 16..),
@@ -658,6 +666,25 @@ impl Program {
                     );
                 }
                 check_loop_write(&cycles, n.start, raw, ins.output.slot)?;
+                // One terminal word copy on an unchanged incoming base. No
+                // independent pointer can alias the source or destination.
+                if let Op::WriteField32 {
+                    base,
+                    offset,
+                    source,
+                } = ins.expr
+                {
+                    ensure!(
+                        self.nodes.len() == 1
+                            && pos == 1
+                            && n.body.len() == 2
+                            && matches!(n.exit, Exit::Return(_))
+                            && matches!(base, Use::Input(_))
+                            && source == Use::Def(n.body[0].output.id)
+                            && matches!(n.body[0].expr,Op::Field32{base:b,offset:o} if b==base && o.abs_diff(offset)>=4),
+                        "unproven field copy"
+                    );
+                }
                 if let Some((base, offset, _)) = ins.expr.field() {
                     ensure!(
                         matches!(base, Use::Input(Slot(0..=3 | 6..=15)))
@@ -665,7 +692,10 @@ impl Program {
                             && self.nodes.len() == 1
                             && !n.body.iter().any(|a| matches!(
                                 a.expr,
-                                Op::Store32 { .. } | Op::ReadLe32 { .. }
+                                Op::Store32 { .. }
+                                    | Op::ReadLe32 { .. }
+                                    | Op::TableByte { .. }
+                                    | Op::TableWord { .. }
                             )),
                         "field base changed or memory conflicts"
                     );

@@ -9,6 +9,35 @@ pub(super) fn render(
     use Op::*;
     match op {
         Constant32(n) => format!("{n}u"),
+        TableWord {
+            base, index, add, ..
+        } => {
+            let value = format!("read_le32({} + ({} * 4u))", raw(base), word(index));
+            if let Some(x) = add {
+                format!("({} + {value})", word(x))
+            } else {
+                value
+            }
+        }
+        CopyWide(x) => raw(x),
+        InsertLow(x, y, w) => format!(
+            "(({} & {:#x}u) | ({} & {:#x}u))",
+            word(x),
+            !w.mask(),
+            word(y),
+            w.mask()
+        ),
+        SignExtend(x, w) => format!("sign_extend_i{}({} & {:#x}u)", w.bits(), word(x), w.mask()),
+        SignedField {
+            base,
+            offset,
+            width,
+        } => format!(
+            "sign_extend_i{}(read_le{}({} + {offset:#x}u))",
+            width.bits(),
+            width.bits(),
+            raw(base)
+        ),
         TableByte { base, index, .. } => format!("read_byte({} + {})", raw(base), word(index)),
         Quotient32(lo, _, d) => format!("div32({}, {})", word(lo), word(d)),
         RotateImmediate(x, n) => format!("rotate_left32({}, {n}u)", word(x)),
@@ -66,6 +95,11 @@ pub(super) fn render(
         Address64(va) => format!("(uintptr_t){va:#x}ull"),
         ReadLe32 { span, .. } => format!("read_le32({:#x}ull)", span.va),
         Field32 { base, offset } => format!("read_le32({} + {offset:#x}u)", raw(base)),
+        WriteField32 {
+            base,
+            offset,
+            source,
+        } => format!("store_le32({} + {offset:#x}u, {})", raw(base), word(source)),
         Store32 { offset, source } => format!("store_le32(rsp{offset:+}, {})", word(source)),
         Reload {
             source,

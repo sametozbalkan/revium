@@ -23,6 +23,8 @@ fn pure(raw: Op<Slot>, output: Option<Slot>) -> bool {
                 | Op::Field32 { .. }
                 | Op::NarrowField { .. }
                 | Op::TableByte { .. }
+                | Op::TableWord { .. }
+                | Op::SignedField { .. }
                 | Op::Quotient32(..)
                 | Op::ReadLe32 { .. }
                 | Op::Address64(_)

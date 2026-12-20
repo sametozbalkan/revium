@@ -22,6 +22,7 @@ pub struct FieldHint {
     pub register: &'static str,
     pub offset: u32,
     pub bits: u32,
+    pub signed: bool,
     pub sites: Vec<Span>,
 }
 
@@ -31,17 +32,23 @@ impl Program {
         for a in self.nodes.iter().flat_map(|n| &n.body) {
             if let Some((Use::Input(base), offset, bits)) = a.expr.field() {
                 groups
-                    .entry((super::display::slot(base), offset, bits))
+                    .entry((
+                        super::display::slot(base),
+                        offset,
+                        bits,
+                        matches!(a.expr, Op::SignedField { .. }),
+                    ))
                     .or_insert_with(Vec::new)
                     .push(a.source);
             }
         }
         groups
             .into_iter()
-            .map(|((register, offset, bits), sites)| FieldHint {
+            .map(|((register, offset, bits, signed), sites)| FieldHint {
                 register,
                 offset,
                 bits,
+                signed,
                 sites,
             })
             .collect()

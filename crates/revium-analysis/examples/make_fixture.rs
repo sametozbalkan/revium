@@ -19,6 +19,12 @@ fn main() -> std::io::Result<()> {
         (Some(flag), None) if flag == "--relay" || flag == "--relay-pe" => {
             support::preview::relay(flag == "--relay-pe")
         }
+        (Some(flag), None) if flag == "--palette" || flag == "--palette-pe" => {
+            support::preview::palette(flag == "--palette-pe")
+        }
+        (Some(flag), None) if flag == "--lanes" || flag == "--lanes-pe" => {
+            support::preview::lanes(flag == "--lanes-pe")
+        }
         (None, None) => support::specimen(),
         (Some(flag), None) if flag == "--stripped" => support::stripped_specimen(),
         (Some(flag), None) if flag == "--preview-elf" => support::preview::elf_specimen(),
@@ -64,7 +70,7 @@ fn main() -> std::io::Result<()> {
         }
         _ => {
             return Err(std::io::Error::other(
-                "usage: make_fixture OUTPUT [--stripped|--preview-elf|--preview-pe|--wide|--diamond|--diamond-pe|--sum-loop|--sum-loop-pe|--local-word|--local-word-pe|--countdown|--countdown-pe|--saved-word|--saved-word-pe|--leaf[-pe]|--fields[-pe]|--cases[-pe]|--grid[-pe]|--latches[-pe]|--invariant[-pe]|--blend[-pe]|--weights[-pe]]",
+                "usage: make_fixture OUTPUT [--stripped|--preview-elf|--preview-pe|--wide|--diamond|--diamond-pe|--sum-loop|--sum-loop-pe|--local-word|--local-word-pe|--countdown|--countdown-pe|--saved-word|--saved-word-pe|--leaf[-pe]|--fields[-pe]|--cases[-pe]|--grid[-pe]|--latches[-pe]|--invariant[-pe]|--blend[-pe]|--weights[-pe]|--halves[-pe]|--record[-pe]|--relay[-pe]|--palette[-pe]|--lanes[-pe]]",
             ));
         }
     };

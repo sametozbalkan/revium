@@ -100,6 +100,18 @@ fn eval(op: Op<u32>) -> Option<u32> {
         Op::Multiply(a, b) => a.wrapping_mul(b),
         Op::Quotient32(a, 0, b) => a.checked_div(b)?,
         Op::RotateImmediate(a, n) => a.rotate_left(n.into()),
+        Op::Address64(va) => va as u32,
+        Op::TableWord {
+            index, words, add, ..
+        } => words.get(index as usize)?.wrapping_add(add.unwrap_or(0)),
+        Op::InsertLow(x, y, w) => (x & !w.mask()) | (y & w.mask()),
+        Op::SignExtend(x, w) => {
+            if w.bits() == 8 {
+                x as i8 as u32
+            } else {
+                x as i16 as u32
+            }
+        }
         Op::ZeroExtend(x, w) => x & w.mask(),
         Op::RotateLeft32(a, b) => a.rotate_left(b),
         Op::RotateRight32(a, b) => a.rotate_right(b),
@@ -699,6 +711,8 @@ mod arithmetic49;
 mod decompiler;
 mod depth;
 mod expansion;
+mod index412;
 mod integrity;
 mod leaves;
 mod maturity;
+mod widths;

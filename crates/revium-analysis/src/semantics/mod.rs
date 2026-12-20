@@ -1,7 +1,9 @@
 //! Translate a bounded, owned arithmetic example into inspectable value flow.
 //! Local effects remain available when a closed SSA region cannot be proven.
 mod arithmetic;
+mod memory;
 mod overview;
+pub use memory::MemoryAccess;
 pub use overview::{CallSite, RegisterUse, RegisterWrite, call_sites};
 mod display;
 mod flow;
@@ -91,6 +93,23 @@ impl Report {
                         "table evidence mismatch"
                     );
                 }
+                if let Op::TableWord { span, words, .. } = step.raw {
+                    ensure!(
+                        span.slice(bytes).is_some_and(|b| b
+                            .as_chunks::<4>()
+                            .0
+                            .iter()
+                            .zip(words)
+                            .all(|(raw, value)| *raw == value.to_le_bytes()))
+                            && self
+                                .graph
+                                .data
+                                .get(&span.va)
+                                .is_some_and(|line| line.file == span.file
+                                    && line.bytes.starts_with(&words[0].to_le_bytes())),
+                        "word table evidence mismatch"
+                    );
+                }
                 if let Op::ReadLe32 { span, bytes: word } = step.raw {
                     ensure!(
                         span.slice(bytes) == Some(word.as_slice())
@@ -130,7 +149,13 @@ impl Report {
             || self.traces.values().flat_map(|t| &t.steps).any(|s| {
                 matches!(
                     s.raw,
-                    Op::ZeroExtend(..)
+                    Op::WriteField32 { .. }
+                        | Op::ZeroExtend(..)
+                        | Op::SignExtend(..)
+                        | Op::SignedField { .. }
+                        | Op::InsertLow(..)
+                        | Op::TableWord { .. }
+                        | Op::CopyWide(..)
                         | Op::NarrowField { .. }
                         | Op::RotateImmediate(..)
                         | Op::ByteLogic32(..)
@@ -319,6 +344,18 @@ impl Image<'_> {
         let dst = ins.op0_register();
         let src = ins.op1_register();
         let reg = |r: Register| Slot(r.number() as u8);
+        let low_lane = |r: Register| {
+            r.is_gpr16()
+                || r.is_gpr8()
+                    && !matches!(r, Register::AH | Register::BH | Register::CH | Register::DH)
+        };
+        let width = |r: Register| {
+            if r.is_gpr16() {
+                ir::Narrow::Half
+            } else {
+                ir::Narrow::Byte
+            }
+        };
         let rip = ins.memory_base() == Register::RIP;
         if ins.memory_base() == Register::RSP && ins.memory_index() == Register::None {
             let offset = ins.memory_displacement64() as i32;
@@ -475,23 +512,20 @@ impl Image<'_> {
             }
             Not_rm32 if dst.is_gpr32() => Not32(reg(dst)),
             Neg_rm32 if dst.is_gpr32() => Neg32(reg(dst)),
-            Movzx_r32_rm8 | Movzx_r32_rm16
-                if dst.is_gpr32()
-                    && (src.is_gpr16()
-                        || src.is_gpr8()
-                            && !matches!(
-                                src,
-                                Register::AH | Register::BH | Register::CH | Register::DH
-                            )) =>
+            Mov_rm8_r8 | Mov_r8_rm8 | Mov_rm16_r16 | Mov_r16_rm16
+                if low_lane(dst) && low_lane(src) =>
             {
-                ZeroExtend(
-                    reg(src.full_register()),
-                    if src.is_gpr16() {
-                        ir::Narrow::Half
-                    } else {
-                        ir::Narrow::Byte
-                    },
-                )
+                let to = reg(dst.full_register());
+                return (
+                    Some(to),
+                    InsertLow(to, reg(src.full_register()), width(src)),
+                );
+            }
+            Movzx_r32_rm8 | Movzx_r32_rm16 if dst.is_gpr32() && low_lane(src) => {
+                ZeroExtend(reg(src.full_register()), width(src))
+            }
+            Movsx_r32_rm8 | Movsx_r32_rm16 if dst.is_gpr32() && low_lane(src) => {
+                SignExtend(reg(src.full_register()), width(src))
             }
             Rol_rm32_1 | Ror_rm32_1 | Rol_rm32_imm8 | Ror_rm32_imm8 if dst.is_gpr32() => {
                 let n = if matches!(ins.code(), Rol_rm32_1 | Ror_rm32_1) {
@@ -508,7 +542,23 @@ impl Image<'_> {
                     } & 31,
                 )
             }
-            Mov_r32_rm32 | Movzx_r32_rm8 | Movzx_r32_rm16
+            Mov_rm32_r32
+                if src.is_gpr32()
+                    && ins.memory_base().is_gpr64()
+                    && !matches!(ins.memory_base(), Register::RSP | Register::RBP)
+                    && ins.memory_index() == Register::None
+                    && ins.memory_displacement64() <= 4092 =>
+            {
+                return (
+                    Some(stack::FIELD_WRITE),
+                    WriteField32 {
+                        base: reg(ins.memory_base()),
+                        offset: ins.memory_displacement64() as u32,
+                        source: reg(src),
+                    },
+                );
+            }
+            Mov_r32_rm32 | Movzx_r32_rm8 | Movzx_r32_rm16 | Movsx_r32_rm8 | Movsx_r32_rm16
                 if dst.is_gpr32()
                     && ins.memory_base().is_gpr64()
                     && !matches!(ins.memory_base(), Register::RSP | Register::RBP)
@@ -519,6 +569,15 @@ impl Image<'_> {
                 let offset = ins.memory_displacement64() as u32;
                 match ins.code() {
                     Mov_r32_rm32 => Field32 { base, offset },
+                    Movsx_r32_rm8 | Movsx_r32_rm16 => SignedField {
+                        base,
+                        offset,
+                        width: if ins.code() == Movsx_r32_rm8 {
+                            ir::Narrow::Byte
+                        } else {
+                            ir::Narrow::Half
+                        },
+                    },
                     _ => NarrowField {
                         base,
                         offset,
