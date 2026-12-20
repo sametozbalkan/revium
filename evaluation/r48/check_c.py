@@ -11,7 +11,7 @@ import sys
 
 sys.dont_write_bytecode = True
 from oracle import CASES, MASK, VECTORS
-from run import OUTPUT_LIMIT, digest, run
+from run import HERE, OUTPUT_LIMIT, digest, run, score
 
 TEXT_LIMIT = 16_384
 EXPR_LIMIT = 512
@@ -140,6 +140,12 @@ def main():
     cli = str(args.revium.resolve(strict=True))
     directory = args.report.resolve(strict=True).parent
     report = read_report(args.report)
+    if digest(Path(cli)) != report["revium_sha256"]:
+        raise ValueError("Revium executable differs from the SSA measurement")
+    sources = ("parcel.c", "meter.cpp", "grid.rs", "oracle.py", "README.md", "run.py")
+    if {name: digest(HERE / name) for name in sources} != report["source_sha256"]:
+        raise ValueError("corpus or scoring files differ from the SSA measurement")
+    totals = dict.fromkeys(("correct", "unsupported", "unscored", "incorrect"), 0)
     matrix = {(family, level) for family in CASES for level in (1, 2)}
     passed = failed = 0
     for build in report["builds"]:
@@ -155,10 +161,15 @@ def main():
         for row in build["rows"]:
             name, address = row["symbol"], row["address"]
             reference = expected.pop(name)
-            if row["status"] != "correct":
+            explanation = read_report(folder / f"{name}.explain.json")
+            result = score(explanation, address, reference)
+            if any(row.get(key) != val for key, val in result.items()):
+                raise ValueError(f"stored result differs from replayed SSA for {name}")
+            totals[result["status"]] += 1
+            if result["status"] != "correct":
                 continue
             try:
-                listing = read_report(folder / f"{name}.explain.json")["graph"]["lines"]
+                listing = explanation["graph"]["lines"]
                 data = run([cli, str(artifact), "pseudocode", "--start", hex(address), "--c-like"])
                 program = parse_program(data, address, {int(site) for site in listing})
                 check(program, reference)
@@ -172,6 +183,8 @@ def main():
             raise ValueError(f"missing cases for {family} O{level}: {', '.join(expected)}")
     if matrix or not passed + failed:
         raise ValueError("report lacks the complete matrix or any scoreable cases")
+    if totals != report["totals"] or totals["incorrect"]:
+        raise ValueError(f"inconsistent or incorrect SSA measurements: {totals}")
     print(f"C-like output: {passed} passed, {failed} failed")
     return int(failed != 0)
 
