@@ -65,6 +65,45 @@ fn read_region(
 }
 
 impl Workbench {
+    pub(super) fn function_tabs(&mut self, ui: &mut Ui) {
+        if self.browser.pending.is_some() {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label("Reading region…");
+            });
+            return;
+        }
+        let mut roots = self.browser.cache.roots(&self.view.id);
+        if !roots.contains(&self.graph.root) {
+            roots.push(self.graph.root);
+        }
+        if roots.len() < 2 {
+            return;
+        }
+        roots.sort_unstable();
+        ScrollArea::horizontal()
+            .id_salt("verified-regions")
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(mono("RECENT", MUTED));
+                    for root in roots {
+                        let active = root == self.graph.root;
+                        if ui
+                            .selectable_label(
+                                active,
+                                mono(format!("sub_{root:x}"), if active { TEAL } else { PAPER }),
+                            )
+                            .clicked()
+                            && !active
+                        {
+                            self.request_region(Some(root));
+                            ui.ctx().request_repaint();
+                        }
+                    }
+                });
+            });
+    }
+
     fn request_region(&mut self, va: Option<u64>) {
         if self.browser.pending.is_some() {
             return;
@@ -131,6 +170,7 @@ impl Workbench {
         self.graph = report.graph;
         self.traces = report.traces;
         self.flow = report.flow;
+        self.decompiler.clear();
         self.back.clear();
         self.forward.clear();
         self.search.clear();

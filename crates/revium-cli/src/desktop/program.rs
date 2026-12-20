@@ -21,11 +21,24 @@ impl Workbench {
             }
         };
         ui.horizontal_wrapped(|ui| {
+            if ui
+                .selectable_label(self.decompiler.active && !self.data_flow, "C-like")
+                .on_hover_text("C  Follow expressions alongside assembly")
+                .clicked()
+            {
+                self.decompiler.active = true;
+                self.data_flow = false;
+                self.scroll = true;
+            }
             for (name, ssa) in [("Pseudocode", false), ("Joined SSA", true)] {
                 if ui
-                    .selectable_label(!self.data_flow && self.joined_ssa == ssa, name)
+                    .selectable_label(
+                        !self.decompiler.active && !self.data_flow && self.joined_ssa == ssa,
+                        name,
+                    )
                     .clicked()
                 {
+                    self.decompiler.active = false;
                     self.joined_ssa = ssa;
                     self.data_flow = false;
                     self.scroll = true;
@@ -49,6 +62,10 @@ impl Workbench {
                 MUTED,
             ));
         });
+        if self.decompiler.active && !self.data_flow {
+            self.c_panel(ui);
+            return;
+        }
         let mut jump = None;
         let pe = self.view.bytes.starts_with(b"MZ");
         ui.horizontal_wrapped(|ui| {

@@ -99,6 +99,9 @@ enum Action {
         /// Open the typed pseudocode view
         #[arg(long,conflicts_with_all=["graph","explain"])]
         pseudocode: bool,
+        /// Open synchronized assembly and C-like pseudocode
+        #[arg(long,conflicts_with_all=["graph","explain","pseudocode","data_flow","functions"])]
+        c_like: bool,
         /// Follow data dependencies from the saved instruction or a return
         #[arg(long,conflicts_with_all=["graph","explain","pseudocode","functions"])]
         data_flow: bool,
@@ -263,6 +266,7 @@ fn run(cli: Cli, mut out: impl Write) -> Result<()> {
             graph,
             explain,
             pseudocode,
+            c_like,
             data_flow,
             functions,
         } => desktop::open(
@@ -271,7 +275,7 @@ fn run(cli: Cli, mut out: impl Write) -> Result<()> {
             stats,
             graph,
             explain,
-            (pseudocode, data_flow),
+            (pseudocode, data_flow, c_like),
             functions,
         )?,
         Action::History => Project::open(path)?.history(|rev, id| {

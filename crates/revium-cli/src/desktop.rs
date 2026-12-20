@@ -4,7 +4,9 @@ use anyhow::Result;
 use eframe::egui::*;
 use revium_analysis::semantics::{Flow, Op, Report, Trace};
 use revium_project::WordType;
+mod decompiler;
 mod functions;
+mod highlight;
 mod program;
 #[cfg(feature = "extensions")]
 mod review;
@@ -45,7 +47,7 @@ pub fn open(
     stats: bool,
     diagram: bool,
     explain: bool,
-    (pseudocode, data_flow): (bool, bool),
+    (pseudocode, data_flow, c_like): (bool, bool, bool),
     functions: bool,
 ) -> Result<()> {
     let db = Project::open(path)?;
@@ -81,6 +83,7 @@ pub fn open(
         .remember_initial(&app.view.id, app.graph.root, raw);
     app.browser.catalog = catalog;
     app.data_flow = data_flow;
+    app.decompiler.active = c_like;
     if data_flow
         && app.log.selection.is_none()
         && let Flow::Ready(p) = &app.flow
@@ -91,7 +94,7 @@ pub fn open(
     }
     app.mode = if functions {
         Mode::Functions
-    } else if pseudocode || data_flow {
+    } else if pseudocode || data_flow || c_like {
         Mode::Program
     } else if explain {
         Mode::Behavior
@@ -104,7 +107,7 @@ pub fn open(
         eframe::icon_data::from_png_bytes(include_bytes!("../../../docs/assets/revium.png"))?;
     let native = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
-            .with_inner_size([1250., 780.])
+            .with_inner_size(if c_like { [1480., 850.] } else { [1250., 780.] })
             .with_min_inner_size([980., 610.])
             .with_icon(icon),
         ..Default::default()
@@ -192,6 +195,7 @@ enum Mode {
 
 struct Workbench {
     browser: functions::Browser,
+    decompiler: decompiler::Panel,
     traces: BTreeMap<u64, Trace>,
     covered: usize,
     show_effects: bool,
@@ -230,6 +234,7 @@ impl Workbench {
             .unwrap_or(graph.root);
         let mut app = Self {
             browser: Default::default(),
+            decompiler: Default::default(),
             routes: routes(&graph),
             unresolved: graph.edges.iter().filter(|e| graph.unresolved(e)).count(),
             name,
@@ -389,9 +394,17 @@ impl Workbench {
             self.mode = Mode::Program;
             self.scroll = true;
         }
-        if hit(Key::P) {
+        if hit(Key::C) && !ctx.input(|i| i.modifiers.any()) {
+            self.mode = Mode::Program;
+            self.decompiler.active = true;
             self.data_flow = false;
-            self.mode = if self.mode == Mode::Program {
+            self.scroll = true;
+        }
+        if hit(Key::P) {
+            let simplified = self.decompiler.active;
+            self.decompiler.active = false;
+            self.data_flow = false;
+            self.mode = if self.mode == Mode::Program && !simplified {
                 Mode::Listing
             } else {
                 Mode::Program
@@ -862,7 +875,7 @@ impl Workbench {
                     ui.label(if self.mode == Mode::Functions {
                         "Up / Down  Select candidate      Enter  Analyze      F  Listing      P  Pseudocode"
                     } else {
-                        "Up / Down  Move    Left / Right  History    Enter  Follow    X  Incoming    F  Functions    G  Graph    B  Behavior    P  Pseudocode    D  Data flow    Ctrl+Z  Undo"
+                        "Up / Down  Move    Left / Right  History    Enter  Follow    X  Incoming    F  Functions    G  Graph    B  Behavior    P  Pseudocode    C  C-like    D  Data flow"
                     });
                 }else{ui.colored_label(GOLD,&self.error);}
             });
@@ -910,6 +923,7 @@ impl Workbench {
             });
             ui.add_space(7.);
             ui.separator();
+            self.function_tabs(ui);
             let height = (ui.available_height() - 120.).max(100.);
             ui.allocate_ui(vec2(ui.available_width(), height), |ui| {
                 ui.set_max_height(height);
@@ -1093,6 +1107,17 @@ mod tests {
             key(&ctx, &mut app, Key::ArrowLeft);
             assert_eq!(app.selected, root + 11);
             assert!(app.data_flow);
+            key(&ctx, &mut app, Key::C);
+            assert!(app.decompiler.active && !app.data_flow);
+            click_text(&ctx, &mut app, &format!("{:#x}   xor", root + 17));
+            assert_eq!(app.selected, root + 17);
+            click_text(&ctx, &mut app, "return (value3");
+            assert_eq!(app.selected, root + 11);
+            key(&ctx, &mut app, Key::ArrowLeft);
+            assert_eq!(app.selected, root + 17);
+            key(&ctx, &mut app, Key::P);
+            assert!(!app.decompiler.active);
+            assert_eq!(app.mode, Mode::Program);
         }
         Ok(())
     }

@@ -34,6 +34,13 @@ pub(super) struct Cache {
 }
 
 impl Cache {
+    pub(super) fn roots(&self, snapshot: &str) -> Vec<u64> {
+        self.entries
+            .iter()
+            .filter(|(key, _)| key.is_current(snapshot))
+            .map(|(key, _)| key.root)
+            .collect()
+    }
     // Transfer the payload to the analysis thread without an extra copy. A
     // checked payload comes back through insert. A rejected one stays evicted.
     pub(super) fn take(&mut self, key: &Key) -> Option<Box<[u8]>> {
