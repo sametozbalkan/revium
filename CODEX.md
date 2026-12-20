@@ -33,15 +33,16 @@ For documentation, validate links, fenced examples, consistency of stage names, 
 
 ## Agent collaboration
 
-The user explicitly excludes GPT sub-agents because of token usage. Codex leads directly. Delegate only to OpenCode Ember or agy Neon unless the user changes this instruction. Give Ember the bulk of bounded tasks. Use Neon selectively because its available capacity may be lower.
+Codex owns shared interfaces, design decisions, integration and final verification. The user approved parallel Helium and Sol work for R4.8. Keep usage proportional to independent tasks and available quotas. Prefer short, scoped briefs and reuse existing context when appropriate.
 
 | Role | Default assignment | Boundary |
 |---|---|---|
-| Codex · lead and integrator | Architecture, Rust domain and engine contracts, critical implementation, task breakdown, integration, final checks and documentation | Own shared interfaces, storage migrations and acceptance decisions. Report uncertainty to the user |
-| OpenCode · Muse Ember 1.1 Free, Max effort | Bounded implementation in agreed files, fixture definitions, adapter tests, SDK examples and documentation | Use `opencode/muse-ember-1.1-free#max`. No unilateral public API changes, new dependencies or release actions |
-| agy · Gemini 4 Neon, High effort | Selected high-value implementation tasks, difficult edge cases and independent review of other work | Use `gemini-4-neon-high` with high effort. Assign a narrow file boundary when implementing. Never use a contributor as the sole reviewer of their own change |
+| agy · Gemini Helium High (`gemini-helium-high`) | Parallel modules, GUI, test design and isolated reviews | Prefer for independent work. Check the active model list before dispatch |
+| GPT-6.2 Sol High (`gpt-6.2-sol`) | Rust implementation, integration support and targeted testing | Assign narrow ownership and avoid duplicating analysis |
+| GPT-6.2 Sol XHigh | Difficult semantic questions and independent correctness checks | Reserve for work where deeper review matters |
+| OpenCode Ember Max and agy Neon High | Occasional supplementary tasks | Both have usage limits. Use selectively with user agreement |
 
-**Example for R1.** Codex owns the coordinate model, reader boundary and integration. Ember can take a separate test fixture task for file-backed and zero-filled ranges. Neon can challenge overflow, ambiguity and recovery assumptions from the public contract. Codex reproduces findings and evaluates the integrated result.
+No agent may introduce a new dependency, change a project format or publish without coordination. Never use the implementer as the sole reviewer. Respect the user's model choices and avoid other GPT subagents without permission.
 
 Use agents when the task benefits from independent work. Give each an English brief with scope, allowed files, expected behavior, failure case and evidence to return. Never assign two writers to the same files at once. Check availability before dispatch. If a profile is unavailable, keep the work with Codex and report the gap. Do not silently substitute paid models. Never send private binaries, credentials or unrelated workspace contents to an external model.
 

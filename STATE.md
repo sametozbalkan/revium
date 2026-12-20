@@ -2,7 +2,7 @@
 
 **Last updated — 14 December 2026, Europe/Istanbul.**
 **Implementation authorized on 13 December 2026 following R0.**
-**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.7 published. The external SDK author trial is pending. R4.7 complete on both available hosts for the declared subset. Work is paused before R4.8. R5 has not started.**
+**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.7 published. The external SDK author trial is pending. R4.7 complete on both available hosts for the declared subset. R4.8 is in progress on a local branch. R5 has not started.**
 
 ## Current mandate
 
@@ -91,4 +91,8 @@ Windows and Ubuntu/WSL2 both passed the locked 138-test all-feature debug and 12
 
 **Publication and pause.** On 14 December 2026 the user authorized publishing R4.7 to GitHub. Both `r4.7` and `prod` include implementation commit `e1a41de` and this handoff. Work is paused at the user's request. R4.8 has not started.
 
-**When work resumes.** Start R4.8 by freezing independent C, C++ and Rust samples, expected outputs and measurement rules. Capture the unsimplified baseline before trying one source-preserving rewrite and comparing results. Keep R5 separate. Reassess effort and the host matrix before packaging. Arrange the [external developer trial](sdk/README.md#external-author-trial) with user authorization before closing E4. Keep the full cost of fresh component workers visible and compare a bounded reuse option before increasing guest scope. Production isolation, packaged R5 hosts, accessibility, live grant controls and broader user evaluation remain open. Preserve the optional comparison track.
+## R4.8 work in progress
+
+Branch `r4.8` starts at `e6f7875`. The user resumed development and approved parallel Helium High and Sol High or XHigh work. Compare against the preserved R4.7 CLI before changing semantics. No publication requested.
+
+**Plan.** Start R4.8 by freezing independent C, C++ and Rust samples, expected outputs and measurement rules. Capture the unsimplified baseline before trying one source-preserving rewrite and comparing results. Keep R5 separate. Reassess effort and the host matrix before packaging. Arrange the [external developer trial](sdk/README.md#external-author-trial) with user authorization before closing E4. Keep the full cost of fresh component workers visible and compare a bounded reuse option before increasing guest scope. Production isolation, packaged R5 hosts, accessibility, live grant controls and broader user evaluation remain open. Preserve the optional comparison track.

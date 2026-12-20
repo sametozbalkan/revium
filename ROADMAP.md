@@ -70,6 +70,17 @@ The [R4.7 record](docs/23-r47.md) closes this checkpoint on bounded development 
 - Trial incremental analysis and bounded caching keyed by immutable inputs and analysis versions. Exercise invalidation and compare every reused result against a fresh run.
 - Refine desktop layout, keyboard navigation and movement between representations. Verify common workflows with users before release claims.
 
+| R4.8 phase | Deliverable | Check |
+| --- | --- | --- |
+| 0 | Independent arithmetic families and baseline | Freeze inputs and scoring rules before inspecting outputs |
+| 1 | IR and SSA integrity | Reject forged definitions, stale uses and incorrect evidence |
+| 2 | Constant and copy propagation | Compare values and preserve source links and effects |
+| 3 | C-like projection | Retain original SSA and explicit fallback |
+| 4 | Types and names | Distinguish word, address and condition while preserving ABI uncertainty |
+| 5 | Incremental reuse | Bound the cache and compare hits with fresh reports |
+| 6 | Desktop workflow | Navigate between linked code, evidence and assembly |
+| 7 | Integration | Repeat host, project and SDK checks and document gaps |
+
 ### R5 — Package the validated subset
 
 R5 packages the validated subset. The public preview requires all prior gates and operation with all optional modules disabled. Complete clean-install, privacy, migration and [host isolation](docs/06-security.md) checks on every advertised target. Publish precise combinations of host, input, architecture and analysis capability.
