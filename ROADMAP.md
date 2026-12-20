@@ -18,7 +18,7 @@ Each stage builds a usable capability and a falsifiable acceptance test. E0–E5
 | R4.5 · Broaden native analysis | Pulled forward from R6 | Function discovery, loop-carried values and local stack widths in the workbench | Repeat E2 and E3 controls on both formats, compare two optimization levels and replay P09 |
 | R4.6 · Follow values across blocks | Additional engine checkpoint | Multi-block loop SSA, stack joins, PE exports and ABI input evidence | E2 and E3 controls on both formats, GCC and Rust checks, desktop navigation, MCP replay and release measurements |
 | R4.7 · Analysis engine depth | Additional engine checkpoint | Direct leaf calls, nested loops and multiple latches, invariant stack reads, word semantics, switch cases, signature and field hints, desktop data dependencies | Verify value flow on ELF and PE, reject uncertain inputs, replay CLI and desktop links, retain MCP citations |
-| R4.8 · Decompiler and analysis quality | Estimate after corpus selection | C-like presentation, simplification, broader compiler controls, benchmarks, incremental work and desktop navigation | Compare raw SSA against simplified forms, measure held-out coverage, prove cold and incremental results agree |
+| R4.8 · Decompiler and analysis quality | [Local checks complete](docs/24-r48.md) | C-like presentation, simplification, broader compiler controls, benchmarks, incremental work and desktop navigation | Compare raw SSA against simplified forms, measure held-out coverage, prove cold and incremental results agree |
 | R5 · Independent public preview | 7–12 weeks | Integrated desktop, packaged builds, recovery, accessible navigation and published coverage | E5. P10 plus all earlier gates, clean-machine trial and reviewed release controls |
 | R6 · Broaden the engine | Re-estimate after R5 | More semantic coverage, AArch64, Mach-O, richer debug and type information, additional providers | One new axis at a time with its own declared coverage, owner, corpus and regressions |
 | R7 · Sustainable 1.0 | Evidence-driven | Durable projects, maintained SDK and mature analysis on explicitly supported combinations | Two release candidates, two upgrade rehearsals, a second release operator, recurring independent users and a maintained external integration |
@@ -56,7 +56,7 @@ The [R4 development record](docs/20-r4.md) covers two component providers, local
 
 ### R4.7 — Analysis engine depth
 
-The [R4.7 record](docs/23-r47.md) closes this checkpoint on bounded development controls. Call depth is one. Nested loops and multiple latches use explicit edges in the workbench. R4.8 follows before preview packaging.
+The [R4.7 record](docs/23-r47.md) closes this checkpoint on bounded development controls. Call depth is one. Nested loops and multiple latches use explicit edges in the workbench. The next checkpoint evaluates the same value graph through a simplified projection.
 
 - Propagate 32-bit values through a direct call to a pure register-only leaf and back. Show evidence for likely integer inputs and observed exit registers. Keep unknown callees and recursive calls partial.
 - Verify nested natural loops and multiple latches. Carry an invariant stack word into a loop only when no iteration can invalidate it. Reject ambiguous cycles, aliasing and stale definitions.
@@ -80,6 +80,8 @@ The [R4.7 record](docs/23-r47.md) closes this checkpoint on bounded development 
 | 5 | Incremental reuse | Bound the cache and compare hits with fresh reports |
 | 6 | Desktop workflow | Navigate between linked code, evidence and assembly |
 | 7 | Integration | Repeat host, project and SDK checks and document gaps |
+
+**Development result.** [R4.8](docs/24-r48.md) completed phases 0–7 on the declared controls. The initial held-out baseline scored 8/24. The revised engine matched 12/24 on the same inputs and returned partial results on the other 12. Desktop reuse covers a recently visited root in an immutable snapshot. Fresh program families, representative interactive workloads and user trials remain necessary before release claims.
 
 ### R5 — Package the validated subset
 

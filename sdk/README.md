@@ -34,6 +34,8 @@ The expected arrays are `[11,12,11]` and `[21,22,21]`. The CLI uses the same loa
 4. Try an empty list, a mixed list, the maximum size and an out-of-capability class. The last call must fail before guest execution. The [negative suite](../crates/revium-cli/tests/extensions.rs) also rejects invalid tags, wrong result counts, imports, excess memory, traps and unbounded loops.
 5. Pass the manifest to `prepare --provider` as described in the [R4 guide](../docs/20-r4.md). Each accepted proposal cites a native record. The host counts matching labels per producer. Omit the manifest on the next preparation to disable it. Existing prepared files remain unchanged.
 
+For [R4.8](../docs/24-r48.md), add `--c-like` to `prepare` to change the native pseudocode in the reviewed projection. The component contract stays at 0.1. Review the new digest before use. Both example clients request seven listing rows per page and compare all pages with the local view.
+
 ## External author trial
 
 An independent contributor should start from this document, [the world](provider.wit) and the origins template, without reading the field implementation. Build a fields provider under a fresh ID. Run the harness and project example. Report the host, compiler, time to first correct result, unclear steps, outputs and a failing boundary case. Share only owned synthetic data. A maintainer should repeat the check and record any unassisted fixes or assistance needed before closing E4.

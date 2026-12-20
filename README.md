@@ -13,14 +13,14 @@
   <a href="docs/03-architecture.md">Architecture</a> ·
   <a href="ROADMAP.md">Roadmap</a> ·
   <a href="docs/20-r4.md">MCP and plugins</a> ·
-  <a href="docs/23-r47.md">R4.7 guide</a>
+  <a href="docs/24-r48.md">R4.8 guide</a>
 </p>
 
 Follow a string to the instruction that uses it, find its caller, and save what you learn. Revium reads owned x86-64 ELF64 and PE32+ files offline. The CLI and optional desktop share a Rust reader and a portable SQLite project. Neither requires an account, an external suite or a model provider.
 
-**R4.7 development checkout.** [Trace a result across a direct call](docs/23-r47.md), follow the values carried by nested loops and inspect the reads behind a possible pointer layout. The experimental [component SDK](sdk/README.md) and [read-only MCP server](docs/20-r4.md) are optional.
+**R4.8 development checkout.** [Read C-like pseudocode next to assembly](docs/24-r48.md). Select an expression to see the instructions behind it, follow a value across a helper call, or compare the simplified form with the original SSA. The experimental [component SDK](sdk/README.md) and [read-only MCP server](docs/20-r4.md) are optional.
 
-![The caller adds nine to a value computed by a helper. Each step links back to its address.](docs/assets/r47-leaf.png)
+![The caller adds nine to a value computed by a helper. Each step links back to its address.](docs/assets/r48-leaf.png)
 
 > [!IMPORTANT]
 > Use trusted local files you own or have permission to study. The reader runs in a separate process with time and I/O limits, but has no OS sandbox. Projects and backups contain the **entire input file**.
@@ -39,16 +39,17 @@ The example creates a 728-byte data fixture. It refuses to overwrite an existing
 
 ### Trace a result across a call
 
-Where did the last addition get its input? This example starts at the caller’s return. Select `0x2011` in **Data flow** to follow the XOR in the helper. Press **Left** to go back, then select **Pseudocode** to see where the caller resumes.
+Where did the last addition get its input? Find the multiplication in the helper. Open **×3** and choose `0x2011` to inspect the XOR and its bytes. Select the return at `0x200b` and press **D** to trace its inputs. **C** returns to the C-like view and **P** opens conventional pseudocode.
 
 ```sh
 cargo run --locked --example make_fixture -- target/leaf.elf --leaf
+cargo run --locked --bin revium -- target/leaf.elf pseudocode --c-like
 cargo run --locked --bin revium -- target/leaf.elf pseudocode --dependencies 0x200b
 cargo run --locked --bin revium -- target/leaf.elf import target/leaf.revium
-cargo run --locked --features desktop --bin revium -- target/leaf.revium workbench --data-flow
+cargo run --locked --features desktop --bin revium -- target/leaf.revium workbench --c-like
 ```
 
-**D** follows data dependencies from the current instruction. The [R4.7 guide](docs/23-r47.md) explains which calls qualify, how to read the signature hint, and why some regions keep explicit branches or stop at local effects.
+The names and types are inferences. Use `pseudocode --ssa` for the original assignments. The [R4.8 measurements](docs/24-r48.md#compiler-results) include unsupported functions and the limits of this projection. The [R4.7 guide](docs/23-r47.md) explains which calls qualify, how to read the signature hint, and why some regions keep explicit branches or stop at local effects.
 
 ### Follow a loop
 
@@ -167,7 +168,7 @@ target/debug/revium target/preview.view preview --desktop
 
 ![Local review shows provider proposals and their source records alongside the approved projection digest.](docs/assets/r4-review.png)
 
-Select a proposal to follow its source. The window is local. Filters affect the display only. Inspect every row before granting access. The [R4 walkthrough](docs/20-r4.md) explains how to launch the stdio server, query the same view in the CLI and reproduce the two client checks. See the [SDK](sdk/README.md) to write a provider. Omit both `--provider` flags to produce a native-only view.
+Add `--c-like` to `prepare` to share the simplified pseudocode. Review the new file and grant its own digest. Select a proposal to follow its source. The window is local. Filters affect the display only. Inspect every row before granting access. The [R4 walkthrough](docs/20-r4.md) explains how to launch the stdio server, query the same view in the CLI and reproduce the two client checks. See the [SDK](sdk/README.md) to write a provider. Omit both `--provider` flags to produce a native-only view.
 
 ## Inside the workspace
 
@@ -191,7 +192,7 @@ Select a proposal to follow its source. The window is local. Filters affect the 
 | **R4.5 · Local development** | [Function discovery, loop values and stack reads](docs/21-r45.md) across CLI, desktop and prepared views |
 | **R4.6 · Local development** | [Multi-block loops, stack values across branches, PE exports and input hints](docs/22-r46.md) |
 | **R4.7 · Local development** | [Direct leaf calls, nested loops, switch recognition, field hints and data flow](docs/23-r47.md) |
-| **R4.8 · Planned** | C-like simplification, independent compiler comparisons, incremental analysis and desktop navigation |
+| **R4.8 · Local development** | [Linked C-like pseudocode, verified report reuse and compiler comparisons](docs/24-r48.md) |
 | **R5 · Planned** | Packaged preview and host acceptance |
 | **R6–R7 · Longer term** | Additional architectures, wider semantic coverage, stable project formats, and a maintained SDK |
 

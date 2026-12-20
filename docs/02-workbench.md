@@ -10,6 +10,8 @@ The [R4.6 pseudocode view](22-r46.md) links possible input registers to their fi
 
 The [R4.7 Data flow view](23-r47.md) opens with **D** on a verified program. Select a contributing instruction to trace that value, then press **Left** to return. The signature hint summarizes observed input positions and the common exit register. Possible fields point at symbolic reads. Repeated sites and large groups open in a scrollable menu. These hints never write to the project journal.
 
+Press **C** in [R4.8](24-r48.md) to read a simplified expression beside its assembly. Select **×N** to inspect any contributing site. Hover over a temporary for local line references. The optional assembly pane collapses when the center panel is narrow. **Recent** reopens roots from this window. Save or clear a draft before switching functions.
+
 ## First session on one program
 
 An analyst opens an owned media-player executable without its source. They want to understand where the preview interval comes from and leave a useful note for tomorrow. This example is hypothetical.

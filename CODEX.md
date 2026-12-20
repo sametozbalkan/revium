@@ -1,6 +1,6 @@
 # Working on Revium
 
-**Implementation authorized on 13 December 2026.** Complete the paper design gate before Rust development. Work through the roadmap in verifiable increments and update STATE.md after each handoff.
+**Implementation authorized on 13 December 2026.** The paper design gate is complete. Work through the roadmap in verifiable increments and update STATE.md after each handoff.
 
 ## Resume in this order
 
@@ -30,6 +30,8 @@ For research, distinguish primary sources, reported issues, hypotheses and repro
 For Rust work once a Cargo workspace exists, run formatting checks, locked builds, workspace tests and Clippy on relevant feature combinations. Check the actual project commands before claiming they ran. Add targeted fixtures, clean-versus-incremental comparisons, migration tests and client or host checks as the task requires. Record failures and skipped tests. A compile, mock, paper case and real end-to-end run establish different things.
 
 For documentation, validate links, fenced examples, consistency of stage names, dates, numbers and decisions. Avoid presenting proposed behavior as shipped. Update the affected design record and roadmap when a finding changes scope.
+
+For changes to simplification or regional reuse, keep the [R4.8 corpus](evaluation/r48/README.md) frozen. Follow the [replay instructions](docs/24-r48.md#reproduce-the-measurements) for the original SSA and printed projection. Record partial and unscored cases. Compare reuse against a fresh report and exercise rejection paths. Check both feature-independent analysis and the linked desktop when output changes.
 
 ## Agent collaboration
 

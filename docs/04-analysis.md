@@ -65,6 +65,12 @@ The [R4.7 record](23-r47.md) defines the accepted shapes. Keep structural call a
 
 Find back edges using dominance on the original graph. Group latches by header. Solve the forward graph after removing those edges, then check each recurrence against its actual predecessor. A pre-loop stack word can survive only when every path preserves its storage and the stack base. Symbolic pointer reads have their own single-block rule. Treat displacement groups and ABI signatures as hypotheses.
 
+## R4.8 — Simplify a checked program
+
+[The C-like projection](24-r48.md) validates the SSA program first. Preserve the graph, perform wrapping word reductions in a separate plan, carry the removed instructions into each consuming row and keep memory operations explicit. Inline pure, short expressions with one use in their defining block. Never propagate an assignment across a merge by guessing which edge ran. Small branch and loop shapes can use structured syntax. Keep predecessor labels on remaining merges.
+
+The desktop may reuse a verified report from the same snapshot, root and analysis version. Verify source bytes again before display. A cache miss or rejected payload takes the fresh path. The project journal and prepared views remain independent of that cache.
+
 ## How to expand
 
 Prioritize the first missing capability that blocks repeated user tasks. A PE loader tests portability of mappings. AArch64 tests whether the IR encodes x86 assumptions. Mach-O slices test the artifact model. Rust generics, C++ templates, identical code folding, inlining and split debug files test many-to-many relationships. Each new provider needs a maintainer, declared coverage, malformed and valid fixtures, a performance ceiling, explanation examples and a retirement path.

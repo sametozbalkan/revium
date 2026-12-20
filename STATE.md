@@ -1,8 +1,8 @@
 # Revium state
 
-**Last updated — 14 December 2026, Europe/Istanbul.**
+**Last updated — 20 December 2026, Europe/Istanbul.**
 **Implementation authorized on 13 December 2026 following R0.**
-**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.7 published. The external SDK author trial is pending. R4.7 complete on both available hosts for the declared subset. R4.8 is in progress on a local branch. R5 has not started.**
+**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.7 published. The external SDK author trial is pending. R4.7 complete on both available hosts for the declared subset. R4.8 is complete locally on the declared development controls. R5 has not started.**
 
 ## Current mandate
 
@@ -22,7 +22,7 @@ The objective is an independent, general-purpose reverse engineering platform. T
 - [README.md](README.md) indexes the architecture, workbench, analysis, security, extensions, evaluation, stewardship and research documents. [CODEX.md](CODEX.md) records the authorized team workflow.
 - Prior research inspected selected files from nine public repositories. [Source findings](docs/10-source-review.md) retain pinned links. [Fifteen public issue reports](docs/11-user-needs.md) informed acceptance scenarios. No third-party program was benchmarked or reported defect reproduced.
 - The [case catalog](docs/09-review-cases.md) defines ten P cases for the platform and ten C cases for comparison. P01–P03 passed on both available development hosts. [E0–E5](docs/07-evaluation.md) define the acceptance gates. A cross-host backup trial passed. No user study has run.
-- Team plan for one developer with AI assistance is Codex for technical direction, critical implementation and integration, OpenCode Muse Ember 1.1 Free at Max for bounded implementation and tests, and agy Gemini 4 Neon at High for selective implementation and independent review. Do not launch GPT sub-agents. The user explicitly excluded them for token cost.
+- Codex owns architecture, critical implementation and integration. For R4.8 the user authorized parallel Helium High and GPT-6.2 Sol High or XHigh assignments. See [CODEX.md](CODEX.md) for scope and limits.
 
 ## R1 handoff
 
@@ -89,10 +89,16 @@ Three parallel Ember assignments supplied the first cycle, case and dependency i
 
 Windows and Ubuntu/WSL2 both passed the locked 138-test all-feature debug and 128-test default release suites. Windows also passed 134 desktop-only and 132 extensions-only tests, formatting and strict Clippy. GCC 15.2 controls at two optimization levels matched across hosts and stripping. The Node and Python clients each verified 402 records over 138 pages from twelve freshly prepared views. Native Windows and WSLg rendered the data-flow view. WSLg emitted graphics driver diagnostics. No dependency, schema or grant change.
 
-**Publication and pause.** On 14 December 2026 the user authorized publishing R4.7 to GitHub. Both `r4.7` and `prod` include implementation commit `e1a41de` and this handoff. Work is paused at the user's request. R4.8 has not started.
+**Publication and pause.** On 14 December 2026 the user authorized publishing R4.7 to GitHub. Both `r4.7` and `prod` include implementation commit `e1a41de` and this handoff. The user paused work at that handoff and later authorized R4.8.
 
-## R4.8 work in progress
+## R4.8 development result
 
-Branch `r4.8` starts at `e6f7875`. The user resumed development and approved parallel Helium High and Sol High or XHigh work. Compare against the preserved R4.7 CLI before changing semantics. No publication requested.
+The [R4.8 record](docs/24-r48.md) covers the eight phases on local branch `r4.8` from `e6f7875`. No publication requested. The engine validates definition order and return observations, models additional low-word and byte operations, and reduces verified expressions with source evidence. CLI, desktop and prepared views expose the optional C-like projection. The desktop links it to assembly and reuses checked reports for recent regions.
 
-**Plan.** Start R4.8 by freezing independent C, C++ and Rust samples, expected outputs and measurement rules. Capture the unsimplified baseline before trying one source-preserving rewrite and comparing results. Keep R5 separate. Reassess effort and the host matrix before packaging. Arrange the [external developer trial](sdk/README.md#external-author-trial) with user authorization before closing E4. Keep the full cost of fresh component workers visible and compare a bounded reuse option before increasing guest scope. Production isolation, packaged R5 hosts, accessibility, live grant controls and broader user evaluation remain open. Preserve the optional comparison track.
+Sol XHigh supplied the independent corpus and scorer. Sol High implemented bounded report reuse. Helium High contributed syntax highlighting and negative tests. Codex integrated and reviewed the changes, implemented lifting, verification, reduction, projection, navigation and the second scorer, and fixed incomplete listing checks in both SDK clients.
+
+The retained R4.7 executable matched 8/24 compiler rows. After the changes, 12 matched and 12 remained partial. Each scoreable form passed 4,332 input checks. Local instruction coverage rose from 96/130 to 106/130. The revised results reuse known inputs. Windows and Ubuntu/WSL2 each passed 160 all-feature debug and 142 default release tests. Both MCP clients verified 416 records each across 12 prepared views. Windows and WSLg rendered the desktop. WSLg still emitted driver diagnostics.
+
+## Next decision
+
+Reassess R5 scope, effort and the advertised host matrix before packaging. Keep the [external author trial](sdk/README.md#external-author-trial) open until an independent developer participates with user authorization. Compare component worker costs separately from desktop reuse. Production isolation, live permission controls, accessibility, clean installs, macOS arm64 and broader user evaluation remain open. Preserve the optional comparison track.
