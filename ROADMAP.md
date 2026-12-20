@@ -22,7 +22,8 @@ Each stage builds a usable capability and a falsifiable acceptance test. E0–E5
 | R4.9 · Semantic coverage and validation | [Development checks complete](docs/25-r49.md) | Extend arithmetic, conditions and bounded reads, then test decompiler output on unseen programs | Preserve the R4.8 baseline, verify new results independently and explain remaining partial cases |
 | R4.10 · Analysis engine maturity | Planned before R5 | Assess complete programs, improve native analysis and show coverage in the desktop | Compare with R4.9 on reproducible builds, retain verified results and define the subset ready for packaging |
 | R5 · Independent public preview | 7–12 weeks | Integrated desktop, packaged builds, recovery, accessible navigation and published coverage | E5. P10 plus all earlier gates, clean-machine trial and reviewed release controls |
-| R6 · Broaden the engine | Re-estimate after R5 | More semantic coverage, AArch64, Mach-O, richer debug and type information, additional providers | One new axis at a time with its own declared coverage, owner, corpus and regressions |
+| R5.5 · Competitive benchmarking | Planned after R5 | Compare the packaged preview with established tools on matched analyst tasks | Reproducible results by task, independently checked claims and a ranked list of gaps for R6 |
+| R6 · Broaden the engine | Re-estimate after R5.5 | More semantic coverage, AArch64, Mach-O, richer debug and type information, additional providers | One new axis at a time with its own declared coverage, owner, corpus and regressions |
 | R7 · Sustainable 1.0 | Evidence-driven | Durable projects, maintained SDK and mature analysis on explicitly supported combinations | Two release candidates, two upgrade rehearsals, a second release operator, recurring independent users and a maintained external integration |
 
 **Original planning estimate.** The R0–R5 baseline before the R4.5–R4.10 additions totaled 38–67 focused developer-weeks, or roughly 48–84 with 25% contingency. Assume about 25 engineering hours per week plus reviews and maintenance. Track these engine checkpoints separately and re-estimate the remaining work before packaging. These estimates remain provisional. They exclude optional modules, external review queues, participant recruitment delays and hardware procurement. Re-estimate after each gate. Broad decompiler coverage is a multi-year undertaking.
@@ -123,6 +124,23 @@ Preserve previously verified results and demonstrate an independently checked im
 ### R5 — Package the validated subset
 
 R5 packages the validated subset. The public preview requires all prior gates and operation with all optional modules disabled. Complete clean-install, privacy, migration and [host isolation](docs/06-security.md) checks on every advertised target. Publish precise combinations of host, input, architecture and analysis capability.
+
+### R5.5 — Competitive benchmarking
+
+**Planned after the R5 preview and before R6.** Where can an analyst reach a correct, independently verifiable answer faster with Revium? Use the [evaluation protocol](docs/07-evaluation.md#controls-and-fairness) to compare the packaged preview with working installations. Keep native, assisted and version-comparison results separate.
+
+| Track | Comparators and tasks | Measures |
+| --- | --- | --- |
+| Native analysis | Ghidra and Rizin, plus IDA Pro and Binary Ninja where licensing permits. Locate functions, reconstruct a calculation and check it against the bytes. | Function precision and recall, semantic correctness, unsupported coverage, independently rated pseudocode readability |
+| Performance and desktop | Open the same small and large programs, navigate to a caller, annotate, reopen and repeat the task. Compare equivalent CLI or desktop workflows. | Time to first useful result and analysis completion, CPU time, peak memory across processes, p95 navigation latency and time to a verified answer |
+| Assisted analysis | Revium MCP, ReVa with Ghidra and REA with its declared backend. Ask the same questions and verify each answer against the input. Pin the exact [REA project](docs/01-strategy.md) and configuration. | Correct completions, confident errors, citation accuracy, verification time, tool calls, tokens and cost per verified answer including failed attempts |
+| Version comparison | When the optional module is ready, use [C01–C10](docs/12-comparison.md) with Ghidra Version Tracking and applicable ReVa workflows. | Match precision, incorrect transfers, review effort and time saved across builds |
+
+**Before running.** Freeze the tasks, reference answers, practical improvement thresholds and allowed accuracy trade-offs. Reserve unseen, redistributable programs alongside the known regression sets. Pin tool versions, plugins, hardware, operating system, input hashes, symbol availability, cache state and time limits. For assisted runs also match the model, reasoning settings, prompts and token budget. Record any difference that prevents a direct comparison.
+
+**Evidence and claims.** Repeat runs, vary tool order and use experienced analysts for human tasks. Report sample sizes, uncertainty, failures, timeouts and unavailable comparisons. Test Rust-related performance hypotheses directly. A difference between two complete products cannot establish that language choice caused it.
+
+**Exit to R6.** Release the benchmark scripts, permitted fixtures or build recipes, sanitized measurements and a results page under the applicable licenses. Link a concise comparison table from the README. Require an independent rerun before claiming an advantage and name the task, versions and conditions in each claim. Include losses and inconclusive findings. Rank R6 priorities by the impact of observed gaps. No overall win is required to complete R5.5.
 
 ## Modules with independent schedules
 

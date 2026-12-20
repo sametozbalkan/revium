@@ -209,6 +209,7 @@ Add `--c-like` to `prepare` to share the simplified pseudocode. Review the new f
 | **R4.9 · Development** | [Unsigned predicates, rotates, guarded arithmetic, static tables and independent compiler checks](docs/25-r49.md) |
 | **R4.10 · Planned** | [Analysis engine maturity](ROADMAP.md#r410--analysis-engine-maturity) across complete programs, with function discovery, decompiler checks and desktop coverage |
 | **R5 · Planned** | Packaged preview and host acceptance |
+| **R5.5 · Planned** | [Competitive benchmarking](ROADMAP.md#r55--competitive-benchmarking) of analysis accuracy, resource use and time to a verified answer, with and without AI assistance |
 | **R6–R7 · Longer term** | Additional architectures, wider semantic coverage, stable project formats, and a maintained SDK |
 
 [Version comparison](docs/12-comparison.md) has its own track. One program will always be enough to start an analysis.

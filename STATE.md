@@ -115,6 +115,8 @@ The first blind run matched four of 24 new rows on R4.8. Matched release compari
 
 On 20 December 2026 the user approved adding [R4.10](ROADMAP.md#r410--analysis-engine-maturity) before R5 and requested a pause. R4.9 was published at `761d041` on both `r4.9` and `prod`. No R4.10 implementation has started.
 
-Wait for the user to resume. The first task is to select permitted open-source programs, record reproducible builds and freeze the evaluation rules before measuring the R4.9 baseline. Retain both existing collections as known regressions.
+The user also approved [R5.5 competitive benchmarking](ROADMAP.md#r55--competitive-benchmarking) after the R5 preview and before R6. The comparison is planned only. No competitor benchmarks have run and no performance advantage has been established.
+
+Wait for the user to resume. The first R4.10 task is to select permitted open-source programs, record reproducible builds and freeze the evaluation rules before measuring the R4.9 baseline. Retain both existing collections as known regressions. Reserve separate unseen programs for R5.5.
 
 Reassess R5 scope, effort and the advertised host matrix before packaging. Keep the [external author trial](sdk/README.md#external-author-trial) open until an independent developer participates with user authorization. Compare component worker costs separately from desktop reuse. Production isolation, live permission controls, accessibility, clean installs, macOS arm64 and broader user evaluation remain open. Preserve the optional comparison track.
