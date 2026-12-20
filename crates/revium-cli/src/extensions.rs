@@ -70,6 +70,7 @@ pub fn run(path: &Path, command: Command, stats: bool, out: &mut impl Write) -> 
             let raw = worker::run(
                 &snapshot.bytes,
                 Some(Query::Explain {
+                    local: false,
                     start,
                     json: true,
                     effects: false,

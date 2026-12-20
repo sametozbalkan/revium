@@ -260,6 +260,53 @@ fn explanations_agree_between_raw_worker_and_project_without_a_second_input() {
 }
 
 #[test]
+fn call_evidence_survives_saved_projects_and_local_walks_skip_callees() {
+    let dir = tempfile::tempdir().unwrap();
+    for pe in [false, true] {
+        let fixture = dir.path().join(format!("relay-{pe}"));
+        let project = fixture.with_extension("revium");
+        fs::write(&fixture, support::preview::relay(pe)).unwrap();
+        import(&fixture, &project);
+        let direct = ok(&[arg(&fixture), "calls", "--json"]);
+        let saved = ok(&[arg(&project), "inspect", "calls", "--json"]);
+        assert_eq!(direct, saved);
+        let report: serde_json::Value = serde_json::from_str(&direct).unwrap();
+        let sites = report["sites"].as_array().unwrap();
+        assert_eq!(sites.len(), 2);
+        assert!(sites.iter().all(|r| r["verified"] == true));
+        assert!(sites[0]["result_writer"].is_number());
+        assert_eq!(sites[1]["inputs"][0]["producer"], sites[0]["result_writer"]);
+        assert_eq!(
+            sites[1]["inputs"][1]["register"],
+            if pe { "rdx" } else { "rsi" }
+        );
+        let local = ok(&[arg(&project), "inspect", "calls", "--local", "--json"]);
+        let local: serde_json::Value = serde_json::from_str(&local).unwrap();
+        assert_eq!(local["instructions"], 4);
+        assert!(local["sites"][0]["result"].is_null());
+        assert_eq!(local["sites"][1]["verified"], false);
+        let explain = ok(&[arg(&fixture), "explain", "--local", "--json"]);
+        let graph: serde_json::Value = serde_json::from_str(&explain).unwrap();
+        assert_eq!(graph["graph"]["lines"].as_object().unwrap().len(), 4);
+        assert_eq!(graph["graph"]["local_only"], true);
+        let at = format!("{:#x}", sites[1]["target"].as_u64().unwrap());
+        let leaf = ok(&[
+            arg(&project),
+            "inspect",
+            "calls",
+            "--local",
+            "--start",
+            &at,
+            "--json",
+        ]);
+        let leaf: serde_json::Value = serde_json::from_str(&leaf).unwrap();
+        assert_eq!(leaf["root"], sites[1]["target"]);
+        assert_eq!(leaf["instructions"], 2);
+        assert_eq!(leaf["sites"], serde_json::json!([]));
+    }
+}
+
+#[test]
 fn projected_arithmetic_keeps_evidence_across_project_replay() {
     for pe in [false, true] {
         for (fixture, token) in [

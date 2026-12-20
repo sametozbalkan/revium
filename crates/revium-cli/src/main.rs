@@ -108,6 +108,12 @@ enum Action {
         /// Browse candidates beyond the selected call graph
         #[arg(long,conflicts_with_all=["graph","explain","pseudocode"])]
         functions: bool,
+        /// Inspect call sites, register inputs and return sites
+        #[arg(long,conflicts_with_all=["graph","explain","pseudocode","functions","data_flow","c_like"])]
+        calls: bool,
+        /// Open regions without recursively expanding calls
+        #[arg(long)]
+        local: bool,
     },
     /// Copy a consistent project to a new path and verify before publication
     Backup { destination: PathBuf },
@@ -269,6 +275,8 @@ fn run(cli: Cli, mut out: impl Write) -> Result<()> {
             c_like,
             data_flow,
             functions,
+            calls,
+            local,
         } => desktop::open(
             path,
             start,
@@ -276,7 +284,7 @@ fn run(cli: Cli, mut out: impl Write) -> Result<()> {
             graph,
             explain,
             (pseudocode, data_flow, c_like),
-            functions,
+            (functions, calls, local),
         )?,
         Action::History => Project::open(path)?.history(|rev, id| {
             writeln!(out, "Revision {rev}  Snapshot {id}")?;

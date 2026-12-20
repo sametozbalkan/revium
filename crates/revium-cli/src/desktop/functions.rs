@@ -9,6 +9,8 @@ use std::{thread, time::Duration};
 #[derive(Default)]
 pub(super) struct Browser {
     pub catalog: Option<Catalog>,
+    // Fixed per window. Its cache never mixes local and expanded results.
+    pub(super) local: bool,
     filter: String,
     evidence_filter: Option<String>,
     pub cursor: Option<u64>,
@@ -187,7 +189,7 @@ impl Workbench {
         }
     }
 
-    fn request_region(&mut self, va: Option<u64>) {
+    pub(super) fn request_region(&mut self, va: Option<u64>) {
         if self.browser.pending.is_some() {
             return;
         }
@@ -198,6 +200,7 @@ impl Workbench {
         let root = self.graph.root;
         self.error.clear();
         self.browser.failed = false;
+        let local = self.browser.local;
         let lookup = va.map(|va| {
             let key = CacheKey::new(&self.view.id, va);
             let cached = self.browser.cache.take(&key);
@@ -212,6 +215,7 @@ impl Workbench {
                 worker::run(
                     &data,
                     Some(Query::Explain {
+                        local,
                         start,
                         json: true,
                         effects: false,
@@ -254,6 +258,7 @@ impl Workbench {
                 candidate.selected = va == self.selected;
             }
         }
+        self.call_rows.take();
         self.graph = report.graph;
         self.traces = report.traces;
         self.flow = report.flow;
@@ -608,6 +613,7 @@ mod tests {
         let mut raw = Vec::new();
         render(
             Some(Query::Explain {
+                local: false,
                 start,
                 json: true,
                 effects: false,

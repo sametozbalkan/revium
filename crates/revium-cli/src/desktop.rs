@@ -4,6 +4,7 @@ use anyhow::Result;
 use eframe::egui::*;
 use revium_analysis::semantics::{Flow, Op, Report, Trace};
 use revium_project::WordType;
+mod calls;
 mod decompiler;
 mod functions;
 mod highlight;
@@ -48,7 +49,7 @@ pub fn open(
     diagram: bool,
     explain: bool,
     (pseudocode, data_flow, c_like): (bool, bool, bool),
-    functions: bool,
+    (functions, calls, local): (bool, bool, bool),
 ) -> Result<()> {
     let db = Project::open(path)?;
     let view = db.load(None)?;
@@ -65,6 +66,7 @@ pub fn open(
     let raw = worker::run(
         &view.bytes,
         Some(Query::Explain {
+            local,
             start,
             json: true,
             effects: false,
@@ -82,6 +84,7 @@ pub fn open(
     app.browser
         .remember_initial(&app.view.id, app.graph.root, raw);
     app.browser.catalog = catalog;
+    app.browser.local = local;
     app.data_flow = data_flow;
     app.decompiler.active = c_like;
     if data_flow
@@ -92,7 +95,9 @@ pub fn open(
         app.selected = site.va;
         app.refresh();
     }
-    app.mode = if functions {
+    app.mode = if calls {
+        Mode::Calls
+    } else if functions {
         Mode::Functions
     } else if pseudocode || data_flow || c_like {
         Mode::Program
@@ -186,6 +191,7 @@ fn visible_rows(top: f32, bottom: f32, total: usize) -> std::ops::Range<usize> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mode {
+    Calls,
     Functions,
     Listing,
     Graph,
@@ -195,6 +201,7 @@ enum Mode {
 
 struct Workbench {
     browser: functions::Browser,
+    call_rows: std::sync::OnceLock<Vec<revium_analysis::semantics::CallSite>>,
     decompiler: decompiler::Panel,
     traces: BTreeMap<u64, Trace>,
     covered: usize,
@@ -234,6 +241,7 @@ impl Workbench {
             .unwrap_or(graph.root);
         let mut app = Self {
             browser: Default::default(),
+            call_rows: Default::default(),
             decompiler: Default::default(),
             routes: routes(&graph),
             unresolved: graph.edges.iter().filter(|e| graph.unresolved(e)).count(),
@@ -363,6 +371,14 @@ impl Workbench {
             return;
         }
         let hit = |k| ctx.input(|i| i.key_pressed(k));
+        if hit(Key::K) && !ctx.input(|i| i.modifiers.any()) {
+            self.mode = if self.mode == Mode::Calls {
+                Mode::Listing
+            } else {
+                Mode::Calls
+            };
+            return;
+        }
         if hit(Key::F) {
             self.mode = if self.mode == Mode::Functions {
                 Mode::Listing
@@ -872,10 +888,10 @@ impl Workbench {
             ui.horizontal(|ui|{
                 ui.label(mono(format!("{}   rev {}",&self.view.id[..12],self.log.revision),TEAL));
                 if self.error.is_empty(){
-                    ui.label(if self.mode == Mode::Functions {
+                    ui.label(if self.mode==Mode::Calls { "K  Listing     F  Functions     P  Pseudocode     Left / Right  History" } else if self.mode == Mode::Functions {
                         "Up / Down  Select candidate      Enter  Analyze      F  Listing      P  Pseudocode"
                     } else {
-                        "Up / Down  Move    Left / Right  History    Enter  Follow    X  Incoming    F  Functions    G  Graph    B  Behavior    P  Pseudocode    C  C-like    D  Data flow"
+                        "Up / Down  Move    Left / Right  History    Enter  Follow    X  Incoming    F  Functions    K  Calls    G  Graph    B  Behavior    P  Pseudocode    C  C-like    D  Data flow"
                     });
                 }else{ui.colored_label(GOLD,&self.error);}
             });
@@ -898,6 +914,7 @@ impl Workbench {
                     (Mode::Behavior, "Behavior"),
                     (Mode::Program, "Pseudocode"),
                     (Mode::Functions, "Functions"),
+                    (Mode::Calls, "Calls"),
                 ] {
                     if ui.selectable_value(&mut self.mode, mode, title).clicked() {
                         self.scroll = true;
@@ -933,6 +950,7 @@ impl Workbench {
                     Mode::Behavior => self.behavior(ui),
                     Mode::Program => self.program(ui),
                     Mode::Functions => self.functions(ui),
+                    Mode::Calls => self.calls_panel(ui),
                 }
             });
             self.scroll = false;

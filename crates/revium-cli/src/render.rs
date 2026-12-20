@@ -45,10 +45,24 @@ pub(crate) enum Query {
         #[arg(long,value_parser=parse_number,conflicts_with="ssa")]
         dependencies: Option<u64>,
     },
+    /// Inspect direct and unresolved call sites, inputs and return evidence
+    Calls {
+        #[arg(long,value_parser=parse_number)]
+        start: Option<u64>,
+        /// Walk only the selected function, following call continuations
+        #[arg(long)]
+        local: bool,
+        #[arg(long)]
+        json: bool,
+    },
     /// Show block-local value flow, source spans and unsupported effects
     Explain {
         #[arg(long,value_parser=parse_number)]
         start: Option<u64>,
+        /// Restrict traversal to the selected function and its continuations
+        #[arg(long)]
+        #[serde(default)]
+        local: bool,
         /// Show original register effects instead of SSA expressions
         #[arg(long, conflicts_with = "json")]
         effects: bool,
@@ -287,12 +301,86 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
                 }
             }
         }
+        Query::Calls { start, local, json } => {
+            let report = if local {
+                image.explain_local(start.map(Va))?
+            } else {
+                image.explain(start.map(Va))?
+            };
+            let graph = &report.graph;
+            let pe = data.starts_with(b"MZ");
+            let sites =
+                revium_analysis::semantics::call_sites(graph, &report.traces, &report.flow, pe);
+            let abi = if pe { "Windows x64" } else { "System V AMD64" };
+            let reason = match &report.flow {
+                revium_analysis::semantics::Flow::Partial(why) => Some(why),
+                _ => None,
+            };
+            if json {
+                serde_json::to_writer(
+                    out,
+                    &serde_json::json!({
+                        "root":graph.root, "local": local || graph.local_only, "abi":abi, "sites":sites,
+                        "instructions": graph.lines.len(),"blocks":graph.blocks.len(),"gaps":graph.gaps.len(),"partial":reason
+                    }),
+                )?;
+                return Ok(());
+            }
+            writeln!(
+                out,
+                "Calls from {:#x}    {} site(s)    {} instructions    {}    assumed {abi}",
+                graph.root,
+                sites.len(),
+                graph.lines.len(),
+                if local || graph.local_only {
+                    "local"
+                } else {
+                    "expanded"
+                }
+            )?;
+            if let Some(why) = reason {
+                writeln!(out, "Partial analysis    {why}")?;
+            }
+            let address =
+                |v: Option<u64>| v.map_or_else(|| "unknown".into(), |a| format!("{a:#x}"));
+            for row in sites {
+                writeln!(
+                    out,
+                    "{:#x} -> {}    resume {}    {}",
+                    row.site,
+                    address(row.target),
+                    address(row.resume),
+                    row.status
+                )?;
+                for hint in &row.setup {
+                    writeln!(
+                        out,
+                        "    Nearby write    {} at {:#x} (possible #{})",
+                        hint.register, hint.site, hint.position
+                    )?;
+                }
+                if let Some(read) = row.resume_read {
+                    writeln!(out, "    Continuation reads eax/rax at {read:#x}")?;
+                }
+                for input in &row.arguments {
+                    writeln!(out, "    {input}")?;
+                }
+                if let Some(result) = row.result {
+                    writeln!(out, "    {result}    writes {}", row.clobbers.join(", "))?;
+                }
+            }
+        }
         Query::Explain {
             start,
+            local,
             effects,
             json,
         } => {
-            let report = image.explain(start.map(Va))?;
+            let report = if local {
+                image.explain_local(start.map(Va))?
+            } else {
+                image.explain(start.map(Va))?
+            };
             if json {
                 serde_json::to_writer(out, &report)?;
                 return Ok(());
