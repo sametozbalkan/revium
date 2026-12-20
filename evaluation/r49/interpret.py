@@ -34,6 +34,8 @@ def expression(expr, read):
         x = read(args)
         return {"Copy32": x, "Not32": ~x, "Neg32": -x,
                 "IsZero": x == 0, "Upper32": x // WORD}[op]
+    if op == "Xor32" and args[0] == args[1]:
+        return 0
     if op in BINARY:
         return BINARY[op](read(args[0]), read(args[1]))
     if op in IMMEDIATE:
@@ -41,6 +43,9 @@ def expression(expr, read):
         if op.startswith("Shift") and not 0 <= n < 32:
             raise ValueError("shift outside word")
         return IMMEDIATE[op](read(x), n)
+    if op == "ByteLogic32":
+        x, keep, toggle = args
+        return (read(x) & keep) ^ toggle
     if op == "ScaledAdd":
         x, y, scale, offset = args
         return read(x) + scale * read(y) + offset
@@ -59,7 +64,9 @@ def expression(expr, read):
     if op == "Product64":
         return read(args[0]) * read(args[1])
     if op == "Quotient32":
-        x, y = map(read, args)
+        x, high, y = map(read, args)
+        if high != 0:
+            raise ValueError("dividend exceeds guarded subset")
         if not y:
             raise ValueError("division by zero reached")
         return x // y
@@ -75,19 +82,27 @@ def evaluate(nodes, root, a, b):
     values = {}
     inputs = {7: a, 6: b}
 
-    def read(use):
+    def incoming(use):
         kind, index = tag(use)
-        if kind == "Input" and index in inputs:
-            return inputs[index]
-        if kind == "Def" and index in values:
+        if kind == "Input":
+            return inputs.get(index)
+        if kind == "Def":
             return values[index]
-        raise Unscored(f"unknown input or definition {use}")
+        raise ValueError("invalid operand")
+
+    def read(use):
+        # An unused merge may carry an unknown register. Never invent
+        # a value for it if an expression or exit actually reads it.
+        result = incoming(use)
+        if result is None:
+            raise Unscored(f"unknown input {use}")
+        return result
 
     prev, current = None, root
     for _ in range(128):
         block = nodes[current]
         # Read all old values before updating any destination on this edge.
-        values.update({p["output"]["id"]: read(p["incoming"][str(prev)])
+        values.update({p["output"]["id"]: incoming(p["incoming"][str(prev)])
                        for p in block["phis"]})
         for assignment in block["body"]:
             out = assignment["output"]
