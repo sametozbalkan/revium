@@ -45,6 +45,15 @@ pub(crate) enum Query {
         #[arg(long,value_parser=parse_number,conflicts_with="ssa")]
         dependencies: Option<u64>,
     },
+    /// Inspect memory reads, writes, widths and the evidence for each access
+    Memory {
+        #[arg(long,value_parser=parse_number)]
+        start: Option<u64>,
+        #[arg(long)]
+        local: bool,
+        #[arg(long)]
+        json: bool,
+    },
     /// Inspect direct and unresolved call sites, inputs and return evidence
     Calls {
         #[arg(long,value_parser=parse_number)]
@@ -232,8 +241,12 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
                         for site in field.sites {
                             writeln!(
                                 out,
-                                "Possible field    {} + {:#x}    word{} read at {:#x}",
-                                field.register, field.offset, field.bits, site.va
+                                "Possible field    {} + {:#x}    {}word{} read at {:#x}",
+                                field.register,
+                                field.offset,
+                                if field.signed { "signed " } else { "" },
+                                field.bits,
+                                site.va
                             )?;
                         }
                     }
@@ -299,6 +312,55 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
                         report.graph.lines.len()
                     )?;
                 }
+            }
+        }
+        Query::Memory { start, local, json } => {
+            let report = if local {
+                image.explain_local(start.map(Va))?
+            } else {
+                image.explain(start.map(Va))?
+            };
+            let accesses = report.memory_accesses();
+            let partial = match &report.flow {
+                revium_analysis::semantics::Flow::Partial(why) => Some(why),
+                _ => None,
+            };
+            if json {
+                serde_json::to_writer(
+                    out,
+                    &serde_json::json!({
+                        "root":report.graph.root,"local":local || report.graph.local_only,
+                        "partial":partial,"accesses":accesses
+                    }),
+                )?;
+                return Ok(());
+            }
+            writeln!(
+                out,
+                "Memory at {:#x}    {} access(es)",
+                report.graph.root,
+                accesses.len()
+            )?;
+            if let Some(why) = partial {
+                writeln!(out, "Partial analysis    {why}")?;
+            }
+            for r in accesses {
+                writeln!(
+                    out,
+                    "{:#x}    {}    {} {}{}-bit    {}    {}    {}",
+                    r.site,
+                    r.kind,
+                    r.action,
+                    if r.signed { "signed " } else { "" },
+                    r.bits,
+                    r.location,
+                    r.detail,
+                    if r.verified {
+                        "closed flow"
+                    } else {
+                        "observation"
+                    }
+                )?;
             }
         }
         Query::Calls { start, local, json } => {

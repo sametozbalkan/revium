@@ -8,6 +8,7 @@ mod calls;
 mod decompiler;
 mod functions;
 mod highlight;
+mod memory;
 mod program;
 #[cfg(feature = "extensions")]
 mod review;
@@ -49,7 +50,7 @@ pub fn open(
     diagram: bool,
     explain: bool,
     (pseudocode, data_flow, c_like): (bool, bool, bool),
-    (functions, calls, local): (bool, bool, bool),
+    (functions, calls, memory, local): (bool, bool, bool, bool),
 ) -> Result<()> {
     let db = Project::open(path)?;
     let view = db.load(None)?;
@@ -95,7 +96,9 @@ pub fn open(
         app.selected = site.va;
         app.refresh();
     }
-    app.mode = if calls {
+    app.mode = if memory {
+        Mode::Memory
+    } else if calls {
         Mode::Calls
     } else if functions {
         Mode::Functions
@@ -192,6 +195,7 @@ fn visible_rows(top: f32, bottom: f32, total: usize) -> std::ops::Range<usize> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mode {
     Calls,
+    Memory,
     Functions,
     Listing,
     Graph,
@@ -201,6 +205,7 @@ enum Mode {
 
 struct Workbench {
     browser: functions::Browser,
+    memory_rows: Vec<revium_analysis::semantics::MemoryAccess>,
     call_rows: std::sync::OnceLock<Vec<revium_analysis::semantics::CallSite>>,
     decompiler: decompiler::Panel,
     traces: BTreeMap<u64, Trace>,
@@ -230,6 +235,7 @@ struct Workbench {
 impl Workbench {
     fn new(name: String, db: Project, view: Snapshot, log: Journal, report: Report) -> Self {
         let covered = report.covered();
+        let memory_rows = report.memory_accesses();
         let Report {
             graph,
             traces,
@@ -241,6 +247,7 @@ impl Workbench {
             .unwrap_or(graph.root);
         let mut app = Self {
             browser: Default::default(),
+            memory_rows,
             call_rows: Default::default(),
             decompiler: Default::default(),
             routes: routes(&graph),
@@ -371,6 +378,13 @@ impl Workbench {
             return;
         }
         let hit = |k| ctx.input(|i| i.key_pressed(k));
+        if hit(Key::M) && !ctx.input(|i| i.modifiers.any()) {
+            self.mode = if self.mode == Mode::Memory {
+                Mode::Listing
+            } else {
+                Mode::Memory
+            };
+        }
         if hit(Key::K) && !ctx.input(|i| i.modifiers.any()) {
             self.mode = if self.mode == Mode::Calls {
                 Mode::Listing
@@ -888,10 +902,10 @@ impl Workbench {
             ui.horizontal(|ui|{
                 ui.label(mono(format!("{}   rev {}",&self.view.id[..12],self.log.revision),TEAL));
                 if self.error.is_empty(){
-                    ui.label(if self.mode==Mode::Calls { "K  Listing     F  Functions     P  Pseudocode     Left / Right  History" } else if self.mode == Mode::Functions {
+                    ui.label(if self.mode==Mode::Memory { "M  Listing     F  Functions     K  Calls     P  Pseudocode     Left / Right  History" } else if self.mode==Mode::Calls { "K  Listing     F  Functions     P  Pseudocode     Left / Right  History" } else if self.mode == Mode::Functions {
                         "Up / Down  Select candidate      Enter  Analyze      F  Listing      P  Pseudocode"
                     } else {
-                        "Up / Down  Move    Left / Right  History    Enter  Follow    X  Incoming    F  Functions    K  Calls    G  Graph    B  Behavior    P  Pseudocode    C  C-like    D  Data flow"
+                        "Up / Down  Move    Left / Right  History    Enter  Follow    X  Incoming    F  Functions    K  Calls    M  Memory    G  Graph    B  Behavior    P  Pseudocode    C  C-like    D  Data flow"
                     });
                 }else{ui.colored_label(GOLD,&self.error);}
             });
@@ -908,6 +922,7 @@ impl Workbench {
             .show(ctx, |ui| self.evidence(ui));
         CentralPanel::default().frame(frame(INK)).show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.;
                 for (mode, title) in [
                     (Mode::Listing, "Listing"),
                     (Mode::Graph, "Flow graph"),
@@ -915,6 +930,7 @@ impl Workbench {
                     (Mode::Program, "Pseudocode"),
                     (Mode::Functions, "Functions"),
                     (Mode::Calls, "Calls"),
+                    (Mode::Memory, "Memory"),
                 ] {
                     if ui.selectable_value(&mut self.mode, mode, title).clicked() {
                         self.scroll = true;
@@ -932,11 +948,13 @@ impl Workbench {
                 {
                     self.history(true)
                 }
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.button("Save location").clicked() {
-                        self.save(Action::Select)
-                    }
-                });
+                if ui
+                    .button("Save VA")
+                    .on_hover_text("Save the selected address in this project")
+                    .clicked()
+                {
+                    self.save(Action::Select)
+                }
             });
             ui.add_space(7.);
             ui.separator();
@@ -951,6 +969,7 @@ impl Workbench {
                     Mode::Program => self.program(ui),
                     Mode::Functions => self.functions(ui),
                     Mode::Calls => self.calls_panel(ui),
+                    Mode::Memory => self.memory_panel(ui),
                 }
             });
             self.scroll = false;

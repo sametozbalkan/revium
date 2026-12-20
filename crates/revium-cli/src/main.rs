@@ -111,6 +111,9 @@ enum Action {
         /// Inspect call sites, register inputs and return sites
         #[arg(long,conflicts_with_all=["graph","explain","pseudocode","functions","data_flow","c_like"])]
         calls: bool,
+        /// Inspect observed memory accesses and their source sites
+        #[arg(long,conflicts_with_all=["graph","explain","pseudocode","functions","data_flow","c_like","calls"])]
+        memory: bool,
         /// Open regions without recursively expanding calls
         #[arg(long)]
         local: bool,
@@ -276,6 +279,7 @@ fn run(cli: Cli, mut out: impl Write) -> Result<()> {
             data_flow,
             functions,
             calls,
+            memory,
             local,
         } => desktop::open(
             path,
@@ -284,7 +288,7 @@ fn run(cli: Cli, mut out: impl Write) -> Result<()> {
             graph,
             explain,
             (pseudocode, data_flow, c_like),
-            (functions, calls, local),
+            (functions, calls, memory, local),
         )?,
         Action::History => Project::open(path)?.history(|rev, id| {
             writeln!(out, "Revision {rev}  Snapshot {id}")?;

@@ -244,6 +244,7 @@ impl Workbench {
         );
         self.browser.ensure_initial(&self.view.id, self.graph.root);
         self.covered = report.covered();
+        self.memory_rows = report.memory_accesses();
         self.routes = routes(&report.graph);
         self.unresolved = report
             .graph

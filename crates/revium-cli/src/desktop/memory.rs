@@ -1,0 +1,849 @@
+//! Dedicated memory-access view. Keeps analyst annotations distinct from observations.
+use super::*;
+use revium_analysis::semantics::MemoryAccess;
+
+const ROW_H: f32 = 28.;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum KindFilter {
+    #[default]
+    All,
+    Field,
+    Stack,
+    Table,
+    Static,
+    Decoded,
+}
+
+impl KindFilter {
+    const ALL: [Self; 6] = [
+        Self::All,
+        Self::Field,
+        Self::Stack,
+        Self::Table,
+        Self::Static,
+        Self::Decoded,
+    ];
+    fn label(self) -> &'static str {
+        match self {
+            Self::All => "All",
+            Self::Field => "Field",
+            Self::Stack => "Stack",
+            Self::Table => "Table",
+            Self::Static => "Static",
+            Self::Decoded => "Decoded",
+        }
+    }
+    fn matches(self, kind: &str) -> bool {
+        self == Self::All || kind.eq_ignore_ascii_case(self.label())
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct MemoryState {
+    kind: KindFilter,
+    query: String,
+    annotated_only: bool,
+    selected: Option<usize>,
+}
+
+fn width_label(bits: u32, signed: bool) -> String {
+    if signed {
+        format!("{bits}-bit signed")
+    } else {
+        format!("{bits}-bit")
+    }
+}
+
+fn status_info(verified: bool) -> (&'static str, Color32, &'static str) {
+    if verified {
+        (
+            "closed flow",
+            TEAL,
+            "Closed flow checks register and stack propagation here. Pointer targets are not proven.",
+        )
+    } else {
+        (
+            "local only",
+            GOLD,
+            "Cross-block flow is unverified. Pointer targets are not proven.",
+        )
+    }
+}
+
+fn clip_text(text: &str, max_chars: usize) -> String {
+    let mut chars = text.chars();
+    let head: String = chars.by_ref().take(max_chars).collect();
+    if chars.next().is_some() {
+        format!("{head}…")
+    } else {
+        head
+    }
+}
+
+fn kind_count(rows: &[MemoryAccess], kind: KindFilter) -> usize {
+    if kind == KindFilter::All {
+        rows.len()
+    } else {
+        rows.iter().filter(|r| kind.matches(&r.kind)).count()
+    }
+}
+
+fn filter_indices(
+    rows: &[MemoryAccess],
+    fields: &BTreeMap<u64, String>,
+    state: &MemoryState,
+) -> Vec<usize> {
+    let needle = state.query.trim().to_lowercase();
+    rows.iter()
+        .enumerate()
+        .filter_map(|(i, row)| {
+            let note = fields.get(&row.site).map(String::as_str);
+            if !state.kind.matches(&row.kind) || (state.annotated_only && note.is_none()) {
+                return None;
+            }
+            if needle.is_empty() {
+                return Some(i);
+            }
+            let data = row.data.map_or_else(String::new, |va| format!("{va:#x}"));
+            let hay = format!(
+                "{:#x} {} {} {} {} {} {} {} {}",
+                row.site,
+                row.kind,
+                row.action,
+                width_label(row.bits, row.signed),
+                row.location,
+                row.detail,
+                data,
+                status_info(row.verified).0,
+                note.unwrap_or(""),
+            );
+            hay.to_lowercase().contains(&needle).then_some(i)
+        })
+        .collect()
+}
+
+fn resolve_selected(
+    rows: &[MemoryAccess],
+    visible: &[usize],
+    stored: Option<usize>,
+    workbench: u64,
+    prefer_wb: bool,
+) -> Option<usize> {
+    let by_va = || visible.iter().copied().find(|&i| rows[i].site == workbench);
+    let kept = || stored.filter(|&i| visible.contains(&i));
+    if prefer_wb {
+        by_va().or_else(kept).or_else(|| visible.first().copied())
+    } else {
+        kept().or_else(by_va).or_else(|| visible.first().copied())
+    }
+}
+
+impl Workbench {
+    fn has_field_draft(&self) -> bool {
+        self.field
+            != self
+                .log
+                .fields
+                .get(&self.selected)
+                .map_or("", String::as_str)
+    }
+
+    fn has_draft(&self) -> bool {
+        self.editor
+            != self
+                .log
+                .labels
+                .get(&self.selected)
+                .map_or("", String::as_str)
+            || self.has_field_draft()
+    }
+
+    fn memory_detail(
+        &self,
+        ui: &mut Ui,
+        row: &MemoryAccess,
+        jump_listing: &mut Option<u64>,
+        select_evidence: &mut Option<u64>,
+    ) {
+        let (tag, color, note_text) = status_info(row.verified);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(mono("OBSERVATION", MUTED));
+            ui.separator();
+            if ui
+                .link(mono(format!("{:#x}", row.site), TEAL))
+                .on_hover_text("Open this site in Listing")
+                .clicked()
+            {
+                *jump_listing = Some(row.site);
+            }
+            if let Some(line) = self.graph.lines.get(&row.site) {
+                ui.label(mono(line.text.as_str(), PAPER));
+            }
+            ui.separator();
+            ui.label(mono(tag.to_uppercase(), color));
+        });
+        ui.horizontal_wrapped(|ui| {
+            ui.label(mono("ACCESS", MUTED));
+            ui.label(mono(
+                format!(
+                    "{} {}  ·  {}",
+                    row.kind,
+                    row.action,
+                    width_label(row.bits, row.signed)
+                ),
+                PAPER,
+            ));
+            ui.separator();
+            ui.label(mono("LOCATION", MUTED));
+            ui.label(mono(row.location.as_str(), PAPER));
+            if let Some(data_va) = row.data {
+                ui.separator();
+                ui.label(mono("DATA", MUTED));
+                if self.line(data_va).is_some() {
+                    if ui
+                        .link(mono(format!("{data_va:#x}"), TEAL))
+                        .on_hover_text("Open observed data address in Listing")
+                        .clicked()
+                    {
+                        *jump_listing = Some(data_va);
+                    }
+                } else {
+                    ui.label(mono(format!("{data_va:#x}"), MUTED));
+                }
+            }
+        });
+        if !row.detail.is_empty() {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(mono("DETAIL", MUTED));
+                ui.label(mono(row.detail.as_str(), PAPER));
+            });
+        }
+        let note_text = if row.kind == "Table" {
+            "The index and the complete table range were checked against the input file."
+        } else {
+            note_text
+        };
+        ui.colored_label(if row.verified { MUTED } else { GOLD }, note_text);
+        ui.separator();
+        ui.horizontal_wrapped(|ui| {
+            ui.label(mono("ANALYST DECISION", TEAL));
+            if let Some(saved) = self.log.fields.get(&row.site) {
+                ui.label(mono(saved.as_str(), PAPER));
+                ui.label(mono("(saved field annotation)", MUTED));
+            } else {
+                ui.colored_label(MUTED, "No saved field annotation.");
+            }
+        });
+        if let Some(data_va) = row.data
+            && let Some(ty) = self.log.types.get(&data_va).and_then(|h| h.chosen.as_ref())
+        {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(mono("SAVED WORD TYPE", TEAL));
+                ui.label(mono(format!("{ty} at {data_va:#x}"), PAPER));
+            });
+        }
+        if self.selected == row.site && self.has_field_draft() {
+            ui.colored_label(GOLD, format!("Unsaved field draft · {}", self.field));
+        }
+        ui.horizontal_wrapped(|ui| {
+            if self.selected == row.site {
+                ui.colored_label(MUTED, "Edit the annotation in Evidence.");
+            } else {
+                if ui
+                    .button(mono("Select site for Evidence", TEAL))
+                    .on_hover_text("Select this site to edit Field annotation in Evidence")
+                    .clicked()
+                {
+                    *select_evidence = Some(row.site);
+                }
+                ui.colored_label(MUTED, "Edit the annotation in Evidence.");
+            }
+        });
+    }
+
+    pub(super) fn memory_panel(&mut self, ui: &mut Ui) {
+        let state_id = Id::new(("memory-state", &self.view.id, self.graph.root));
+        let mut state = ui
+            .ctx()
+            .data(|d| d.get_temp::<MemoryState>(state_id).unwrap_or_default());
+        let annotated = self
+            .memory_rows
+            .iter()
+            .filter(|r| self.log.fields.contains_key(&r.site))
+            .count();
+
+        ui.horizontal_wrapped(|ui| {
+            ui.label(mono(
+                format!(
+                    "Root {:#x}  {}",
+                    self.graph.root,
+                    self.name_at(self.graph.root)
+                ),
+                TEAL,
+            ));
+            ui.separator();
+            for kind in KindFilter::ALL {
+                let count = kind_count(&self.memory_rows, kind);
+                let active = state.kind == kind;
+                let tint = if active {
+                    TEAL
+                } else if count == 0 && kind != KindFilter::All {
+                    MUTED
+                } else {
+                    PAPER
+                };
+                if ui
+                    .selectable_label(active, mono(format!("{} ({count})", kind.label()), tint))
+                    .clicked()
+                {
+                    state.kind = kind;
+                }
+            }
+            let note_tint = if state.annotated_only || annotated > 0 {
+                TEAL
+            } else {
+                MUTED
+            };
+            if ui
+                .selectable_label(
+                    state.annotated_only,
+                    mono(format!("Annotated ({annotated})"), note_tint),
+                )
+                .on_hover_text("Show only sites with a saved analyst Field annotation")
+                .clicked()
+            {
+                state.annotated_only = !state.annotated_only;
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            let input_w = (ui.available_width() - 90.).clamp(120., 260.);
+            ui.add(
+                TextEdit::singleline(&mut state.query)
+                    .id(Id::new(("memory-filter", &self.view.id, self.graph.root)))
+                    .hint_text("Filter site, location, detail, or note")
+                    .desired_width(input_w),
+            );
+            if (state.kind != KindFilter::All || state.annotated_only || !state.query.is_empty())
+                && ui.button("Clear").clicked()
+            {
+                state.kind = KindFilter::All;
+                state.annotated_only = false;
+                state.query.clear();
+            }
+        });
+        ui.colored_label(
+            MUTED,
+            "Select an address to open Listing. Edit field annotations in Evidence.",
+        );
+        if self.has_draft() {
+            ui.colored_label(
+                GOLD,
+                format!(
+                    "Unsaved draft at {:#x} in Evidence. Save or clear it before switching sites.",
+                    self.selected
+                ),
+            );
+        }
+        ui.separator();
+
+        let visible = filter_indices(&self.memory_rows, &self.log.fields, &state);
+        if self.memory_rows.is_empty() || visible.is_empty() {
+            ui.horizontal_wrapped(|ui| {
+                ui.colored_label(
+                    MUTED,
+                    if self.memory_rows.is_empty() {
+                        "No memory accesses in this region."
+                    } else {
+                        "No memory accesses match this filter."
+                    },
+                );
+                if !self.memory_rows.is_empty() && ui.button("Show all").clicked() {
+                    state.kind = KindFilter::All;
+                    state.annotated_only = false;
+                    state.query.clear();
+                }
+            });
+            ui.ctx().data_mut(|d| d.insert_temp(state_id, state));
+            return;
+        }
+
+        let active_idx = resolve_selected(
+            &self.memory_rows,
+            &visible,
+            state.selected,
+            self.selected,
+            self.scroll,
+        );
+        let (mut select_row, mut select_evidence, mut jump_listing) = (None, None, None);
+        let avail_w = ui.available_width().max(240.);
+        let avail_h = ui.available_height().max(120.);
+        let stride = ROW_H + ui.spacing().item_spacing.y;
+        let list_h = (stride * visible.len() as f32 + 4.)
+            .clamp(ROW_H + 6., (avail_h * 0.48).max(ROW_H + 6.));
+        let detail_h = (avail_h - list_h - 8.).max(64.);
+
+        ui.allocate_ui(vec2(avail_w, list_h), |ui| {
+            ui.set_max_height(list_h);
+            let mut scroll = ScrollArea::vertical()
+                .id_salt((
+                    "memory-list",
+                    &self.view.id,
+                    self.graph.root,
+                    state.kind as u8,
+                    state.annotated_only,
+                ))
+                .auto_shrink([false, false]);
+            if self.scroll
+                && let Some(pos) = active_idx.and_then(|idx| visible.iter().position(|&i| i == idx))
+            {
+                let limit = (visible.len() as f32 * stride - list_h).max(0.);
+                scroll = scroll
+                    .vertical_scroll_offset((pos as f32 * stride - list_h / 2.).clamp(0., limit));
+            }
+            let row_w = ui.available_width().max(220.);
+            scroll.show_rows(ui, ROW_H, visible.len(), |ui, range| {
+                for pos in range {
+                    let idx = visible[pos];
+                    let row = &self.memory_rows[idx];
+                    let active = active_idx == Some(idx);
+                    let note = self.log.fields.get(&row.site).map(String::as_str);
+                    let (tag, color, note_text) = status_info(row.verified);
+                    let fill = if active {
+                        ACTIVE
+                    } else if pos % 2 == 1 {
+                        PANEL
+                    } else {
+                        INK
+                    };
+                    let framed = Frame::new()
+                        .fill(fill)
+                        .inner_margin(Margin::symmetric(8, 3))
+                        .corner_radius(3.)
+                        .show(ui, |ui| {
+                            let inner_w = (row_w - 16.).max(200.);
+                            ui.allocate_ui_with_layout(
+                                vec2(inner_w, 22.),
+                                Layout::left_to_right(Align::Center),
+                                |ui| {
+                                    ui.set_min_size(vec2(inner_w, 22.));
+                                    ui.add_space(4.);
+                                    if ui
+                                        .link(mono(format!("{:#x}", row.site), TEAL))
+                                        .on_hover_text("Open this site in Listing")
+                                        .clicked()
+                                    {
+                                        jump_listing = Some(row.site);
+                                    }
+                                    let short_tag = if inner_w < 460. {
+                                        if row.verified { "closed" } else { "local" }
+                                    } else {
+                                        tag
+                                    };
+                                    ui.label(mono(short_tag, color)).on_hover_text(note_text);
+                                    if let Some(note) = note {
+                                        let badge = if inner_w >= 580. {
+                                            format!("Note: {}", clip_text(note, 20))
+                                        } else {
+                                            "Note".into()
+                                        };
+                                        ui.label(mono(badge, TEAL))
+                                            .on_hover_text(format!("Analyst annotation: {note}"));
+                                    }
+                                    let width = width_label(row.bits, row.signed);
+                                    let summary = format!(
+                                        "{} {} · {} · {}",
+                                        row.kind, row.action, width, row.location
+                                    );
+                                    let mut hover = format!(
+                                        "{:#x}  {} {} ({width})\nLocation: {}\nStatus: {tag}",
+                                        row.site, row.kind, row.action, row.location
+                                    );
+                                    if !row.detail.is_empty() {
+                                        hover.push_str(&format!("\nObserved: {}", row.detail));
+                                    }
+                                    if let Some(note) = note {
+                                        hover.push_str(&format!("\nAnalyst annotation: {note}"));
+                                    }
+                                    let resp = ui
+                                        .add(
+                                            Button::selectable(active, mono(summary, PAPER))
+                                                .truncate(),
+                                        )
+                                        .on_hover_text(hover);
+                                    if resp.double_clicked() {
+                                        jump_listing = Some(row.site);
+                                    } else if resp.clicked() {
+                                        select_row = Some(idx);
+                                    }
+                                },
+                            );
+                        });
+                    let rect = framed.response.rect;
+                    ui.painter().line_segment(
+                        [
+                            rect.left_top() + vec2(2., 2.),
+                            rect.left_bottom() + vec2(2., -2.),
+                        ],
+                        Stroke::new(if active { 4.0_f32 } else { 2.0_f32 }, color),
+                    );
+                }
+            });
+        });
+
+        ui.add_space(4.);
+        if let Some(idx) = active_idx {
+            let row = &self.memory_rows[idx];
+            ui.allocate_ui(vec2(avail_w, detail_h), |ui| {
+                ui.set_max_height(detail_h);
+                Frame::new()
+                    .fill(PANEL)
+                    .inner_margin(Margin::symmetric(12, 8))
+                    .corner_radius(4.)
+                    .show(ui, |ui| {
+                        ui.set_min_width((avail_w - 24.).max(200.));
+                        ScrollArea::vertical()
+                            .id_salt((
+                                "memory-detail",
+                                &self.view.id,
+                                self.graph.root,
+                                row.site,
+                                idx,
+                            ))
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| {
+                                self.memory_detail(
+                                    ui,
+                                    row,
+                                    &mut jump_listing,
+                                    &mut select_evidence,
+                                );
+                            });
+                    });
+            });
+        }
+
+        let selected_site = select_row.map(|idx| self.memory_rows[idx].site);
+        let active_matches_selected =
+            active_idx.is_some_and(|idx| self.memory_rows[idx].site == self.selected);
+        if let Some(idx) = select_row {
+            state.selected = Some(idx);
+            if let Some(va) = selected_site
+                && !self.has_draft()
+            {
+                self.go(va);
+            }
+        } else if self.scroll && active_matches_selected {
+            state.selected = active_idx;
+        }
+        ui.ctx().data_mut(|d| d.insert_temp(state_id, state));
+
+        if let Some(va) = jump_listing.or(select_evidence) {
+            if va != self.selected && self.has_draft() {
+                self.error = "Save or clear the draft before changing selection".into();
+            } else {
+                self.go(va);
+                if jump_listing.is_some() {
+                    self.mode = Mode::Listing;
+                    self.scroll = true;
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::support::preview;
+    use super::*;
+    use crate::render::render;
+    use revium_analysis::Image;
+    use revium_project::Manifest;
+
+    fn sample(
+        site: u64,
+        kind: &str,
+        action: &str,
+        width: (u32, bool),
+        text: (&str, &str),
+        data: Option<u64>,
+        verified: bool,
+    ) -> MemoryAccess {
+        MemoryAccess {
+            site,
+            kind: kind.into(),
+            action: action.into(),
+            bits: width.0,
+            signed: width.1,
+            location: text.0.into(),
+            detail: text.1.into(),
+            data,
+            verified,
+        }
+    }
+
+    fn collect_text(shape: &Shape, out: &mut Vec<String>) {
+        match shape {
+            Shape::Text(t) => out.push(t.galley.text().to_owned()),
+            Shape::Vec(list) => list.iter().for_each(|item| collect_text(item, out)),
+            _ => {}
+        }
+    }
+
+    fn find_text_pos(shape: &Shape, exact: &str) -> Option<Pos2> {
+        match shape {
+            Shape::Text(t) if t.galley.text() == exact => Some(t.visual_bounding_rect().center()),
+            Shape::Vec(list) => list.iter().find_map(|item| find_text_pos(item, exact)),
+            _ => None,
+        }
+    }
+
+    fn render_panel(
+        ctx: &Context,
+        app: &mut Workbench,
+        size: Vec2,
+        events: Vec<Event>,
+    ) -> FullOutput {
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+            events,
+            ..Default::default()
+        };
+        ctx.run(input, |ctx| {
+            CentralPanel::default()
+                .frame(frame(INK))
+                .show(ctx, |ui| app.memory_panel(ui));
+        })
+    }
+
+    fn render_texts(ctx: &Context, app: &mut Workbench, size: Vec2) -> Vec<String> {
+        let out = render_panel(ctx, app, size, vec![]);
+        let mut texts = Vec::new();
+        for clipped in &out.shapes {
+            collect_text(&clipped.shape, &mut texts);
+        }
+        texts
+    }
+
+    fn click_exact(ctx: &Context, app: &mut Workbench, size: Vec2, exact: &str) {
+        let out = render_panel(ctx, app, size, vec![]);
+        let pos = out
+            .shapes
+            .iter()
+            .find_map(|clipped| find_text_pos(&clipped.shape, exact))
+            .unwrap_or_else(|| panic!("missing text {exact}"));
+        let _ = render_panel(ctx, app, size, vec![Event::PointerMoved(pos)]);
+        for pressed in [true, false] {
+            let _ = render_panel(
+                ctx,
+                app,
+                size,
+                vec![Event::PointerButton {
+                    pos,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: Modifiers::NONE,
+                }],
+            );
+        }
+    }
+
+    fn test_workbench(bytes: &[u8]) -> Result<(tempfile::TempDir, Workbench)> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("memory.revium");
+        let image = Image::parse(bytes)?;
+        let mut wire = Vec::new();
+        render(None, bytes, &mut wire)?;
+        Project::import(&path, bytes, &Manifest::decode(&wire, bytes)?)?;
+        let db = Project::open(&path)?;
+        let view = db.load(None)?;
+        let log = db.journal(&view)?;
+        Ok((
+            dir,
+            Workbench::new("Memory".into(), db, view, log, image.explain(None)?),
+        ))
+    }
+
+    #[test]
+    fn status_labels_reflect_closed_flow_without_claiming_proven_targets() {
+        let (closed, c_color, c_note) = status_info(true);
+        let (local, l_color, l_note) = status_info(false);
+        assert_eq!((closed, c_color), ("closed flow", TEAL));
+        assert_eq!((local, l_color), ("local only", GOLD));
+        assert!(c_note.contains("not proven") && l_note.contains("not proven"));
+        assert_eq!(width_label(8, false), "8-bit");
+        assert_eq!(width_label(8, true), "8-bit signed");
+        assert_eq!(width_label(16, false), "16-bit");
+        assert_eq!(width_label(32, false), "32-bit");
+    }
+
+    #[test]
+    fn filtering_annotations_and_crowded_selection() {
+        let mut fields = BTreeMap::new();
+        fields.insert(0x4008, "header_flags".into());
+        let rows: Vec<_> = (0..260u64)
+            .map(|i| {
+                let kind = ["Field", "Stack", "Table", "Static"][(i % 4) as usize];
+                let action = if i % 4 == 1 && i % 8 == 1 {
+                    "Write"
+                } else {
+                    "Read"
+                };
+                let loc = format!("reg + {:#x}", i * 4);
+                sample(
+                    0x4000 + i * 4,
+                    kind,
+                    action,
+                    (if i % 3 == 0 { 8 } else { 32 }, i % 5 == 0),
+                    (&loc, "observed access"),
+                    (i % 4 >= 2).then_some(0x9000 + i * 4),
+                    i % 2 == 0,
+                )
+            })
+            .collect();
+        assert_eq!(kind_count(&rows, KindFilter::All), 260);
+        assert_eq!(kind_count(&rows, KindFilter::Field), 65);
+        assert_eq!(kind_count(&rows, KindFilter::Stack), 65);
+        assert_eq!(kind_count(&rows, KindFilter::Table), 65);
+        assert_eq!(kind_count(&rows, KindFilter::Static), 65);
+
+        let all = filter_indices(&rows, &fields, &MemoryState::default());
+        assert_eq!(all.len(), 260);
+        assert_eq!(
+            resolve_selected(&rows, &all, Some(100), 0x4008, false),
+            Some(100)
+        );
+        assert_eq!(
+            resolve_selected(&rows, &all, Some(100), 0x4008, true),
+            Some(2)
+        );
+
+        let by_note = filter_indices(
+            &rows,
+            &fields,
+            &MemoryState {
+                kind: KindFilter::All,
+                query: "header_flags".into(),
+                annotated_only: true,
+                selected: None,
+            },
+        );
+        assert_eq!(by_note, vec![2]);
+        assert_eq!(
+            resolve_selected(&rows, &by_note, Some(100), 0x4000, false),
+            Some(2)
+        );
+        assert_eq!(resolve_selected(&rows, &[], Some(0), 0x4000, false), None);
+    }
+
+    #[test]
+    fn record_weights_and_saved_word_render_annotations_and_narrow_widths() -> Result<()> {
+        let ctx = Context::default();
+        theme(&ctx);
+
+        for pe in [false, true] {
+            let (_dir, mut app) = test_workbench(&preview::record(pe))?;
+            assert!(app.memory_rows.windows(2).all(|w| w[0].site <= w[1].site));
+            assert!(app.memory_rows.iter().any(|r| r.kind == "Field"));
+            let site = app.memory_rows[0].site;
+            app.go(site);
+            app.save(Action::Annotate("record_kind".into()));
+            let wide = render_texts(&ctx, &mut app, vec2(900., 600.));
+            assert!(wide.iter().any(|t| t.contains("OBSERVATION")));
+            assert!(wide.iter().any(|t| t.contains("ANALYST DECISION")));
+            assert!(wide.iter().any(|t| t.contains("record_kind")));
+            assert!(wide.iter().any(|t| t.contains("field annotation")));
+            assert!(wide.iter().any(|t| t.contains("not proven")));
+
+            let narrow = render_texts(&ctx, &mut app, vec2(280., 560.));
+            assert!(narrow.iter().any(|t| t.contains("Field (")));
+            assert!(narrow.iter().any(|t| t.contains("record_kind")));
+        }
+
+        let (_w_dir, mut weights_app) = test_workbench(&preview::weights(false))?;
+        assert!(
+            weights_app
+                .memory_rows
+                .iter()
+                .any(|r| r.kind == "Table" && r.data.is_some())
+        );
+        let w_texts = render_texts(&ctx, &mut weights_app, vec2(760., 520.));
+        assert!(w_texts.iter().any(|t| t.contains("Table (")));
+
+        let (_s_dir, mut stack_app) = test_workbench(&preview::saved_word(false))?;
+        assert!(
+            stack_app
+                .memory_rows
+                .iter()
+                .any(|r| r.kind == "Stack" && r.action == "Write")
+        );
+        assert!(
+            stack_app
+                .memory_rows
+                .iter()
+                .any(|r| r.kind == "Stack" && r.action == "Read")
+        );
+        let s_texts = render_texts(&ctx, &mut stack_app, vec2(760., 520.));
+        assert!(s_texts.iter().any(|t| t.contains("Stack (")));
+        Ok(())
+    }
+
+    #[test]
+    fn clicking_site_opens_listing_and_draft_guard_preserves_unsaved_edits() -> Result<()> {
+        let (_dir, mut app) = test_workbench(&preview::record(false))?;
+        assert!(app.memory_rows.len() >= 2);
+        let (first, second) = (app.memory_rows[0].site, app.memory_rows[1].site);
+        assert_ne!(first, second);
+        app.go(first);
+        app.mode = Mode::Memory;
+        app.scroll = false;
+
+        let ctx = Context::default();
+        theme(&ctx);
+        app.field = "unsaved_field_note".into();
+        let guarded = render_texts(&ctx, &mut app, vec2(840., 540.));
+        assert!(guarded.iter().any(|t| t.contains("Unsaved draft")));
+        click_exact(&ctx, &mut app, vec2(840., 540.), &format!("{second:#x}"));
+        assert_eq!(app.selected, first);
+        assert_eq!(app.field, "unsaved_field_note");
+        assert_eq!(app.mode, Mode::Memory);
+        assert!(app.error.contains("draft"));
+
+        app.field.clear();
+        app.error.clear();
+        click_exact(&ctx, &mut app, vec2(840., 540.), &format!("{second:#x}"));
+        assert_eq!(app.selected, second);
+        assert_eq!(app.mode, Mode::Listing);
+        assert!(app.scroll);
+        Ok(())
+    }
+
+    #[test]
+    fn empty_and_many_rows_render_cleanly() -> Result<()> {
+        let (_dir, mut app) = test_workbench(&preview::record(false))?;
+        let ctx = Context::default();
+        theme(&ctx);
+
+        app.memory_rows.clear();
+        let empty = render_texts(&ctx, &mut app, vec2(600., 400.));
+        assert!(empty.iter().any(|t| t.contains("No memory accesses")));
+
+        app.memory_rows = (0..320u64)
+            .map(|i| {
+                let loc = format!("rdi + {:#x}", i * 2);
+                sample(
+                    0x2000 + i * 4,
+                    "Field",
+                    "Read",
+                    (16, false),
+                    (&loc, "load from base register"),
+                    None,
+                    i % 2 == 0,
+                )
+            })
+            .collect();
+        let crowded = render_texts(&ctx, &mut app, vec2(300., 360.));
+        assert!(crowded.iter().any(|t| t.contains("All (320)")));
+        Ok(())
+    }
+}

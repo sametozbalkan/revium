@@ -258,6 +258,47 @@ fn explanations_agree_between_raw_worker_and_project_without_a_second_input() {
         }
     }
 }
+#[test]
+fn memory_queries_match_saved_snapshots_and_ignore_analyst_labels() {
+    for pe in [false, true] {
+        for (bytes, kind, len) in [
+            (support::preview::palette(pe), "Table", 2),
+            (support::preview::lanes(pe), "Field", 3),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let raw = dir.path().join("fixture.bin");
+            let db = dir.path().join("saved.revium");
+            fs::write(&raw, &bytes).unwrap();
+            let id = import(&raw, &db);
+            let expected = ok(&[arg(&raw), "memory", "--local", "--json"]);
+            fs::remove_file(&raw).unwrap();
+            let read = || ok(&[arg(&db), "inspect", "memory", "--local", "--json"]);
+            assert_eq!(expected, read());
+            let doc: serde_json::Value = serde_json::from_str(&expected).unwrap();
+            let rows = doc["accesses"].as_array().unwrap();
+            assert_eq!(rows.len(), len);
+            assert!(
+                rows.iter()
+                    .all(|r| r["kind"] == kind && r["verified"] == true)
+            );
+            let site = format!("{:#x}", rows[0]["site"].as_u64().unwrap());
+            ok(&[
+                arg(&db),
+                "edit",
+                &id,
+                "0",
+                &site,
+                "annotate",
+                "Analyst interpretation",
+            ]);
+            assert!(show(&db).contains("Analyst interpretation"));
+            assert_eq!(expected, read());
+            ok(&[arg(&db), "edit", &id, "1", &site, "undo"]);
+            assert!(!show(&db).contains("Analyst interpretation"));
+            assert_eq!(expected, read());
+        }
+    }
+}
 
 #[test]
 fn call_evidence_survives_saved_projects_and_local_walks_skip_callees() {
