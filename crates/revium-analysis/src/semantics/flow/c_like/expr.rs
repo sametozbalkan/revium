@@ -9,6 +9,17 @@ pub(super) fn render(
     use Op::*;
     match op {
         Constant32(n) => format!("{n}u"),
+        TableByte { base, index, .. } => format!("read_byte({} + {})", raw(base), word(index)),
+        Quotient32(lo, _, d) => format!("div32({}, {})", word(lo), word(d)),
+        RotateLeft32(x, n) => format!("rotate_left32({}, {})", word(x), word(n)),
+        RotateRight32(x, n) => format!("rotate_right32({}, {})", word(x), word(n)),
+        Product64(x, y) => format!("mul_wide32({}, {})", word(x), word(y)),
+        Upper32(x) => format!("upper32({})", raw(x)),
+        UnsignedLe32(x, y) => format!("({} <= {})", word(x), word(y)),
+        UnsignedLt32(x, y) => format!("({} < {})", word(x), word(y)),
+        Select32(c, x, y) => format!("select32({}, {}, {})", raw(c), word(x), word(y)),
+        ByteLogic32(x, m, n) if m == !n => format!("({} | {n:#x}u)", word(x)),
+        ByteLogic32(x, m, n) => format!("(({} & {m:#x}u) ^ {n:#x}u)", word(x)),
         Copy32(x) => word(x),
         Add32(x, y) => format!("({} + {})", word(x), word(y)),
         Sub32(x, y) => format!("({} - {})", word(x), word(y)),

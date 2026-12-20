@@ -47,9 +47,15 @@ fn main() -> std::io::Result<()> {
         (Some(flag), None) if flag == "--invariant" || flag == "--invariant-pe" => {
             support::preview::invariant(flag == "--invariant-pe")
         }
+        (Some(flag), None) if flag == "--blend" || flag == "--blend-pe" => {
+            support::preview::blend(flag == "--blend-pe")
+        }
+        (Some(flag), None) if flag == "--weights" || flag == "--weights-pe" => {
+            support::preview::weights(flag == "--weights-pe")
+        }
         _ => {
             return Err(std::io::Error::other(
-                "usage: make_fixture OUTPUT [--stripped|--preview-elf|--preview-pe|--wide|--diamond|--diamond-pe|--sum-loop|--sum-loop-pe|--local-word|--local-word-pe|--countdown|--countdown-pe|--saved-word|--saved-word-pe|--leaf[-pe]|--fields[-pe]|--cases[-pe]|--grid[-pe]|--latches[-pe]|--invariant[-pe]]",
+                "usage: make_fixture OUTPUT [--stripped|--preview-elf|--preview-pe|--wide|--diamond|--diamond-pe|--sum-loop|--sum-loop-pe|--local-word|--local-word-pe|--countdown|--countdown-pe|--saved-word|--saved-word-pe|--leaf[-pe]|--fields[-pe]|--cases[-pe]|--grid[-pe]|--latches[-pe]|--invariant[-pe]|--blend[-pe]|--weights[-pe]]",
             ));
         }
     };

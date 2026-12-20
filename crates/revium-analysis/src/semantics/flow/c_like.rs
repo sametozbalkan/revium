@@ -6,6 +6,7 @@ mod expr;
 fn ty(t: Type) -> &'static str {
     match t {
         Type::Word32 => "uint32_t",
+        Type::Wide64 => "uint64_t",
         Type::Address64 => "uintptr_t",
         Type::Bool => "bool",
     }
@@ -14,6 +15,7 @@ fn ty(t: Type) -> &'static str {
 fn variable(b: Binding) -> String {
     let prefix = match b.ty {
         Type::Bool => "test",
+        Type::Wide64 => "wide",
         Type::Address64 => "address",
         Type::Word32 if b.slot.0 > 16 => "saved",
         Type::Word32 => "value",
@@ -104,7 +106,7 @@ impl View {
     }
     fn word(&self, v: Use) -> String {
         let wide = match v {
-            Use::Def(id) => self.bindings[&id].ty == Type::Address64,
+            Use::Def(id) => matches!(self.bindings[&id].ty, Type::Address64 | Type::Wide64),
             Use::Input(s) => self.pointers.contains(&s.0),
         };
         if wide {
@@ -191,11 +193,18 @@ impl View {
             sites.dedup();
             let effect = matches!(
                 op,
-                Op::ReadLe32 { .. } | Op::Field32 { .. } | Op::Store32 { .. } | Op::Reload { .. }
+                Op::TableByte { .. }
+                    | Op::Quotient32(..)
+                    | Op::ReadLe32 { .. }
+                    | Op::Field32 { .. }
+                    | Op::Store32 { .. }
+                    | Op::Reload { .. }
             );
             // Move only a pure single-use tree within the defining block.
             // A read or store is always printed exactly once, even if unused.
+            // Keep the selection and address visible as distinct evidence sites.
             if !effect
+                && !matches!(op, Op::Select32(..) | Op::Address64(..))
                 && self
                     .uses
                     .get(&id)

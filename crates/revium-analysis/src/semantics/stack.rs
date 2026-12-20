@@ -82,7 +82,8 @@ impl Slots {
         }
         let mut valid = true;
         op.map(|s| {
-            valid &= s.0 < 16 || matches!(op, Op::Branch { .. } | Op::Reload { .. });
+            valid &=
+                s.0 < 16 || matches!(op, Op::Branch { .. } | Op::Reload { .. } | Op::Select32(..));
             s
         });
         if !valid {
@@ -109,7 +110,7 @@ impl Slots {
             Op::StackInput { offset, width } => {
                 return !self.file && !self.moved && offset >= -128 && offset <= -width.size();
             }
-            Op::ReadLe32 { .. } => {
+            Op::TableByte { .. } | Op::ReadLe32 { .. } => {
                 self.file = true;
                 return !self.wrote;
             }

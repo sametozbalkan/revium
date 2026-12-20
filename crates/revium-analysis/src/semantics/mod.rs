@@ -1,5 +1,6 @@
 //! Translate a bounded, owned arithmetic example into inspectable value flow.
 //! Local effects remain available when a closed SSA region cannot be proven.
+mod arithmetic;
 mod display;
 mod flow;
 pub use flow::{Call, FieldHint, Flow, InputHint, Program, SourceRow};
@@ -76,6 +77,18 @@ impl Report {
                         && step.source.slice(bytes) == Some(line.bytes.as_slice()),
                     "instruction evidence mismatch"
                 );
+                if let Op::TableByte {
+                    span, bytes: data, ..
+                } = step.raw
+                {
+                    ensure!(
+                        span.slice(bytes) == Some(data.as_slice())
+                            && self.graph.data.get(&span.va).is_some_and(|line| line.file
+                                == span.file
+                                && line.bytes.starts_with(&data)),
+                        "table evidence mismatch"
+                    );
+                }
                 if let Op::ReadLe32 { span, bytes: word } = step.raw {
                     ensure!(
                         span.slice(bytes) == Some(word.as_slice())
@@ -96,6 +109,29 @@ impl Report {
             ensure!(lines.count() == trace.skipped, "missing instruction count");
         }
         ensure!(entries.next().is_none(), "unassigned instruction");
+        // Replay context-sensitive lifts from the checked bytes. A consistent
+        // pair of serialized traces and SSA cannot establish these proofs.
+        if self.traces.values().flat_map(|t| &t.steps).any(|s| {
+            matches!(
+                s.raw,
+                Op::ByteLogic32(..)
+                    | Op::Product64(..)
+                    | Op::Upper32(..)
+                    | Op::Select32(..)
+                    | Op::UnsignedLe32(..)
+                    | Op::UnsignedLt32(..)
+                    | Op::TableByte { .. }
+                    | Op::Quotient32(..)
+                    | Op::AndImmediate(..)
+                    | Op::RotateLeft32(..)
+                    | Op::RotateRight32(..)
+            )
+        }) {
+            ensure!(
+                Image::parse(bytes)?.lift_graph(&self.graph)? == self.traces,
+                "contextual instruction evidence mismatch"
+            );
+        }
         ensure!(
             self.flow == Flow::derive(&self.graph, &self.traces),
             "derived flow disagrees with source traces"
@@ -111,7 +147,10 @@ impl Report {
                 !matches!(s.raw, Op::Opaque(_))
                     && !(matches!(
                         s.raw,
-                        Op::StackInput { .. } | Op::DirectCall(_) | Op::Field32 { .. }
+                        Op::StackInput { .. }
+                            | Op::DirectCall(_)
+                            | Op::Field32 { .. }
+                            | Op::Quotient32(..)
                     ) && matches!(self.flow, Flow::Partial(_)))
             })
             .count()
@@ -121,6 +160,16 @@ impl Report {
 impl Image<'_> {
     pub fn explain(&self, seed: Option<Va>) -> Result<Report> {
         let graph = self.structure(seed)?;
+        let traces = self.lift_graph(&graph)?;
+        let flow = Flow::derive(&graph, &traces);
+        Ok(Report {
+            graph,
+            traces,
+            flow,
+        })
+    }
+
+    fn lift_graph(&self, graph: &Structure) -> Result<BTreeMap<u64, Trace>> {
         let mut traces = BTreeMap::new();
         // Conflicting starts invalidate both interpretations, even across blocks.
         let mut ambiguous = std::collections::BTreeSet::new();
@@ -139,6 +188,8 @@ impl Image<'_> {
         for b in &graph.blocks {
             let mut trace = Trace::default();
             let mut last = [None; stack::COUNT];
+            let mut words = [false; 16];
+            let mut remainder_unknown = false;
             let mut slots = stack::Slots::default();
             for (_, line) in graph.lines.range(b.start..=b.last) {
                 if trace.steps.last().is_some_and(|s| s.raw.ends_region()) {
@@ -165,20 +216,36 @@ impl Image<'_> {
                     // model only the subsequent integer register projection.
                     (None, Op::EntryMarker)
                 } else {
-                    self.lift(
-                        &ins,
-                        last[16].is_some(),
-                        &slots,
-                        graph.blocks.len() > 1 && b.start != graph.root,
-                        trace.steps.last().and_then(|s| {
-                            if matches!(s.raw, Op::SubImmediate(..)) {
-                                s.destination
-                            } else {
-                                None
-                            }
-                        }),
-                    )
+                    self.table_read(&ins, &trace)
+                        .or_else(|| arithmetic::special(&ins, &mut trace, &words, last[16]))
+                        .unwrap_or_else(|| {
+                            self.lift(
+                                &ins,
+                                last[16].is_some(),
+                                &slots,
+                                graph.blocks.len() > 1 && b.start != graph.root,
+                                trace.steps.last().and_then(|s| {
+                                    if matches!(s.raw, Op::SubImmediate(..) | Op::AndImmediate(..))
+                                    {
+                                        s.destination
+                                    } else {
+                                        None
+                                    }
+                                }),
+                            )
+                        })
                 };
+                let mut reads_remainder = false;
+                raw.map(|s| reads_remainder |= s == Slot(2));
+                let (destination, raw) = if remainder_unknown && reads_remainder {
+                    (None, Op::Opaque(Stop::UnknownRemainder))
+                } else {
+                    (destination, raw)
+                };
+                if matches!(raw, Op::Quotient32(..)) {
+                    remainder_unknown = true;
+                    words[2] = false;
+                }
                 let (destination, raw) = if slots.accept(raw, destination, trace.steps.len()) {
                     (destination, raw)
                 } else {
@@ -190,6 +257,11 @@ impl Image<'_> {
                 }
                 let definition = destination.map(|slot| {
                     let i = trace.steps.len();
+                    if slot.0 < 16 {
+                        // Only actual 32-bit writes establish clear upper bits.
+                        words[slot.0 as usize] =
+                            ins.op0_register().is_gpr32() || matches!(raw, Op::Upper32(_));
+                    }
                     last[slot.0 as usize] = Some(Value::Definition(i));
                     i
                 });
@@ -204,12 +276,7 @@ impl Image<'_> {
             ensure!(trace.valid(), "invalid block-local value flow");
             traces.insert(b.start, trace);
         }
-        let flow = Flow::derive(&graph, &traces);
-        Ok(Report {
-            graph,
-            traces,
-            flow,
-        })
+        Ok(traces)
     }
 
     fn lift(
@@ -218,7 +285,7 @@ impl Image<'_> {
         known_zero: bool,
         slots: &stack::Slots,
         external_stack: bool,
-        previous_sub: Option<Slot>,
+        previous_result: Option<Slot>,
     ) -> (Option<Slot>, Op<Slot>) {
         use Code::*;
         use Op::*;
@@ -280,7 +347,7 @@ impl Image<'_> {
         let op = match ins.code() {
             Nop_rm32 | Nop_rm16 | Nop_rm64 => return (None, Padding),
             Je_rel8_64 | Jne_rel8_64 | Je_rel32_64 | Jne_rel32_64 => {
-                if let Some(word) = previous_sub {
+                if let Some(word) = previous_result {
                     return (
                         None,
                         ResultBranch {
@@ -312,6 +379,14 @@ impl Image<'_> {
             // conservatively, forgetting flags instead of inventing a new ZF.
             Lea_r32_m
                 if dst.is_gpr32()
+                    && ins.memory_base() == Register::None
+                    && ins.memory_index().is_gpr64()
+                    && ins.memory_displacement64() == 0 =>
+            {
+                Multiply(reg(ins.memory_index()), ins.memory_index_scale())
+            }
+            Lea_r32_m
+                if dst.is_gpr32()
                     && ins.memory_base().is_gpr64()
                     && ins.memory_index() == Register::None =>
             {
@@ -333,9 +408,9 @@ impl Image<'_> {
                 let slot = reg(dst.full_register());
                 let mask = u32::from(ins.immediate8()) << shift;
                 let effect = match ins.code() {
-                    Or_rm8_imm8 | Or_AL_imm8 => OrImmediate(slot, mask),
-                    Xor_rm8_imm8 | Xor_AL_imm8 => XorImmediate(slot, mask),
-                    _ => AndImmediate(slot, mask | !(0xff << shift)),
+                    Or_rm8_imm8 | Or_AL_imm8 => ByteLogic32(slot, !mask, mask),
+                    Xor_rm8_imm8 | Xor_AL_imm8 => ByteLogic32(slot, u32::MAX, mask),
+                    _ => ByteLogic32(slot, mask | !(0xff << shift), 0),
                 };
                 return (Some(slot), effect);
             }
@@ -406,6 +481,8 @@ impl Image<'_> {
             Imul_r32_rm32_imm32 if dst.is_gpr32() && src.is_gpr32() => {
                 Multiply(reg(src), ins.immediate32())
             }
+            Rol_rm32_CL if dst.is_gpr32() => RotateLeft32(reg(dst), Slot(1)),
+            Ror_rm32_CL if dst.is_gpr32() => RotateRight32(reg(dst), Slot(1)),
             And_rm32_imm32 | And_EAX_imm32 if dst.is_gpr32() => {
                 AndImmediate(reg(dst), ins.immediate32())
             }

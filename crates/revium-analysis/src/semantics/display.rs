@@ -2,7 +2,7 @@ use super::{Op, Slot, Step, Value};
 
 pub(super) fn slot(r: Slot) -> &'static str {
     if r == super::ir::ZF {
-        return "zf";
+        return "condition";
     }
     const NAMES: [&str; 16] = [
         "rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi", "r8", "r9", "r10", "r11", "r12",
@@ -23,6 +23,28 @@ pub(super) fn expression_with<T: Copy>(
     match op {
         EntryMarker => "entry_marker()".into(),
         Padding => "nop()".into(),
+        TableByte {
+            base, index, span, ..
+        } => format!(
+            "read_byte({} + {})  [table at {:#x}]",
+            read(base),
+            word(index),
+            span.va
+        ),
+        Quotient32(lo, hi, d) => format!(
+            "div32_if_proven({}:{}, {})  /  edx remainder untracked",
+            word(hi),
+            word(lo),
+            word(d)
+        ),
+        RotateLeft32(x, n) => format!("rotate_left32({}, {})", word(x), word(n)),
+        RotateRight32(x, n) => format!("rotate_right32({}, {})", word(x), word(n)),
+        Product64(x, y) => format!("mul_wide32({}, {})", word(x), word(y)),
+        Upper32(x) => format!("upper32({})", read(x)),
+        UnsignedLe32(x, y) => format!("({} <= {})", word(x), word(y)),
+        UnsignedLt32(x, y) => format!("({} < {})", word(x), word(y)),
+        Select32(c, x, y) => format!("select32({}, {}, {})", read(c), word(x), word(y)),
+        ByteLogic32(x, m, n) => format!("({} & {m:#x}) ^ {n:#x}", word(x)),
         Copy32(a) => word(a),
         Constant32(n) => format!("{n}u32"),
         Test32(a, b) => format!("({} & {}) == 0", word(a), word(b)),
@@ -107,10 +129,15 @@ impl Step {
                 "v{id}: {} = {rhs}",
                 if matches!(
                     self.raw,
-                    Op::Equal32(..) | Op::EqualImmediate(..) | Op::MaskedZero(..) | Op::Test32(..)
+                    Op::UnsignedLe32(..)
+                        | Op::UnsignedLt32(..)
+                        | Op::Equal32(..)
+                        | Op::EqualImmediate(..)
+                        | Op::MaskedZero(..)
+                        | Op::Test32(..)
                 ) {
                     "bool"
-                } else if matches!(self.raw, Op::Address64(_)) {
+                } else if matches!(self.raw, Op::Address64(_) | Op::Product64(..)) {
                     "u64"
                 } else {
                     "u32"
@@ -132,11 +159,17 @@ impl Step {
         }
         let rhs = expression(self.raw, |r| slot(r).into());
         match self.destination {
+            Some(r) if matches!(self.raw, Op::ByteLogic32(..)) => {
+                format!("low32({}) = {rhs}  /  upper bits unchanged", slot(r))
+            }
             Some(_) if matches!(self.raw, Op::Store32 { .. }) => rhs,
             Some(r)
                 if matches!(
                     self.raw,
                     Op::Address64(_)
+                        | Op::Product64(..)
+                        | Op::UnsignedLe32(..)
+                        | Op::UnsignedLt32(..)
                         | Op::Equal32(..)
                         | Op::EqualImmediate(..)
                         | Op::MaskedZero(..)
@@ -148,8 +181,8 @@ impl Step {
             Some(r) => format!(
                 "{} = zero_extend64({rhs}){}",
                 slot(r),
-                if matches!(self.raw, Op::SubImmediate(..)) {
-                    "  /  zf = result == 0"
+                if matches!(self.raw, Op::SubImmediate(..) | Op::AndImmediate(..)) {
+                    "  /  condition = result == 0"
                 } else if self.raw.flags_unknown() {
                     "  /  flags unknown"
                 } else {

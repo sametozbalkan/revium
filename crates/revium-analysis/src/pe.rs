@@ -12,7 +12,8 @@ impl<'a> Image<'a> {
         let dos = pe::ImageDosHeader::parse(bytes)?;
         let mut offset = u64::from(dos.nt_headers_offset());
         ensure!(offset >= 64, "invalid PE header offset");
-        let (nt, _) = pe::ImageNtHeaders64::parse(bytes, &mut offset).context("expected PE32+")?;
+        let (nt, directories) =
+            pe::ImageNtHeaders64::parse(bytes, &mut offset).context("expected PE32+")?;
         let coff = nt.file_header();
         ensure!(
             coff.machine.get(Le) == pe::IMAGE_FILE_MACHINE_AMD64,
@@ -40,6 +41,7 @@ impl<'a> Image<'a> {
             mapping: Mapping::new(FileOffset(0), Va(base), headers, headers, file_len)
                 .context("invalid PE headers")?,
             executable: false,
+            read_only: false,
         }];
         for s in nt.sections(bytes, offset)?.iter() {
             let rva = u64::from(s.virtual_address.get(Le));
@@ -62,6 +64,8 @@ impl<'a> Image<'a> {
                     file_len,
                 )
                 .context("invalid PE mapping")?,
+                read_only: s.characteristics.get(Le).contains(pe::IMAGE_SCN_MEM_READ)
+                    && !s.characteristics.get(Le).contains(pe::IMAGE_SCN_MEM_WRITE),
                 executable: s
                     .characteristics
                     .get(Le)
@@ -73,6 +77,9 @@ impl<'a> Image<'a> {
         Ok(Self {
             bytes,
             header: None,
+            static_tables: directories
+                .iter()
+                .all(|d| d.virtual_address.get(Le) == 0 && d.size.get(Le) == 0),
             entry: (rva != 0).then_some(Va(base + rva)),
             segments,
         })

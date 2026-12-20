@@ -1,0 +1,75 @@
+//! Local width, memory range and exception checks for the joined program.
+use super::*;
+
+impl Program {
+    pub(super) fn validate_bounded_reads_and_division(&self) -> Result<()> {
+        for n in &self.nodes {
+            for (pos, a) in n.body.iter().enumerate() {
+                let before = |v| {
+                    n.body[..pos]
+                        .iter()
+                        .find(|item| Use::Def(item.output.id) == v)
+                };
+                match a.expr {
+                    Op::Product64(x, y) => {
+                        for v in [x, y] {
+                            let input =
+                                before(v).context("wide product requires a local word write")?;
+                            // Byte operations preserve the previous upper half.
+                            ensure!(
+                                input.output.ty == Type::Word32
+                                    && !matches!(input.expr, Op::ByteLogic32(..)),
+                                "unknown upper bits in product"
+                            );
+                        }
+                    }
+                    Op::TableByte {
+                        base, index, span, ..
+                    } => {
+                        ensure!(
+                            self.nodes.len() == 1
+                                && span.len == 4
+                                && matches!(before(base).map(|a| a.expr),Some(Op::Address64(va)) if va==span.va)
+                                && matches!(
+                                    before(index).map(|a| a.expr),
+                                    Some(Op::AndImmediate(_, 0..=3))
+                                ),
+                            "unproven byte table bounds"
+                        );
+                    }
+                    Op::Quotient32(_, high, divisor) => {
+                        // With EDX zero, every quotient by a nonzero word fits EAX.
+                        let high = before(high).context("missing high dividend")?;
+                        let cleared = matches!(high.expr, Op::Constant32(0))
+                            || matches!(high.expr,Op::Xor32(x,y) if x==y);
+                        ensure!(
+                            a.output.slot == Slot(0) && high.output.slot == Slot(2) && cleared,
+                            "unproven dividend width"
+                        );
+                        let head = &self.nodes[0];
+                        let Exit::If { condition, yes, no } = head.exit else {
+                            bail!("division requires a nonzero guard")
+                        };
+                        ensure!(no==n.start && yes!=no && head.body.iter().any(|g|
+                            Use::Def(g.output.id)==condition &&
+                            matches!(g.expr,Op::Test32(x,y) if x==divisor && y==divisor)),
+                            "divisor differs from nonzero guard");
+                        // Restrict division to a single forward arm. The guard must
+                        // be its sole parent. EDX is clobbered on this path.
+                        ensure!(
+                            self.nodes.len() == 3
+                                && self.nodes.iter().any(|tail| tail.start == yes
+                                    && matches!(tail.exit, Exit::Return(_)))
+                                && (matches!(n.exit, Exit::Return(_)) || n.exit == Exit::Next(yes)),
+                            "unsupported division continuation"
+                        );
+                        // The register walk rejects any use or merge of EDX
+                        // after this point, including the final shared tail.
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Ok(())
+    }
+}

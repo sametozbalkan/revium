@@ -16,6 +16,7 @@ pub(super) fn incoming(value: Use) -> String {
 pub(super) fn label(b: Binding) -> String {
     let ty = match b.ty {
         Type::Word32 => "u32",
+        Type::Wide64 => "u64",
         Type::Address64 => "address64",
         Type::Bool => "bool",
     };
@@ -63,7 +64,7 @@ impl Context<'_> {
             };
             let mut line = row(depth, a.source, format!("{} = {expr}", label(a.output)));
 
-            // A result branch projects the preceding subtraction and its guard.
+            // A result branch projects the preceding arithmetic result and its guard.
             if let Op::IsZero(Use::Def(id)) = a.expr
                 && index > 0
                 && n.body[index - 1].output.id == id
@@ -267,7 +268,7 @@ impl Program {
                     .map(|p| p.output)
                     .chain(n.body.iter().map(|a| a.output))
             })
-            .filter_map(|b| (b.ty == Type::Address64).then_some(b.id))
+            .filter_map(|b| matches!(b.ty, Type::Address64 | Type::Wide64).then_some(b.id))
             .collect();
         let context = Context {
             stores: &stores,

@@ -88,6 +88,7 @@ fn shape_and_sources() -> Result<()> {
 }
 fn eval(op: Op<u32>) -> Option<u32> {
     Some(match op {
+        Op::ByteLogic32(x, m, n) => (x & m) ^ n,
         Op::Copy32(n) | Op::Constant32(n) => n,
         Op::MaskedZero(x, mask) => u32::from(x & u32::from(mask) == 0),
         Op::ScaledAdd(a, b, scale, offset) => {
@@ -97,6 +98,18 @@ fn eval(op: Op<u32>) -> Option<u32> {
         Op::IsZero(a) => u32::from(a == 0),
         Op::SubImmediate(a, b) => a.wrapping_sub(b),
         Op::Multiply(a, b) => a.wrapping_mul(b),
+        Op::Quotient32(a, 0, b) => a.checked_div(b)?,
+        Op::RotateLeft32(a, b) => a.rotate_left(b),
+        Op::RotateRight32(a, b) => a.rotate_right(b),
+        Op::Select32(c, x, y) => {
+            if c != 0 {
+                x
+            } else {
+                y
+            }
+        }
+        Op::UnsignedLt32(x, y) => u32::from(x < y),
+        Op::UnsignedLe32(x, y) => u32::from(x <= y),
         Op::AndImmediate(a, b) => a & b,
         Op::ShiftLeft(a, b) => a.wrapping_shl(u32::from(b)),
         Op::ShiftRight(a, b) => a.wrapping_shr(u32::from(b)),
@@ -680,6 +693,7 @@ fn byte_test_does_not_guess_high_registers_or_reuse_clobbered_flags() -> Result<
     Ok(())
 }
 
+mod arithmetic49;
 mod decompiler;
 mod depth;
 mod expansion;

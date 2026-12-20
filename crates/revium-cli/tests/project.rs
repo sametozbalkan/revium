@@ -260,6 +260,29 @@ fn explanations_agree_between_raw_worker_and_project_without_a_second_input() {
 }
 
 #[test]
+fn projected_arithmetic_keeps_evidence_across_project_replay() {
+    for pe in [false, true] {
+        for (fixture, token) in [
+            (support::preview::blend(pe), "rotate_left32("),
+            (support::preview::weights(pe), "read_byte("),
+        ] {
+            let tmp = tempfile::tempdir().unwrap();
+            let file = tmp.path().join("control");
+            let project = tmp.path().join("example.revium");
+            fs::write(&file, fixture).unwrap();
+            let text = ok(&[arg(&file), "pseudocode", "--c-like"]);
+            assert!(text.contains(token), "{text}");
+            import(&file, &project);
+            fs::remove_file(&file).unwrap();
+            assert_eq!(
+                ok(&[arg(&project), "inspect", "pseudocode", "--c-like"]),
+                text
+            );
+        }
+    }
+}
+
+#[test]
 fn c_like_reopens_without_the_original_and_keeps_explicit_view_choices() {
     for pe in [false, true] {
         let temp = tempfile::tempdir().unwrap();

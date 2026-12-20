@@ -131,6 +131,37 @@ pub fn sum_loop(pe: bool) -> Vec<u8> {
     )
 }
 
+/// Return the smaller unsigned input rotated by the low five bits of the second.
+pub fn blend(pe: bool) -> Vec<u8> {
+    let (load, cmp, source, count) = if pe {
+        (0xd0, 0xd1, 0xc1, 0xd1)
+    } else {
+        (0xf0, 0xf7, 0xc7, 0xf1)
+    };
+    arithmetic(
+        pe,
+        &[
+            0x89, load, 0x39, cmp, 0x0f, 0x46, source, 0x89, count, 0xd3, 0xc0, 0xc3,
+        ],
+    )
+}
+
+/// Index four constant weights with the low two bits of the first argument.
+pub fn weights(pe: bool) -> Vec<u8> {
+    let (mut b, code, data, mask, index) = if pe {
+        (pe_specimen(), 0x200, 0x400, 0xe1, 0x08)
+    } else {
+        (elf_specimen(), 0x1100, 0x100, 0xe7, 0x38)
+    };
+    let body = [
+        0x83, mask, 3, 0x48, 0x8d, 0x05, 0xf6, 0x0f, 0, 0, 0x0f, 0xb6, 0x04, index, 0xc3,
+    ];
+    b[code..code + DEMO.len()].fill(0);
+    b[code..code + body.len()].copy_from_slice(&body);
+    b[data..data + 4].copy_from_slice(&[3, 11, 17, 29]);
+    b
+}
+
 /// One local word, read back as a signed byte and an unsigned halfword.
 pub fn local_word(pe: bool) -> Vec<u8> {
     arithmetic(

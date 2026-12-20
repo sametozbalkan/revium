@@ -21,6 +21,7 @@ pub enum Type {
     Word32,
     Bool,
     Address64,
+    Wide64,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Use {
@@ -112,18 +113,28 @@ fn intersection(parents: &Set<u64>, nodes: &[Node], index: &Map<u64, usize>) -> 
 fn infer(expr: Op<Use>) -> Result<Type> {
     match expr {
         Op::Equal32(..)
+        | Op::UnsignedLt32(..)
+        | Op::UnsignedLe32(..)
         | Op::EqualImmediate(..)
         | Op::MaskedZero(..)
         | Op::Test32(..)
         | Op::IsZero(..) => Ok(Type::Bool),
         Op::ScaledAdd(_, _, 1 | 2 | 4 | 8, _) => Ok(Type::Word32),
+        Op::Product64(..) => Ok(Type::Wide64),
         Op::Address64(_) => Ok(Type::Address64),
         Op::ReadLe32 { .. }
+        | Op::TableByte { .. }
+        | Op::Quotient32(..)
         | Op::And32(..)
         | Op::Or32(..)
         | Op::Not32(..)
         | Op::Neg32(..)
         | Op::Multiply32(..)
+        | Op::RotateLeft32(..)
+        | Op::RotateRight32(..)
+        | Op::ByteLogic32(..)
+        | Op::Select32(..)
+        | Op::Upper32(..)
         | Op::XorImmediate(..)
         | Op::OrImmediate(..)
         | Op::Field32 { .. }
@@ -144,6 +155,7 @@ fn infer(expr: Op<Use>) -> Result<Type> {
     }
 }
 
+mod bounds;
 mod c_like;
 mod calls;
 mod reduce;
@@ -247,7 +259,16 @@ impl Program {
             }
             let mut phis = vec![];
             let carried = |i: usize| written.get(&start).is_some_and(|s| s.contains(&(i as u8)));
+            let remainder_unknown = preds.iter().any(|va| {
+                traces[va]
+                    .steps
+                    .iter()
+                    .any(|s| matches!(s.raw, Op::Quotient32(..)))
+            });
             for (i, value) in state.iter_mut().enumerate().take(16) {
+                if i == 2 && remainder_unknown {
+                    continue;
+                }
                 let incoming: Map<_, _> = preds.iter().map(|p| (*p, outputs[p][i])).collect();
                 let Some(&first) = incoming.values().next() else {
                     continue;
@@ -372,6 +393,12 @@ impl Program {
                         );
                         let mut valid = true;
                         let expr = raw.map(|s| {
+                            if s == ZF && matches!(raw, Op::Select32(..)) {
+                                return flag.unwrap_or_else(|| {
+                                    valid = false;
+                                    Use::Input(s)
+                                });
+                            }
                             state.get(s.0 as usize).copied().unwrap_or_else(|| {
                                 valid = false;
                                 Use::Input(s)
@@ -528,10 +555,22 @@ impl Program {
                     "duplicate definition"
                 );
             }
+            let mut remainder_unknown = pred.iter().any(|p| {
+                let node: &Node = &self.nodes[index[p]];
+                node.body
+                    .iter()
+                    .any(|a| matches!(a.expr, Op::Quotient32(..)))
+            });
+            ensure!(
+                !remainder_unknown || !slots.contains(&2),
+                "unmodeled remainder merge"
+            );
             for parent in pred {
                 for (i, item) in outputs[parent].iter().take(16).enumerate() {
                     ensure!(
-                        slots.contains(&(i as u8)) || *item == state[i],
+                        (remainder_unknown && i == 2)
+                            || slots.contains(&(i as u8))
+                            || *item == state[i],
                         "missing merge"
                     );
                 }
@@ -555,7 +594,10 @@ impl Program {
                     ensure!(
                         pos > 0
                             && pos + 1 == n.body.len()
-                            && matches!(n.body[pos - 1].expr, Op::SubImmediate(..))
+                            && matches!(
+                                n.body[pos - 1].expr,
+                                Op::SubImmediate(..) | Op::AndImmediate(..)
+                            )
                             && v == Use::Def(n.body[pos - 1].output.id)
                             && matches!(n.exit,Exit::If{condition,..} if condition==Use::Def(ins.output.id)),
                         "invalid arithmetic guard"
@@ -563,17 +605,38 @@ impl Program {
                 }
                 let mut operands = vec![];
                 ins.expr.map(|v| operands.push(v));
-                for v in operands {
+                for (i, v) in operands.into_iter().enumerate() {
                     let (slot, ty) = check(v, &dom, &definitions)?;
+                    ensure!(
+                        !remainder_unknown || slot != Slot(2),
+                        "unmodeled division remainder"
+                    );
+                    if i == 0 && matches!(ins.expr, Op::Select32(..)) {
+                        ensure!(
+                            ty == Type::Bool && slot == ZF && zf == Some(v),
+                            "stale select condition"
+                        );
+                        continue;
+                    }
+                    if matches!(ins.expr, Op::Upper32(..)) {
+                        ensure!(ty == Type::Wide64, "missing wide product");
+                    }
                     ensure!(
                         ty != Type::Bool && state.get(slot.0 as usize) == Some(&v),
                         "stale or non-word operand"
                     );
                 }
+                remainder_unknown |= matches!(ins.expr, Op::Quotient32(..));
                 let raw = ins.expr.map(|v| match v {
                     Use::Input(r) => r,
                     Use::Def(id) => definitions[&id].1.slot,
                 });
+                if let Op::Quotient32(lo, hi, d) = raw {
+                    ensure!(
+                        lo == Slot(0) && hi == Slot(2) && !matches!(d.0, 0 | 2 | 4 | 16..),
+                        "invalid division operands"
+                    );
+                }
                 check_loop_write(&cycles, n.start, raw, ins.output.slot)?;
                 if let Op::Field32 { base, offset } = ins.expr {
                     ensure!(
@@ -636,6 +699,7 @@ impl Program {
             outputs.insert(n.start, state);
             index.insert(n.start, i);
         }
+        self.validate_bounded_reads_and_division()?;
         self.validate_call()?;
         for c in &cycles {
             let header = &self.nodes[index[&c.header]];

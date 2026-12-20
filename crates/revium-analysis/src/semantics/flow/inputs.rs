@@ -83,6 +83,7 @@ impl Program {
             .filter_map(|n| match n.exit {
                 Exit::Return(Some(Use::Def(id))) => Some(match bindings.get(&id) {
                     Some(Type::Word32) => "eax word32",
+                    Some(Type::Wide64) => "rax word64",
                     Some(Type::Address64) => "rax address64",
                     _ => "?",
                 }),

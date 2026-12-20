@@ -5,7 +5,7 @@ pub mod semantics;
 pub mod structure;
 use anyhow::{Context, Result, bail, ensure};
 use iced_x86::{Decoder, DecoderOptions, Formatter, IntelFormatter};
-use object::read::elf::{FileHeader, ProgramHeader, SectionHeader, Sym};
+use object::read::elf::{Dyn, FileHeader, ProgramHeader, SectionHeader, Sym};
 use object::{LittleEndian as Le, elf};
 use revium_core::{Backing, FileOffset, Mapping, Resolution, Va, resolve};
 use sha2::{Digest, Sha256};
@@ -17,6 +17,7 @@ type Header = elf::FileHeader64<Le>;
 pub struct Segment {
     pub mapping: Mapping,
     pub executable: bool,
+    pub read_only: bool,
 }
 
 pub struct Image<'a> {
@@ -24,6 +25,7 @@ pub struct Image<'a> {
     header: Option<&'a Header>,
     entry: Option<Va>,
     segments: Vec<Segment>,
+    static_tables: bool,
 }
 
 #[derive(Debug)]
@@ -76,6 +78,30 @@ impl<'a> Image<'a> {
                 "invalid section count"
             );
         }
+        // Restrict table evidence to small static images and metadata-only
+        // shared objects. Unknown dynamic tags may describe loader writes.
+        let mut dynamic = headers.iter().filter(|h| h.p_type(le) == elf::PT_DYNAMIC);
+        let static_tables = dynamic.next().is_none_or(|h| {
+            h.p_filesz(le) <= 4096
+                && h.p_filesz(le) % 16 == 0
+                && h.dynamic(le, bytes).ok().flatten().is_some_and(|entries| {
+                    entries.last().is_some_and(|d| d.d_tag(le) == elf::DT_NULL)
+                        && entries.iter().all(|d| {
+                            matches!(
+                                d.d_tag(le),
+                                elf::DT_NULL
+                                    | elf::DT_SYMTAB
+                                    | elf::DT_SYMENT
+                                    | elf::DT_STRTAB
+                                    | elf::DT_STRSZ
+                                    | elf::DT_GNU_HASH
+                                    | elf::DT_HASH
+                                    | elf::DT_FLAGS
+                                    | elf::DT_FLAGS_1
+                            )
+                        })
+                })
+        }) && dynamic.next().is_none();
         let mut segments = Vec::new();
         for (index, p) in headers.iter().enumerate() {
             if p.p_type(le) != elf::PT_LOAD {
@@ -97,12 +123,14 @@ impl<'a> Image<'a> {
             segments.push(Segment {
                 mapping,
                 executable: p.p_flags(le).contains(elf::PF_X),
+                read_only: p.p_flags(le).contains(elf::PF_R) && !p.p_flags(le).contains(elf::PF_W),
             });
         }
         ensure!(!segments.is_empty(), "no loadable segments");
         Ok(Self {
             bytes,
             header: Some(header),
+            static_tables,
             entry: (header.e_entry(Le) != 0).then_some(Va(header.e_entry(Le))),
             segments,
         })

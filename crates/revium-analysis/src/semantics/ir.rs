@@ -39,6 +39,7 @@ pub enum Stop {
     AmbiguousCode,
     UnknownStack,
     MemoryConflict,
+    UnknownRemainder,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -90,6 +91,21 @@ pub enum Op<T> {
     Or32(T, T),
     And32(T, T),
     Multiply32(T, T),
+    RotateLeft32(T, T),
+    RotateRight32(T, T),
+    Product64(T, T),
+    Upper32(T),
+    UnsignedLt32(T, T),
+    UnsignedLe32(T, T),
+    Select32(T, T, T),
+    ByteLogic32(T, u32, u32),
+    TableByte {
+        base: T,
+        index: T,
+        span: Span,
+        bytes: [u8; 4],
+    },
+    Quotient32(T, T, T),
     XorImmediate(T, u32),
     OrImmediate(T, u32),
     Neg32(T),
@@ -162,6 +178,26 @@ impl<T: Copy> Op<T> {
             Self::EqualImmediate(x, k) => Op::EqualImmediate(read(x), k),
             Self::Or32(x, y) => Op::Or32(read(x), read(y)),
             Self::And32(x, y) => Op::And32(read(x), read(y)),
+            Self::RotateLeft32(x, y) => Op::RotateLeft32(read(x), read(y)),
+            Self::RotateRight32(x, y) => Op::RotateRight32(read(x), read(y)),
+            Self::Product64(x, y) => Op::Product64(read(x), read(y)),
+            Self::Upper32(x) => Op::Upper32(read(x)),
+            Self::UnsignedLt32(x, y) => Op::UnsignedLt32(read(x), read(y)),
+            Self::UnsignedLe32(x, y) => Op::UnsignedLe32(read(x), read(y)),
+            Self::Select32(c, x, y) => Op::Select32(read(c), read(x), read(y)),
+            Self::Quotient32(lo, hi, d) => Op::Quotient32(read(lo), read(hi), read(d)),
+            Self::TableByte {
+                base,
+                index,
+                span,
+                bytes,
+            } => Op::TableByte {
+                base: read(base),
+                index: read(index),
+                span,
+                bytes,
+            },
+            Self::ByteLogic32(x, m, n) => Op::ByteLogic32(read(x), m, n),
             Self::Multiply32(x, y) => Op::Multiply32(read(x), read(y)),
             Self::XorImmediate(x, k) => Op::XorImmediate(read(x), k),
             Self::OrImmediate(x, k) => Op::OrImmediate(read(x), k),
@@ -206,6 +242,13 @@ impl<T: Copy> Op<T> {
             Self::Or32(..)
                 | Self::And32(..)
                 | Self::Multiply32(..)
+                | Self::RotateLeft32(..)
+                | Self::RotateRight32(..)
+                | Self::Product64(..)
+                | Self::Upper32(..)
+                | Self::ByteLogic32(..)
+                | Self::Quotient32(..)
+                | Self::Select32(..)
                 | Self::Neg32(..)
                 | Self::XorImmediate(..)
                 | Self::OrImmediate(..)
@@ -251,11 +294,19 @@ impl Trace {
                 || matches!(s.raw, Op::IsZero(_))
                 || matches!(s.raw, Op::ShiftLeft(_, 32..) | Op::ShiftRight(_, 32..))
                 || matches!(s.raw, Op::Field32 {base,offset} if offset > 4092 || matches!(base.0, 4|5|16..))
-                || matches!(s.raw, Op::ResultBranch{word,..} if i==0 || self.steps[i-1].destination!=Some(word) || !matches!(self.steps[i-1].raw,Op::SubImmediate(..)))
+                || matches!(s.raw, Op::ResultBranch{word,..} if i==0 || self.steps[i-1].destination!=Some(word) || !matches!(self.steps[i-1].raw,Op::SubImmediate(..) | Op::AndImmediate(..)))
                 || matches!(
                     s.raw,
-                    Op::Equal32(..) | Op::EqualImmediate(..) | Op::MaskedZero(..) | Op::Test32(..)
+                    Op::Equal32(..)
+                        | Op::UnsignedLe32(..)
+                        | Op::UnsignedLt32(..)
+                        | Op::EqualImmediate(..)
+                        | Op::MaskedZero(..)
+                        | Op::Test32(..)
                 ) != (s.destination == Some(ZF))
+                || matches!(s.raw, Op::TableByte{span,..} if span.len!=4)
+                || matches!(s.raw, Op::Quotient32(lo,hi,d) if lo!=Slot(0) || hi!=Slot(2) || matches!(d.0,0|2|4|16..) || s.destination!=Some(lo))
+                || matches!(s.raw, Op::Select32(c,a,b) if c!=ZF || last[16].is_none() || a.0>=16 || b.0>=16)
                 || matches!(s.raw, Op::Branch{zero,..} if zero!=ZF || last[16].is_none())
                 || (s.raw.ends_region() || matches!(s.raw, Op::EntryMarker | Op::Padding))
                     != s.destination.is_none()
