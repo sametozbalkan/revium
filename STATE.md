@@ -2,7 +2,7 @@
 
 **Last updated — 21 December 2026, Europe/Istanbul.**
 **Implementation authorized on 13 December 2026 following R0.**
-**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.9 published. The external SDK author trial is pending. R4.10 development checks complete locally. R5 has not started.**
+**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.10 published. The external SDK author trial is pending. R5 has not started.**
 
 ## Current mandate
 
@@ -113,13 +113,13 @@ The first blind run matched four of 24 new rows on R4.8. Matched release compari
 
 ## R4.10 handoff
 
-The user resumed development after R4.9 publication at `761d041` on `r4.9` and `prod`. The [R4.10 record](docs/26-r410.md) covers the eight approved phases. Work remains local on `codex/r4.10`. No R4.10 publication was requested. The [R5.5 comparison](ROADMAP.md#r55--competitive-benchmarking) remains planned. No competitor speed or correctness claims have been established.
+The [R4.10 record](docs/26-r410.md) covers the eight approved phases. On 21 December 2026 the user authorized publication. The `r4.10` and `prod` branches include the completed development record at `b63fbc4` and this handoff. The [R5.5 comparison](ROADMAP.md#r55--competitive-benchmarking) remains planned. No competitor speed or correctness claims have been established.
 
 - Sol High implemented ELF unwind discovery. Two Helium High tasks contributed function navigation and partial block coverage. Codex integrated and reviewed these changes, implemented bounded local fallback, narrow field and register semantics, immediate rotates, structured return paths, scoring, validation and documentation.
 - [Frozen tasks](evaluation/r410/README.md) at `9fd66b3` compared the R4.9 baseline with `fe4c0d4`. [Recorded results](evaluation/r410/results) and cache version 3 are in `f0f8e6c`. Lua matched 510/695 reference starts and minigzip matched 142/142. Two linker entries per program remain unclassified. All 23 failed selections became partial listings. Only 11/64 selections rendered linked C-like text. The Lua status read was checked against source, DWARF and machine bytes.
 - On R4.8 and R4.9 controls respectively, verified SSA rows were 24/24 and 14/24. Printed matches were 20/24 and 12/24. Ten rows stayed partial, six additional printed cases remained unscored and no checked case disagreed. Preserve the first held-out run. Use fresh independent families for R5.5.
 - Windows and Ubuntu/WSL2 each passed 194 debug all-feature tests, 158 default release tests and the separate reuse measurement. Eighteen Python tests passed. Both desktops rendered. Ten projects replayed on both hosts. Node and Python each checked 180 records over 62 pages on Windows with both example providers.
 
-**Next task when authorized.** Define the R5 preview matrix and run a clean installation rehearsal on a supported host. Keep unresolved calls, broader memory access and catalog paging on the analysis backlog.
+**Next decision.** Consider a bounded engine and decompiler increment before R5. Of 53 partial selections, 23 reached the call expansion budget and nine required a single direct arithmetic leaf. If proceeding directly to R5, define the preview matrix and rehearse a clean installation on a supported host.
 
 Reassess R5 scope, effort and the advertised host matrix before packaging. Keep the [external author trial](sdk/README.md#external-author-trial) open until an independent developer participates with user authorization. Compare component worker costs separately from desktop reuse. Production isolation, live permission controls, accessibility, clean installs, macOS arm64 and broader user evaluation remain open. Preserve the optional comparison track.
