@@ -6,7 +6,7 @@
 
 ## Current mandate
 
-The objective is an independent, general-purpose reverse engineering platform. The [roadmap](ROADMAP.md) puts native structural analysis, an interactive workbench and a verified semantic subset before the public preview. The original 38–67 focused developer-week estimate predates R4.5 through R4.13. No delivery date is committed.
+The objective is an independent, general-purpose reverse engineering platform. The [roadmap](ROADMAP.md) puts native structural analysis, an interactive workbench and a verified semantic subset before the public preview. The original 38–67 focused developer-week estimate predates R4.5 through R4.19. No delivery date is committed.
 
 | Decision | Status |
 |---|---|
@@ -136,6 +136,10 @@ Sol High contributed table reads and wide copies. Helium High contributed the Me
 
 Windows and Ubuntu/WSL2 each passed 224 all-feature tests, 179 default release tests and the separate timing check. Sixteen projects verified and replayed on each host. Both Windows MCP clients checked 320 records across 112 pages each. Compiler results reached 42/48 correct SSA and 34/48 correct printed rows under the existing grammar. Two further printed rows passed the independent table checker. Source-linked projections reached 12/64. Most memory observations remain local.
 
-**Next task when authorized.** R4.13 is planned. Start by freezing independent readability, type and control-flow controls. Review saved-register prologues and wide pointer barriers against the remaining 52 partial selections. Preserve the 39/64 linked and 46/48 SSA goals as open targets. R5 has not started.
+## Planning pause after R4.12
+
+On 21 December 2026 the user added [R4.14–R4.19](ROADMAP.md#r414--stack-frames-and-abi) to the plan and requested a pause. R4.12 at `579e91c` remains the latest published milestone. R4.13–R4.19 are planned. Resume implementation only when requested.
+
+**Next task when authorized.** Start [R4.13](ROADMAP.md#r413--decompiler-quality) by freezing independent readability, type and control-flow controls. Preserve the [pre-R5 targets](ROADMAP.md#targets-before-r5) of 39/64 linked outputs and 46/48 verified SSA rows. Keep the new R4.19 validation programs separate from the later R5.5 comparison set.
 
 Reassess R5 scope, effort and the advertised host matrix before packaging. Keep the [external author trial](sdk/README.md#external-author-trial) open until an independent developer participates with user authorization. Compare component worker costs separately from desktop reuse. Production isolation, live permission controls, accessibility, clean installs, macOS arm64 and broader user evaluation remain open. Preserve the optional comparison track.

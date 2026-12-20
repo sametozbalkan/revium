@@ -236,6 +236,12 @@ Add `--c-like` to `prepare` to share the simplified pseudocode. Review the new f
 | **R4.11 · Development** | [Local function traversal, direct call chains and register evidence](docs/27-r411.md) |
 | **R4.12 · Development** | [Register widths, indexed tables, field copies and memory evidence](docs/28-r412.md) |
 | **R4.13 · Planned** | [Decompiler readability, type inference and control flow](ROADMAP.md#r413--decompiler-quality) |
+| **R4.14 · Planned** | [Stack frames, register saves and calling conventions](ROADMAP.md#r414--stack-frames-and-abi) |
+| **R4.15 · Planned** | [64-bit arithmetic, pointers and memory operations](ROADMAP.md#r415--64-bit-semantics) |
+| **R4.16 · Planned** | [Structure, array and function signature recovery](ROADMAP.md#r416--type-recovery) |
+| **R4.17 · Planned** | [Cross-function data flow and side effects](ROADMAP.md#r417--interprocedural-analysis) |
+| **R4.18 · Planned** | [Expression simplification and pseudocode readability](ROADMAP.md#r418--decompiler-optimization) |
+| **R4.19 · Planned** | [Validation on unseen programs and R5 readiness review](ROADMAP.md#r419--real-world-validation) |
 | **R5 · Planned** | Packaged preview and host acceptance |
 | **R5.5 · Planned** | [Competitive benchmarking](ROADMAP.md#r55--competitive-benchmarking) of analysis accuracy, resource use and time to a verified answer, with and without AI assistance |
 | **R6–R7 · Longer term** | Additional architectures, wider semantic coverage, stable project formats, and a maintained SDK |

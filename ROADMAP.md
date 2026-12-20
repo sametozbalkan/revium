@@ -24,12 +24,18 @@ Each stage builds a usable capability and a falsifiable acceptance test. E0–E5
 | R4.11 · Function and call analysis | [Development checks complete](docs/27-r411.md) | Work on one function and inspect bounded direct call chains | Preserve partial regions, verify argument, clobber and return evidence across calls |
 | R4.12 · Instructions and memory | [Development checks complete](docs/28-r412.md) | Broaden word, pointer, stack, array and field coverage | Differential values and negative alias, width and lifetime controls |
 | R4.13 · Decompiler quality | Planned | Infer types and structure more branches and loops | Independently evaluate rendered paths and test source navigation |
+| R4.14 · Stack frames and ABI | Planned | Track register saves, restores and frame lifetimes | Verify balanced paths and reject conflicting frame states on both x86-64 ABIs |
+| R4.15 · 64-bit semantics | Planned | Track wide values, pointer arithmetic and memory accesses | Check boundary values, address provenance and ambiguous aliases |
+| R4.16 · Type recovery | Planned | Infer structures, arrays, pointers and function signatures | Compare with withheld types and preserve analyst edits |
+| R4.17 · Interprocedural analysis | Planned | Propagate arguments, returns and side effects across functions | Validate summaries and stop propagation at unknown effects |
+| R4.18 · Decompiler optimization | Planned | Simplify expressions and reduce temporary variables | Check behavior, source links and readability before and after each pass |
+| R4.19 · Real-world validation | Planned | Evaluate previously unseen programs and review readiness for R5 | Publish separate regression and first-run results with documented gaps |
 | R5 · Independent public preview | 7–12 weeks | Integrated desktop, packaged builds, recovery, accessible navigation and published coverage | E5. P10 plus all earlier gates, clean-machine trial and reviewed release controls |
 | R5.5 · Competitive benchmarking | Planned after R5 | Compare the packaged preview with established tools on matched analyst tasks | Reproducible results by task, independently checked claims and a ranked list of gaps for R6 |
 | R6 · Broaden the engine | Re-estimate after R5.5 | More semantic coverage, AArch64, Mach-O, richer debug and type information, additional providers | One new axis at a time with its own declared coverage, owner, corpus and regressions |
 | R7 · Sustainable 1.0 | Evidence-driven | Durable projects, maintained SDK and mature analysis on explicitly supported combinations | Two release candidates, two upgrade rehearsals, a second release operator, recurring independent users and a maintained external integration |
 
-**Original planning estimate.** The R0–R5 baseline before the R4.5–R4.13 additions totaled 38–67 focused developer-weeks, or roughly 48–84 with 25% contingency. Assume about 25 engineering hours per week plus reviews and maintenance. Track these engine checkpoints separately and re-estimate the remaining work before packaging. These estimates remain provisional. They exclude optional modules, external review queues, participant recruitment delays and hardware procurement. Re-estimate after each gate. Broad decompiler coverage is a multi-year undertaking.
+**Original planning estimate.** The R0–R5 baseline before the R4.5–R4.19 additions totaled 38–67 focused developer-weeks, or roughly 48–84 with 25% contingency. Assume about 25 engineering hours per week plus reviews and maintenance. Track these engine checkpoints separately and re-estimate the remaining work before packaging. These estimates remain provisional. They exclude optional modules, external review queues, participant recruitment delays and hardware procurement. Re-estimate after each gate. Broad decompiler coverage is a multi-year undertaking.
 
 ## First decisions and delivery order
 
@@ -120,7 +126,7 @@ The [R4.7 record](docs/23-r47.md) closes this checkpoint on bounded development 
 | 7 | Desktop navigation and coverage | Search for a function, follow a call, inspect the first unsupported instruction and return to the original selection. Show which parts of the selected region are modeled and why analysis stopped. |
 | 8 | Regression and integration checks | Replay CLI, saved projects, desktop, MCP clients and plugin examples on available hosts. Repeat the offline workflow with optional features disabled. Record untested hosts separately. |
 
-**R4.10 handoff.** After the three analysis increments, package the offline navigation workflow and clearly bounded analysis subset. Keep partial results visible. Track wider loads, indirect control flow, additional calling patterns, larger catalogs and the five remaining compiler functions alongside packaging. Retain both [programs and regression checks](evaluation/r410/README.md). Reserve new families for R5.5. The [preview acceptance checks](docs/07-evaluation.md) remain open.
+**R4.10 handoff.** Retain both [programs and regression checks](evaluation/r410/README.md) through R4.19. Keep partial results visible as coverage grows. Review remaining gaps before packaging the offline workflow and reserve separate program families for R5.5. The [preview acceptance checks](docs/07-evaluation.md) remain open.
 
 ### R4.11 — Function and call analysis
 
@@ -142,7 +148,45 @@ Prioritize common unsupported loads and stores using R4.11 observations. Test pa
 
 Recover typed values and readable control flow where data flow, entry and exit edges justify it. Extend the independent printed checker alongside the renderer. Keep explicit labels on uncertain paths. Synchronize pseudocode, assembly, names and types. Evaluate on independent new programs before making general claims.
 
-**Targets before R5.** Aim for at least 39/64 linked outputs on the known program selections and 46/48 verified SSA rows on the compiler controls, with zero regressions in previously verified rows. These are goals across the three increments. Record unsupported and unscored results and resource costs. Keep independent unseen inputs for the later comparison.
+### R4.14 — Stack frames and ABI
+
+Start with register saves, the first opaque instruction in 20 of the 64 [R4.12 selections](docs/28-r412.md). Track entry-relative stack offsets, saved registers and frame setup and teardown under System V AMD64 and Windows x64. Account for alignment, the System V red zone and Windows shadow space. Show the instructions behind each inferred slot and restore in Memory.
+
+**Exit evidence.** Check leaf and non-leaf frames, multiple returns and omitted frame pointers on both ABIs. A mismatched restore, an unknown stack adjustment or conflicting incoming offsets must invalidate affected facts. Record the next blocker for each newly understood prologue.
+
+### R4.15 — 64-bit semantics
+
+Extend SSA to common 64-bit arithmetic, comparisons, flag consumers, loads and stores. Keep integer width, pointer origin and known extent distinct. Show the base, displacement, index, scale and access width in the workbench where the instruction supplies them.
+
+**Exit evidence.** Compare independent results at signed and unsigned boundaries, including truncation, wraparound and mixed-width writes. Check changed bases, overlapping stores and out-of-range indices. An uncertain address must remain symbolic and prevent unjustified value forwarding.
+
+### R4.16 — Type recovery
+
+Combine access widths, offsets, strides and ABI evidence into candidate structures, arrays, pointers and function signatures. Present supporting sites and conflicting interpretations together. Let analysts accept, edit and undo a proposed type while retaining the original observations.
+
+**Exit evidence.** Infer types on stripped fixtures before consulting their source declarations and debug information. Report correct, conflicting and unknown fields and parameters separately. Verify that reanalysis, reopening and undo preserve analyst decisions and their provenance.
+
+### R4.17 — Interprocedural analysis
+
+Extend the bounded direct calls from R4.11 with reusable summaries of arguments, return values, changed registers and memory effects. Invalidate dependent summaries when their inputs change. Let the analyst follow a value from the caller through a callee and back to its first use.
+
+**Exit evidence.** Compare summarized and directly analyzed results on shared callees, nested calls and writes through arguments. Test recursion, unresolved targets, competing aliases and exhausted analysis budgets. Unknown effects must block dependent conclusions. Compare incremental reanalysis with a clean run.
+
+### R4.18 — Decompiler optimization
+
+Simplify expressions, eliminate redundant temporaries and improve branch and loop presentation while preserving evaluation order. Keep the original SSA available beside simplified pseudocode. Retain links to every contributing instruction and preserve analyst names and types.
+
+**Exit evidence.** Evaluate each pass independently against the same inputs before and after transformation. Check return values, memory effects, conditional execution and source navigation. Compare readability with blinded review tasks. Track temporary counts and rendering cost separately from reviewer judgments.
+
+### R4.19 — Real-world validation
+
+Freeze a new set of permitted programs, selection rules, reference answers and resource limits before the first run. Include ELF64 and PE32+ builds across compilers and optimization levels. Keep the R4.5–R4.18 development inputs and a separate unseen R5.5 comparison set out of this sample.
+
+**Exit evidence.** Preserve the first run before tuning. Report function discovery precision and recall, verified behavior, linked output, partial and unscored cases, timeouts, latency and peak memory by input family. Exercise the same tasks through the CLI and desktop, including source navigation, annotation and reopening. Recheck provider and MCP projections. Publish the remaining blockers and recommend a supported R5 scope or further engine work.
+
+### Targets before R5
+
+Keep the original targets of at least **39/64 linked outputs** on the known program selections and **46/48 verified SSA rows** on the compiler controls, with zero regressions in previously verified rows. R4.12 reached 12/64 and 42/48 respectively. Review progress after each increment through R4.19. Keep the historical printed checker and additional independent checks separate. Report unseen-program results with their own denominators.
 
 ### R5 — Package the validated subset
 
