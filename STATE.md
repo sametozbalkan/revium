@@ -2,7 +2,7 @@
 
 **Last updated — 21 December 2026, Europe/Istanbul.**
 **Implementation authorized on 13 December 2026 following R0.**
-**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.11 published. R4.12 development checks complete locally. The external SDK author trial is pending. R5 has not started.**
+**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.12 published. The external SDK author trial is pending. R5 has not started.**
 
 ## Current mandate
 
@@ -130,7 +130,7 @@ Both hosts passed 206 all-feature and 166 default release tests plus the selecte
 
 ## R4.12 handoff
 
-On 21 December 2026 both remote branches `r4.11` and `prod` were verified at `a0cd86f`. The user authorized the next development milestone. R4.12 stays on local `codex/r4.12`. The [acceptance controls](evaluation/r412/README.md) began at `31a366c`, followed by engine `e5c2f57` and CLI and desktop `f0f1166`. The matched evaluation is in `2d6974d`.
+On 21 December 2026 both remote branches `r4.11` and `prod` were verified at `a0cd86f`. The [acceptance controls](evaluation/r412/README.md) began at `31a366c`, followed by engine `e5c2f57` and CLI and desktop `f0f1166`. The matched evaluation is in `2d6974d`. The user authorized publishing the R4.12 record at `1f334d5` and this handoff to `r4.12` and `prod` on 21 December 2026.
 
 Sol High contributed table reads and wide copies. Helium High contributed the Memory panel and a printed expression checker. The checker job timed out before its final report. Codex reviewed and completed the checker, integrated the engine and desktop, verified the saved outputs and repeated the [matched study](docs/28-r412.md). The frozen release and per-selection results reproduced byte for byte locally.
 
