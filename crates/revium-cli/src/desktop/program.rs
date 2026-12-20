@@ -1,4 +1,361 @@
 use super::*;
+mod coverage;
+use coverage::{BlockCoverage, BlockIssue, RegionCoverage};
+
+const COVERAGE_ROW_HEIGHT: f32 = 28.;
+
+fn plural(count: usize, singular: &str, plural: &str) -> String {
+    format!("{count} {}", if count == 1 { singular } else { plural })
+}
+
+fn preview_snippet(text: &str, max_chars: usize) -> String {
+    let mut chars = text.chars();
+    let head: String = chars.by_ref().take(max_chars).collect();
+    if chars.next().is_some() {
+        format!("{head}…")
+    } else {
+        head
+    }
+}
+
+fn paint_coverage_bar(ui: &mut Ui, summary: &RegionCoverage) {
+    let bar_w = ui.available_width().max(120.);
+    let (bar_rect, response) = ui.allocate_exact_size(vec2(bar_w, 6.), Sense::hover());
+    let p = ui.painter();
+    p.rect_filled(bar_rect, 3., INK);
+    let modeled_w = (bar_rect.width() * summary.ratio()).round();
+    if modeled_w > 0. {
+        let fill = Rect::from_min_size(bar_rect.min, vec2(modeled_w, bar_rect.height()));
+        p.rect_filled(fill, 3., TEAL);
+    }
+    let stopped = summary.opaque_steps + summary.skipped;
+    if stopped > 0 && summary.total > 0 {
+        let remaining = (bar_rect.width() - modeled_w).max(0.);
+        let stopped_w = (bar_rect.width() * stopped as f32 / summary.total as f32)
+            .round()
+            .max(3.)
+            .min(remaining);
+        if stopped_w > 0. {
+            let stop_rect = Rect::from_min_size(
+                pos2(bar_rect.right() - stopped_w, bar_rect.top()),
+                vec2(stopped_w, bar_rect.height()),
+            );
+            p.rect_filled(stop_rect, 3., GOLD);
+        }
+    }
+    p.rect_stroke(
+        bar_rect,
+        3.,
+        Stroke::new(1.0_f32, ACTIVE),
+        StrokeKind::Inside,
+    );
+    response.on_hover_text(format!(
+        "{} modeled, {} need closed flow, {} opaque, {} skipped of {} instructions",
+        summary.modeled,
+        summary.deferred_steps,
+        summary.opaque_steps,
+        summary.skipped,
+        summary.total
+    ));
+}
+
+fn render_coverage_summary(ui: &mut Ui, summary: &RegionCoverage) {
+    Frame::new()
+        .fill(PANEL)
+        .inner_margin(Margin::symmetric(10, 8))
+        .corner_radius(4.)
+        .show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(mono(
+                    format!(
+                        "{} / {} modeled ({}%)",
+                        summary.modeled,
+                        summary.total,
+                        summary.percent()
+                    ),
+                    if summary.modeled == summary.total && summary.total > 0 {
+                        TEAL
+                    } else {
+                        PAPER
+                    },
+                ));
+                ui.label(mono("·", MUTED));
+                ui.label(mono(
+                    format!(
+                        "{} / {} blocks modeled",
+                        summary.fully_modeled_blocks,
+                        summary.rows.len()
+                    ),
+                    MUTED,
+                ));
+                if summary.opaque_blocks > 0 {
+                    ui.label(mono("·", MUTED));
+                    ui.label(mono(
+                        plural(summary.opaque_blocks, "opaque stop", "opaque stops"),
+                        GOLD,
+                    ));
+                }
+                if summary.skipped > 0 {
+                    ui.label(mono("·", MUTED));
+                    ui.label(mono(format!("{} skipped", summary.skipped), GOLD));
+                }
+                if summary.gaps > 0 {
+                    ui.label(mono("·", MUTED));
+                    ui.label(mono(plural(summary.gaps, "gap", "gaps"), GOLD));
+                }
+            });
+            ui.add_space(4.);
+            paint_coverage_bar(ui, summary);
+            if summary.opaque_blocks == 0 {
+                let note = if summary.deferred_steps > 0 {
+                    format!(
+                        "No block hit an opaque instruction; cross-block SSA stopped at the region level. {} {} closed flow.",
+                        plural(summary.deferred_steps, "step", "steps"),
+                        if summary.deferred_steps == 1 {
+                            "requires"
+                        } else {
+                            "require"
+                        }
+                    )
+                } else if summary.gaps > 0 {
+                    format!(
+                        "No block hit an opaque instruction; cross-block SSA stopped because {} could not be decoded.",
+                        plural(summary.gaps, "target", "targets")
+                    )
+                } else {
+                    "No block hit an opaque instruction; all blocks lifted locally, but cross-block SSA stopped at the region level.".into()
+                };
+                ui.add_space(3.);
+                ui.colored_label(MUTED, note);
+            } else if summary.deferred_steps > 0 {
+                ui.add_space(3.);
+                ui.colored_label(
+                    MUTED,
+                    format!(
+                        "{} additional {} closed cross-block flow and {} excluded from modeled coverage.",
+                        summary.deferred_steps,
+                        if summary.deferred_steps == 1 {
+                            "instruction requires"
+                        } else {
+                            "instructions require"
+                        },
+                        if summary.deferred_steps == 1 {
+                            "is"
+                        } else {
+                            "are"
+                        }
+                    ),
+                );
+            }
+        });
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_block_row(
+    ui: &mut Ui,
+    graph: &Structure,
+    row: &BlockCoverage,
+    selected: u64,
+    row_width: f32,
+    counts_width: f32,
+    alt: bool,
+    jump: &mut Option<u64>,
+) {
+    let active = (row.start..=row.last).contains(&selected);
+    let fill = if active {
+        ACTIVE
+    } else if alt {
+        PANEL
+    } else {
+        INK
+    };
+    Frame::new()
+        .fill(fill)
+        .inner_margin(Margin::symmetric(8, 3))
+        .corner_radius(3.)
+        .show(ui, |ui| {
+            let inner_w = (row_width - 16.).max(320.);
+            ui.allocate_ui_with_layout(
+                vec2(inner_w, 22.),
+                Layout::left_to_right(Align::Center),
+                |ui| {
+                    ui.set_min_size(vec2(inner_w, 22.));
+                    ui.allocate_ui_with_layout(
+                        vec2(104., 22.),
+                        Layout::left_to_right(Align::Center),
+                        |ui| {
+                            ui.set_min_width(104.);
+                            let start_label = format!("{:#x}", row.start);
+                            if graph.lines.contains_key(&row.start) {
+                                let hover = format!(
+                                    "Block {:#x}..={:#x} ({})\nClick to open block start in Listing",
+                                    row.start,
+                                    row.last,
+                                    plural(row.total, "instruction", "instructions")
+                                );
+                                if ui
+                                    .link(mono(start_label, if active { TEAL } else { PAPER }))
+                                    .on_hover_text(hover)
+                                    .clicked()
+                                {
+                                    *jump = Some(row.start);
+                                }
+                            } else {
+                                ui.label(mono(start_label, MUTED));
+                            }
+                        },
+                    );
+                    ui.allocate_ui_with_layout(
+                        vec2(counts_width, 22.),
+                        Layout::left_to_right(Align::Center),
+                        |ui| {
+                            ui.set_min_width(counts_width);
+                            let counts = if row.skipped > 0 {
+                                format!("{}/{}  {} skipped", row.modeled, row.total, row.skipped)
+                            } else {
+                                format!("{}/{}", row.modeled, row.total)
+                            };
+                            let color = if row.skipped > 0 || row.modeled < row.total {
+                                GOLD
+                            } else if row.issue.is_some() {
+                                PAPER
+                            } else {
+                                TEAL
+                            };
+                            let hover = if row.skipped > 0 {
+                                format!(
+                                    "{} modeled of {} ({} skipped after stop)",
+                                    row.modeled,
+                                    plural(row.total, "instruction", "instructions"),
+                                    row.skipped
+                                )
+                            } else {
+                                format!(
+                                    "{} modeled of {}",
+                                    row.modeled,
+                                    plural(row.total, "instruction", "instructions")
+                                )
+                            };
+                            ui.label(mono(counts, color)).on_hover_text(hover);
+                        },
+                    );
+                    ui.separator();
+                    match row.issue {
+                        Some(BlockIssue::Opaque(stop)) => {
+                            let reason = coverage::stop_reason(stop.stop);
+                            let mut hover = format!("Opaque stop at {:#x}: {reason}", stop.va);
+                            if let Some(line) = graph.lines.get(&stop.va) {
+                                hover.push_str(&format!(
+                                    "\nInstruction: {}",
+                                    preview_snippet(&line.text, 96)
+                                ));
+                            }
+                            if row.skipped > 0 {
+                                hover.push_str(&format!(
+                                    "\n{} later {} skipped in this block.",
+                                    row.skipped,
+                                    if row.skipped == 1 {
+                                        "instruction was"
+                                    } else {
+                                        "instructions were"
+                                    }
+                                ));
+                            }
+                            if stop.jumpable {
+                                hover.push_str(
+                                    "\nClick to jump to this instruction in Listing (Left / Back to return).",
+                                );
+                                if ui
+                                    .link(mono(format!("stop {:#x}", stop.va), GOLD))
+                                    .on_hover_text(&hover)
+                                    .clicked()
+                                {
+                                    *jump = Some(stop.va);
+                                }
+                            } else {
+                                ui.label(mono(format!("stop {:#x}", stop.va), GOLD))
+                                    .on_hover_text(&hover);
+                            }
+                            ui.add(Label::new(mono(reason, PAPER)).truncate())
+                                .on_hover_text(hover);
+                        }
+                        Some(BlockIssue::NeedsClosedFlow {
+                            va,
+                            count,
+                            reason,
+                            jumpable,
+                        }) => {
+                            let detail = if count > 1 {
+                                format!("{reason} (+{} more)", count - 1)
+                            } else {
+                                reason.to_string()
+                            };
+                            let mut hover = format!(
+                                "Excluded from modeled coverage while cross-block flow is partial: {detail}"
+                            );
+                            if let Some(line) = graph.lines.get(&va) {
+                                hover.push_str(&format!(
+                                    "\nInstruction: {}",
+                                    preview_snippet(&line.text, 96)
+                                ));
+                            }
+                            if jumpable {
+                                hover.push_str(
+                                    "\nClick to jump to this instruction in Listing (Left / Back to return).",
+                                );
+                                if ui
+                                    .link(mono(format!("step {va:#x}"), GOLD))
+                                    .on_hover_text(&hover)
+                                    .clicked()
+                                {
+                                    *jump = Some(va);
+                                }
+                            } else {
+                                ui.label(mono(format!("step {va:#x}"), GOLD))
+                                    .on_hover_text(&hover);
+                            }
+                            ui.add(Label::new(mono(detail, MUTED)).truncate())
+                                .on_hover_text(hover);
+                        }
+                        Some(BlockIssue::UnresolvedExit { va, jumpable }) => {
+                            let detail = coverage::unresolved_exit_reason(graph, va)
+                                .unwrap_or_else(|| "unresolved control target".into());
+                            let mut hover = format!("Unresolved exit at {va:#x}: {detail}");
+                            if let Some(line) = graph.lines.get(&va) {
+                                hover.push_str(&format!(
+                                    "\nInstruction: {}",
+                                    preview_snippet(&line.text, 96)
+                                ));
+                            }
+                            if jumpable {
+                                hover.push_str(
+                                    "\nClick to jump to this instruction in Listing (Left / Back to return).",
+                                );
+                                if ui
+                                    .link(mono(format!("exit {va:#x}"), GOLD))
+                                    .on_hover_text(&hover)
+                                    .clicked()
+                                {
+                                    *jump = Some(va);
+                                }
+                            } else {
+                                ui.label(mono(format!("exit {va:#x}"), GOLD))
+                                    .on_hover_text(&hover);
+                            }
+                            ui.add(Label::new(mono(detail, GOLD)).truncate())
+                                .on_hover_text(hover);
+                        }
+                        Some(BlockIssue::MissingTrace) => {
+                            ui.add(Label::new(mono("missing local trace", GOLD)).truncate());
+                        }
+                        None => {
+                            ui.label(mono("modeled", TEAL));
+                        }
+                    }
+                },
+            );
+        });
+}
 
 fn first_opaque_va(traces: &BTreeMap<u64, Trace>, lines: &BTreeMap<u64, Line>) -> Option<u64> {
     traces
@@ -10,35 +367,130 @@ fn first_opaque_va(traces: &BTreeMap<u64, Trace>, lines: &BTreeMap<u64, Line>) -
 }
 
 impl Workbench {
-    pub(super) fn program(&mut self, ui: &mut Ui) {
-        if let Flow::Partial(why) = &self.flow {
-            caption(ui, "PARTIAL ANALYSIS");
-            ui.colored_label(GOLD, why);
-            ui.label("Cross-block interpretation stopped. Inspect the supported steps or return to the original listing.");
-            let first_unknown = first_opaque_va(&self.traces, &self.graph.lines);
-            let mut jump = None;
-            ui.horizontal_wrapped(|ui| {
-                if ui.button("Local effects").clicked() {
-                    self.mode = Mode::Behavior;
-                }
-                if ui.button("Listing").clicked() {
-                    self.mode = Mode::Listing;
-                    self.scroll = true;
-                }
-                if let Some(va) = first_unknown
-                    && ui
-                        .button(mono(format!("First unknown instruction {va:#x}"), GOLD))
-                        .on_hover_text("Jump to the earliest unmodeled instruction in the listing")
-                        .clicked()
-                {
-                    jump = Some(va);
-                }
-            });
-            if let Some(va) = jump {
+    fn partial_program(&mut self, ui: &mut Ui) {
+        let Flow::Partial(why) = &self.flow else {
+            return;
+        };
+        caption(ui, "PARTIAL ANALYSIS");
+        ui.colored_label(GOLD, why);
+        ui.label("Cross-block interpretation stopped. Inspect the supported steps or return to the original listing.");
+        let first_unknown = first_opaque_va(&self.traces, &self.graph.lines);
+        let summary = coverage::summarize(&self.graph, &self.traces);
+        let mut jump = None;
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Local effects").clicked() {
+                self.mode = Mode::Behavior;
+            }
+            if ui.button("Listing").clicked() {
                 self.mode = Mode::Listing;
-                self.go(va);
                 self.scroll = true;
             }
+            if let Some(va) = first_unknown
+                && ui
+                    .button(mono(format!("First unknown instruction {va:#x}"), GOLD))
+                    .on_hover_text("Jump to the earliest unmodeled instruction in the listing")
+                    .clicked()
+            {
+                jump = Some(va);
+            }
+        });
+        ui.add_space(6.);
+        render_coverage_summary(ui, &summary);
+        ui.add_space(6.);
+        if summary.rows.is_empty() {
+            ui.colored_label(MUTED, "No blocks in this region.");
+        } else {
+            let filter_id = Id::new(("partial-block-filter", self.graph.root));
+            let can_filter =
+                summary.incomplete_blocks > 0 && summary.incomplete_blocks < summary.rows.len();
+            let mut only_incomplete = can_filter
+                && ui
+                    .ctx()
+                    .data(|d| d.get_temp::<bool>(filter_id).unwrap_or(false));
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new("BLOCK COVERAGE")
+                        .size(11.)
+                        .strong()
+                        .color(MUTED),
+                );
+                if can_filter {
+                    ui.separator();
+                    if ui
+                        .selectable_label(!only_incomplete, format!("All ({})", summary.rows.len()))
+                        .clicked()
+                    {
+                        only_incomplete = false;
+                        ui.ctx().data_mut(|d| d.insert_temp(filter_id, false));
+                    }
+                    if ui
+                        .selectable_label(
+                            only_incomplete,
+                            format!("Incomplete ({})", summary.incomplete_blocks),
+                        )
+                        .clicked()
+                    {
+                        only_incomplete = true;
+                        ui.ctx().data_mut(|d| d.insert_temp(filter_id, true));
+                    }
+                }
+                ui.label(mono("Click an address to inspect in Listing", MUTED));
+            });
+            ui.add_space(3.);
+            let visible: Vec<usize> = summary
+                .rows
+                .iter()
+                .enumerate()
+                .filter_map(|(i, row)| (!only_incomplete || row.is_incomplete()).then_some(i))
+                .collect();
+            let row_width = (ui.available_width() - 8.).max(360.);
+            let counts_width = if summary.skipped >= 100 {
+                174.
+            } else if summary.skipped > 0 {
+                144.
+            } else {
+                74.
+            };
+            let mut scroll = ScrollArea::vertical()
+                .id_salt(("partial-coverage", self.graph.root, only_incomplete))
+                .auto_shrink([false, false]);
+            let stride = COVERAGE_ROW_HEIGHT + ui.spacing().item_spacing.y;
+            if self.scroll
+                && let Some(pos) = visible.iter().position(|&i| {
+                    (summary.rows[i].start..=summary.rows[i].last).contains(&self.selected)
+                })
+            {
+                let limit = (visible.len() as f32 * stride - ui.available_height()).max(0.);
+                scroll = scroll.vertical_scroll_offset(
+                    (pos as f32 * stride - ui.available_height() / 2.).clamp(0., limit),
+                );
+            }
+            scroll.show_rows(ui, COVERAGE_ROW_HEIGHT, visible.len(), |ui, range| {
+                for pos in range {
+                    let idx = visible[pos];
+                    render_block_row(
+                        ui,
+                        &self.graph,
+                        &summary.rows[idx],
+                        self.selected,
+                        row_width,
+                        counts_width,
+                        pos % 2 == 1,
+                        &mut jump,
+                    );
+                }
+            });
+        }
+        if let Some(va) = jump {
+            self.mode = Mode::Listing;
+            self.go(va);
+            self.scroll = true;
+        }
+    }
+
+    pub(super) fn program(&mut self, ui: &mut Ui) {
+        if matches!(self.flow, Flow::Partial(_)) {
+            self.partial_program(ui);
             return;
         }
         let Flow::Ready(p) = &self.flow else {
@@ -104,8 +556,8 @@ impl Workbench {
                         for field in &fields {
                             for site in &field.sites {
                                 let text = format!(
-                                    "{} + {:#x}    read at {:#x}",
-                                    field.register, field.offset, site.va
+                                    "{} + {:#x}    {}-bit read at {:#x}",
+                                    field.register, field.offset, field.bits, site.va
                                 );
                                 if ui.button(mono(text, PAPER)).clicked() {
                                     jump = Some(site.va);
@@ -117,10 +569,11 @@ impl Workbench {
                 });
             } else {
                 for field in fields {
-                    let label = format!("{} + {:#x}", field.register, field.offset);
+                    let label =
+                        format!("{} + {:#x} · {}b", field.register, field.offset, field.bits);
                     if ui
                         .link(mono(label, TEAL))
-                        .on_hover_text("Possible field. Inspect the word read.")
+                        .on_hover_text("Possible field. Inspect the load instruction.")
                         .clicked()
                     {
                         jump = Some(field.sites[0].va);
@@ -397,6 +850,69 @@ mod tests {
         ctx.run(input, |ctx| app.draw(ctx))
     }
 
+    fn open_workbench(bytes: &[u8]) -> Result<(tempfile::TempDir, Workbench)> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("partial.revium");
+        let mut wire = Vec::new();
+        render(None, bytes, &mut wire)?;
+        Project::import(&path, bytes, &Manifest::decode(&wire, bytes)?)?;
+        let db = Project::open(&path)?;
+        let view = db.load(None)?;
+        let app = Workbench::new(
+            "Partial".into(),
+            db,
+            view,
+            Journal::default(),
+            Image::parse(bytes)?.explain(None)?,
+        );
+        Ok((dir, app))
+    }
+
+    fn render_program(ctx: &Context, app: &mut Workbench) -> FullOutput {
+        let _ = frame_input(ctx, app, vec![]);
+        frame_input(ctx, app, vec![])
+    }
+
+    fn has_exact_text(frame: &FullOutput, text: &str) -> bool {
+        frame.shapes.iter().any(|shape| match &shape.shape {
+            Shape::Text(t) => t.galley.text() == text,
+            _ => false,
+        })
+    }
+
+    fn has_text_containing(frame: &FullOutput, needle: &str) -> bool {
+        frame.shapes.iter().any(|shape| match &shape.shape {
+            Shape::Text(t) => t.galley.text().contains(needle),
+            _ => false,
+        })
+    }
+
+    fn click_exact(ctx: &Context, app: &mut Workbench, frame: &FullOutput, text: &str) {
+        let pos = frame
+            .shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                Shape::Text(t) if t.galley.text() == text => {
+                    Some(t.visual_bounding_rect().center())
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("missing text {text:?}"));
+        let _ = frame_input(ctx, app, vec![Event::PointerMoved(pos)]);
+        for pressed in [true, false] {
+            let _ = frame_input(
+                ctx,
+                app,
+                vec![Event::PointerButton {
+                    pos,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: Modifiers::NONE,
+                }],
+            );
+        }
+    }
+
     #[test]
     fn first_opaque_va_picks_earliest_modeled_stop_in_listing() {
         let mut traces = BTreeMap::new();
@@ -448,20 +964,7 @@ mod tests {
     #[test]
     fn partial_program_button_jumps_to_first_opaque_instruction_via_history() -> Result<()> {
         for bytes in [preview::elf_specimen(), preview::pe_specimen()] {
-            let dir = tempfile::tempdir()?;
-            let path = dir.path().join("partial.revium");
-            let mut wire = Vec::new();
-            render(None, &bytes, &mut wire)?;
-            Project::import(&path, &bytes, &Manifest::decode(&wire, &bytes)?)?;
-            let db = Project::open(&path)?;
-            let view = db.load(None)?;
-            let mut app = Workbench::new(
-                "Partial".into(),
-                db,
-                view,
-                Journal::default(),
-                Image::parse(&bytes)?.explain(None)?,
-            );
+            let (_dir, mut app) = open_workbench(&bytes)?;
             assert!(matches!(app.flow, Flow::Partial(_)));
             let root = app.graph.root;
             let expected = first_opaque_va(&app.traces, &app.graph.lines)
@@ -471,43 +974,13 @@ mod tests {
             app.mode = Mode::Program;
             let ctx = Context::default();
             theme(&ctx);
-            let _ = frame_input(&ctx, &mut app, vec![]);
-            let frame = frame_input(&ctx, &mut app, vec![]);
+            let frame = render_program(&ctx, &mut app);
 
             let button_text = format!("First unknown instruction {expected:#x}");
-            let has_text = |text: &str| {
-                frame.shapes.iter().any(|shape| match &shape.shape {
-                    Shape::Text(t) => t.galley.text() == text,
-                    _ => false,
-                })
-            };
-            assert!(has_text("Local effects"));
-            assert!(has_text("Listing"));
+            assert!(has_exact_text(&frame, "Local effects"));
+            assert!(has_exact_text(&frame, "Listing"));
 
-            let pos = frame
-                .shapes
-                .iter()
-                .find_map(|shape| match &shape.shape {
-                    Shape::Text(t) if t.galley.text() == button_text => {
-                        Some(t.visual_bounding_rect().center())
-                    }
-                    _ => None,
-                })
-                .unwrap_or_else(|| panic!("missing button {button_text:?}"));
-
-            let _ = frame_input(&ctx, &mut app, vec![Event::PointerMoved(pos)]);
-            for pressed in [true, false] {
-                let _ = frame_input(
-                    &ctx,
-                    &mut app,
-                    vec![Event::PointerButton {
-                        pos,
-                        button: PointerButton::Primary,
-                        pressed,
-                        modifiers: Modifiers::NONE,
-                    }],
-                );
-            }
+            click_exact(&ctx, &mut app, &frame, &button_text);
 
             assert_eq!(app.mode, Mode::Listing);
             assert_eq!(app.selected, expected);
@@ -519,6 +992,160 @@ mod tests {
             app.history(true);
             assert_eq!(app.selected, expected);
         }
+        Ok(())
+    }
+
+    #[test]
+    fn partial_program_breakdown_shows_reasons_and_jumps_to_specific_stop_with_history()
+    -> Result<()> {
+        for bytes in [preview::elf_specimen(), preview::pe_specimen()] {
+            let (_dir, mut app) = open_workbench(&bytes)?;
+            assert!(matches!(app.flow, Flow::Partial(_)));
+            let root = app.graph.root;
+
+            app.mode = Mode::Program;
+            let ctx = Context::default();
+            theme(&ctx);
+            let frame = render_program(&ctx, &mut app);
+
+            assert!(has_exact_text(&frame, "4 / 7 modeled (57%)"));
+            assert!(has_exact_text(&frame, "2 / 5 blocks modeled"));
+            assert!(has_exact_text(&frame, "2 opaque stops"));
+            assert!(has_exact_text(&frame, "0/1"));
+            assert!(has_exact_text(&frame, "1/1"));
+            assert!(has_exact_text(&frame, "3/3"));
+            assert!(has_exact_text(&frame, "direct call needs closed flow"));
+            assert!(has_exact_text(&frame, "unknown zero flag on branch"));
+            assert!(has_exact_text(&frame, "unsupported instruction"));
+            assert!(has_exact_text(&frame, "modeled"));
+
+            // Filter to incomplete blocks and verify modeled rows hide cleanly.
+            click_exact(&ctx, &mut app, &frame, "Incomplete (3)");
+            let filtered = render_program(&ctx, &mut app);
+            assert!(!has_exact_text(&filtered, "modeled"));
+            assert!(has_exact_text(&filtered, "unknown zero flag on branch"));
+            assert!(has_exact_text(&filtered, "unsupported instruction"));
+
+            // Click the later opaque stop (not the first unknown button) and return via history.
+            let second_stop = root + 32;
+            click_exact(&ctx, &mut app, &filtered, &format!("stop {second_stop:#x}"));
+            assert_eq!(app.mode, Mode::Listing);
+            assert_eq!(app.selected, second_stop);
+            assert_eq!(app.back, vec![root]);
+            assert!(app.forward.is_empty());
+
+            app.history(false);
+            assert_eq!(app.selected, root);
+            app.history(true);
+            assert_eq!(app.selected, second_stop);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn partial_program_large_block_with_skipped_jumps_to_exact_opaque_instruction() -> Result<()> {
+        let mut code = Vec::with_capacity(1200);
+        for _ in 0..40 {
+            code.extend_from_slice(&[0x01, 0xf0]);
+        }
+        code.push(0xf8);
+        for _ in 0..558 {
+            code.extend_from_slice(&[0x01, 0xf0]);
+        }
+        code.push(0xc3);
+
+        let bytes = preview::arithmetic(false, &code);
+        let (_dir, mut app) = open_workbench(&bytes)?;
+        assert!(matches!(app.flow, Flow::Partial(_)));
+        let root = app.graph.root;
+        let stop_va = root + 80;
+
+        app.mode = Mode::Program;
+        let ctx = Context::default();
+        theme(&ctx);
+        let frame = render_program(&ctx, &mut app);
+
+        assert!(has_exact_text(
+            &frame,
+            &format!("First unknown instruction {stop_va:#x}")
+        ));
+        assert!(has_exact_text(&frame, "40 / 600 modeled (6%)"));
+        assert!(has_exact_text(&frame, "559 skipped"));
+        assert!(has_exact_text(&frame, "40/600  559 skipped"));
+        assert!(has_exact_text(&frame, "unsupported instruction"));
+
+        click_exact(&ctx, &mut app, &frame, &format!("stop {stop_va:#x}"));
+        assert_eq!(app.mode, Mode::Listing);
+        assert_eq!(app.selected, stop_va);
+        assert_eq!(app.back, vec![root]);
+        assert!(app.forward.is_empty());
+
+        app.history(false);
+        assert_eq!(app.selected, root);
+        Ok(())
+    }
+
+    #[test]
+    fn partial_program_without_opaque_and_wide_region_render_cleanly() -> Result<()> {
+        // Missing target gap with no Op::Opaque.
+        let missing = preview::arithmetic(false, &[0x01, 0xf0, 0xeb, 0x10]);
+        let (_dir, mut app) = open_workbench(&missing)?;
+        assert!(matches!(app.flow, Flow::Partial(_)));
+        let root = app.graph.root;
+        app.mode = Mode::Program;
+        let ctx = Context::default();
+        theme(&ctx);
+        let frame = render_program(&ctx, &mut app);
+
+        assert!(!has_text_containing(&frame, "First unknown instruction"));
+        assert!(has_text_containing(
+            &frame,
+            "No block hit an opaque instruction"
+        ));
+        assert!(has_exact_text(&frame, "2 / 2 modeled (100%)"));
+        click_exact(&ctx, &mut app, &frame, &format!("exit {:#x}", root + 2));
+        assert_eq!(app.mode, Mode::Listing);
+        assert_eq!(app.selected, root + 2);
+        assert_eq!(app.back, vec![root]);
+        app.history(false);
+        assert_eq!(app.selected, root);
+
+        // Entry cycle with no Op::Opaque and all instructions locally modeled.
+        let cycle = preview::arithmetic(false, &[0x01, 0xf0, 0xeb, 0xfc]);
+        let (_dir, mut app) = open_workbench(&cycle)?;
+        assert!(matches!(app.flow, Flow::Partial(_)));
+        app.mode = Mode::Program;
+        let ctx = Context::default();
+        theme(&ctx);
+        let frame = render_program(&ctx, &mut app);
+
+        assert!(!has_text_containing(&frame, "First unknown instruction"));
+        assert!(has_text_containing(
+            &frame,
+            "No block hit an opaque instruction"
+        ));
+        assert!(has_exact_text(&frame, "2 / 2 modeled (100%)"));
+        assert!(has_exact_text(&frame, "modeled"));
+
+        // Wide region with 401 blocks stays virtualized in the viewport.
+        let wide = preview::wide_specimen(200);
+        let (_dir, mut app) = open_workbench(&wide)?;
+        assert!(matches!(app.flow, Flow::Partial(_)));
+        app.mode = Mode::Program;
+        let ctx = Context::default();
+        theme(&ctx);
+        let frame = render_program(&ctx, &mut app);
+
+        assert!(has_exact_text(&frame, "1 / 401 modeled (0%)"));
+        let visible_stops = frame
+            .shapes
+            .iter()
+            .filter(|shape| match &shape.shape {
+                Shape::Text(t) => t.galley.text().starts_with("stop 0x"),
+                _ => false,
+            })
+            .count();
+        assert!(visible_stops > 0 && visible_stops < 40);
         Ok(())
     }
 }

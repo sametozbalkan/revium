@@ -1,6 +1,7 @@
 //! Explicit local reanalysis. Never enlarge an already approved projection.
 use super::*;
 mod cache;
+mod navigation;
 use cache::{Cache, Key as CacheKey};
 use revium_analysis::functions::Catalog;
 use std::{thread, time::Duration};
@@ -9,6 +10,7 @@ use std::{thread, time::Duration};
 pub(super) struct Browser {
     pub catalog: Option<Catalog>,
     filter: String,
+    evidence_filter: Option<String>,
     pub cursor: Option<u64>,
     pending: Option<thread::JoinHandle<Result<Reply>>>,
     failed: bool,
@@ -32,6 +34,44 @@ impl Browser {
         self.initial_region = Some(key.clone());
         self.cache.insert(key, raw.into_boxed_slice());
     }
+
+    fn ensure_initial(&mut self, snapshot: &str, root: u64) {
+        if self
+            .initial_region
+            .as_ref()
+            .is_none_or(|key| !key.is_current(snapshot))
+        {
+            self.initial_region = Some(CacheKey::new(snapshot, root));
+        }
+    }
+
+    fn initial_root(&self, snapshot: &str) -> Option<u64> {
+        self.initial_region
+            .as_ref()
+            .filter(|key| key.is_current(snapshot))
+            .map(|key| key.root)
+    }
+}
+
+fn row_hover_text(row: &navigation::Row<'_>, is_current: bool, is_initial: bool) -> String {
+    let mut lines = Vec::new();
+    if row.candidate.names.len() > 1 {
+        lines.push(format!("Names: {}", row.candidate.names.join(", ")));
+    } else {
+        lines.push(format!("{:#x}  {}", row.va, row.name));
+    }
+    if !row.evidence.is_empty() {
+        lines.push(format!("Evidence: {}", row.evidence));
+    }
+    if is_initial {
+        lines.push("Initial function for this snapshot.".into());
+    }
+    if is_current {
+        lines.push("Currently loaded function. Click or press Enter to view.".into());
+    } else {
+        lines.push("Click or press Enter to analyze this function.".into());
+    }
+    lines.join("\n")
 }
 
 pub(super) fn discover(bytes: &[u8], start: Option<u64>) -> Result<Catalog> {
@@ -65,6 +105,29 @@ fn read_region(
 }
 
 impl Workbench {
+    fn recent_label(&self, root: u64) -> String {
+        if let Some(label) = self.log.labels.get(&root) {
+            return label.clone();
+        }
+        if let Some(candidate) = self
+            .browser
+            .catalog
+            .as_ref()
+            .and_then(|catalog| catalog.rows.get(&root))
+        {
+            return candidate.label(root);
+        }
+        if let Some(name) = self
+            .graph
+            .functions
+            .get(&root)
+            .and_then(|names| names.first())
+        {
+            return name.clone();
+        }
+        format!("sub_{root:x}")
+    }
+
     pub(super) fn function_tabs(&mut self, ui: &mut Ui) {
         if self.browser.pending.is_some() {
             ui.horizontal(|ui| {
@@ -73,14 +136,13 @@ impl Workbench {
             });
             return;
         }
-        let mut roots = self.browser.cache.roots(&self.view.id);
-        if !roots.contains(&self.graph.root) {
-            roots.push(self.graph.root);
-        }
+        let initial = self.browser.initial_root(&self.view.id);
+        let cached = self.browser.cache.roots(&self.view.id);
+        let roots = navigation::recent_roots(&cached, self.graph.root, initial);
         if roots.len() < 2 {
             return;
         }
-        roots.sort_unstable();
+        let mut switch_to = None;
         ScrollArea::horizontal()
             .id_salt("verified-regions")
             .show(ui, |ui| {
@@ -88,25 +150,49 @@ impl Workbench {
                     ui.label(mono("RECENT", MUTED));
                     for root in roots {
                         let active = root == self.graph.root;
+                        let is_initial = initial == Some(root);
+                        let full_name = self.recent_label(root);
+                        let short_name = navigation::compact_label(&full_name, 24);
+                        let display = if is_initial {
+                            format!("{short_name} (initial)")
+                        } else {
+                            short_name
+                        };
+                        let hover = if active && is_initial {
+                            format!("{full_name} ({root:#x}) — current, initial function")
+                        } else if active {
+                            format!("{full_name} ({root:#x}) — current function")
+                        } else if is_initial {
+                            format!("Return to initial function {full_name} ({root:#x})")
+                        } else {
+                            format!("Switch to {full_name} ({root:#x})")
+                        };
                         if ui
                             .selectable_label(
                                 active,
-                                mono(format!("sub_{root:x}"), if active { TEAL } else { PAPER }),
+                                mono(display, if active { TEAL } else { PAPER }),
                             )
+                            .on_hover_text(hover)
                             .clicked()
                             && !active
                         {
-                            self.request_region(Some(root));
-                            ui.ctx().request_repaint();
+                            switch_to = Some(root);
                         }
                     }
                 });
             });
+        if let Some(root) = switch_to {
+            self.request_region(Some(root));
+            ui.ctx().request_repaint();
+        }
     }
 
     fn request_region(&mut self, va: Option<u64>) {
         if self.browser.pending.is_some() {
             return;
+        }
+        if va.is_some() {
+            self.browser.ensure_initial(&self.view.id, self.graph.root);
         }
         let data = self.view.bytes.clone();
         let root = self.graph.root;
@@ -152,6 +238,7 @@ impl Workbench {
                         .map_or("", String::as_str),
             "Save or clear the draft before changing functions"
         );
+        self.browser.ensure_initial(&self.view.id, self.graph.root);
         self.covered = report.covered();
         self.routes = routes(&report.graph);
         self.unresolved = report
@@ -227,42 +314,54 @@ impl Workbench {
             });
             return;
         }
-        let Some(catalog) = &self.browser.catalog else {
+        if self.browser.catalog.is_none() {
             if !self.browser.failed || ui.button("Retry discovery").clicked() {
                 self.request_region(None);
                 ui.ctx().request_repaint();
             }
             return;
-        };
-        let initial = self
-            .browser
-            .initial_region
-            .as_ref()
-            .filter(|key| key.is_current(&self.view.id))
-            .map(|key| key.root)
-            .filter(|va| *va != self.graph.root && !catalog.rows.contains_key(va));
-        if let Some(va) = initial
+        }
+        let initial_root = self.browser.initial_root(&self.view.id);
+        let current_root = self.graph.root;
+        let initial_outside = initial_root.filter(|va| {
+            *va != current_root && !self.browser.catalog.as_ref().unwrap().rows.contains_key(va)
+        });
+        if let Some(va) = initial_outside
             && ui.button("Return to initial region").clicked()
         {
             self.request_region(Some(va));
             ui.ctx().request_repaint();
             return;
         }
-        let refresh = ui
+        let wants_kb_before = ui.ctx().wants_keyboard_input();
+        let (filter_response, refresh) = ui
             .horizontal_wrapped(|ui| {
-                ui.label(mono(format!("Candidates {}", catalog.rows.len()), TEAL));
-                ui.separator();
-                ui.add(
-                    TextEdit::singleline(&mut self.browser.filter)
-                        .hint_text("Name, address or evidence")
-                        .desired_width(240.),
-                );
-                if ui.button("Refresh from current root").clicked() {
+                let filter = ui
+                    .add(
+                        TextEdit::singleline(&mut self.browser.filter)
+                            .id(Id::new("functions-filter"))
+                            .hint_text("Name, address or evidence   /")
+                            .desired_width(240.),
+                    )
+                    .on_hover_text(
+                        "Match name, hex address, or evidence. Press / to focus, Up/Down to select, Enter to analyze.",
+                    );
+                if (!self.browser.filter.is_empty() || self.browser.evidence_filter.is_some())
+                    && ui
+                        .button("Clear")
+                        .on_hover_text("Clear text and evidence filters (Esc)")
+                        .clicked()
+                {
+                    self.browser.filter.clear();
+                    self.browser.evidence_filter = None;
+                }
+                let refresh = ui.button("Refresh from current root").clicked();
+                if refresh {
                     self.browser.failed = false;
                     self.browser.filter.clear();
-                    return true;
+                    self.browser.evidence_filter = None;
                 }
-                false
+                (filter, refresh)
             })
             .inner;
         if refresh {
@@ -270,74 +369,228 @@ impl Workbench {
             ui.ctx().request_repaint();
             return;
         }
-        ui.colored_label(MUTED,"Select a candidate to analyze its region. The current graph stays available until the new analysis succeeds.");
-        if catalog.truncated || catalog.rejected > 0 {
-            ui.colored_label(
-                GOLD,
-                format!(
-                    "Rejected {}    Truncated {}",
-                    catalog.rejected, catalog.truncated
-                ),
-            );
-        }
-        for message in &catalog.diagnostics {
-            ui.colored_label(MUTED, message);
-        }
-        ui.separator();
-        let needle = self.browser.filter.to_lowercase();
-        let rows: Vec<_> = catalog
-            .rows
-            .iter()
-            .filter_map(|(&va, c)| {
-                let name = c.label(va);
-                let evidence = c.evidence();
-                format!("{va:#x} {name} {} {evidence}", c.names.join(" "))
-                    .to_lowercase()
-                    .contains(&needle)
-                    .then_some((va, c, name, evidence))
+
+        let filter_focused = filter_response.has_focus();
+        let filter_submitted =
+            filter_response.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+        let filter_escaped =
+            filter_response.lost_focus() && ui.input(|i| i.key_pressed(Key::Escape));
+        let wants_kb = ui.ctx().wants_keyboard_input();
+
+        if !wants_kb_before
+            && !filter_focused
+            && !filter_escaped
+            && ui.input(|i| {
+                !i.modifiers.command
+                    && !i.modifiers.ctrl
+                    && !i.modifiers.alt
+                    && (i.key_pressed(Key::Slash)
+                        || i.events
+                            .iter()
+                            .any(|e| matches!(e, Event::Text(text) if text == "/")))
             })
-            .collect();
-        if rows.is_empty() {
-            ui.label("No matching candidates");
-            self.browser.cursor = None;
-            return;
+        {
+            filter_response.request_focus();
         }
-        let old = self.browser.cursor.or(Some(self.graph.root));
-        let mut index = rows.iter().position(|r| Some(r.0) == old).unwrap_or(0);
-        let key = |k| !ui.ctx().wants_keyboard_input() && ui.input(|i| i.key_pressed(k));
-        let moving = key(Key::ArrowUp) || key(Key::ArrowDown);
-        if key(Key::ArrowUp) {
-            index = index.saturating_sub(1);
+        if !wants_kb_before
+            && !wants_kb
+            && !filter_focused
+            && !filter_escaped
+            && ui.input(|i| i.key_pressed(Key::Escape))
+            && (!self.browser.filter.is_empty() || self.browser.evidence_filter.is_some())
+        {
+            self.browser.filter.clear();
+            self.browser.evidence_filter = None;
         }
-        if key(Key::ArrowDown) {
-            index = (index + 1).min(rows.len() - 1);
-        }
-        let active = rows[index].0;
-        self.browser.cursor = Some(active);
-        let mut go = key(Key::Enter).then_some(active);
-        ScrollArea::vertical().id_salt("candidates").show(ui, |ui| {
-            for (va, c, name, evidence) in rows {
-                let row = ui.horizontal_wrapped(|ui| {
-                    if ui.link(mono(format!("{va:#x}"), TEAL)).clicked() {
-                        go = Some(va)
-                    }
+
+        let go = {
+            let catalog = self.browser.catalog.as_ref().unwrap();
+            let evidence_counts = navigation::evidence_counts(catalog);
+            if !evidence_counts.is_empty() || self.browser.evidence_filter.is_some() {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(mono("EVIDENCE", MUTED));
+                    let all_active = self.browser.evidence_filter.is_none();
                     if ui
-                        .selectable_label(active == va, mono(&name, PAPER))
-                        .on_hover_text(c.names.join("\n"))
+                        .selectable_label(
+                            all_active,
+                            mono(
+                                format!("All ({})", catalog.rows.len()),
+                                if all_active { TEAL } else { PAPER },
+                            ),
+                        )
+                        .on_hover_text("Show candidates with any evidence type")
                         .clicked()
                     {
-                        go = Some(va)
+                        self.browser.evidence_filter = None;
                     }
-                    ui.label(mono(evidence, MUTED));
+                    for item in &evidence_counts {
+                        let selected =
+                            self.browser.evidence_filter.as_deref() == Some(item.kind.as_str());
+                        if ui
+                            .selectable_label(
+                                selected,
+                                mono(
+                                    format!("{} ({})", item.kind, item.count),
+                                    if selected { TEAL } else { PAPER },
+                                ),
+                            )
+                            .on_hover_text(format!("Filter by {} evidence", item.kind))
+                            .clicked()
+                        {
+                            self.browser.evidence_filter = if selected {
+                                None
+                            } else {
+                                Some(item.kind.clone())
+                            };
+                        }
+                    }
+                    let active_missing = self
+                        .browser
+                        .evidence_filter
+                        .as_deref()
+                        .filter(|active| !evidence_counts.iter().any(|item| item.kind == *active))
+                        .map(str::to_owned);
+                    if let Some(kind) = active_missing
+                        && ui
+                            .selectable_label(true, mono(format!("{kind} (0)"), TEAL))
+                            .clicked()
+                    {
+                        self.browser.evidence_filter = None;
+                    }
                 });
-                if moving && active == va {
-                    row.response.scroll_to_me(None);
-                }
             }
-        });
+
+            let rows = navigation::filter_rows(
+                catalog,
+                &self.browser.filter,
+                self.browser.evidence_filter.as_deref(),
+            );
+            let summary = navigation::summarize(catalog, rows.len());
+            ui.horizontal_wrapped(|ui| {
+                ui.label(mono(summary.counts_label(), TEAL));
+                ui.separator();
+                if summary.truncated {
+                    ui.colored_label(GOLD, "Truncated").on_hover_text(
+                        "Discovery reached the catalog limit; additional functions may exist.",
+                    );
+                } else {
+                    ui.colored_label(MUTED, "Complete")
+                        .on_hover_text("All discovered candidates fit within the catalog limit.");
+                }
+                if summary.rejected > 0 {
+                    ui.separator();
+                    ui.colored_label(GOLD, format!("Rejected {}", summary.rejected))
+                        .on_hover_text("Candidate addresses that did not decode as valid code.");
+                }
+            });
+            ui.colored_label(
+                MUTED,
+                "Keys: / filter  ·  Up/Down or PgUp/PgDn select  ·  Enter analyze  ·  Esc blur/clear  ·  F listing",
+            );
+            for message in &catalog.diagnostics {
+                ui.colored_label(MUTED, message);
+            }
+            ui.separator();
+
+            if rows.is_empty() {
+                ui.horizontal_wrapped(|ui| {
+                    ui.colored_label(MUTED, "No matching candidates");
+                    if (!self.browser.filter.is_empty() || self.browser.evidence_filter.is_some())
+                        && ui.button("Clear filters").clicked()
+                    {
+                        self.browser.filter.clear();
+                        self.browser.evidence_filter = None;
+                    }
+                });
+                self.browser.cursor = None;
+                None
+            } else {
+                let mut index =
+                    navigation::resolve_cursor(&rows, self.browser.cursor, current_root)
+                        .unwrap_or(0);
+                let list_nav = !wants_kb || filter_focused;
+                let movement = if list_nav {
+                    ui.input(|i| {
+                        if i.key_pressed(Key::ArrowUp) {
+                            Some(navigation::Move::Up)
+                        } else if i.key_pressed(Key::ArrowDown) {
+                            Some(navigation::Move::Down)
+                        } else if i.key_pressed(Key::PageUp) {
+                            Some(navigation::Move::PageUp(10))
+                        } else if i.key_pressed(Key::PageDown) {
+                            Some(navigation::Move::PageDown(10))
+                        } else if !filter_focused && i.key_pressed(Key::Home) {
+                            Some(navigation::Move::First)
+                        } else if !filter_focused && i.key_pressed(Key::End) {
+                            Some(navigation::Move::Last)
+                        } else {
+                            None
+                        }
+                    })
+                } else {
+                    None
+                };
+                if let Some(action) = movement {
+                    index = navigation::step_cursor(index, rows.len(), action);
+                }
+                let active = rows[index].va;
+                self.browser.cursor = Some(active);
+                let activate_key = filter_submitted
+                    || (!wants_kb_before && !wants_kb && ui.input(|i| i.key_pressed(Key::Enter)));
+                let mut go = activate_key.then_some(active);
+                let moving = movement.is_some();
+                ScrollArea::vertical()
+                    .id_salt("candidates")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        for row_item in &rows {
+                            let va = row_item.va;
+                            let is_cursor = active == va;
+                            let is_current = current_root == va;
+                            let is_initial = initial_root == Some(va);
+                            let hover = row_hover_text(row_item, is_current, is_initial);
+                            let row = ui.horizontal_wrapped(|ui| {
+                                if ui
+                                    .link(mono(format!("{va:#x}"), TEAL))
+                                    .on_hover_text(hover.as_str())
+                                    .clicked()
+                                {
+                                    go = Some(va);
+                                }
+                                if ui
+                                    .selectable_label(
+                                        is_cursor,
+                                        mono(
+                                            row_item.name.as_str(),
+                                            if is_current { TEAL } else { PAPER },
+                                        ),
+                                    )
+                                    .on_hover_text(hover.as_str())
+                                    .clicked()
+                                {
+                                    go = Some(va);
+                                }
+                                if is_current {
+                                    ui.label(mono("current", TEAL));
+                                }
+                                if is_initial {
+                                    ui.label(mono("initial", MUTED));
+                                }
+                                if !row_item.evidence.is_empty() {
+                                    ui.label(mono(row_item.evidence.as_str(), MUTED));
+                                }
+                            });
+                            if moving && is_cursor {
+                                row.response.scroll_to_me(None);
+                            }
+                        }
+                    });
+                go
+            }
+        };
         if let Some(va) = go {
             self.request_region(Some(va));
-            ui.ctx().request_repaint()
+            ui.ctx().request_repaint();
         }
     }
 }
@@ -347,7 +600,7 @@ mod tests {
     use super::super::support::preview;
     use super::*;
     use crate::render::render;
-    use revium_analysis::Image;
+    use revium_analysis::{Image, functions::Candidate};
     use revium_project::Manifest;
     use std::time::Instant;
 
@@ -504,6 +757,158 @@ mod tests {
         finish(&mut app);
         assert_eq!(app.graph.root, root);
         assert!(app.error.contains("snapshot changed"));
+        Ok(())
+    }
+
+    #[test]
+    fn keyboard_selection_filter_and_recent_return_to_initial() -> Result<()> {
+        let bytes = preview::leaf(false);
+        let image = Image::parse(&bytes)?;
+        let root = image.entry().unwrap().0;
+        let other = root + 12;
+        let extra = other + 0x100;
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("browse.revium");
+        let mut wire = Vec::new();
+        render(None, &bytes, &mut wire)?;
+        Project::import(&path, &bytes, &Manifest::decode(&wire, &bytes)?)?;
+        let db = Project::open(&path)?;
+        let view = db.load(None)?;
+        let log = db.journal(&view)?;
+        let mut app = Workbench::new("Browse".into(), db, view, log, image.explain(None)?);
+
+        let mut catalog = Catalog::default();
+        catalog.rows.insert(
+            root,
+            Candidate {
+                entry: true,
+                selected: true,
+                names: vec!["origin_fn".into(), "start_alias".into()],
+                elf: true,
+                ..Default::default()
+            },
+        );
+        catalog.rows.insert(
+            other,
+            Candidate {
+                calls: vec![root],
+                names: vec!["leaf_helper".into()],
+                elf: true,
+                ..Default::default()
+            },
+        );
+        catalog.rows.insert(
+            extra,
+            Candidate {
+                names: vec!["exported_calc".into()],
+                export: true,
+                runtime_end: Some(extra + 0x40),
+                ..Default::default()
+            },
+        );
+        catalog.truncated = true;
+        app.browser.catalog = Some(catalog);
+        app.browser
+            .remember_initial(&app.view.id, root, render_region(&bytes, None)?);
+        app.browser.cache.insert(
+            CacheKey::new(&app.view.id, other),
+            render_region(&bytes, Some(other))?.into_boxed_slice(),
+        );
+
+        let ctx = Context::default();
+        theme(&ctx);
+        let run_frame = |app: &mut Workbench, events: Vec<Event>| {
+            let input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1250., 780.))),
+                events,
+                ..Default::default()
+            };
+            ctx.run(input, |ctx| app.draw(ctx))
+        };
+        let press = |app: &mut Workbench, key: Key| {
+            let events = [true, false]
+                .into_iter()
+                .map(|pressed| Event::Key {
+                    key,
+                    physical_key: None,
+                    pressed,
+                    repeat: false,
+                    modifiers: Modifiers::NONE,
+                })
+                .collect();
+            run_frame(app, events)
+        };
+        let finish = |app: &mut Workbench| {
+            let start = Instant::now();
+            while app.browser.pending.is_some() {
+                assert!(start.elapsed() < Duration::from_secs(5));
+                app.poll_browser(&ctx);
+                thread::sleep(Duration::from_millis(1));
+            }
+        };
+
+        run_frame(&mut app, vec![]);
+        press(&mut app, Key::F);
+        assert_eq!(app.mode, Mode::Functions);
+        assert_eq!(app.browser.cursor, Some(root));
+
+        press(&mut app, Key::ArrowDown);
+        assert_eq!(app.browser.cursor, Some(other));
+        press(&mut app, Key::ArrowDown);
+        assert_eq!(app.browser.cursor, Some(extra));
+
+        // Evidence filter narrows to direct calls and snaps selection to the visible match.
+        app.browser.evidence_filter = Some("direct calls".into());
+        run_frame(&mut app, vec![]);
+        assert_eq!(app.browser.cursor, Some(other));
+
+        // Enter switches to the selected candidate.
+        press(&mut app, Key::Enter);
+        finish(&mut app);
+        assert_eq!(app.graph.root, other);
+        assert!(app.error.is_empty(), "{}", app.error);
+
+        // Click the initial function tab in Recent to return to the original function.
+        let frame = run_frame(&mut app, vec![]);
+        let pos = frame
+            .shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                Shape::Text(t) if t.galley.text() == "origin_fn (initial)" => {
+                    Some(t.visual_bounding_rect().center())
+                }
+                _ => None,
+            })
+            .expect("missing initial function in Recent");
+        run_frame(&mut app, vec![Event::PointerMoved(pos)]);
+        for pressed in [true, false] {
+            run_frame(
+                &mut app,
+                vec![Event::PointerButton {
+                    pos,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: Modifiers::NONE,
+                }],
+            );
+        }
+        finish(&mut app);
+        assert_eq!(app.graph.root, root);
+        assert!(app.error.is_empty(), "{}", app.error);
+
+        // Even after cache eviction, Recent still keeps the initial function reachable.
+        assert!(
+            app.browser
+                .cache
+                .take(&CacheKey::new(&app.view.id, root))
+                .is_some()
+        );
+        let recent = navigation::recent_roots(
+            &app.browser.cache.roots(&app.view.id),
+            other,
+            app.browser.initial_root(&app.view.id),
+        );
+        assert_eq!(recent, vec![root, other]);
         Ok(())
     }
 
