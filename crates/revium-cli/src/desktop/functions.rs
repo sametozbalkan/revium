@@ -394,6 +394,26 @@ mod tests {
     }
 
     #[test]
+    fn contextual_results_replay_identically_with_a_verified_cache_hit() -> Result<()> {
+        for pe in [false, true] {
+            for bytes in [preview::blend(pe), preview::weights(pe)] {
+                let root = Image::parse(&bytes)?.entry().unwrap().0;
+                let fresh = render_region(&bytes, Some(root))?;
+                let key = CacheKey::new("fixture", root);
+                let mut cache = Cache::default();
+                cache.insert(key.clone(), fresh.clone().into_boxed_slice());
+                let raw = cache.take(&key);
+                let hit = read_region(key, &bytes, raw, || {
+                    anyhow::bail!("unexpected recomputation")
+                })?;
+                assert_eq!(&*hit.raw, fresh);
+                assert_eq!(render_region(&bytes, None)?, fresh);
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
     fn invalid_cached_replies_run_fresh_and_invalid_fresh_replies_fail() -> Result<()> {
         let bytes = preview::leaf(false);
         let root = Image::parse(&bytes)?.entry().unwrap().0;

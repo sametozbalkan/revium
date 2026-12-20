@@ -31,7 +31,7 @@ pub(super) fn code(text: &str) -> eframe::egui::text::LayoutJob {
             while j < bytes.len() && is_ident_continue(bytes[j]) {
                 j += 1;
             }
-            let color = if is_keyword_or_type(&text[i..j]) {
+            let color = if is_keyword_or_type(&text[i..j]) || is_builtin_helper(&text[i..j]) {
                 TEAL
             } else {
                 PAPER
@@ -113,6 +113,19 @@ fn is_keyword_or_type(ident: &str) -> bool {
             | "uint16_t"
             | "uint32_t"
             | "uint64_t"
+    )
+}
+
+fn is_builtin_helper(ident: &str) -> bool {
+    matches!(
+        ident,
+        "rotate_left32"
+            | "rotate_right32"
+            | "mul_wide32"
+            | "upper32"
+            | "select32"
+            | "read_byte"
+            | "div32"
     )
 }
 
@@ -289,5 +302,58 @@ mod tests {
                 .map(|s| s.format.color),
             Some(PAPER)
         );
+    }
+
+    #[test]
+    fn highlights_r49_types_and_helper_intrinsics() {
+        let src = concat!(
+            "uint64_t value1 = mul_wide32(arg1, arg2);\n",
+            "uint32_t value2 = upper32(value1);\n",
+            "uint32_t value3 = rotate_left32(value2, 5u) ^ rotate_right32(value2, 3u);\n",
+            "uint32_t value4 = select32(test0, read_byte(arg1, 0u), div32(value3, 7u));\n",
+            "uint32_t my_div32 = div32_extra + uint64_t_val;",
+        );
+        let job = code(src);
+        assert_contiguous_mono(&job, src);
+
+        let color_of = |token: &str| {
+            job.sections
+                .iter()
+                .find(|s| &job.text[s.byte_range.clone()] == token)
+                .map(|s| s.format.color)
+                .unwrap_or_else(|| panic!("missing token {token:?}"))
+        };
+
+        for token in [
+            "uint64_t",
+            "rotate_left32",
+            "rotate_right32",
+            "mul_wide32",
+            "upper32",
+            "select32",
+            "read_byte",
+            "div32",
+        ] {
+            assert_eq!(color_of(token), TEAL, "expected TEAL for {token}");
+        }
+
+        for ident in [
+            "value1",
+            "value2",
+            "value3",
+            "value4",
+            "arg1",
+            "arg2",
+            "test0",
+            "my_div32",
+            "div32_extra",
+            "uint64_t_val",
+        ] {
+            assert_eq!(color_of(ident), PAPER, "expected PAPER for {ident}");
+        }
+
+        for literal in ["5u", "3u", "0u", "7u"] {
+            assert_eq!(color_of(literal), GOLD, "expected GOLD for {literal}");
+        }
     }
 }

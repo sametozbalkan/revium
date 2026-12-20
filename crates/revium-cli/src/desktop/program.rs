@@ -1,24 +1,48 @@
 use super::*;
 
+fn first_opaque_va(traces: &BTreeMap<u64, Trace>, lines: &BTreeMap<u64, Line>) -> Option<u64> {
+    traces
+        .values()
+        .flat_map(|trace| &trace.steps)
+        .filter_map(|step| matches!(step.raw, Op::Opaque(_)).then_some(step.source.va))
+        .filter(|va| lines.contains_key(va))
+        .min()
+}
+
 impl Workbench {
     pub(super) fn program(&mut self, ui: &mut Ui) {
-        let p = match &self.flow {
-            Flow::Ready(p) => p,
-            Flow::Partial(why) => {
-                caption(ui, "PARTIAL ANALYSIS");
-                ui.colored_label(GOLD, why);
-                ui.label("Cross-block interpretation stopped. Inspect the supported steps or return to the original listing.");
-                ui.horizontal(|ui| {
-                    if ui.button("Local effects").clicked() {
-                        self.mode = Mode::Behavior;
-                    }
-                    if ui.button("Listing").clicked() {
-                        self.mode = Mode::Listing;
-                        self.scroll = true;
-                    }
-                });
-                return;
+        if let Flow::Partial(why) = &self.flow {
+            caption(ui, "PARTIAL ANALYSIS");
+            ui.colored_label(GOLD, why);
+            ui.label("Cross-block interpretation stopped. Inspect the supported steps or return to the original listing.");
+            let first_unknown = first_opaque_va(&self.traces, &self.graph.lines);
+            let mut jump = None;
+            ui.horizontal_wrapped(|ui| {
+                if ui.button("Local effects").clicked() {
+                    self.mode = Mode::Behavior;
+                }
+                if ui.button("Listing").clicked() {
+                    self.mode = Mode::Listing;
+                    self.scroll = true;
+                }
+                if let Some(va) = first_unknown
+                    && ui
+                        .button(mono(format!("First unknown instruction {va:#x}"), GOLD))
+                        .on_hover_text("Jump to the earliest unmodeled instruction in the listing")
+                        .clicked()
+                {
+                    jump = Some(va);
+                }
+            });
+            if let Some(va) = jump {
+                self.mode = Mode::Listing;
+                self.go(va);
+                self.scroll = true;
             }
+            return;
+        }
+        let Flow::Ready(p) = &self.flow else {
+            return;
         };
         ui.horizontal_wrapped(|ui| {
             if ui
@@ -327,5 +351,174 @@ impl Workbench {
             self.save(change)
         }
         ui.separator();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::support::preview;
+    use super::*;
+    use crate::render::render;
+    use revium_analysis::Image;
+    use revium_analysis::semantics::{Slot, Span, Step, Stop, Value};
+    use revium_project::Manifest;
+    use std::collections::BTreeSet;
+
+    fn step(va: u64, raw: Op<Slot>, ssa: Op<Value>) -> Step {
+        Step {
+            source: Span {
+                va,
+                file: 0,
+                len: 1,
+            },
+            destination: None,
+            raw,
+            ssa,
+            definition: None,
+        }
+    }
+
+    fn line(va: u64) -> Line {
+        Line {
+            va,
+            file: 0,
+            bytes: vec![0x90],
+            text: "nop".into(),
+            owners: BTreeSet::new(),
+        }
+    }
+
+    fn frame_input(ctx: &Context, app: &mut Workbench, events: Vec<Event>) -> FullOutput {
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1250., 780.))),
+            events,
+            ..Default::default()
+        };
+        ctx.run(input, |ctx| app.draw(ctx))
+    }
+
+    #[test]
+    fn first_opaque_va_picks_earliest_modeled_stop_in_listing() {
+        let mut traces = BTreeMap::new();
+        let mut lines = BTreeMap::new();
+        assert_eq!(first_opaque_va(&traces, &lines), None);
+
+        traces.insert(
+            0x2000,
+            Trace {
+                steps: vec![step(0x2000, Op::Return, Op::Return)],
+                skipped: 0,
+            },
+        );
+        lines.insert(0x2000, line(0x2000));
+        assert_eq!(first_opaque_va(&traces, &lines), None);
+
+        traces.insert(
+            0x2020,
+            Trace {
+                steps: vec![step(
+                    0x2024,
+                    Op::Opaque(Stop::Unsupported),
+                    Op::Opaque(Stop::Unsupported),
+                )],
+                skipped: 0,
+            },
+        );
+        // Unlisted opaque VA is ignored until present in lines.
+        assert_eq!(first_opaque_va(&traces, &lines), None);
+
+        lines.insert(0x2024, line(0x2024));
+        assert_eq!(first_opaque_va(&traces, &lines), Some(0x2024));
+
+        traces.insert(
+            0x2008,
+            Trace {
+                steps: vec![step(
+                    0x200c,
+                    Op::Opaque(Stop::UnknownFlags),
+                    Op::Opaque(Stop::UnknownFlags),
+                )],
+                skipped: 0,
+            },
+        );
+        lines.insert(0x200c, line(0x200c));
+        assert_eq!(first_opaque_va(&traces, &lines), Some(0x200c));
+    }
+
+    #[test]
+    fn partial_program_button_jumps_to_first_opaque_instruction_via_history() -> Result<()> {
+        for bytes in [preview::elf_specimen(), preview::pe_specimen()] {
+            let dir = tempfile::tempdir()?;
+            let path = dir.path().join("partial.revium");
+            let mut wire = Vec::new();
+            render(None, &bytes, &mut wire)?;
+            Project::import(&path, &bytes, &Manifest::decode(&wire, &bytes)?)?;
+            let db = Project::open(&path)?;
+            let view = db.load(None)?;
+            let mut app = Workbench::new(
+                "Partial".into(),
+                db,
+                view,
+                Journal::default(),
+                Image::parse(&bytes)?.explain(None)?,
+            );
+            assert!(matches!(app.flow, Flow::Partial(_)));
+            let root = app.graph.root;
+            let expected = first_opaque_va(&app.traces, &app.graph.lines)
+                .expect("partial specimen should include an opaque instruction");
+            assert_eq!(expected, root + 5);
+
+            app.mode = Mode::Program;
+            let ctx = Context::default();
+            theme(&ctx);
+            let _ = frame_input(&ctx, &mut app, vec![]);
+            let frame = frame_input(&ctx, &mut app, vec![]);
+
+            let button_text = format!("First unknown instruction {expected:#x}");
+            let has_text = |text: &str| {
+                frame.shapes.iter().any(|shape| match &shape.shape {
+                    Shape::Text(t) => t.galley.text() == text,
+                    _ => false,
+                })
+            };
+            assert!(has_text("Local effects"));
+            assert!(has_text("Listing"));
+
+            let pos = frame
+                .shapes
+                .iter()
+                .find_map(|shape| match &shape.shape {
+                    Shape::Text(t) if t.galley.text() == button_text => {
+                        Some(t.visual_bounding_rect().center())
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("missing button {button_text:?}"));
+
+            let _ = frame_input(&ctx, &mut app, vec![Event::PointerMoved(pos)]);
+            for pressed in [true, false] {
+                let _ = frame_input(
+                    &ctx,
+                    &mut app,
+                    vec![Event::PointerButton {
+                        pos,
+                        button: PointerButton::Primary,
+                        pressed,
+                        modifiers: Modifiers::NONE,
+                    }],
+                );
+            }
+
+            assert_eq!(app.mode, Mode::Listing);
+            assert_eq!(app.selected, expected);
+            assert_eq!(app.back, vec![root]);
+            assert!(app.forward.is_empty());
+
+            app.history(false);
+            assert_eq!(app.selected, root);
+            app.history(true);
+            assert_eq!(app.selected, expected);
+        }
+        Ok(())
     }
 }

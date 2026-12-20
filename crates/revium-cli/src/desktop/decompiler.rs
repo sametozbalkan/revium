@@ -29,10 +29,12 @@ fn identifier(text: &str, index: usize) -> Option<&str> {
         .find(|c: char| !valid(c as u8))
         .map_or(text.len(), |i| i + index);
     let token = &text[start..end];
-    ["value", "test", "address", "saved", "arg", "next", "in_"]
-        .iter()
-        .any(|pre| token.starts_with(pre))
-        .then_some(token)
+    [
+        "value", "wide", "test", "address", "saved", "arg", "next", "in_",
+    ]
+    .iter()
+    .any(|pre| token.starts_with(pre))
+    .then_some(token)
 }
 
 fn code_rows(ui: &mut Ui, rows: &[SourceRow], selected: u64, scroll: bool, jump: &mut Option<u64>) {
@@ -78,8 +80,10 @@ fn code_rows(ui: &mut Ui, rows: &[SourceRow], selected: u64, scroll: bool, jump:
                             ui.add_space(
                                 (gutter + 44. - ui.cursor().min.x).max(0.) + row.depth as f32 * 16.,
                             );
-                            let galley =
-                                ui.fonts_mut(|fonts| fonts.layout_job(highlight::code(&row.text)));
+                            let mut job = highlight::code(&row.text);
+                            job.wrap.max_width =
+                                (width - (ui.cursor().min.x - gutter) - 54.).max(140.);
+                            let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
                             let (rect, response) =
                                 ui.allocate_exact_size(galley.size(), Sense::click());
                             ui.painter().galley(rect.min, galley.clone(), PAPER);
@@ -176,7 +180,7 @@ impl Workbench {
         if assembly && available >= 440. {
             SidePanel::left("assembly-split")
                 .resizable(true)
-                .default_width((available * 0.35).min(320.))
+                .default_width((available * 0.38).min(370.))
                 .width_range(155.0..=available * 0.55)
                 .frame(Frame::new().inner_margin(Margin::same(4)))
                 .show_inside(ui, |ui| {
