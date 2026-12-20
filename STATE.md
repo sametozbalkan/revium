@@ -2,11 +2,11 @@
 
 **Last updated — 20 December 2026, Europe/Istanbul.**
 **Implementation authorized on 13 December 2026 following R0.**
-**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.7 published. The external SDK author trial is pending. R4.7 complete on both available hosts for the declared subset. R4.8 is complete locally on the declared development controls. R5 has not started.**
+**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.8 published. The external SDK author trial is pending. Work is paused. R4.9 is planned. R4.9 and R5 implementation have not started.**
 
 ## Current mandate
 
-The objective is an independent, general-purpose reverse engineering platform. The new [roadmap](ROADMAP.md) puts native structural analysis, an interactive workbench and a verified semantic subset before the public preview. The original 38–67 focused developer-week estimate predates R4.5 through R4.8. No delivery date is committed.
+The objective is an independent, general-purpose reverse engineering platform. The [roadmap](ROADMAP.md) puts native structural analysis, an interactive workbench and a verified semantic subset before the public preview. The original 38–67 focused developer-week estimate predates R4.5 through R4.9. No delivery date is committed.
 
 | Decision | Status |
 |---|---|
@@ -93,12 +93,16 @@ Windows and Ubuntu/WSL2 both passed the locked 138-test all-feature debug and 12
 
 ## R4.8 development result
 
-The [R4.8 record](docs/24-r48.md) covers the eight phases on local branch `r4.8` from `e6f7875`. No publication requested. The engine validates definition order and return observations, models additional low-word and byte operations, and reduces verified expressions with source evidence. CLI, desktop and prepared views expose the optional C-like projection. The desktop links it to assembly and reuses checked reports for recent regions.
+The [R4.8 record](docs/24-r48.md) covers the eight phases on branch `r4.8` from `e6f7875`. The engine validates definition order and return observations, models additional low-word and byte operations, and reduces verified expressions with source evidence. CLI, desktop and prepared views expose the optional C-like projection. The desktop links it to assembly and reuses checked reports for recent regions.
 
 Sol XHigh supplied the independent corpus and scorer. Sol High implemented bounded report reuse. Helium High contributed syntax highlighting and negative tests. Codex integrated and reviewed the changes, implemented lifting, verification, reduction, projection, navigation and the second scorer, and fixed incomplete listing checks in both SDK clients.
 
 The retained R4.7 executable matched 8/24 compiler rows. After the changes, 12 matched and 12 remained partial. Each scoreable form passed 4,332 input checks. Local instruction coverage rose from 96/130 to 106/130. The revised results reuse known inputs. Windows and Ubuntu/WSL2 each passed 160 all-feature debug and 142 default release tests. Both MCP clients verified 416 records each across 12 prepared views. Windows and WSLg rendered the desktop. WSLg still emitted driver diagnostics.
 
+**Publication and pause.** On 20 December 2026 GitHub confirmed R4.8 commit `c58a7ca` on both `r4.8` and `prod`. The user requested a roadmap entry for R4.9 and a pause before implementation.
+
 ## Next decision
+
+Wait for the user to resume development. The first [R4.9 task](ROADMAP.md#r49--semantic-coverage-and-validation) is to freeze new independent examples and scoring rules. Keep the 24 R4.8 regression rows separate from fresh evidence.
 
 Reassess R5 scope, effort and the advertised host matrix before packaging. Keep the [external author trial](sdk/README.md#external-author-trial) open until an independent developer participates with user authorization. Compare component worker costs separately from desktop reuse. Production isolation, live permission controls, accessibility, clean installs, macOS arm64 and broader user evaluation remain open. Preserve the optional comparison track.

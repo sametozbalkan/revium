@@ -192,7 +192,8 @@ Add `--c-like` to `prepare` to share the simplified pseudocode. Review the new f
 | **R4.5 · Local development** | [Function discovery, loop values and stack reads](docs/21-r45.md) across CLI, desktop and prepared views |
 | **R4.6 · Local development** | [Multi-block loops, stack values across branches, PE exports and input hints](docs/22-r46.md) |
 | **R4.7 · Local development** | [Direct leaf calls, nested loops, switch recognition, field hints and data flow](docs/23-r47.md) |
-| **R4.8 · Local development** | [Linked C-like pseudocode, verified report reuse and compiler comparisons](docs/24-r48.md) |
+| **R4.8 · Development** | [Linked C-like pseudocode, verified report reuse and compiler comparisons](docs/24-r48.md) |
+| **R4.9 · Planned** | [Broader arithmetic, conditions, bounded reads and decompiler checks on unseen programs](ROADMAP.md#r49--semantic-coverage-and-validation) |
 | **R5 · Planned** | Packaged preview and host acceptance |
 | **R6–R7 · Longer term** | Additional architectures, wider semantic coverage, stable project formats, and a maintained SDK |
 
