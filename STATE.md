@@ -2,11 +2,11 @@
 
 **Last updated — 20 December 2026, Europe/Istanbul.**
 **Implementation authorized on 13 December 2026 following R0.**
-**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.9 published. The external SDK author trial is pending. R5 has not started.**
+**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.9 published. The external SDK author trial is pending. Development is paused before R4.10. R5 has not started.**
 
 ## Current mandate
 
-The objective is an independent, general-purpose reverse engineering platform. The [roadmap](ROADMAP.md) puts native structural analysis, an interactive workbench and a verified semantic subset before the public preview. The original 38–67 focused developer-week estimate predates R4.5 through R4.9. No delivery date is committed.
+The objective is an independent, general-purpose reverse engineering platform. The [roadmap](ROADMAP.md) puts native structural analysis, an interactive workbench and a verified semantic subset before the public preview. The original 38–67 focused developer-week estimate predates R4.5 through R4.10. No delivery date is committed.
 
 | Decision | Status |
 |---|---|
@@ -111,8 +111,10 @@ The first blind run matched four of 24 new rows on R4.8. Matched release compari
 
 **Publication.** On 20 December 2026 the user authorized publishing R4.9. The `r4.9` and `prod` branches include the completed development record at `3cc9211` and this handoff.
 
-## Next decision
+## R4.10 plan and pause
 
-Review the [six remaining functions](docs/25-r49.md#remaining-partial-results) and the independent checker's control-flow limits when choosing the supported preview scope. Retain both corpora as known regressions.
+On 20 December 2026 the user approved adding [R4.10](ROADMAP.md#r410--analysis-engine-maturity) before R5 and requested a pause. R4.9 was published at `761d041` on both `r4.9` and `prod`. No R4.10 implementation has started.
+
+Wait for the user to resume. The first task is to select permitted open-source programs, record reproducible builds and freeze the evaluation rules before measuring the R4.9 baseline. Retain both existing collections as known regressions.
 
 Reassess R5 scope, effort and the advertised host matrix before packaging. Keep the [external author trial](sdk/README.md#external-author-trial) open until an independent developer participates with user authorization. Compare component worker costs separately from desktop reuse. Production isolation, live permission controls, accessibility, clean installs, macOS arm64 and broader user evaluation remain open. Preserve the optional comparison track.

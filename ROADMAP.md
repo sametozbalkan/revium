@@ -20,11 +20,12 @@ Each stage builds a usable capability and a falsifiable acceptance test. E0–E5
 | R4.7 · Analysis engine depth | Additional engine checkpoint | Direct leaf calls, nested loops and multiple latches, invariant stack reads, word semantics, switch cases, signature and field hints, desktop data dependencies | Verify value flow on ELF and PE, reject uncertain inputs, replay CLI and desktop links, retain MCP citations |
 | R4.8 · Decompiler and analysis quality | [Development checks complete](docs/24-r48.md) | C-like presentation, simplification, broader compiler controls, benchmarks, incremental work and desktop navigation | Compare raw SSA against simplified forms, measure held-out coverage, prove cold and incremental results agree |
 | R4.9 · Semantic coverage and validation | [Development checks complete](docs/25-r49.md) | Extend arithmetic, conditions and bounded reads, then test decompiler output on unseen programs | Preserve the R4.8 baseline, verify new results independently and explain remaining partial cases |
+| R4.10 · Analysis engine maturity | Planned before R5 | Assess complete programs, improve native analysis and show coverage in the desktop | Compare with R4.9 on reproducible builds, retain verified results and define the subset ready for packaging |
 | R5 · Independent public preview | 7–12 weeks | Integrated desktop, packaged builds, recovery, accessible navigation and published coverage | E5. P10 plus all earlier gates, clean-machine trial and reviewed release controls |
 | R6 · Broaden the engine | Re-estimate after R5 | More semantic coverage, AArch64, Mach-O, richer debug and type information, additional providers | One new axis at a time with its own declared coverage, owner, corpus and regressions |
 | R7 · Sustainable 1.0 | Evidence-driven | Durable projects, maintained SDK and mature analysis on explicitly supported combinations | Two release candidates, two upgrade rehearsals, a second release operator, recurring independent users and a maintained external integration |
 
-**Original planning estimate.** The R0–R5 baseline before the R4.5–R4.9 additions totaled 38–67 focused developer-weeks, or roughly 48–84 with 25% contingency. Assume about 25 engineering hours per week plus reviews and maintenance. Track these engine checkpoints separately and re-estimate the remaining work before packaging. These estimates remain provisional. They exclude optional modules, external review queues, participant recruitment delays and hardware procurement. Re-estimate after each gate. Broad decompiler coverage is a multi-year undertaking.
+**Original planning estimate.** The R0–R5 baseline before the R4.5–R4.10 additions totaled 38–67 focused developer-weeks, or roughly 48–84 with 25% contingency. Assume about 25 engineering hours per week plus reviews and maintenance. Track these engine checkpoints separately and re-estimate the remaining work before packaging. These estimates remain provisional. They exclude optional modules, external review queues, participant recruitment delays and hardware procurement. Re-estimate after each gate. Broad decompiler coverage is a multi-year undertaking.
 
 ## First decisions and delivery order
 
@@ -99,6 +100,25 @@ The [R4.7 record](docs/23-r47.md) closes this checkpoint on bounded development 
 **Exit criteria.** Retain all 12 previously correct rows and increase verified coverage without a known wrong result. Publish separate counts for correct, incorrect, partial and unscored cases for each corpus. Record every remaining blocker and compare release latency and memory with R4.8 under matched conditions. Reassess R5 readiness after reviewing the evidence.
 
 **Development result.** The [R4.9 record](docs/25-r49.md) covers all five steps. Verified SSA rows rose from 12 to 24 on the older collection and from 4 to 12 on the newer one. The new functions became known after the baseline run. Twelve rows remain partial and the independent printed-expression checker leaves eight additional rows unscored. The two timing runs disagree on direction. Keep the supported subset explicit when planning R5.
+
+### R4.10 — Analysis engine maturity
+
+**Planned.** Measure how much of a complete program an analyst can navigate and explain. Keep the [R4.8 and R4.9 collections](docs/25-r49.md#compiler-evidence) as known regressions. The [six remaining functions](docs/25-r49.md#remaining-partial-results) suggest where to investigate first. Use the frequency and impact of those gaps in independent programs to prioritize engine work.
+
+| Phase | Focus | Evidence to collect |
+| --- | --- | --- |
+| 1 | Independent program selection | Choose permitted open-source applications and libraries. Record licenses, revisions, build recipes and hashes. Freeze tasks, scoring rules and a held-out set before inspecting results. Capture the R4.9 baseline. |
+| 2 | Instruction semantics and register widths | Compare partial writes, extensions, condition reuse and arithmetic edge cases against independent values. Preserve an explicit reason when evidence runs out. |
+| 3 | Function discovery and data flow across calls | Compare stripped builds with reference symbols and debug information. Report missed and spurious function starts. Trace arguments and returns across supported calls. |
+| 4 | Stack, pointers, arrays and structures | Test stack lifetimes, overlapping accesses, indexed reads and possible field layouts. Keep inferred types distinct from user decisions and link each inference to its evidence. |
+| 5 | Decompiler readability and control flow | Improve branch and loop presentation. Check the displayed expressions separately from SSA, including previously unscored cases. Preserve explicit edges for uncertain shapes. |
+| 6 | Performance on larger inputs | Measure first useful output, navigation latency, peak memory and cache reuse on matched release builds. Record timeouts and compare fresh and reused results. |
+| 7 | Desktop navigation and coverage | Search for a function, follow a call, inspect the first unsupported instruction and return to the original selection. Show which parts of the selected region are modeled and why analysis stopped. |
+| 8 | Regression and integration checks | Replay CLI, saved projects, desktop, MCP clients and plugin examples on available hosts. Repeat the offline workflow with optional features disabled. Record untested hosts separately. |
+
+**Decision before R5.** Report function discovery precision and recall where reference boundaries are reliable, modeled instructions per decoded instruction, and functions with source-linked pseudocode per attempted function. Keep incorrect, partial and unscored outcomes visible. Record the first held-out run separately from later tuning.
+
+Preserve previously verified results and demonstrate an independently checked improvement on a complete-program task. Exclude any known incorrect interpretation from the supported subset. Document remaining gaps and move broader coverage work alongside R5 packaging. The [preview acceptance checks](docs/07-evaluation.md) still apply.
 
 ### R5 — Package the validated subset
 

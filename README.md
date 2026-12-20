@@ -207,6 +207,7 @@ Add `--c-like` to `prepare` to share the simplified pseudocode. Review the new f
 | **R4.7 · Local development** | [Direct leaf calls, nested loops, switch recognition, field hints and data flow](docs/23-r47.md) |
 | **R4.8 · Development** | [Linked C-like pseudocode, verified report reuse and compiler comparisons](docs/24-r48.md) |
 | **R4.9 · Development** | [Unsigned predicates, rotates, guarded arithmetic, static tables and independent compiler checks](docs/25-r49.md) |
+| **R4.10 · Planned** | [Analysis engine maturity](ROADMAP.md#r410--analysis-engine-maturity) across complete programs, with function discovery, decompiler checks and desktop coverage |
 | **R5 · Planned** | Packaged preview and host acceptance |
 | **R6–R7 · Longer term** | Additional architectures, wider semantic coverage, stable project formats, and a maintained SDK |
 
