@@ -53,6 +53,14 @@ def expression(expr, read):
         return read(args[0]) & read(args[1]) == 0
     if op == "MaskedZero":
         return read(args[0]) & args[1] == 0
+    if op == "SelectBelow32":
+        a, b, x, y = map(read, args)
+        return x if a < b else y
+    if op == "UnsignedLtImmediate":
+        return read(args[0]) < args[1]
+    if op in ("SignedLt32", "SignedLe32"):
+        a, b = (v - WORD if v >= WORD // 2 else v for v in map(read, args))
+        return a < b if op == "SignedLt32" else a <= b
     if op == "Select32":
         test, yes, no = map(read, args)
         return yes if test else no
@@ -78,6 +86,16 @@ def expression(expr, read):
         return low + high
     if op == "Product64":
         return read(args[0]) * read(args[1])
+    if op == "Borrow32":
+        diff, x, y = map(read, args)
+        if diff != (x - y) % WORD:
+            raise ValueError("borrow does not follow subtraction")
+        return x < y
+    if op == "ScaledRemainder32":
+        quotient, x, divisor = map(read, args[:3])
+        if not divisor or quotient != x // divisor or args[3] not in (2, 3, 5, 9):
+            raise ValueError("unproven remainder")
+        return (x % divisor) * args[3]
     if op == "Quotient32":
         x, high, y = map(read, args)
         if high != 0:
