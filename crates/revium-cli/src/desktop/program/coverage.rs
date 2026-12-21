@@ -10,10 +10,11 @@ fn deferred_reason(op: Op<Slot>) -> Option<&'static str> {
     match op {
         Op::DirectCall(_) => Some("direct call needs closed flow"),
         Op::StackInput { .. } => Some("stack input needs closed flow"),
-        Op::WriteField32 { .. } => Some("field write needs closed flow"),
-        Op::Field32 { .. } | Op::SignedField { .. } | Op::NarrowField { .. } => {
-            Some("field read needs closed flow")
-        }
+        Op::WriteField32 { .. } | Op::WriteField64 { .. } => Some("field write needs closed flow"),
+        Op::Field32 { .. }
+        | Op::Field64 { .. }
+        | Op::SignedField { .. }
+        | Op::NarrowField { .. } => Some("field read needs closed flow"),
         Op::Quotient32(..) | Op::ScaleRemainder(..) => Some("division needs closed flow"),
         _ => None,
     }

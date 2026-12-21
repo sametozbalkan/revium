@@ -241,11 +241,12 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
                         for site in field.sites {
                             writeln!(
                                 out,
-                                "Possible field    {} + {:#x}    {}word{} read at {:#x}",
+                                "Possible field    {} + {:#x}    {}word{} {} at {:#x}",
                                 field.register,
                                 field.offset,
                                 if field.signed { "signed " } else { "" },
                                 field.bits,
+                                if field.write { "write" } else { "read" },
                                 site.va
                             )?;
                         }
@@ -327,11 +328,18 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
                 _ => None,
             };
             if json {
+                let operands: std::collections::BTreeMap<_, _> = accesses
+                    .iter()
+                    .filter_map(|a| {
+                        let line = report.graph.lines.get(&a.site)?;
+                        Some((a.site, revium_analysis::semantics::address_parts(line)?))
+                    })
+                    .collect();
                 serde_json::to_writer(
                     out,
                     &serde_json::json!({
                         "root":report.graph.root,"local":local || report.graph.local_only,
-                        "partial":partial,"accesses":accesses,"frame":frame
+                        "operands":operands,"partial":partial,"accesses":accesses,"frame":frame
                     }),
                 )?;
                 return Ok(());

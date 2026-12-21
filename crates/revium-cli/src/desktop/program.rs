@@ -588,11 +588,12 @@ impl Workbench {
                         for field in &fields {
                             for site in &field.sites {
                                 let text = format!(
-                                    "{} + {:#x}    {}{}-bit read at {:#x}",
+                                    "{} + {:#x}    {}{}-bit {} at {:#x}",
                                     field.register,
                                     field.offset,
                                     if field.signed { "signed " } else { "" },
                                     field.bits,
+                                    if field.write { "write" } else { "read" },
                                     site.va
                                 );
                                 if ui.button(mono(text, PAPER)).clicked() {
@@ -606,15 +607,16 @@ impl Workbench {
             } else {
                 for field in fields {
                     let label = format!(
-                        "{} + {:#x} · {}{}b",
+                        "{} + {:#x} · {}{}b{}",
                         field.register,
                         field.offset,
                         if field.signed { "i" } else { "" },
-                        field.bits
+                        field.bits,
+                        if field.write { " write" } else { "" }
                     );
                     if ui
                         .link(mono(label, TEAL))
-                        .on_hover_text("Possible field. Inspect the load instruction.")
+                        .on_hover_text("Possible field. Inspect the memory instruction.")
                         .clicked()
                     {
                         jump = Some(field.sites[0].va);

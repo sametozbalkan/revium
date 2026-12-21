@@ -1,6 +1,7 @@
 //! Dedicated memory-access view. Keeps analyst annotations distinct from observations.
 use super::*;
-use revium_analysis::semantics::MemoryAccess;
+use revium_analysis::semantics::{MemoryAccess, address_parts};
+mod address;
 mod frames;
 
 const ROW_H: f32 = 28.;
@@ -185,12 +186,20 @@ impl Workbench {
             {
                 *jump_listing = Some(row.site);
             }
-            if let Some(line) = self.graph.lines.get(&row.site) {
+            if ui.available_width() > 350.
+                && let Some(line) = self.graph.lines.get(&row.site)
+            {
                 ui.label(mono(line.text.as_str(), PAPER));
             }
             ui.separator();
             ui.label(mono(tag.to_uppercase(), color));
         });
+        let parts = self.graph.lines.get(&row.site).and_then(address_parts);
+        if parts.is_some() || !row.verified {
+            ui.add_space(2.);
+            address::render_address_components(ui, parts.as_ref(), row.verified);
+            ui.add_space(2.);
+        }
         ui.horizontal_wrapped(|ui| {
             ui.label(mono("ACCESS", MUTED));
             ui.label(mono(
@@ -221,6 +230,16 @@ impl Workbench {
                 }
             }
         });
+        ui.horizontal_wrapped(|ui| {
+            ui.label(mono("ANALYST DECISION", TEAL));
+            if let Some(saved) = self.log.fields.get(&row.site) {
+                ui.label(mono(saved.as_str(), PAPER));
+                ui.label(mono("(saved field annotation)", MUTED));
+            } else {
+                ui.colored_label(MUTED, "No saved field annotation.");
+            }
+        });
+        ui.separator();
         if !row.detail.is_empty() {
             ui.horizontal_wrapped(|ui| {
                 ui.label(mono("DETAIL", MUTED));
@@ -233,16 +252,7 @@ impl Workbench {
             note_text
         };
         ui.colored_label(if row.verified { MUTED } else { GOLD }, note_text);
-        ui.separator();
-        ui.horizontal_wrapped(|ui| {
-            ui.label(mono("ANALYST DECISION", TEAL));
-            if let Some(saved) = self.log.fields.get(&row.site) {
-                ui.label(mono(saved.as_str(), PAPER));
-                ui.label(mono("(saved field annotation)", MUTED));
-            } else {
-                ui.colored_label(MUTED, "No saved field annotation.");
-            }
-        });
+
         if let Some(data_va) = row.data
             && let Some(ty) = self.log.types.get(&data_va).and_then(|h| h.chosen.as_ref())
         {
@@ -925,6 +935,132 @@ mod tests {
             .collect();
         let crowded = render_texts(&ctx, &mut app, vec2(300., 360.));
         assert!(crowded.iter().any(|t| t.contains("All (320)")));
+        Ok(())
+    }
+
+    #[test]
+    fn stride_and_ledger_render_address_components_and_narrow_widths() -> Result<()> {
+        let ctx = Context::default();
+        theme(&ctx);
+
+        for pe in [false, true] {
+            let (_dir, mut stride_app) = test_workbench(&preview::stride(pe))?;
+            stride_app.mode = Mode::Memory;
+            let stride_row = stride_app
+                .memory_rows
+                .iter()
+                .find(|r| {
+                    stride_app
+                        .graph
+                        .lines
+                        .get(&r.site)
+                        .and_then(address_parts)
+                        .is_some_and(|p| {
+                            p.base.is_some()
+                                && p.index.is_some()
+                                && p.scale == 8
+                                && p.displacement == 0x18
+                                && p.bits == 64
+                        })
+                })
+                .expect("stride access with base, index, scale 8, +0x18, 64-bit")
+                .clone();
+            let stride_parts = stride_app
+                .graph
+                .lines
+                .get(&stride_row.site)
+                .and_then(address_parts)
+                .expect("address parts for stride row");
+            stride_app.go(stride_row.site);
+            stride_app.scroll = true;
+
+            for size in [vec2(900., 600.), vec2(260., 480.)] {
+                let texts = render_texts(&ctx, &mut stride_app, size);
+                for expected in [
+                    "ADDRESS", "BASE", "INDEX", "SCALE", "×8", "DISP", "+0x18", "WIDTH", "64-bit",
+                ] {
+                    assert!(
+                        texts.iter().any(|t| t == expected),
+                        "stride(pe={pe}) at {size:?} missing {expected} in {texts:?}"
+                    );
+                }
+                if let Some(base) = stride_parts.base.as_deref() {
+                    assert!(texts.iter().any(|t| t == base));
+                }
+                if let Some(index) = stride_parts.index.as_deref() {
+                    assert!(texts.iter().any(|t| t == index));
+                }
+                assert!(!texts.iter().any(|t| t == "SEG"));
+                assert_eq!(
+                    texts.iter().any(|t| t == "SYMBOLIC ADDRESS"),
+                    !stride_row.verified
+                );
+            }
+
+            let (_ldir, mut ledger_app) = test_workbench(&preview::ledger(pe))?;
+            ledger_app.mode = Mode::Memory;
+            let load_row = ledger_app
+                .memory_rows
+                .iter()
+                .find(|r| {
+                    ledger_app
+                        .graph
+                        .lines
+                        .get(&r.site)
+                        .and_then(address_parts)
+                        .is_some_and(|p| p.displacement == 8 && p.index.is_none() && p.bits == 64)
+                })
+                .expect("ledger load at +0x8")
+                .clone();
+            let store_row = ledger_app
+                .memory_rows
+                .iter()
+                .find(|r| {
+                    ledger_app
+                        .graph
+                        .lines
+                        .get(&r.site)
+                        .and_then(address_parts)
+                        .is_some_and(|p| p.displacement == 16 && p.index.is_none() && p.bits == 64)
+                })
+                .expect("ledger store at +0x10")
+                .clone();
+
+            ledger_app.go(load_row.site);
+            ledger_app.scroll = true;
+            for size in [vec2(900., 600.), vec2(280., 560.)] {
+                let texts = render_texts(&ctx, &mut ledger_app, size);
+                for expected in ["ADDRESS", "BASE", "DISP", "+0x8", "WIDTH", "64-bit"] {
+                    assert!(
+                        texts.iter().any(|t| t == expected),
+                        "ledger load(pe={pe}) at {size:?} missing {expected} in {texts:?}"
+                    );
+                }
+                assert!(!texts.iter().any(|t| t == "INDEX"));
+                assert!(!texts.iter().any(|t| t == "SCALE"));
+                assert!(!texts.iter().any(|t| t == "SEG"));
+                assert_eq!(
+                    texts.iter().any(|t| t == "SYMBOLIC ADDRESS"),
+                    !load_row.verified
+                );
+            }
+
+            ledger_app.go(store_row.site);
+            ledger_app.scroll = true;
+            let store_texts = render_texts(&ctx, &mut ledger_app, vec2(760., 520.));
+            assert!(store_texts.iter().any(|t| t == "+0x10"));
+            assert!(!store_texts.iter().any(|t| t == "INDEX"));
+            assert!(!store_texts.iter().any(|t| t == "SCALE"));
+            assert!(!store_texts.iter().any(|t| t == "SEG"));
+            click_exact(
+                &ctx,
+                &mut ledger_app,
+                vec2(760., 520.),
+                &format!("{:#x}", store_row.site),
+            );
+            assert_eq!(ledger_app.selected, store_row.site);
+            assert_eq!(ledger_app.mode, Mode::Listing);
+        }
         Ok(())
     }
 }

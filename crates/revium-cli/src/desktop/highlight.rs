@@ -447,6 +447,7 @@ fn is_builtin_helper(ident: &str) -> bool {
             | "mul_wide32"
             | "upper32"
             | "select32"
+            | "select64"
             | "read_byte"
             | "read_le8"
             | "read_le16"
