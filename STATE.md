@@ -2,7 +2,7 @@
 
 **Last updated — 22 December 2026, Europe/Istanbul.**
 **Implementation authorized on 13 December 2026 following R0.**
-**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.13 published. R4.14 development checks complete locally on codex/r4.14. The external SDK author trial is pending. R5 has not started.**
+**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.14 published. The external SDK author trial is pending. R5 has not started.**
 
 ## Current mandate
 
@@ -148,7 +148,7 @@ Windows and Ubuntu under WSL2 each passed 242 all-feature tests, 189 default rel
 
 ## R4.14 handoff
 
-On 22 December 2026 the [R4.14 development record](docs/30-r414.md) closed the [acceptance controls](evaluation/r414/README.md) frozen in `7625d5f`. Sol High supplied passive fixtures and contrary cases. Helium High reviewed frame assumptions and implemented the Memory tab. The integrated engine is in `d0d498a`, CLI and desktop in `a1c1c04` and the matched evaluation in `00490df`. R4.14 remains local.
+On 22 December 2026 the [R4.14 development record](docs/30-r414.md) closed the [acceptance controls](evaluation/r414/README.md) frozen in `7625d5f`. Sol High supplied passive fixtures and contrary cases. Helium High reviewed frame assumptions and implemented the Memory tab. The integrated engine is in `d0d498a`, CLI and desktop in `a1c1c04` and the matched evaluation in `00490df`. On 22 December 2026 the user authorized publishing the R4.14 record at `0c2b6b2` and this handoff to `r4.14` and `prod`.
 
 Windows and Ubuntu under WSL2 each passed 260 all-feature tests, 201 default release tests, the separate timing check and 24 project replays. Each Windows MCP client checked 550 records over 190 pages. The 48 compiler rows retained verified SSA and printed results with the focused readers. Local modeling reached 938/5,007 instructions. The initial push was modeled in 19/20 affected selections. A conflicting join remains unknown. Complete source-linked output stayed at 12/64. A balanced frame alone does not establish a complete value projection.
 
