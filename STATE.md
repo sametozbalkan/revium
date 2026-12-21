@@ -2,7 +2,7 @@
 
 **Last updated — 22 December 2026, Europe/Istanbul.**
 **Implementation authorized on 13 December 2026 following R0.**
-**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.14 published. The external SDK author trial is pending. R5 has not started.**
+**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.14 published. R4.15 development checks complete locally on codex/r4.15. The external SDK author trial is pending. R5 has not started.**
 
 ## Current mandate
 
@@ -22,7 +22,7 @@ The objective is an independent, general-purpose reverse engineering platform. T
 - [README.md](README.md) indexes the architecture, workbench, analysis, security, extensions, evaluation, stewardship and research documents. [CODEX.md](CODEX.md) records the authorized team workflow.
 - Prior research inspected selected files from nine public repositories. [Source findings](docs/10-source-review.md) retain pinned links. [Fifteen public issue reports](docs/11-user-needs.md) informed acceptance scenarios. That initial review did not benchmark third-party programs or reproduce reported defects.
 - The [case catalog](docs/09-review-cases.md) defines ten P cases for the platform and ten C cases for comparison. P01–P03 passed on both available development hosts. [E0–E5](docs/07-evaluation.md) define the acceptance gates. A cross-host backup trial passed. No user study has run.
-- Codex owns architecture, critical implementation and integration. For R4.9 through R4.14 the user chose Helium High and Sol High with a short Sol XHigh review if needed. See [CODEX.md](CODEX.md) for scope and limits.
+- Codex owns architecture, critical implementation and integration. For R4.9 through R4.15 the user chose Helium High and Sol High with a short Sol XHigh review if needed. See [CODEX.md](CODEX.md) for scope and limits.
 
 ## R1 handoff
 
@@ -152,6 +152,12 @@ On 22 December 2026 the [R4.14 development record](docs/30-r414.md) closed the [
 
 Windows and Ubuntu under WSL2 each passed 260 all-feature tests, 201 default release tests, the separate timing check and 24 project replays. Each Windows MCP client checked 550 records over 190 pages. The 48 compiler rows retained verified SSA and printed results with the focused readers. Local modeling reached 938/5,007 instructions. The initial push was modeled in 19/20 affected selections. A conflicting join remains unknown. Complete source-linked output stayed at 12/64. A balanced frame alone does not establish a complete value projection.
 
-**Next task when authorized.** Begin [R4.15](ROADMAP.md#r415--64-bit-semantics) by classifying the 15 moves and four tests now blocking those 19 selections. Start with register transfers, wide zero tests and width boundaries. Distinguish register-only cases from address and memory effects. Keep the R4.19 programs separate from R5.5. The user prioritized [verified task success through MCP alone](docs/07-evaluation.md#mcp-only-agent-trials) alongside native accuracy, desktop usability, performance and cost. Install and verify reference tools on matched hosts during R5.5. No competitive comparison has run.
+## R4.15 handoff
+
+On 22 December 2026 the [R4.15 development record](docs/31-r415.md) closed the [controls](evaluation/r415/README.md) frozen in `9494737`. Sol High built the passive fixtures and independent SSA controls. Helium High implemented the address display in parallel. Codex integrated the lifter, validation, rendering and evidence checks, fixed partial memory classification and narrow layouts, and verified both hosts. Engine `3d9b360`, CLI and desktop `20520a0`, matched run `844d9c2`, documentation `1c02acc`. Local only. No publication was requested.
+
+Windows and Ubuntu under WSL2 each passed 274 all-feature tests, 210 default release tests, the separate timing check and 30 project replays. Both Windows SDK clients checked 626 records over 216 pages with matching view hashes. The eight scored wide projections passed 1,352 printed checks. Two indexed reads stayed symbolic. Across the prior blockers 16 of 19 now count locally. One field load remains deferred and two FS-relative loads remain opaque. Local coverage reached 1,782/5,007 and expanded coverage reached 2,321/7,943. The compiler checks held at 48/48 with focused readers. Linked output remains 12/64.
+
+**Next task when authorized.** Begin [R4.16](ROADMAP.md#r416--type-recovery) by freezing stripped type fixtures and a separate source and debug reference. Score candidate fields and parameters before consulting that reference. Preserve alternative interpretations and test analyst decisions across reanalysis, reopening and undo. Keep the R4.19 programs separate from R5.5. The user prioritized [verified task success through MCP alone](docs/07-evaluation.md#mcp-only-agent-trials) alongside native accuracy, desktop usability, performance and cost. Install and verify reference tools on matched hosts during R5.5. No competitive comparison has run.
 
 Reassess R5 scope, effort and the advertised host matrix before packaging. Keep the [external author trial](sdk/README.md#external-author-trial) open until an independent developer participates with user authorization. Compare component worker costs separately from desktop reuse. Production isolation, live permission controls, accessibility, clean installs, macOS arm64 and broader user evaluation remain open. Preserve the optional comparison track.
