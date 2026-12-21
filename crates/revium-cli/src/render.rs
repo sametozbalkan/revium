@@ -320,6 +320,7 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
             } else {
                 image.explain(start.map(Va))?
             };
+            let frame = report.frame_analysis(data.starts_with(b"MZ"));
             let accesses = report.memory_accesses();
             let partial = match &report.flow {
                 revium_analysis::semantics::Flow::Partial(why) => Some(why),
@@ -330,7 +331,7 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
                     out,
                     &serde_json::json!({
                         "root":report.graph.root,"local":local || report.graph.local_only,
-                        "partial":partial,"accesses":accesses
+                        "partial":partial,"accesses":accesses,"frame":frame
                     }),
                 )?;
                 return Ok(());
@@ -343,6 +344,32 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
             )?;
             if let Some(why) = partial {
                 writeln!(out, "Partial analysis    {why}")?;
+            }
+            writeln!(
+                out,
+                "Frame    {}    {}    offsets relative to entry rsp",
+                frame.abi,
+                if frame.balanced {
+                    "balanced under ABI assumptions"
+                } else {
+                    "incomplete"
+                }
+            )?;
+            let offset = |n: Option<i64>| n.map_or_else(|| "?".into(), |v| format!("{v:+}"));
+            for e in frame.events {
+                let slot = e
+                    .slot
+                    .map(|n| format!("    slot {n:+}"))
+                    .unwrap_or_default();
+                writeln!(
+                    out,
+                    "{:#x}    {}    rsp {} -> {}{slot}    {}",
+                    e.site,
+                    e.action,
+                    offset(e.before),
+                    offset(e.after),
+                    e.detail
+                )?;
             }
             for r in accesses {
                 writeln!(

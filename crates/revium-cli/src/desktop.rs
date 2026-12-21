@@ -205,6 +205,7 @@ enum Mode {
 
 struct Workbench {
     browser: functions::Browser,
+    frame: revium_analysis::semantics::FrameAnalysis,
     memory_rows: Vec<revium_analysis::semantics::MemoryAccess>,
     call_rows: std::sync::OnceLock<Vec<revium_analysis::semantics::CallSite>>,
     decompiler: decompiler::Panel,
@@ -235,6 +236,7 @@ struct Workbench {
 impl Workbench {
     fn new(name: String, db: Project, view: Snapshot, log: Journal, report: Report) -> Self {
         let covered = report.covered();
+        let frame = report.frame_analysis(view.bytes.starts_with(b"MZ"));
         let memory_rows = report.memory_accesses();
         let Report {
             graph,
@@ -247,6 +249,7 @@ impl Workbench {
             .unwrap_or(graph.root);
         let mut app = Self {
             browser: Default::default(),
+            frame,
             memory_rows,
             call_rows: Default::default(),
             decompiler: Default::default(),

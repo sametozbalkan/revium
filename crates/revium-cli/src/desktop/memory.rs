@@ -1,8 +1,16 @@
 //! Dedicated memory-access view. Keeps analyst annotations distinct from observations.
 use super::*;
 use revium_analysis::semantics::MemoryAccess;
+mod frames;
 
 const ROW_H: f32 = 28.;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum MemoryTab {
+    #[default]
+    Accesses,
+    Frame,
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum KindFilter {
@@ -263,10 +271,48 @@ impl Workbench {
     }
 
     pub(super) fn memory_panel(&mut self, ui: &mut Ui) {
+        let tab_id = Id::new(("memory-tab", &self.view.id, self.graph.root));
+        let mut tab = ui
+            .ctx()
+            .data(|d| d.get_temp::<MemoryTab>(tab_id))
+            .unwrap_or_else(|| {
+                if self.frame.balanced
+                    && self
+                        .frame
+                        .events
+                        .first()
+                        .is_some_and(|e| e.site == self.graph.root && e.action == "Save")
+                {
+                    MemoryTab::Frame
+                } else {
+                    MemoryTab::Accesses
+                }
+            });
         let state_id = Id::new(("memory-state", &self.view.id, self.graph.root));
         let mut state = ui
             .ctx()
             .data(|d| d.get_temp::<MemoryState>(state_id).unwrap_or_default());
+        let frame_issues = self
+            .frame
+            .events
+            .iter()
+            .filter(|e| e.action == "Unknown")
+            .count();
+        let frame_label = if frame_issues == 1 {
+            format!("Frame ({}, 1 issue)", self.frame.events.len())
+        } else if frame_issues > 1 {
+            format!("Frame ({}, {frame_issues} issues)", self.frame.events.len())
+        } else {
+            format!("Frame ({})", self.frame.events.len())
+        };
+        let frame_tint = if frame_issues > 0 || !self.frame.balanced {
+            GOLD
+        } else if tab == MemoryTab::Frame {
+            TEAL
+        } else {
+            PAPER
+        };
+
         let annotated = self
             .memory_rows
             .iter()
@@ -283,39 +329,71 @@ impl Workbench {
                 TEAL,
             ));
             ui.separator();
-            for kind in KindFilter::ALL {
-                let count = kind_count(&self.memory_rows, kind);
-                let active = state.kind == kind;
-                let tint = if active {
-                    TEAL
-                } else if count == 0 && kind != KindFilter::All {
-                    MUTED
-                } else {
-                    PAPER
-                };
-                if ui
-                    .selectable_label(active, mono(format!("{} ({count})", kind.label()), tint))
-                    .clicked()
-                {
-                    state.kind = kind;
-                }
-            }
-            let note_tint = if state.annotated_only || annotated > 0 {
+            let accesses_tint = if tab == MemoryTab::Accesses {
                 TEAL
             } else {
-                MUTED
+                PAPER
             };
             if ui
                 .selectable_label(
-                    state.annotated_only,
-                    mono(format!("Annotated ({annotated})"), note_tint),
+                    tab == MemoryTab::Accesses,
+                    mono(
+                        format!("Accesses ({})", self.memory_rows.len()),
+                        accesses_tint,
+                    ),
                 )
-                .on_hover_text("Show only sites with a saved analyst Field annotation")
                 .clicked()
             {
-                state.annotated_only = !state.annotated_only;
+                tab = MemoryTab::Accesses;
+            }
+            if ui
+                .selectable_label(tab == MemoryTab::Frame, mono(frame_label, frame_tint))
+                .on_hover_text("Root-local frame events, ABI assumptions, and call alignment")
+                .clicked()
+            {
+                tab = MemoryTab::Frame;
+            }
+            if tab == MemoryTab::Accesses {
+                ui.separator();
+                for kind in KindFilter::ALL {
+                    let count = kind_count(&self.memory_rows, kind);
+                    let active = state.kind == kind;
+                    let tint = if active {
+                        TEAL
+                    } else if count == 0 && kind != KindFilter::All {
+                        MUTED
+                    } else {
+                        PAPER
+                    };
+                    if ui
+                        .selectable_label(active, mono(format!("{} ({count})", kind.label()), tint))
+                        .clicked()
+                    {
+                        state.kind = kind;
+                    }
+                }
+                let note_tint = if state.annotated_only || annotated > 0 {
+                    TEAL
+                } else {
+                    MUTED
+                };
+                if ui
+                    .selectable_label(
+                        state.annotated_only,
+                        mono(format!("Annotated ({annotated})"), note_tint),
+                    )
+                    .on_hover_text("Show only sites with a saved analyst Field annotation")
+                    .clicked()
+                {
+                    state.annotated_only = !state.annotated_only;
+                }
             }
         });
+        ui.ctx().data_mut(|d| d.insert_temp(tab_id, tab));
+        if tab == MemoryTab::Frame {
+            self.frame_panel(ui);
+            return;
+        }
         ui.horizontal_wrapped(|ui| {
             let input_w = (ui.available_width() - 90.).clamp(120., 260.);
             ui.add(
@@ -332,10 +410,12 @@ impl Workbench {
                 state.query.clear();
             }
         });
-        ui.colored_label(
-            MUTED,
-            "Select an address to open Listing. Edit field annotations in Evidence.",
-        );
+        if ui.available_width() >= 420. {
+            ui.colored_label(
+                MUTED,
+                "Select an address to open Listing. Edit field annotations in Evidence.",
+            );
+        }
         if self.has_draft() {
             ui.colored_label(
                 GOLD,
@@ -379,8 +459,9 @@ impl Workbench {
         let avail_w = ui.available_width().max(240.);
         let avail_h = ui.available_height().max(120.);
         let stride = ROW_H + ui.spacing().item_spacing.y;
+        let list_frac = if avail_w < 420. { 0.24 } else { 0.48 };
         let list_h = (stride * visible.len() as f32 + 4.)
-            .clamp(ROW_H + 6., (avail_h * 0.48).max(ROW_H + 6.));
+            .clamp(ROW_H + 6., (avail_h * list_frac).max(ROW_H + 6.));
         let detail_h = (avail_h - list_h - 8.).max(64.);
 
         ui.allocate_ui(vec2(avail_w, list_h), |ui| {
@@ -616,7 +697,7 @@ mod tests {
         })
     }
 
-    fn render_texts(ctx: &Context, app: &mut Workbench, size: Vec2) -> Vec<String> {
+    pub(super) fn render_texts(ctx: &Context, app: &mut Workbench, size: Vec2) -> Vec<String> {
         let out = render_panel(ctx, app, size, vec![]);
         let mut texts = Vec::new();
         for clipped in &out.shapes {
@@ -625,7 +706,7 @@ mod tests {
         texts
     }
 
-    fn click_exact(ctx: &Context, app: &mut Workbench, size: Vec2, exact: &str) {
+    pub(super) fn click_exact(ctx: &Context, app: &mut Workbench, size: Vec2, exact: &str) {
         let out = render_panel(ctx, app, size, vec![]);
         let pos = out
             .shapes
@@ -648,7 +729,7 @@ mod tests {
         }
     }
 
-    fn test_workbench(bytes: &[u8]) -> Result<(tempfile::TempDir, Workbench)> {
+    pub(super) fn test_workbench(bytes: &[u8]) -> Result<(tempfile::TempDir, Workbench)> {
         let dir = tempfile::tempdir()?;
         let path = dir.path().join("memory.revium");
         let image = Image::parse(bytes)?;
