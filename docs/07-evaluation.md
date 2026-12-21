@@ -26,6 +26,8 @@ The [R4.11 study](27-r411.md) separates local navigation, verified register flow
 
 The [R4.12 study](28-r412.md) compares each previously modeled local address and every verified compiler row. Separate decoded access observations, modeled instructions, linked projections and expression checks. Record the fixed printed grammar score before including any additional rows verified by the [independent table checker](../evaluation/r412/check_tables.py).
 
+The [R4.13 study](29-r413.md) applies the same focused readers to both versions. Track label, jump and merge counts alongside complete source coverage and behavior on frozen vectors. Separately measure human comprehension. Keep transport checks, printed agreement and agent task completion distinct.
+
 For function and reference recovery, precision is correct reported items divided by all reported items. Recall is correct recovered items divided by all known eligible items. Report guessed, ambiguous and unscored items as separate counts. Freeze eligibility before evaluation. A result of 98 correct items among 100 proposed with 200 expected yields 98% precision and 49% recall. A narrow correct subset is not evidence of broad coverage.
 
 The [R3 result](19-r3-gate.md) records the exact E3 subset, denominators, independent arithmetic controls and unsupported cases. The two formats share a calculation and the compiler controls share a source formula. They do not represent independent project families.
@@ -68,3 +70,12 @@ Use an optimized build. Run at least 30 independent launches and 100 warm intera
 A missing host, unsupported case or unknown result remains visible. An observed wrong semantic result cannot be counted as supported. Stop the affected release on a lost revision or permission violation. Profile missed budgets before selecting a different implementation. Report every scope reduction against the original corpus.
 
 For each run retain an experiment ID, hypothesis, commit, environment, corpus digest, recipe, raw observations, baseline, exclusions, result, uncertainty, decision and reproducer. Publish only material approved for redistribution. Link evidence from [STATE.md](../STATE.md). Never replace a failed run with a cleaner rerun.
+
+## MCP-only agent trials
+
+At R5.5, run the same permitted tasks on identical input hashes, host images, resource limits and symbol settings. Record exact decompiler, backend, bridge, plugin, model and reasoning versions. Verify installations and tool discovery first. List unavailable combinations and the reason for each omission. Keep a fresh set of programs separate from R4.19.
+
+1. Freeze reference answers, acceptable evidence, scoring rules, task order randomization, repetitions, time, call and token budgets before opening the evaluation set. Start each attempt with a clean project and agent context. Record import and indexing time separately and include it in end-to-end time.
+2. Give the agent the same prompt and only the designated MCP connection. Disable shell, direct file access, unrelated tools, other agents and human corrections. Record preparation, permissions, data exposure and any backend-specific intervention. Separate default configurations from tuned trials.
+3. **Primary outcome** is verified task success. Divide attempts with both a correct answer and independently checked supporting evidence by all scheduled attempts for each participating configuration. Count an incorrect claim, unsupported task, citation failure, timeout, crash, budget exhaustion or abstention as an unsuccessful attempt. Retain a breakdown by cause. Publish per-task counts, uncertainty and paired differences.
+4. Report native semantic accuracy, function discovery precision and recall, unresolved coverage, blinded readability, desktop usability, latency distributions, CPU and peak memory independently. For agents include confident errors, citation accuracy, verification effort, tool calls, tokens, and total cost divided by verified successes, including failed attempts. Mark cost per success undefined when none succeed. Keep version comparison separate. Show trade-offs even when the primary outcome improves.

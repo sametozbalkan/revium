@@ -2,7 +2,7 @@
 
 **Last updated — 21 December 2026, Europe/Istanbul.**
 **Implementation authorized on 13 December 2026 following R0.**
-**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.12 published. The external SDK author trial is pending. R5 has not started.**
+**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.12 published. R4.13 development checks complete locally on codex/r4.13. The external SDK author trial is pending. R5 has not started.**
 
 ## Current mandate
 
@@ -22,7 +22,7 @@ The objective is an independent, general-purpose reverse engineering platform. T
 - [README.md](README.md) indexes the architecture, workbench, analysis, security, extensions, evaluation, stewardship and research documents. [CODEX.md](CODEX.md) records the authorized team workflow.
 - Prior research inspected selected files from nine public repositories. [Source findings](docs/10-source-review.md) retain pinned links. [Fifteen public issue reports](docs/11-user-needs.md) informed acceptance scenarios. That initial review did not benchmark third-party programs or reproduce reported defects.
 - The [case catalog](docs/09-review-cases.md) defines ten P cases for the platform and ten C cases for comparison. P01–P03 passed on both available development hosts. [E0–E5](docs/07-evaluation.md) define the acceptance gates. A cross-host backup trial passed. No user study has run.
-- Codex owns architecture, critical implementation and integration. For R4.9 through R4.12 the user chose Helium High and Sol High with a short Sol XHigh review if needed. See [CODEX.md](CODEX.md) for scope and limits.
+- Codex owns architecture, critical implementation and integration. For R4.9 through R4.13 the user chose Helium High and Sol High with a short Sol XHigh review if needed. See [CODEX.md](CODEX.md) for scope and limits.
 
 ## R1 handoff
 
@@ -138,8 +138,14 @@ Windows and Ubuntu/WSL2 each passed 224 all-feature tests, 179 default release t
 
 ## Planning pause after R4.12
 
-On 21 December 2026 the user added [R4.14–R4.19](ROADMAP.md#r414--stack-frames-and-abi) to the plan and requested a pause. R4.12 at `579e91c` remains the latest published milestone. R4.13–R4.19 are planned. Resume implementation only when requested.
+On 21 December 2026 the user added [R4.14–R4.19](ROADMAP.md#r414--stack-frames-and-abi) to the plan and requested a pause. R4.12 at `579e91c` remains the latest published milestone.
 
-**Next task when authorized.** Start [R4.13](ROADMAP.md#r413--decompiler-quality) by freezing independent readability, type and control-flow controls. Preserve the [pre-R5 targets](ROADMAP.md#targets-before-r5) of 39/64 linked outputs and 46/48 verified SSA rows. Keep the new R4.19 validation programs separate from the later R5.5 comparison set.
+## R4.13 handoff
+
+The user subsequently authorized implementation through R4.13. The [controls](evaluation/r413/README.md) were frozen in `3f2b075`. The [development record](docs/29-r413.md) covers engine `27cf0de`, desktop `60efb1c` and evaluation `659a977`. Sol High resumed the guard tests after interruption. Helium High covered desktop navigation and the independent byte-table reader. Integration and final checks ran locally. No R4.13 push was requested.
+
+Windows and Ubuntu under WSL2 each passed 242 all-feature tests, 189 default release tests, the region timing check and 20 saved-project replays. The two Windows MCP clients each verified 444 records across 154 pages. The matched runs reached 48/48 SSA, 36/48 with the historical printed grammar and 48/48 including additional checks. R4.12 scored 38/48 under the same combined checks. Linked selections stayed at 12/64. The [program target](ROADMAP.md#targets-before-r5) is still 39/64.
+
+**Next task when authorized.** Start [R4.14](ROADMAP.md#r414--stack-frames-and-abi) with matched register-save, clobber and stack-lifetime controls on both ABIs. Keep the R4.19 programs separate from R5.5. The user prioritized [verified task success through MCP alone](docs/07-evaluation.md#mcp-only-agent-trials) alongside native accuracy, desktop usability, performance and cost. Install and verify reference tools on matched hosts during R5.5. No competitive comparison has run.
 
 Reassess R5 scope, effort and the advertised host matrix before packaging. Keep the [external author trial](sdk/README.md#external-author-trial) open until an independent developer participates with user authorization. Compare component worker costs separately from desktop reuse. Production isolation, live permission controls, accessibility, clean installs, macOS arm64 and broader user evaluation remain open. Preserve the optional comparison track.

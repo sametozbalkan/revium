@@ -23,7 +23,7 @@ Each stage builds a usable capability and a falsifiable acceptance test. E0–E5
 | R4.10 · Analysis engine maturity | [Development checks complete](docs/26-r410.md) | Assess complete programs, improve native analysis and show coverage in the desktop | Compare with R4.9 on reproducible builds, retain verified results and define the subset ready for packaging |
 | R4.11 · Function and call analysis | [Development checks complete](docs/27-r411.md) | Work on one function and inspect bounded direct call chains | Preserve partial regions, verify argument, clobber and return evidence across calls |
 | R4.12 · Instructions and memory | [Development checks complete](docs/28-r412.md) | Broaden word, pointer, stack, array and field coverage | Differential values and negative alias, width and lifetime controls |
-| R4.13 · Decompiler quality | Planned | Infer types and structure more branches and loops | Independently evaluate rendered paths and test source navigation |
+| R4.13 · Decompiler quality | [Development checks complete](docs/29-r413.md) | Infer types and structure more branches and loops | Independently evaluate rendered paths and test source navigation |
 | R4.14 · Stack frames and ABI | Planned | Track register saves, restores and frame lifetimes | Verify balanced paths and reject conflicting frame states on both x86-64 ABIs |
 | R4.15 · 64-bit semantics | Planned | Track wide values, pointer arithmetic and memory accesses | Check boundary values, address provenance and ambiguous aliases |
 | R4.16 · Type recovery | Planned | Infer structures, arrays, pointers and function signatures | Compare with withheld types and preserve analyst edits |
@@ -148,6 +148,8 @@ Prioritize common unsupported loads and stores using R4.11 observations. Test pa
 
 Recover typed values and readable control flow where data flow, entry and exit edges justify it. Extend the independent printed checker alongside the renderer. Keep explicit labels on uncertain paths. Synchronize pseudocode, assembly, names and types. Evaluate on independent new programs before making general claims.
 
+**Development result.** [R4.13](docs/29-r413.md) links signed comparisons, guarded arithmetic, early returns and pre-test loops to instruction evidence. The desktop highlights variable definitions and uses. SSA reached 48/48. The historical printed grammar verified 36/48 and focused readers verified the remaining 12. Linked program coverage stayed at 12/64.
+
 ### R4.14 — Stack frames and ABI
 
 Start with register saves, the first opaque instruction in 20 of the 64 [R4.12 selections](docs/28-r412.md). Track entry-relative stack offsets, saved registers and frame setup and teardown under System V AMD64 and Windows x64. Account for alignment, the System V red zone and Windows shadow space. Show the instructions behind each inferred slot and restore in Memory.
@@ -186,7 +188,7 @@ Freeze a new set of permitted programs, selection rules, reference answers and r
 
 ### Targets before R5
 
-Keep the original targets of at least **39/64 linked outputs** on the known program selections and **46/48 verified SSA rows** on the compiler controls, with zero regressions in previously verified rows. R4.12 reached 12/64 and 42/48 respectively. Review progress after each increment through R4.19. Keep the historical printed checker and additional independent checks separate. Report unseen-program results with their own denominators.
+Keep the original targets of at least **39/64 linked outputs** on the known program selections and **46/48 verified SSA rows** on the compiler controls, with zero regressions in previously verified rows. R4.13 reached 12/64 and 48/48 respectively. The remaining program gap is 27 linked selections. Review progress after each increment through R4.19. Keep the historical printed checker and additional independent checks separate. Report unseen-program results with their own denominators.
 
 ### R5 — Package the validated subset
 
@@ -203,7 +205,11 @@ R5 packages the validated subset. The public preview requires all prior gates an
 | Assisted analysis | Revium MCP, ReVa with Ghidra and REA with its declared backend. Ask the same questions and verify each answer against the input. Pin the exact [REA project](docs/01-strategy.md) and configuration. | Correct completions, confident errors, citation accuracy, verification time, tool calls, tokens and cost per verified answer including failed attempts |
 | Version comparison | When the optional module is ready, use [C01–C10](docs/12-comparison.md) with Ghidra Version Tracking and applicable ReVa workflows. | Match precision, incorrect transfers, review effort and time saved across builds |
 
-**Before running.** Freeze the tasks, reference answers, practical improvement thresholds and allowed accuracy trade-offs. Reserve unseen, redistributable programs alongside the known regression sets. Pin tool versions, plugins, hardware, operating system, input hashes, symbol availability, cache state and time limits. For assisted runs also match the model, reasoning settings, prompts and token budget. Record any difference that prevents a direct comparison.
+**Primary measure.** For each tool, report the share of all assigned MCP-only attempts that produce a correct, independently verified answer with valid evidence. Run the same agent on the same files and host. Allow interaction only through the declared MCP tools, with no shell, filesystem shortcuts, GUI intervention or human hints. Include timeouts, failures and abstentions in the denominator. Publish setup failures and unavailable integrations separately. See the [matched protocol](docs/07-evaluation.md#mcp-only-agent-trials).
+
+**Other outcomes.** Publish every track alongside the primary outcome. Include measured regressions, setup effort, responsiveness, model cost, human verification effort and rates of confidently wrong answers. Keep native engine measurements visible when a bridge fails or a model compensates for missing analysis.
+
+**Before running.** Install and verify the selected tools and their MCP integrations from official distributions on matched test hosts, subject to license availability. Freeze the tasks, reference answers, practical improvement thresholds and allowed accuracy trade-offs. Reserve unseen, redistributable programs alongside the known regression sets. Pin tool versions, plugins, hardware, operating system, input hashes, symbol availability, cache state and time limits. For assisted runs also match the model, reasoning settings, prompts and token budget. Record any difference that prevents a direct comparison.
 
 **Evidence and claims.** Repeat runs, vary tool order and use experienced analysts for human tasks. Report sample sizes, uncertainty, failures, timeouts and unavailable comparisons. Test Rust-related performance hypotheses directly. A difference between two complete products cannot establish that language choice caused it.
 

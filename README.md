@@ -13,14 +13,14 @@
   <a href="docs/03-architecture.md">Architecture</a> ·
   <a href="ROADMAP.md">Roadmap</a> ·
   <a href="docs/20-r4.md">MCP and plugins</a> ·
-  <a href="docs/28-r412.md">R4.12 guide</a>
+  <a href="docs/29-r413.md">R4.13 guide</a>
 </p>
 
 Follow a string to the instruction that uses it, find its caller, and save what you learn. Revium reads owned x86-64 ELF64 and PE32+ files offline. The CLI and optional desktop share a Rust reader and a portable SQLite project. Neither requires an account, an external suite or a model provider.
 
-**R4.12 development checkout.** [Inspect memory reads and writes](docs/28-r412.md). Follow a table access to its bytes, compare signed and unsigned loads, and record your interpretation beside the engine’s observations. The experimental [component SDK](sdk/README.md) and [read-only MCP server](docs/20-r4.md) are optional.
+**R4.13 development checkout.** [Trace a decompiled calculation](docs/29-r413.md). Pick a variable to see its definitions and uses, follow a branch back to assembly, and check why a comparison is signed. The experimental [component SDK](sdk/README.md) and [read-only MCP server](docs/20-r4.md) are optional.
 
-![Memory shows indexed reads, their instruction addresses and the checked 64-byte table.](docs/assets/r412-memory.png)
+![Revium links a signed comparison and two early returns to the assembly and input bytes.](docs/assets/r413-range.png)
 
 > [!IMPORTANT]
 > Use trusted local files you own or have permission to study. The reader runs in a separate process with time and I/O limits, but has no OS sandbox. Projects and backups contain the **entire input file**.
@@ -36,6 +36,17 @@ cargo run --locked --bin revium -- target/player.elf info
 ```
 
 The example creates a 728-byte data fixture. It refuses to overwrite an existing file, so skip the generation step when repeating the walkthrough.
+
+### Trace a result
+
+```sh
+cargo run --locked --example make_fixture -- target/range.elf --range
+cargo run --locked --bin revium -- target/range.elf pseudocode --c-like
+cargo run --locked --bin revium -- target/range.elf import target/range.revium
+cargo run --locked --features desktop --bin revium -- target/range.revium workbench --c-like
+```
+
+Select `value2` to highlight each occurrence. Use **Next** to step through the returns. Select `0x2002` in Assembly to inspect the signed comparison. The [walkthrough and measurements](docs/29-r413.md) explain the limits of the inferred types and control flow.
 
 ### Inspect memory
 
@@ -235,7 +246,7 @@ Add `--c-like` to `prepare` to share the simplified pseudocode. Review the new f
 | **R4.10 · Development** | [Stripped ELF navigation, narrow loads, guarded loops and block coverage](docs/26-r410.md) |
 | **R4.11 · Development** | [Local function traversal, direct call chains and register evidence](docs/27-r411.md) |
 | **R4.12 · Development** | [Register widths, indexed tables, field copies and memory evidence](docs/28-r412.md) |
-| **R4.13 · Planned** | [Decompiler readability, type inference and control flow](ROADMAP.md#r413--decompiler-quality) |
+| **R4.13 · Development** | [Signed comparisons, early returns, loops and variable navigation](docs/29-r413.md) |
 | **R4.14 · Planned** | [Stack frames, register saves and calling conventions](ROADMAP.md#r414--stack-frames-and-abi) |
 | **R4.15 · Planned** | [64-bit arithmetic, pointers and memory operations](ROADMAP.md#r415--64-bit-semantics) |
 | **R4.16 · Planned** | [Structure, array and function signature recovery](ROADMAP.md#r416--type-recovery) |
@@ -243,7 +254,7 @@ Add `--c-like` to `prepare` to share the simplified pseudocode. Review the new f
 | **R4.18 · Planned** | [Expression simplification and pseudocode readability](ROADMAP.md#r418--decompiler-optimization) |
 | **R4.19 · Planned** | [Validation on unseen programs and R5 readiness review](ROADMAP.md#r419--real-world-validation) |
 | **R5 · Planned** | Packaged preview and host acceptance |
-| **R5.5 · Planned** | [Competitive benchmarking](ROADMAP.md#r55--competitive-benchmarking) of analysis accuracy, resource use and time to a verified answer, with and without AI assistance |
+| **R5.5 · Planned** | [Competitive benchmarking](ROADMAP.md#r55--competitive-benchmarking) of verified MCP-only task success alongside analysis quality, desktop usability and resource use |
 | **R6–R7 · Longer term** | Additional architectures, wider semantic coverage, stable project formats, and a maintained SDK |
 
 [Version comparison](docs/12-comparison.md) has its own track. One program will always be enough to start an analysis.

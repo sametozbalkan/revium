@@ -41,9 +41,13 @@ For call analysis, follow the [R4.11 checks](evaluation/r411/README.md). Keep se
 
 Follow the [R4.12 checks](evaluation/r412/README.md) when changing widths, stack state or file-backed reads. Keep decoder observations separate from closed-flow counts and preserve analyst annotations across region changes. Check full extents, stale definitions, aliases and overlapping lanes. Re-score both releases with the same interpreter and report focused printed checks separately.
 
+For decompiler changes, follow the [R4.13 protocol](evaluation/r413/README.md). Retain both printed and SSA results, compare the same checkers on both binaries and verify complete address sets before counting structured paths. Keep per-use signedness separate from source declarations. Exercise saved labels, variable navigation, fallback labels and pre-test loops.
+
+For [R5.5](docs/07-evaluation.md#mcp-only-agent-trials), make independently verified MCP-only task success the primary metric. Preserve the full native, human, latency, resource and cost results. SDK pagination checks do not measure agent performance.
+
 ## Agent collaboration
 
-Codex owns shared interfaces, design decisions, integration and final verification. For R4.9 through R4.12 the user chose Helium High and Sol High in parallel with a short Sol XHigh review when needed. Keep usage proportional to independent tasks and available quotas. Prefer short, scoped briefs and reuse existing context when appropriate.
+Codex owns shared interfaces, design decisions, integration and final verification. For R4.9 through R4.13 the user chose Helium High and Sol High in parallel with a short Sol XHigh review when needed. Keep usage proportional to independent tasks and available quotas. Prefer short, scoped briefs and reuse existing context when appropriate.
 
 | Role | Default assignment | Boundary |
 |---|---|---|
