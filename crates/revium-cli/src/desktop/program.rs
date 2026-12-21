@@ -539,6 +539,38 @@ impl Workbench {
             ));
         });
         if self.decompiler.active && !self.data_flow {
+            let selected = self.selected;
+            let label = self.log.labels.get(&selected);
+            let note = self.log.fields.get(&selected);
+            let observed = p.type_evidence(selected);
+            let data = self
+                .memory_rows
+                .iter()
+                .find(|r| r.site == selected)
+                .and_then(|r| r.data)
+                .unwrap_or(selected);
+            let chosen = self.log.types.get(&data).and_then(|t| t.chosen.as_ref());
+            ui.horizontal_wrapped(|ui| {
+                ui.label(mono(format!("{selected:#x}"), TEAL));
+                if let Some(line) = self.line(selected) {
+                    ui.label(mono(preview_snippet(&line.text, 36), PAPER))
+                        .on_hover_text(&line.text);
+                }
+                if let Some(kind) = observed {
+                    ui.label(mono(kind, MUTED));
+                }
+                if let Some(name) = label {
+                    ui.label(mono(preview_snippet(name, 32), TEAL))
+                        .on_hover_text(name);
+                }
+                if let Some(note) = note {
+                    ui.label(mono(format!("Note · {}", preview_snippet(note, 24)), TEAL))
+                        .on_hover_text(note);
+                }
+                if let Some(t) = chosen {
+                    ui.label(mono(format!("Saved · {t} at {data:#x}"), TEAL));
+                }
+            });
             self.c_panel(ui);
             return;
         }
@@ -920,6 +952,32 @@ mod tests {
                 }],
             );
         }
+    }
+
+    #[test]
+    fn linked_view_follows_selected_type_and_saved_names() -> Result<()> {
+        let ctx = Context::default();
+        theme(&ctx);
+        for pe in [false, true] {
+            let (_dir, mut app) = open_workbench(&preview::range(pe))?;
+            app.mode = Mode::Program;
+            app.decompiler.active = true;
+            let cmp = app.graph.root + 2;
+            app.go(cmp);
+            app.save(Action::Rename("signed_order".into()));
+            let frame = render_program(&ctx, &mut app);
+            assert!(has_exact_text(&frame, "Signed 32-bit comparison"));
+            assert!(has_exact_text(&frame, "signed_order"));
+            app.go(app.graph.root);
+            let frame = render_program(&ctx, &mut app);
+            assert!(!has_exact_text(&frame, "Signed 32-bit comparison"));
+            app.history(false);
+            assert!(has_exact_text(
+                &render_program(&ctx, &mut app),
+                "signed_order"
+            ));
+        }
+        Ok(())
     }
 
     #[test]

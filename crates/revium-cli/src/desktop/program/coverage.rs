@@ -14,7 +14,7 @@ fn deferred_reason(op: Op<Slot>) -> Option<&'static str> {
         Op::Field32 { .. } | Op::SignedField { .. } | Op::NarrowField { .. } => {
             Some("field read needs closed flow")
         }
-        Op::Quotient32(..) => Some("division needs closed flow"),
+        Op::Quotient32(..) | Op::ScaleRemainder(..) => Some("division needs closed flow"),
         _ => None,
     }
 }
