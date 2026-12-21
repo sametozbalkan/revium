@@ -1,4 +1,4 @@
-//! Closed paths with two returns, or a zero-trip guard and one back edge.
+//! Closed guarded paths and a zero-trip guard with one back edge.
 use super::*;
 
 impl View {
@@ -27,6 +27,72 @@ impl View {
         self.ret(right, 2);
         self.push(1, head.end, "}");
         true
+    }
+
+    pub(super) fn guard_chain(&mut self, p: &Program) -> bool {
+        if let Some(arm) = single_arm(p, &self.bindings) {
+            self.body(arm.head, 1);
+            for &(binding, bypass, _) in &arm.copies {
+                self.push(
+                    1,
+                    arm.head.end,
+                    format!(
+                        "{} {} = {};",
+                        ty(binding.ty),
+                        variable(binding),
+                        self.merge_value(binding, bypass)
+                    ),
+                );
+            }
+            self.guard(arm.head, 1, arm.condition, arm.negate);
+            self.body(arm.body, 2);
+            for &(binding, _, update) in &arm.copies {
+                self.push(
+                    2,
+                    arm.body.end,
+                    format!(
+                        "{} = {};",
+                        variable(binding),
+                        self.merge_value(binding, update)
+                    ),
+                );
+            }
+            self.push(1, arm.body.end, "}");
+            self.body(arm.join, 1);
+            self.ret(arm.join, 1);
+            return true;
+        }
+        let Some(chain) = return_chain(p, &self.bindings) else {
+            return false;
+        };
+        for (node, condition, negate, value) in chain.guards {
+            self.body(node, 1);
+            self.guard(node, 1, condition, negate);
+            self.shared_return(node, chain.tail, 2, value);
+            self.push(1, node.end, "}");
+        }
+        self.body(chain.last, 1);
+        self.shared_return(chain.last, chain.tail, 1, chain.value);
+        true
+    }
+
+    fn merge_value(&self, binding: Binding, value: Use) -> String {
+        match binding.ty {
+            Type::Word32 => self.word(value),
+            _ => self.raw(value),
+        }
+    }
+
+    fn shared_return(&mut self, from: &Node, tail: &Node, depth: usize, value: Use) {
+        let mut origins = self.sites(tail.end, value);
+        if !origins.contains(&from.end) {
+            origins.push(from.end);
+        }
+        self.rows.push(SourceRow {
+            depth,
+            origins,
+            text: format!("return {};", self.word(value)),
+        });
     }
 
     pub(super) fn guarded_loop(&mut self, p: &Program) -> Option<()> {
@@ -65,6 +131,111 @@ impl View {
         Some(())
     }
 }
+
+struct SingleArm<'a> {
+    head: &'a Node,
+    body: &'a Node,
+    join: &'a Node,
+    condition: Use,
+    negate: bool,
+    copies: Vec<(Binding, Use, Use)>,
+}
+
+// Each join input is an SSA value from its own predecessor. Initializing
+// with the bypass values is safe before the test, and all updates consume
+// values outside the join. No read, write or join body is moved into the arm.
+fn single_arm<'a>(p: &'a Program, bindings: &Map<usize, Binding>) -> Option<SingleArm<'a>> {
+    let [head, body, join] = p.nodes.as_slice() else {
+        return None;
+    };
+    let (condition, negate) = branch_to(head, body.start, join.start)?;
+    if body.exit != Exit::Next(join.start)
+        || !body.phis.is_empty()
+        || !matches!(join.exit, Exit::Return(Some(_)))
+    {
+        return None;
+    }
+    let mut copies = vec![];
+    for phi in &join.phis {
+        if bindings.contains_key(&phi.output.id) {
+            copies.push((
+                phi.output,
+                *phi.incoming.get(&head.start)?,
+                *phi.incoming.get(&body.start)?,
+            ));
+        }
+    }
+    Some(SingleArm {
+        head,
+        body,
+        join,
+        condition,
+        negate,
+        copies,
+    })
+}
+
+struct ReturnChain<'a> {
+    guards: Vec<(&'a Node, Use, bool, Use)>,
+    last: &'a Node,
+    tail: &'a Node,
+    value: Use,
+}
+
+// Only a shared return without executable body can be projected onto each
+// predecessor. Every other block continues to the next block or that exit.
+fn return_chain<'a>(p: &'a Program, bindings: &Map<usize, Binding>) -> Option<ReturnChain<'a>> {
+    let [guards @ .., last, tail] = p.nodes.as_slice() else {
+        return None;
+    };
+    let Exit::Return(Some(Use::Def(result))) = tail.exit else {
+        return None;
+    };
+    if guards.is_empty()
+        || last.exit != Exit::Next(tail.start)
+        || !last.phis.is_empty()
+        || !tail.body.is_empty()
+        || !tail.padding.is_empty()
+        || tail.marker.is_some()
+    {
+        return None;
+    }
+    let mut live = tail
+        .phis
+        .iter()
+        .filter(|p| bindings.contains_key(&p.output.id));
+    let phi = live.next()?;
+    if live.next().is_some() || phi.output.id != result || phi.output.ty != Type::Word32 {
+        return None;
+    }
+    let mut chain = Vec::with_capacity(guards.len());
+    for (node, next) in guards.iter().zip(guards.iter().skip(1).chain([last])) {
+        if !node.phis.is_empty() {
+            return None;
+        }
+        let (condition, negate) = branch_to(node, tail.start, next.start)?;
+        chain.push((node, condition, negate, *phi.incoming.get(&node.start)?));
+    }
+    Some(ReturnChain {
+        guards: chain,
+        last,
+        tail,
+        value: *phi.incoming.get(&last.start)?,
+    })
+}
+
+fn branch_to(node: &Node, taken: u64, continuation: u64) -> Option<(Use, bool)> {
+    match node.exit {
+        Exit::If { condition, yes, no } if yes == taken && no == continuation => {
+            Some((condition, false))
+        }
+        Exit::If { condition, yes, no } if no == taken && yes == continuation => {
+            Some((condition, true))
+        }
+        _ => None,
+    }
+}
+
 pub(super) struct Guarded<'a> {
     head: &'a Node,
     pad: &'a Node,

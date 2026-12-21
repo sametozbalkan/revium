@@ -64,6 +64,9 @@ impl Context<'_> {
             };
             let mut line = row(depth, a.source, format!("{} = {expr}", label(a.output)));
 
+            if matches!(a.expr, Op::Borrow32(..) | Op::ScaledRemainder32(..)) && index > 0 {
+                line.origins.push(n.body[index - 1].source);
+            }
             // A result branch projects the preceding arithmetic result and its guard.
             if let Op::IsZero(Use::Def(id)) = a.expr
                 && index > 0

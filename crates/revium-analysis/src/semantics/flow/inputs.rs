@@ -27,6 +27,45 @@ pub struct FieldHint {
 }
 
 impl Program {
+    /// Integer interpretation at a single instruction. A register can carry
+    /// both signed and unsigned uses during one invocation.
+    pub fn type_evidence(&self, va: u64) -> Option<&'static str> {
+        use Op::*;
+        let expr = self
+            .nodes
+            .iter()
+            .flat_map(|n| &n.body)
+            .find(|a| a.source.va == va)?
+            .expr;
+        Some(match expr {
+            SignedLt32(..) | SignedLe32(..) => "Signed 32-bit comparison",
+            UnsignedLt32(..) | UnsignedLe32(..) | UnsignedLtImmediate(..) | SelectBelow32(..) => {
+                "Unsigned 32-bit comparison"
+            }
+            Borrow32(..) => "Unsigned 32-bit borrow",
+            SignExtend(_, w) | SignedField { width: w, .. } => {
+                if w.bits() == 8 {
+                    "Signed byte to 32 bits"
+                } else {
+                    "Signed halfword to 32 bits"
+                }
+            }
+            ZeroExtend(_, w) | NarrowField { width: w, .. } => {
+                if w.bits() == 8 {
+                    "Unsigned byte to 32 bits"
+                } else {
+                    "Unsigned halfword to 32 bits"
+                }
+            }
+            Quotient32(..) => "Unsigned 32-bit division",
+            ScaledRemainder32(..) => "Unsigned 32-bit remainder",
+            Address64(..) => "64-bit address",
+            Product64(..) | CopyWide(..) => "64-bit product",
+            TableWord { .. } | ReadLe32 { .. } => "Little-endian 32-bit word",
+            _ => return None,
+        })
+    }
+
     pub fn field_hints(&self) -> Vec<FieldHint> {
         let mut groups = Map::new();
         for a in self.nodes.iter().flat_map(|n| &n.body) {

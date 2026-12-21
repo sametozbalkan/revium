@@ -105,8 +105,8 @@ impl Program {
                                 && (matches!(n.exit, Exit::Return(_)) || n.exit == Exit::Next(yes)),
                             "unsupported division continuation"
                         );
-                        // The register walk rejects any use or merge of EDX
-                        // after this point, including the final shared tail.
+                        // Only the adjacent scaled remainder can restore EDX
+                        // within this arm. The shared tail still rejects merges.
                     }
                     _ => {}
                 }

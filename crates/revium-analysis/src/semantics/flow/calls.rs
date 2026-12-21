@@ -26,6 +26,8 @@ fn pure(raw: Op<Slot>, output: Option<Slot>) -> bool {
                 | Op::TableWord { .. }
                 | Op::SignedField { .. }
                 | Op::Quotient32(..)
+                | Op::ScaleRemainder(..)
+                | Op::BorrowBranch { .. }
                 | Op::ReadLe32 { .. }
                 | Op::Address64(_)
                 | Op::Opaque(_)

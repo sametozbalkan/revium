@@ -101,6 +101,18 @@ pub enum Op<T> {
     AndImmediate(T, u32),
     ShiftLeft(T, u8),
     ShiftRight(T, u8),
+    // Branch consumes the carry flag of the immediately preceding SUB.
+    BorrowBranch {
+        word: T,
+        on_borrow: bool,
+        taken: u64,
+        other: u64,
+    },
+    // Raw LEA consumes the implicit remainder of a guarded DIV.
+    ScaleRemainder(T, u32),
+    // Joined SSA retains the producer and its pre-write operands.
+    Borrow32(T, T, T),
+    ScaledRemainder32(T, T, T, u32),
     ResultBranch {
         word: T,
         on_equal: bool,
@@ -142,6 +154,10 @@ pub enum Op<T> {
     Upper32(T),
     UnsignedLt32(T, T),
     UnsignedLe32(T, T),
+    SignedLt32(T, T),
+    SignedLe32(T, T),
+    UnsignedLtImmediate(T, u32),
+    SelectBelow32(T, T, T, T),
     Select32(T, T, T),
     ByteLogic32(T, u32, u32),
     TableByte {
@@ -185,6 +201,7 @@ impl<T: Copy> Op<T> {
                         | Self::NarrowField { .. }
                         | Self::SignedField { .. }
                         | Self::Quotient32(..)
+                        | Self::ScaleRemainder(..)
                 ))
     }
 
@@ -250,6 +267,22 @@ impl<T: Copy> Op<T> {
             Self::Add32(a, b) => Op::Add32(read(a), read(b)),
             Self::AddImmediate(a, b) => Op::AddImmediate(read(a), b),
             Self::StackInput { offset, width } => Op::StackInput { offset, width },
+            Self::BorrowBranch {
+                word,
+                on_borrow,
+                taken,
+                other,
+            } => Op::BorrowBranch {
+                word: read(word),
+                on_borrow,
+                taken,
+                other,
+            },
+            Self::ScaleRemainder(q, k) => Op::ScaleRemainder(read(q), k),
+            Self::Borrow32(d, x, y) => Op::Borrow32(read(d), read(x), read(y)),
+            Self::ScaledRemainder32(q, x, y, k) => {
+                Op::ScaledRemainder32(read(q), read(x), read(y), k)
+            }
             Self::ResultBranch {
                 word,
                 on_equal,
@@ -307,6 +340,12 @@ impl<T: Copy> Op<T> {
             Self::Upper32(x) => Op::Upper32(read(x)),
             Self::UnsignedLt32(x, y) => Op::UnsignedLt32(read(x), read(y)),
             Self::UnsignedLe32(x, y) => Op::UnsignedLe32(read(x), read(y)),
+            Self::SignedLt32(x, y) => Op::SignedLt32(read(x), read(y)),
+            Self::SignedLe32(x, y) => Op::SignedLe32(read(x), read(y)),
+            Self::UnsignedLtImmediate(x, y) => Op::UnsignedLtImmediate(read(x), y),
+            Self::SelectBelow32(a, b, x, y) => {
+                Op::SelectBelow32(read(a), read(b), read(x), read(y))
+            }
             Self::Select32(c, x, y) => Op::Select32(read(c), read(x), read(y)),
             Self::Quotient32(lo, hi, d) => Op::Quotient32(read(lo), read(hi), read(d)),
             Self::TableByte {
@@ -356,6 +395,7 @@ impl<T: Copy> Op<T> {
                 | Self::Jump(_)
                 | Self::Return
                 | Self::Branch { .. }
+                | Self::BorrowBranch { .. }
                 | Self::ResultBranch { .. }
         )
     }
@@ -373,6 +413,7 @@ impl<T: Copy> Op<T> {
                 | Self::Upper32(..)
                 | Self::ByteLogic32(..)
                 | Self::Quotient32(..)
+                | Self::SelectBelow32(..)
                 | Self::Select32(..)
                 | Self::Neg32(..)
                 | Self::XorImmediate(..)
@@ -416,7 +457,12 @@ impl Trace {
                 || s.source.len == 0
                 || s.source.len > 15
                 || matches!(s.raw, Op::ScaledAdd(_,_,scale,_) if !matches!(scale,1|2|4|8))
-                || matches!(s.raw, Op::IsZero(_))
+                || matches!(
+                    s.raw,
+                    Op::IsZero(_) | Op::Borrow32(..) | Op::ScaledRemainder32(..)
+                )
+                || matches!(s.raw, Op::BorrowBranch{word,..} if i==0 || self.steps[i-1].destination!=Some(word) || !matches!(self.steps[i-1].raw,Op::Sub32(x,_) if x==word))
+                || matches!(s.raw, Op::ScaleRemainder(q,k) if q!=Slot(0) || !matches!(k,2|3|5|9) || s.destination!=Some(Slot(2)) || i==0 || !matches!(self.steps[i-1].raw,Op::Quotient32(..)))
                 || matches!(s.raw, Op::ShiftLeft(_, 32..) | Op::ShiftRight(_, 32..))
                 || s.raw.field().is_some_and(|(base, offset, _)| {
                     offset > 4092 || matches!(base.0, 4 | 5 | 16..)
@@ -427,6 +473,9 @@ impl Trace {
                     s.raw,
                     Op::Equal32(..)
                         | Op::UnsignedLe32(..)
+                        | Op::SignedLt32(..)
+                        | Op::SignedLe32(..)
+                        | Op::UnsignedLtImmediate(..)
                         | Op::UnsignedLt32(..)
                         | Op::EqualImmediate(..)
                         | Op::MaskedZero(..)

@@ -115,11 +115,15 @@ fn intersection(parents: &Set<u64>, nodes: &[Node], index: &Map<u64, usize>) -> 
 fn infer(expr: Op<Use>) -> Result<Type> {
     match expr {
         Op::Equal32(..)
+        | Op::SignedLt32(..)
+        | Op::SignedLe32(..)
+        | Op::UnsignedLtImmediate(..)
         | Op::UnsignedLt32(..)
         | Op::UnsignedLe32(..)
         | Op::EqualImmediate(..)
         | Op::MaskedZero(..)
         | Op::Test32(..)
+        | Op::Borrow32(..)
         | Op::IsZero(..) => Ok(Type::Bool),
         Op::ScaledAdd(_, _, 1 | 2 | 4 | 8, _) => Ok(Type::Word32),
         Op::CopyWide(..) | Op::Product64(..) => Ok(Type::Wide64),
@@ -130,6 +134,7 @@ fn infer(expr: Op<Use>) -> Result<Type> {
         | Op::SignExtend(..)
         | Op::InsertLow(..)
         | Op::TableByte { .. }
+        | Op::ScaledRemainder32(..)
         | Op::Quotient32(..)
         | Op::And32(..)
         | Op::Or32(..)
@@ -139,6 +144,7 @@ fn infer(expr: Op<Use>) -> Result<Type> {
         | Op::RotateLeft32(..)
         | Op::RotateRight32(..)
         | Op::ByteLogic32(..)
+        | Op::SelectBelow32(..)
         | Op::Select32(..)
         | Op::Upper32(..)
         | Op::XorImmediate(..)
@@ -214,7 +220,9 @@ impl Program {
                 ],
                 Op::Return => vec![],
                 Op::Jump(v) => vec![(Kind::Jump, Some(v))],
-                Op::Branch { taken, other, .. } | Op::ResultBranch { taken, other, .. } => {
+                Op::Branch { taken, other, .. }
+                | Op::BorrowBranch { taken, other, .. }
+                | Op::ResultBranch { taken, other, .. } => {
                     ensure!(taken != other, "both guarded edges target the same block");
                     vec![(Kind::Taken, Some(taken)), (Kind::Next, Some(other))]
                 }
@@ -318,7 +326,7 @@ impl Program {
                 phis.push(Phi { output, incoming });
             }
             let mut flag = None;
-            let mut body = vec![];
+            let mut body: Vec<Assign> = vec![];
             let mut marker = None;
             let mut padding = vec![];
             let trace = &traces[&start];
@@ -334,7 +342,13 @@ impl Program {
                         );
                         marker = Some(step.source);
                     }
-                    Op::ResultBranch {
+                    Op::BorrowBranch {
+                        word,
+                        taken,
+                        other,
+                        on_borrow: on_equal,
+                    }
+                    | Op::ResultBranch {
                         word,
                         taken,
                         other,
@@ -350,7 +364,14 @@ impl Program {
                         body.push(Assign {
                             output,
                             source: step.source,
-                            expr: Op::IsZero(state[word.0 as usize]),
+                            expr: if matches!(step.raw, Op::BorrowBranch { .. }) {
+                                let Some(Op::Sub32(x, y)) = body.last().map(|a| a.expr) else {
+                                    bail!("missing subtraction")
+                                };
+                                Op::Borrow32(state[word.0 as usize], x, y)
+                            } else {
+                                Op::IsZero(state[word.0 as usize])
+                            },
                         });
                         let (yes, no) = if on_equal {
                             (taken, other)
@@ -425,6 +446,14 @@ impl Program {
                             })
                         });
                         ensure!(valid, "unknown register");
+                        let expr = if let Op::ScaleRemainder(q, k) = expr {
+                            let Some(Op::Quotient32(x, _, y)) = body.last().map(|a| a.expr) else {
+                                bail!("missing division")
+                            };
+                            Op::ScaledRemainder32(q, x, y, k)
+                        } else {
+                            expr
+                        };
                         let output = Binding {
                             id: bindings.len(),
                             slot,
@@ -628,10 +657,42 @@ impl Program {
                         "invalid arithmetic guard"
                     );
                 }
+                // These derived values may refer to the overwritten input of
+                // the producer, but only through its exact checked operands.
+                if let Op::Borrow32(d, x, y) | Op::ScaledRemainder32(d, x, y, _) = ins.expr {
+                    let prev = pos
+                        .checked_sub(1)
+                        .map(|i| &n.body[i])
+                        .context("missing paired operation")?;
+                    ensure!(
+                        d == Use::Def(prev.output.id)
+                            && prev.source.va.checked_add(u64::from(prev.source.len))
+                                == Some(ins.source.va),
+                        "nonadjacent paired operation"
+                    );
+                    match ins.expr {
+                        Op::Borrow32(..) => ensure!(
+                            prev.expr == Op::Sub32(x, y)
+                                && pos + 1 == n.body.len()
+                                && matches!(n.exit,Exit::If{condition,..} if condition==Use::Def(ins.output.id)),
+                            "invalid borrow predicate"
+                        ),
+                        Op::ScaledRemainder32(_, _, _, k) => ensure!(
+                            ins.output.slot == Slot(2)
+                                && matches!(k, 2 | 3 | 5 | 9)
+                                && matches!(prev.expr,Op::Quotient32(a,_,b) if a==x && b==y),
+                            "invalid remainder projection"
+                        ),
+                        _ => unreachable!(),
+                    }
+                }
                 let mut operands = vec![];
                 ins.expr.map(|v| operands.push(v));
                 for (i, v) in operands.into_iter().enumerate() {
                     let (slot, ty) = check(v, &dom, &definitions)?;
+                    if i > 0 && matches!(ins.expr, Op::Borrow32(..) | Op::ScaledRemainder32(..)) {
+                        continue;
+                    }
                     ensure!(
                         !remainder_unknown || slot != Slot(2),
                         "unmodeled division remainder"
@@ -651,11 +712,26 @@ impl Program {
                         "stale or non-word operand"
                     );
                 }
+                if matches!(ins.expr, Op::ScaledRemainder32(..)) {
+                    remainder_unknown = false;
+                }
                 remainder_unknown |= matches!(ins.expr, Op::Quotient32(..));
                 let raw = ins.expr.map(|v| match v {
                     Use::Input(r) => r,
                     Use::Def(id) => definitions[&id].1.slot,
                 });
+                if let Op::SelectBelow32(x, y, _, old) = ins.expr {
+                    let prev = pos
+                        .checked_sub(1)
+                        .map(|i| &n.body[i])
+                        .context("missing previous selection")?;
+                    ensure!(
+                        matches!(prev.expr,Op::Select32(Use::Def(c),_,_) if n.body[..pos-1].iter().any(|a|a.output.id==c && a.expr==Op::UnsignedLe32(x,y)))
+                            && prev.output.slot != ins.output.slot
+                            && state.get(ins.output.slot.0 as usize) == Some(&old),
+                        "invalid second comparison consumer"
+                    );
+                }
                 if let Op::InsertLow(dst, ..) = raw {
                     ensure!(dst == ins.output.slot, "invalid partial write");
                 }

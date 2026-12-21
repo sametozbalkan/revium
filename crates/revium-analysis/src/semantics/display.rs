@@ -61,7 +61,7 @@ pub(super) fn expression_with<T: Copy>(
             span.va
         ),
         Quotient32(lo, hi, d) => format!(
-            "div32_if_proven({}:{}, {})  /  edx remainder untracked",
+            "div32_if_proven({}:{}, {})  /  edx holds remainder",
             word(hi),
             word(lo),
             word(d)
@@ -77,6 +77,16 @@ pub(super) fn expression_with<T: Copy>(
         RotateRight32(x, n) => format!("rotate_right32({}, {})", word(x), word(n)),
         Product64(x, y) => format!("mul_wide32({}, {})", word(x), word(y)),
         Upper32(x) => format!("upper32({})", read(x)),
+        SignedLt32(x, y) => format!("(i32({}) < i32({}))", word(x), word(y)),
+        SignedLe32(x, y) => format!("(i32({}) <= i32({}))", word(x), word(y)),
+        UnsignedLtImmediate(x, y) => format!("({} < {y}u32)", word(x)),
+        SelectBelow32(a, b, x, y) => format!(
+            "select32({} < {}, {}, {})",
+            word(a),
+            word(b),
+            word(x),
+            word(y)
+        ),
         UnsignedLe32(x, y) => format!("({} <= {})", word(x), word(y)),
         UnsignedLt32(x, y) => format!("({} < {})", word(x), word(y)),
         Select32(c, x, y) => format!("select32({}, {}, {})", read(c), word(x), word(y)),
@@ -84,6 +94,24 @@ pub(super) fn expression_with<T: Copy>(
         Copy32(a) => word(a),
         Constant32(n) => format!("{n}u32"),
         Test32(a, b) => format!("({} & {}) == 0", word(a), word(b)),
+        BorrowBranch {
+            word,
+            on_borrow,
+            taken,
+            other,
+        } => format!(
+            "if {}borrow_from_sub({}) goto {taken:#x} else {other:#x}",
+            if on_borrow { "" } else { "!" },
+            read(word)
+        ),
+        ScaleRemainder(q, k) => format!("scaled_div_remainder({}, {k})", read(q)),
+        Borrow32(_, x, y) => format!("({} < {})", word(x), word(y)),
+        ScaledRemainder32(q, x, y, k) => format!(
+            "wrap_mul32(wrap_sub32({}, wrap_mul32({}, {})), {k}u32)",
+            word(x),
+            word(q),
+            word(y)
+        ),
         IsZero(a) => format!("{} == 0", word(a)),
         StackInput { offset, width } => {
             format!("{}(incoming_stack[rsp{offset:+}])", width.operation())
@@ -171,6 +199,9 @@ impl Step {
                 if matches!(
                     self.raw,
                     Op::UnsignedLe32(..)
+                        | Op::SignedLt32(..)
+                        | Op::SignedLe32(..)
+                        | Op::UnsignedLtImmediate(..)
                         | Op::UnsignedLt32(..)
                         | Op::Equal32(..)
                         | Op::EqualImmediate(..)
@@ -213,6 +244,9 @@ impl Step {
                     Op::Address64(_)
                         | Op::Product64(..)
                         | Op::UnsignedLe32(..)
+                        | Op::SignedLt32(..)
+                        | Op::SignedLe32(..)
+                        | Op::UnsignedLtImmediate(..)
                         | Op::UnsignedLt32(..)
                         | Op::Equal32(..)
                         | Op::EqualImmediate(..)

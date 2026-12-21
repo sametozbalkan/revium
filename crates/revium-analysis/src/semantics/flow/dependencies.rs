@@ -30,11 +30,17 @@ impl Program {
     pub fn dependencies(&self, va: u64) -> Vec<Span> {
         let mut nodes_by_start = Map::new();
         let mut assigns = Map::new();
+        let mut comparisons = Map::new();
         let mut phis = Map::new();
         for node in &self.nodes {
             nodes_by_start.insert(node.start, node);
             for assign in &node.body {
                 assigns.insert(assign.output.id, assign);
+            }
+            for pair in node.body.windows(2) {
+                if let (Op::Select32(c, ..), Op::SelectBelow32(..)) = (pair[0].expr, pair[1].expr) {
+                    comparisons.insert(pair[1].output.id, c);
+                }
             }
             for phi in &node.phis {
                 phis.insert(phi.output.id, phi);
@@ -65,6 +71,7 @@ impl Program {
                     spans.insert(span_key(assign.source));
                     visited.insert(assign.output.id);
                     operands(assign.expr, &mut pending);
+                    pending.extend(comparisons.get(&assign.output.id).copied());
                 }
             }
             if node.end.va == va {
@@ -101,6 +108,7 @@ impl Program {
                 // defining Store32 in a verified program, so a load
                 // follows its store instead of treating memory as opaque.
                 operands(assign.expr, &mut pending);
+                pending.extend(comparisons.get(&assign.output.id).copied());
             } else if let Some(phi) = phis.get(&id) {
                 for (pred, incoming) in &phi.incoming {
                     pending.push(*incoming);

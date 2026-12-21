@@ -155,7 +155,7 @@ impl View {
         if let Use::Def(id) = v
             && let Some(e) = self.inline.get(&id)
         {
-            sites.extend_from_slice(&e.sites);
+            sites.extend(e.sites.iter().copied().filter(|s| *s != site));
         }
         sites
     }
@@ -164,7 +164,7 @@ impl View {
             self.push(depth, m, "// entry marker");
         }
         let start = self.rows.len();
-        for a in &n.body {
+        for (pos, a) in n.body.iter().enumerate() {
             let id = a.output.id;
             if self.plan.absorbed.contains(&id) && !self.uses.contains_key(&id) {
                 continue;
@@ -172,6 +172,14 @@ impl View {
             let op = self.plan.exprs[&id];
             let text = expr::render(op, |v| self.word(v), |v| self.raw(v));
             let mut sites = self.plan.evidence[&id].clone();
+            if matches!(op, Op::Borrow32(..) | Op::ScaledRemainder32(..)) {
+                sites.push(n.body[pos - 1].source);
+            }
+            if matches!(op, Op::SelectBelow32(..))
+                && let Op::Select32(Use::Def(c), ..) = n.body[pos - 1].expr
+            {
+                sites.extend_from_slice(&self.plan.evidence[&c]);
+            }
             op.map(|v| {
                 if let Use::Def(i) = v
                     && let Some(e) = self.inline.get(&i)
@@ -212,7 +220,10 @@ impl View {
             // A read or store is always printed exactly once, even if unused.
             // Keep the selection and address visible as distinct evidence sites.
             if !effect
-                && !matches!(op, Op::Select32(..) | Op::Address64(..))
+                && !matches!(
+                    op,
+                    Op::Select32(..) | Op::SelectBelow32(..) | Op::Address64(..)
+                )
                 && self
                     .uses
                     .get(&id)
@@ -273,7 +284,7 @@ impl View {
             self.ret(&tail[0], 1);
             return;
         }
-        if self.early_returns(p) || self.guarded_loop(p).is_some() {
+        if self.early_returns(p) || self.guard_chain(p) || self.guarded_loop(p).is_some() {
             return;
         }
         if let Some(mut d) = p.diamond() {
@@ -316,16 +327,39 @@ impl View {
                     format!("uint32_t {} = {};", variable(b), self.word(init)),
                 );
             }
-            self.push(1, l.entry.end, "for (;;) {");
+            // Only move a pure, solitary comparison into a pre-test.
+            // A header with any other work must still run on the last visit.
+            let pretest = if let [test] = l.body.body.as_slice()
+                && l.after.is_some()
+                && l.body.marker.is_none()
+                && l.body.padding.is_empty()
+                && test.output.ty == Type::Bool
+                && l.condition == Use::Def(test.output.id)
+                && !matches!(test.expr, Op::Borrow32(..) | Op::IsZero(..))
+            {
+                let predicate = expr::render(test.expr, |v| self.word(v), |v| self.raw(v));
+                let neg = if l.exit_on_true { "!" } else { "" };
+                self.rows.push(SourceRow {
+                    depth: 1,
+                    origins: vec![l.body.end, test.source, l.entry.end],
+                    text: format!("while ({neg}{predicate}) {{"),
+                });
+                true
+            } else {
+                self.push(1, l.entry.end, "for (;;) {");
+                false
+            };
             if let Some(n) = l.before {
                 self.body(n, 2);
                 self.push(2, n.end, "// fall through");
             }
-            self.body(l.body, 2);
-            self.guard(l.body, 2, l.condition, !l.exit_on_true);
-            self.body(l.tail, 3);
-            self.ret(l.tail, 3);
-            self.push(2, l.body.end, "}");
+            if !pretest {
+                self.body(l.body, 2);
+                self.guard(l.body, 2, l.condition, !l.exit_on_true);
+                self.body(l.tail, 3);
+                self.ret(l.tail, 3);
+                self.push(2, l.body.end, "}");
+            }
             if let Some(n) = l.after {
                 self.body(n, 2);
             }
@@ -350,6 +384,10 @@ impl View {
                 }
             }
             self.push(1, back, "}");
+            if pretest {
+                self.body(l.tail, 1);
+                self.ret(l.tail, 1);
+            }
             return;
         }
         self.explicit(p);

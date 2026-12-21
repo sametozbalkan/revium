@@ -95,6 +95,8 @@ fn eval(op: Op<u32>) -> Option<u32> {
             a.wrapping_add(b.wrapping_mul(scale)).wrapping_add(offset)
         }
         Op::Test32(a, b) => u32::from(a & b == 0),
+        Op::Borrow32(_, x, y) => u32::from(x < y),
+        Op::ScaledRemainder32(q, x, y, k) => x.wrapping_sub(q.wrapping_mul(y)).wrapping_mul(k),
         Op::IsZero(a) => u32::from(a == 0),
         Op::SubImmediate(a, b) => a.wrapping_sub(b),
         Op::Multiply(a, b) => a.wrapping_mul(b),
@@ -122,7 +124,16 @@ fn eval(op: Op<u32>) -> Option<u32> {
                 y
             }
         }
-        Op::UnsignedLt32(x, y) => u32::from(x < y),
+        Op::SelectBelow32(a, b, x, y) => {
+            if a < b {
+                x
+            } else {
+                y
+            }
+        }
+        Op::SignedLe32(x, y) => u32::from((x as i32) <= (y as i32)),
+        Op::SignedLt32(x, y) => u32::from((x as i32) < (y as i32)),
+        Op::UnsignedLtImmediate(x, y) | Op::UnsignedLt32(x, y) => u32::from(x < y),
         Op::UnsignedLe32(x, y) => u32::from(x <= y),
         Op::AndImmediate(a, b) => a & b,
         Op::ShiftLeft(a, b) => a.wrapping_shl(u32::from(b)),
@@ -715,4 +726,6 @@ mod index412;
 mod integrity;
 mod leaves;
 mod maturity;
+mod paths413;
+mod values413;
 mod widths;

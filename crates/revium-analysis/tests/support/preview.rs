@@ -131,6 +131,22 @@ pub fn sum_loop(pe: bool) -> Vec<u8> {
     )
 }
 
+/// Signed minimum followed by two short-circuited guards and a shared return.
+pub fn range(pe: bool) -> Vec<u8> {
+    let (first, cmp, second, test, again) = if pe {
+        (0xc8, 0xd1, 0xc2, 0xd2, 0xc8)
+    } else {
+        (0xf8, 0xf7, 0xc6, 0xf6, 0xf8)
+    };
+    arithmetic(
+        pe,
+        &[
+            0x89, first, 0x39, cmp, 0x0f, 0x4f, second, 0x85, test, 0x74, 9, 0x39, again, 0x74, 5,
+            0x35, 0xff, 0, 0, 0, 0xc3,
+        ],
+    )
+}
+
 /// Read two words from the same proven sixteen-element array.
 pub fn palette(pe: bool) -> Vec<u8> {
     let (mut b, data, mask, base, index) = if pe {

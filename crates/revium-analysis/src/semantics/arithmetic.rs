@@ -20,11 +20,36 @@ pub(super) fn special(
     let src = ins.op1_register();
     let slot = |r: Register| Slot(r.number() as u8);
     match ins.code() {
+        Jb_rel8_64 | Jb_rel32_64 | Jae_rel8_64 | Jae_rel32_64
+            if matches!(trace.steps.last().map(|s| s.raw), Some(Sub32(..))) =>
+        {
+            Some((
+                None,
+                BorrowBranch {
+                    word: trace.steps.last()?.destination?,
+                    on_borrow: matches!(ins.code(), Jb_rel8_64 | Jb_rel32_64),
+                    taken: ins.near_branch_target(),
+                    other: ins.next_ip(),
+                },
+            ))
+        }
+        Lea_r32_m
+            if dst == Register::EDX
+                && ins.memory_base() == Register::RDX
+                && ins.memory_index() == Register::RDX
+                && ins.memory_displacement64() == 0
+                && matches!(trace.steps.last().map(|s| s.raw), Some(Quotient32(..))) =>
+        {
+            Some((
+                Some(Slot(2)),
+                ScaleRemainder(Slot(0), 1 + ins.memory_index_scale()),
+            ))
+        }
         Div_rm32
             if dst.is_gpr32() && !matches!(dst, Register::EDX | Register::EAX | Register::ESP) =>
         {
             // A candidate only. The joined graph must prove a nonzero divisor,
-            // zero high word and a dead remainder on every continuation.
+            // zero high word and no untracked reads of the remainder.
             let high = trace
                 .steps
                 .iter()
@@ -56,11 +81,32 @@ pub(super) fn special(
             matches!(producer.raw, Product64(..) | CopyWide(..))
                 .then_some((Some(slot(dst)), Upper32(slot(dst))))
         }
-        Cmovbe_r32_rm32 | Cmova_r32_rm32 | Cmovb_r32_rm32 | Cmovae_r32_rm32 | Jb_rel8_64
-        | Jb_rel32_64 | Jae_rel8_64 | Jae_rel32_64 | Jbe_rel8_64 | Jbe_rel32_64 | Ja_rel8_64
-        | Ja_rel32_64 => {
+        // A second unsigned selection may use the stricter ordering of
+        // the same inputs. Prove both inputs still have their original values.
+        Cmovb_r32_rm32 if dst.is_gpr32() && src.is_gpr32() && predicate.is_none() => {
+            let previous = trace.steps.last()?;
+            let Select32(Value::Definition(i), _, _) = previous.ssa else {
+                return None;
+            };
+            let UnsignedLe32(a, b) = trace.steps.get(i)?.raw else {
+                return None;
+            };
+            if previous.destination == Some(slot(dst))
+                || trace.steps[i + 1..]
+                    .iter()
+                    .any(|s| s.destination == Some(a) || s.destination == Some(b))
+            {
+                return None;
+            }
+            Some((Some(slot(dst)), SelectBelow32(a, b, slot(src), slot(dst))))
+        }
+        Cmovl_r32_rm32 | Cmovle_r32_rm32 | Cmovg_r32_rm32 | Cmovge_r32_rm32 | Jl_rel8_64
+        | Jl_rel32_64 | Jge_rel8_64 | Jge_rel32_64 | Jle_rel8_64 | Jle_rel32_64 | Jg_rel8_64
+        | Jg_rel32_64 | Cmovbe_r32_rm32 | Cmova_r32_rm32 | Cmovb_r32_rm32 | Cmovae_r32_rm32
+        | Jb_rel8_64 | Jb_rel32_64 | Jae_rel8_64 | Jae_rel32_64 | Jbe_rel8_64 | Jbe_rel32_64
+        | Ja_rel8_64 | Ja_rel32_64 => {
             // Materialize just the predicate that consumes the comparison.
-            // A second incompatible consumer has no live flags after Select32.
+            // All unrecognized flag uses remain opaque.
             let branch = ins.is_jcc_short_or_near();
             if !branch && !(dst.is_gpr32() && src.is_gpr32()) {
                 return None;
@@ -69,9 +115,21 @@ pub(super) fn special(
                 return None;
             };
             let cmp = trace.steps.get_mut(index)?;
-            let (Equal32(x, y), Equal32(a, b)) = (cmp.raw, cmp.ssa) else {
-                return None;
-            };
+            let signed = matches!(
+                ins.code(),
+                Cmovl_r32_rm32
+                    | Cmovle_r32_rm32
+                    | Cmovg_r32_rm32
+                    | Cmovge_r32_rm32
+                    | Jl_rel8_64
+                    | Jl_rel32_64
+                    | Jge_rel8_64
+                    | Jge_rel32_64
+                    | Jle_rel8_64
+                    | Jle_rel32_64
+                    | Jg_rel8_64
+                    | Jg_rel32_64
+            );
             let inclusive = matches!(
                 ins.code(),
                 Cmovbe_r32_rm32
@@ -80,6 +138,12 @@ pub(super) fn special(
                     | Jbe_rel32_64
                     | Ja_rel8_64
                     | Ja_rel32_64
+                    | Cmovle_r32_rm32
+                    | Cmovg_r32_rm32
+                    | Jle_rel8_64
+                    | Jle_rel32_64
+                    | Jg_rel8_64
+                    | Jg_rel32_64
             );
             let positive = matches!(
                 ins.code(),
@@ -89,11 +153,24 @@ pub(super) fn special(
                     | Jbe_rel32_64
                     | Jb_rel8_64
                     | Jb_rel32_64
+                    | Cmovl_r32_rm32
+                    | Cmovle_r32_rm32
+                    | Jl_rel8_64
+                    | Jl_rel32_64
+                    | Jle_rel8_64
+                    | Jle_rel32_64
             );
-            (cmp.raw, cmp.ssa) = if inclusive {
-                (UnsignedLe32(x, y), UnsignedLe32(a, b))
-            } else {
-                (UnsignedLt32(x, y), UnsignedLt32(a, b))
+            (cmp.raw, cmp.ssa) = match (cmp.raw, cmp.ssa) {
+                (Equal32(x, y), Equal32(a, b)) => match (signed, inclusive) {
+                    (true, true) => (SignedLe32(x, y), SignedLe32(a, b)),
+                    (true, false) => (SignedLt32(x, y), SignedLt32(a, b)),
+                    (false, true) => (UnsignedLe32(x, y), UnsignedLe32(a, b)),
+                    (false, false) => (UnsignedLt32(x, y), UnsignedLt32(a, b)),
+                },
+                (EqualImmediate(x, y), EqualImmediate(a, b)) if !signed && !inclusive => {
+                    (UnsignedLtImmediate(x, y), UnsignedLtImmediate(a, b))
+                }
+                _ => return None,
             };
             if branch {
                 Some((

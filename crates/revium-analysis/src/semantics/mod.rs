@@ -163,8 +163,14 @@ impl Report {
                         | Op::Upper32(..)
                         | Op::Select32(..)
                         | Op::UnsignedLe32(..)
+                        | Op::SelectBelow32(..)
+                        | Op::SignedLt32(..)
+                        | Op::SignedLe32(..)
+                        | Op::UnsignedLtImmediate(..)
                         | Op::UnsignedLt32(..)
                         | Op::TableByte { .. }
+                        | Op::BorrowBranch { .. }
+                        | Op::ScaleRemainder(..)
                         | Op::Quotient32(..)
                         | Op::AndImmediate(..)
                         | Op::RotateLeft32(..)
@@ -288,6 +294,8 @@ impl Image<'_> {
                 if matches!(raw, Op::Quotient32(..)) {
                     remainder_unknown = true;
                     words[2] = false;
+                } else if matches!(raw, Op::ScaleRemainder(..)) {
+                    remainder_unknown = false;
                 }
                 let (destination, raw) = if slots.accept(raw, destination, trace.steps.len()) {
                     (destination, raw)

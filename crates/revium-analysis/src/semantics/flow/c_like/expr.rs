@@ -51,6 +51,16 @@ pub(super) fn render(
         RotateRight32(x, n) => format!("rotate_right32({}, {})", word(x), word(n)),
         Product64(x, y) => format!("mul_wide32({}, {})", word(x), word(y)),
         Upper32(x) => format!("upper32({})", raw(x)),
+        SignedLt32(x, y) => format!("((int32_t){} < (int32_t){})", word(x), word(y)),
+        SignedLe32(x, y) => format!("((int32_t){} <= (int32_t){})", word(x), word(y)),
+        UnsignedLtImmediate(x, y) => format!("({} < {y}u)", word(x)),
+        SelectBelow32(a, b, x, y) => format!(
+            "select32(({} < {}), {}, {})",
+            word(a),
+            word(b),
+            word(x),
+            word(y)
+        ),
         UnsignedLe32(x, y) => format!("({} <= {})", word(x), word(y)),
         UnsignedLt32(x, y) => format!("({} < {})", word(x), word(y)),
         Select32(c, x, y) => format!("select32({}, {}, {})", raw(c), word(x), word(y)),
@@ -73,6 +83,7 @@ pub(super) fn render(
         ShiftRight(x, y) => format!("({} >> {y}u)", word(x)),
         Neg32(x) => format!("(0u - {})", word(x)),
         Not32(x) => format!("(~{})", word(x)),
+        ScaledAdd(x, y, k, 0) if x == y => format!("({} * {}u)", word(x), k + 1),
         ScaledAdd(x, y, k, d) => {
             let rhs = if k == 1 {
                 word(y)
@@ -91,6 +102,10 @@ pub(super) fn render(
         Test32(x, y) if x == y => format!("({} == 0u)", word(x)),
         Test32(x, y) => format!("(({} & {}) == 0u)", word(x), word(y)),
         MaskedZero(x, m) => format!("(({} & {m:#x}u) == 0u)", word(x)),
+        Borrow32(_, x, y) => format!("({} < {})", word(x), word(y)),
+        ScaledRemainder32(q, x, y, k) => {
+            format!("(({} - ({} * {})) * {k}u)", word(x), word(q), word(y))
+        }
         IsZero(x) => format!("({} == 0u)", word(x)),
         Address64(va) => format!("(uintptr_t){va:#x}ull"),
         ReadLe32 { span, .. } => format!("read_le32({:#x}ull)", span.va),
