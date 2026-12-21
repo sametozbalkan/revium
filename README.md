@@ -274,6 +274,7 @@ Add `--c-like` to `prepare` to share the simplified pseudocode. Review the new f
 | **R4.16 · Planned** | [Structure, array and function signature recovery](ROADMAP.md#r416--type-recovery) |
 | **R4.17 · Planned** | [Cross-function data flow and side effects](ROADMAP.md#r417--interprocedural-analysis) |
 | **R4.18 · Planned** | [Expression simplification and pseudocode readability](ROADMAP.md#r418--decompiler-optimization) |
+| **R4.18.1–R4.18.6 · Planned** | [Function discovery, symbols, large projects, graph navigation, isolation and automated checks](ROADMAP.md#foundation-work) |
 | **R4.19 · Planned** | [Validation on unseen programs and R5 readiness review](ROADMAP.md#r419--real-world-validation) |
 | **R5 · Planned** | Packaged preview and host acceptance |
 | **R5.5 · Planned** | [Competitive benchmarking](ROADMAP.md#r55--competitive-benchmarking) of verified MCP-only task success alongside analysis quality, desktop usability and resource use |

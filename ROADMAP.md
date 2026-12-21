@@ -2,13 +2,41 @@
 
 **Design baseline — 13 December 2026. Implementation authorized after R0.** This is a plan for one developer assisted by agents. The critical path is independent program comprehension on a single input. A version comparison, external analyzer or model must never be a prerequisite.
 
-**R1 status.** The user deferred macOS arm64 testing because no Mac is available. R0 and R1 are complete for the available development hosts. The original three-host target remains open for macOS. [R1 evidence and limits](docs/15-r1.md) record the distinction. The local [R2 implementation](docs/16-r2.md) exercises E2 and P04–P06 on two synthetic examples, with an additional GCC comparison before and after stripping private symbols. [R4.10](docs/26-r410.md) adds two independent whole-program builds. Interactive user evaluation remains open.
+## Where we are
+
+**Published through [R4.15](docs/31-r415.md). Next is [R4.16](#r416--type-recovery).** The workbench opens one file offline, traces instructions to bytes, saves projects and exposes reviewed data through MCP. On the [development inputs](evaluation/r415/results.json), 48/48 controlled compiler cases passed SSA checks and 12/64 program selections produced complete source-linked output. Those measures answer different questions.
+
+| Order | Work | Decision at the end |
+|---|---|---|
+| 1 · R4.16–R4.18 | Recover types, follow values across calls and simplify pseudocode | Can an analyst explain more complete functions and verify each step? |
+| 2 · [R4.18.1–R4.18.6](#foundation-work) | Improve discovery, references, storage, navigation, isolation and automated checks | Can larger projects stay responsive, reproducible and within resource limits? |
+| 3 · [R4.19](#r419--real-world-validation) | Evaluate unseen programs once before tuning | Which capabilities and hosts have enough evidence for a preview? |
+| 4 · [R5](#r5--package-the-validated-subset) and [R5.5](#r55--competitive-benchmarking) | Package the preview, then compare tools on matched tasks | Where does Revium help most, including tasks completed through MCP alone? |
+
+The six numbered tasks belong to one block of work between R4.18 and R4.19. They build on the original R0–R3 contracts. Keep one implementation task active at a time. Use [STATE.md](STATE.md) for the current handoff.
 
 ## Product milestones
 
 Each stage builds a usable capability and a falsifiable acceptance test. E0–E5 refer to the [evaluation protocol](docs/07-evaluation.md). P cases exercise the platform. C cases exercise the separate comparison module.
 
-| Stage | Effort | Deliverable | Exit evidence |
+| Stage | Status or estimate | Deliverable | Exit evidence |
+|---|---|---|---|
+| R4.16 · Type recovery | Planned | Infer structures, arrays, pointers and function signatures | Compare with withheld types and preserve analyst edits |
+| R4.17 · Interprocedural analysis | Planned | Propagate arguments, returns and side effects across functions | Validate summaries and stop propagation at unknown effects |
+| R4.18 · Decompiler optimization | Planned | Simplify expressions and reduce temporary variables | Check behavior, source links and readability before and after each pass |
+| R4.18.1–R4.18.6 · [Foundation work](#foundation-work) | Planned | Scale and verify the existing workbench | Test discovery, references, recovery, interaction, isolation and regressions |
+| R4.19 · Real-world validation | Planned | Evaluate previously unseen programs and review readiness for R5 | Publish separate regression and first-run results with documented gaps |
+| R5 · Independent public preview | 7–12 weeks | Integrated desktop, packaged builds, recovery, accessible navigation and published coverage | E5. P10 plus all earlier gates, clean-machine trial and reviewed release controls |
+| R5.5 · Competitive benchmarking | Planned after R5 | Compare the packaged preview with established tools on matched analyst tasks | Reproducible results by task, independently checked claims and a ranked list of gaps for R6 |
+| R6 · Broaden the engine | Re-estimate after R5.5 | More semantic coverage, AArch64, Mach-O, richer debug and type information, additional providers | One new axis at a time with its own declared coverage, owner, corpus and regressions |
+| R7 · Sustainable 1.0 | Evidence-driven | Durable projects, maintained SDK and mature analysis on explicitly supported combinations | Two release candidates, two upgrade rehearsals, a second release operator, recurring independent users and a maintained external integration |
+
+<details>
+<summary>Earlier milestones, original estimates and open acceptance checks (R0–R4.15)</summary>
+
+**R1 status.** The user deferred macOS arm64 testing because no Mac is available. R0 and R1 are complete for the available development hosts. The original three-host target remains open for macOS. [R1 evidence and limits](docs/15-r1.md) record the distinction. The local [R2 implementation](docs/16-r2.md) exercises E2 and P04–P06 on two synthetic examples, with an additional GCC comparison before and after stripping private symbols. [R4.10](docs/26-r410.md) adds two independent whole-program builds. Interactive user evaluation remains open.
+
+| Stage | Original estimate or status | Deliverable | Exit evidence |
 |---|---:|---|---|
 | R0 · Specify the platform | 2–4 weeks | Single-program task sheets, target matrix, corpus and evidence contracts | E0. Freeze expected results, unsupported cases and baseline methods. Record access gaps |
 | R1 · Load and navigate | 5–9 weeks | Rust workspace, offline CLI, ELF64 x86-64 mapping, names, strings, byte-backed listing, durable project | E1. P01–P03. Replay, interruption and recovery tests on declared hosts |
@@ -26,16 +54,10 @@ Each stage builds a usable capability and a falsifiable acceptance test. E0–E5
 | R4.13 · Decompiler quality | [Development checks complete](docs/29-r413.md) | Infer types and structure more branches and loops | Independently evaluate rendered paths and test source navigation |
 | R4.14 · Stack frames and ABI | [Development checks complete](docs/30-r414.md) | Track register saves, restores and frame lifetimes | Verify balanced paths and reject conflicting frame states on both x86-64 ABIs |
 | R4.15 · 64-bit semantics | [Development checks complete](docs/31-r415.md) | Track wide values, encoded addresses and memory accesses | Check boundary values, address provenance and ambiguous aliases |
-| R4.16 · Type recovery | Planned | Infer structures, arrays, pointers and function signatures | Compare with withheld types and preserve analyst edits |
-| R4.17 · Interprocedural analysis | Planned | Propagate arguments, returns and side effects across functions | Validate summaries and stop propagation at unknown effects |
-| R4.18 · Decompiler optimization | Planned | Simplify expressions and reduce temporary variables | Check behavior, source links and readability before and after each pass |
-| R4.19 · Real-world validation | Planned | Evaluate previously unseen programs and review readiness for R5 | Publish separate regression and first-run results with documented gaps |
-| R5 · Independent public preview | 7–12 weeks | Integrated desktop, packaged builds, recovery, accessible navigation and published coverage | E5. P10 plus all earlier gates, clean-machine trial and reviewed release controls |
-| R5.5 · Competitive benchmarking | Planned after R5 | Compare the packaged preview with established tools on matched analyst tasks | Reproducible results by task, independently checked claims and a ranked list of gaps for R6 |
-| R6 · Broaden the engine | Re-estimate after R5.5 | More semantic coverage, AArch64, Mach-O, richer debug and type information, additional providers | One new axis at a time with its own declared coverage, owner, corpus and regressions |
-| R7 · Sustainable 1.0 | Evidence-driven | Durable projects, maintained SDK and mature analysis on explicitly supported combinations | Two release candidates, two upgrade rehearsals, a second release operator, recurring independent users and a maintained external integration |
 
 **Original planning estimate.** The R0–R5 baseline before the R4.5–R4.19 additions totaled 38–67 focused developer-weeks, or roughly 48–84 with 25% contingency. Assume about 25 engineering hours per week plus reviews and maintenance. Track these engine checkpoints separately and re-estimate the remaining work before packaging. These estimates remain provisional. They exclude optional modules, external review queues, participant recruitment delays and hardware procurement. Re-estimate after each gate. Broad decompiler coverage is a multi-year undertaking.
+
+</details>
 
 ## First decisions and delivery order
 
@@ -184,9 +206,26 @@ Simplify expressions, eliminate redundant temporaries and improve branch and loo
 
 **Exit evidence.** Evaluate each pass independently against the same inputs before and after transformation. Check return values, memory effects, conditional execution and source navigation. Compare readability with blinded review tasks. Track temporary counts and rendering cost separately from reviewer judgments.
 
+### Foundation work
+
+Use the same permitted development inputs for before-and-after measurements. Keep the [original task definitions](docs/13-tasks.md) and [evaluation criteria](docs/07-evaluation.md) so each improvement can be tested against an earlier result.
+
+| Task | What changes for the user | Evidence required to close it |
+|---|---|---|
+| **R4.18.1 · Function discovery** (R2) | Page through a stable catalog beyond 512 candidates. Expand selected regions on demand within explicit budgets. | Check every page against independent starts on stripped Lua and minigzip. Report recall, extras, truncation and peak memory. Test missing metadata, duplicate starts and cancellation. |
+| **R4.18.2 · Symbols and references** (R2) | Follow imports, relocations and cross-references in both directions. Show where a name came from. Begin with scoped ELF/DWARF and PE/PDB examples. | Compare stripped and symbol-rich pairs against independently labeled edges. Reject mismatched debug files, preserve conflicting names and retain unresolved destinations. |
+| **R4.18.3 · Large files and projects** (R1) | Read large inputs in bounded ranges and reuse validated analysis after reopening. | Measure cold open, warm reopen and peak memory. Compare incremental and clean results. Change the input, recipe and schema independently. Interrupt writes and verify that committed edits survive. |
+| **R4.18.4 · Graph and desktop** (R2.5) | Index visible routes, keep navigation usable during background work and allow cancellation and resumption. | Compare visible edges with a full scan, including routes crossing the viewport. Measure frame time, navigation and cancellation under load. Preserve selection, history and unsaved edits. |
+| **R4.18.5 · Worker isolation** (R1) | Apply host restrictions and resource budgets to input processing. Exercise parsers continuously with malformed fixtures. | Verify denied file and network access, memory and time limits, child cleanup and recovery on each claimed host. Preserve minimized failing cases. Track untested hosts explicitly. |
+| **R4.18.6 · Automated regression checks** (R0) | Run repeatable checks for each change and retain a comparison across milestones. | Automate P01–P08 and the repeatable parts of P09. Show that a seeded wrong answer, lost source link, stale cache and budget overrun are detected. Keep human reviews and MCP-only agent trials separate. |
+
+**How to interpret the expected gains.** On 22 December 2026 a read-only check compared the [R4.15 catalog](evaluation/r415/results.json) with GNU `readelf -W --debug-dump=frames` on the same stripped images and the [reference starts](evaluation/r410/measure.py) from their debug twins. All 185 missing Lua starts appeared in the frame records. Recovering every one would move recall from 510/695 (73.4%) to 695/695 on this build. Minigzip already matched 142/142. Each image also contained two frame starts outside the reference set. Check precision and recall separately. A start alone establishes neither the function's full extent nor its behavior.
+
+Use the existing pilot targets for responsiveness, including p95 warm navigation within 75 ms and cancellation acknowledgement within 100 ms. Measure each baseline before forecasting a speedup. Report discovery, linked output, resource use and recovery separately.
+
 ### R4.19 — Real-world validation
 
-Freeze a new set of permitted programs, selection rules, reference answers and resource limits before the first run. Include ELF64 and PE32+ builds across compilers and optimization levels. Keep the R4.5–R4.18 development inputs and a separate unseen R5.5 comparison set out of this sample.
+Freeze a new set of permitted programs, selection rules, reference answers and resource limits before the first run. Include ELF64 and PE32+ builds across compilers and optimization levels. Keep the R4.5–R4.18.6 development inputs and a separate unseen R5.5 comparison set out of this sample.
 
 **Exit evidence.** Preserve the first run before tuning. Report function discovery precision and recall, verified behavior, linked output, partial and unscored cases, timeouts, latency and peak memory by input family. Exercise the same tasks through the CLI and desktop, including source navigation, annotation and reopening. Recheck provider and MCP projections. Publish the remaining blockers and recommend a supported R5 scope or further engine work.
 
