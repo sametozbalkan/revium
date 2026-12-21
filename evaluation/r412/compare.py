@@ -26,6 +26,8 @@ def sample(cli, image, inspect_memory):
                 "DirectCall",
                 "Field32",
                 "WriteField32",
+                "Field64",
+                "WriteField64",
                 "NarrowField",
                 "SignedField",
                 "Quotient32",
