@@ -32,6 +32,7 @@ struct View {
     plan: Plan,
     inputs: Map<u8, String>,
     pointers: Set<u8>,
+    wide: Set<u8>,
     bindings: Map<usize, Binding>,
     uses: Map<usize, Vec<Option<u64>>>,
     inline: Map<usize, Inline>,
@@ -86,6 +87,7 @@ impl View {
             plan,
             inputs,
             pointers,
+            wide: p.wide_inputs(),
             bindings,
             uses,
             inline: Map::new(),
@@ -104,7 +106,7 @@ impl View {
     fn word(&self, v: Use) -> String {
         let wide = match v {
             Use::Def(id) => matches!(self.bindings[&id].ty, Type::Address64 | Type::Wide64),
-            Use::Input(s) => self.pointers.contains(&s.0),
+            Use::Input(s) => self.pointers.contains(&s.0) || self.wide.contains(&s.0),
         };
         if wide {
             format!("(uint32_t){}", self.raw(v))
@@ -119,6 +121,8 @@ impl View {
             .map(|(slot, name)| {
                 let kind = if self.pointers.contains(slot) {
                     "uintptr_t"
+                } else if self.wide.contains(slot) {
+                    "uint64_t"
                 } else {
                     "uint32_t"
                 };
@@ -170,7 +174,20 @@ impl View {
                 continue;
             }
             let op = self.plan.exprs[&id];
-            let mut text = expr::render(op, |v| self.word(v), |v| self.raw(v));
+            let mut text = expr::render(
+                op,
+                |v| self.word(v),
+                |v| {
+                    let raw = self.raw(v);
+                    if (op.wide_effect() || op.wide_predicate())
+                        && matches!(v,Use::Def(id) if self.bindings[&id].ty==Type::Word32)
+                    {
+                        format!("(uint64_t)({raw})")
+                    } else {
+                        raw
+                    }
+                },
+            );
             if !n.frame.is_empty() && matches!(op, Op::Store32 { .. }) {
                 text = text.replacen("rsp", "entry_rsp", 1);
             }
@@ -199,7 +216,7 @@ impl View {
             }
             sites.sort_unstable_by_key(|s| s.va);
             sites.dedup();
-            if matches!(op, Op::WriteField32 { .. }) {
+            if matches!(op, Op::WriteField32 { .. } | Op::WriteField64 { .. }) {
                 self.rows.push(SourceRow {
                     depth,
                     origins: sites,
@@ -215,6 +232,7 @@ impl View {
                     | Op::Quotient32(..)
                     | Op::ReadLe32 { .. }
                     | Op::Field32 { .. }
+                    | Op::Field64 { .. }
                     | Op::NarrowField { .. }
                     | Op::Store32 { .. }
                     | Op::Reload { .. }
@@ -225,7 +243,7 @@ impl View {
             if !effect
                 && !matches!(
                     op,
-                    Op::Select32(..) | Op::SelectBelow32(..) | Op::Address64(..)
+                    Op::Select32(..) | Op::Select64(..) | Op::SelectBelow32(..) | Op::Address64(..)
                 )
                 && self
                     .uses

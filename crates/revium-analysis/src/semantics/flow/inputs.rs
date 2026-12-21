@@ -16,13 +16,14 @@ pub struct InputHint {
     pub register: &'static str,
     pub sites: Vec<Span>,
 }
-/// Observed symbolic loads. No external memory is read.
+/// Observed symbolic accesses. No external memory is read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FieldHint {
     pub register: &'static str,
     pub offset: u32,
     pub bits: u32,
     pub signed: bool,
+    pub write: bool,
     pub sites: Vec<Span>,
 }
 
@@ -60,6 +61,11 @@ impl Program {
             Quotient32(..) => "Unsigned 32-bit division",
             ScaledRemainder32(..) => "Unsigned 32-bit remainder",
             Address64(..) => "64-bit address",
+            SignedLt64(..) | SignedLe64(..) => "Signed 64-bit comparison",
+            UnsignedLt64(..) | UnsignedLe64(..) => "Unsigned 64-bit comparison",
+            Test64(..) | Equal64(..) => "64-bit zero or equality test",
+            Field64 { .. } | WriteField64 { .. } => "Little-endian 64-bit access",
+            op if op.wide_effect() => "64-bit integer",
             Product64(..) | CopyWide(..) => "64-bit product",
             TableWord { .. } | ReadLe32 { .. } => "Little-endian 32-bit word",
             _ => return None,
@@ -76,6 +82,7 @@ impl Program {
                         offset,
                         bits,
                         matches!(a.expr, Op::SignedField { .. }),
+                        matches!(a.expr, Op::WriteField64 { .. }),
                     ))
                     .or_insert_with(Vec::new)
                     .push(a.source);
@@ -83,26 +90,49 @@ impl Program {
         }
         groups
             .into_iter()
-            .map(|((register, offset, bits, signed), sites)| FieldHint {
-                register,
-                offset,
-                bits,
-                signed,
-                sites,
-            })
+            .map(
+                |((register, offset, bits, signed, write), sites)| FieldHint {
+                    register,
+                    offset,
+                    bits,
+                    signed,
+                    write,
+                    sites,
+                },
+            )
             .collect()
+    }
+
+    pub(super) fn wide_inputs(&self) -> Set<u8> {
+        let mut wide = Set::new();
+        for a in self.nodes.iter().flat_map(|n| &n.body) {
+            if a.expr.wide_effect() || a.expr.wide_predicate() {
+                a.expr.map(|v| {
+                    if let Use::Input(r) = v {
+                        wide.insert(r.0);
+                    }
+                });
+            }
+        }
+        wide
     }
 
     /// Summarize observed low words and possible pointers under the chosen ABI.
     pub fn signature_hint(&self, pe: bool) -> String {
         use super::Type;
         let fields = self.field_hints();
+        let wide = self.wide_inputs();
         let args = self
             .input_hints(pe)
             .into_iter()
             .map(|h| {
                 let ty = if fields.iter().any(|f| f.register == h.register) {
                     "ptr64?"
+                } else if wide
+                    .iter()
+                    .any(|r| super::display::slot(Slot(*r)) == h.register)
+                {
+                    "word64"
                 } else {
                     "word32"
                 };

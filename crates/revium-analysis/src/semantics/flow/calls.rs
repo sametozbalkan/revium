@@ -20,6 +20,9 @@ fn pure(raw: Op<Slot>, output: Option<Slot>) -> bool {
             Op::Store32 { .. }
                 | Op::Reload { .. }
                 | Op::StackInput { .. }
+                | Op::Field64 { .. }
+                | Op::WriteField64 { .. }
+                | Op::WriteField32 { .. }
                 | Op::Field32 { .. }
                 | Op::NarrowField { .. }
                 | Op::TableByte { .. }

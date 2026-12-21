@@ -5,13 +5,14 @@ mod frames;
 mod memory;
 pub use frames::{FrameAnalysis, FrameEvent, FrameOp};
 mod overview;
-pub use memory::MemoryAccess;
+pub use memory::{AddressParts, MemoryAccess, address_parts};
 pub use overview::{CallSite, RegisterUse, RegisterWrite, call_sites};
 mod display;
 mod flow;
 pub use flow::{Call, FieldHint, Flow, InputHint, Program, SourceRow};
 mod ir;
 mod stack;
+mod wide;
 use crate::{
     Image,
     structure::{Line, Structure},
@@ -149,36 +150,38 @@ impl Report {
         // pair of serialized traces and SSA cannot establish these proofs.
         if has_calls
             || self.traces.values().flat_map(|t| &t.steps).any(|s| {
-                matches!(
-                    s.raw,
-                    Op::Frame { .. }
-                        | Op::WriteField32 { .. }
-                        | Op::ZeroExtend(..)
-                        | Op::SignExtend(..)
-                        | Op::SignedField { .. }
-                        | Op::InsertLow(..)
-                        | Op::TableWord { .. }
-                        | Op::CopyWide(..)
-                        | Op::NarrowField { .. }
-                        | Op::RotateImmediate(..)
-                        | Op::ByteLogic32(..)
-                        | Op::Product64(..)
-                        | Op::Upper32(..)
-                        | Op::Select32(..)
-                        | Op::UnsignedLe32(..)
-                        | Op::SelectBelow32(..)
-                        | Op::SignedLt32(..)
-                        | Op::SignedLe32(..)
-                        | Op::UnsignedLtImmediate(..)
-                        | Op::UnsignedLt32(..)
-                        | Op::TableByte { .. }
-                        | Op::BorrowBranch { .. }
-                        | Op::ScaleRemainder(..)
-                        | Op::Quotient32(..)
-                        | Op::AndImmediate(..)
-                        | Op::RotateLeft32(..)
-                        | Op::RotateRight32(..)
-                )
+                s.raw.wide_effect()
+                    || s.raw.wide_predicate()
+                    || matches!(
+                        s.raw,
+                        Op::Frame { .. }
+                            | Op::WriteField32 { .. }
+                            | Op::ZeroExtend(..)
+                            | Op::SignExtend(..)
+                            | Op::SignedField { .. }
+                            | Op::InsertLow(..)
+                            | Op::TableWord { .. }
+                            | Op::CopyWide(..)
+                            | Op::NarrowField { .. }
+                            | Op::RotateImmediate(..)
+                            | Op::ByteLogic32(..)
+                            | Op::Product64(..)
+                            | Op::Upper32(..)
+                            | Op::Select32(..)
+                            | Op::UnsignedLe32(..)
+                            | Op::SelectBelow32(..)
+                            | Op::SignedLt32(..)
+                            | Op::SignedLe32(..)
+                            | Op::UnsignedLtImmediate(..)
+                            | Op::UnsignedLt32(..)
+                            | Op::TableByte { .. }
+                            | Op::BorrowBranch { .. }
+                            | Op::ScaleRemainder(..)
+                            | Op::Quotient32(..)
+                            | Op::AndImmediate(..)
+                            | Op::RotateLeft32(..)
+                            | Op::RotateRight32(..)
+                    )
             })
         {
             ensure!(
@@ -276,6 +279,7 @@ impl Image<'_> {
                 } else {
                     self.table_read(&ins, &trace)
                         .or_else(|| arithmetic::special(&ins, &mut trace, &words, last[16]))
+                        .or_else(|| wide::lift(&ins, &mut trace, last[16]))
                         .unwrap_or_else(|| {
                             self.lift(
                                 &ins,

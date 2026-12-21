@@ -255,6 +255,46 @@ pub fn record(pe: bool) -> Vec<u8> {
     )
 }
 
+/// Add both inputs and subtract one modulo 2^64, then select by signed order.
+pub fn tally(pe: bool) -> Vec<u8> {
+    let (first, second, select) = if pe {
+        (0xc8, 0xd0, 0xc2)
+    } else {
+        (0xf8, 0xf0, 0xc6)
+    };
+    arithmetic(
+        pe,
+        &[
+            0x48, 0x89, first, // mov rax, arg1
+            0x48, 0x01, second, // add rax, arg2
+            0x48, 0x83, 0xe8, 1, // sub rax, 1
+            0x48, 0x39, first, // cmp rax, arg1
+            0x48, 0x0f, 0x4c, select, // cmovl rax, arg2
+            0xc3,
+        ],
+    )
+}
+
+/// Read one 64-bit field, add the second argument, and write a disjoint field.
+pub fn ledger(pe: bool) -> Vec<u8> {
+    let (field, second) = if pe { (0x41, 0xd0) } else { (0x47, 0xf0) };
+    arithmetic(
+        pe,
+        &[
+            0x48, 0x8b, field, 8, // mov rax, [arg1 + 8]
+            0x48, 0x01, second, // add rax, arg2
+            0x48, 0x89, field, 16, // mov [arg1 + 16], rax
+            0xc3,
+        ],
+    )
+}
+
+/// One decoded indexed read whose runtime address is unresolved.
+pub fn stride(pe: bool) -> Vec<u8> {
+    let sib = if pe { 0xd1 } else { 0xf7 };
+    arithmetic(pe, &[0x48, 0x8b, 0x44, sib, 0x18, 0xc3])
+}
+
 /// Return the smaller unsigned input rotated by the low five bits of the second.
 pub fn blend(pe: bool) -> Vec<u8> {
     let (load, cmp, source, count) = if pe {

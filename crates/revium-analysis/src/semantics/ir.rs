@@ -70,6 +70,28 @@ pub enum Op<T> {
         offset: u32,
         width: Narrow,
     },
+    Move64(T),
+    Constant64(u64),
+    Add64(T, T),
+    Sub64(T, T),
+    AddImm64(T, u64),
+    SubImm64(T, u64),
+    Test64(T, T),
+    Equal64(T, T),
+    SignedLt64(T, T),
+    SignedLe64(T, T),
+    UnsignedLt64(T, T),
+    UnsignedLe64(T, T),
+    Select64(T, T, T),
+    Field64 {
+        base: T,
+        offset: u32,
+    },
+    WriteField64 {
+        base: T,
+        offset: u32,
+        source: T,
+    },
     CopyWide(T),
     TableWord {
         base: T,
@@ -202,6 +224,8 @@ impl<T: Copy> Op<T> {
                     self,
                     Self::StackInput { .. }
                         | Self::DirectCall(_)
+                        | Self::Field64 { .. }
+                        | Self::WriteField64 { .. }
                         | Self::Field32 { .. }
                         | Self::WriteField32 { .. }
                         | Self::NarrowField { .. }
@@ -211,8 +235,36 @@ impl<T: Copy> Op<T> {
                 ))
     }
 
+    pub fn wide_effect(self) -> bool {
+        matches!(
+            self,
+            Self::Move64(..)
+                | Self::Constant64(..)
+                | Self::Add64(..)
+                | Self::Sub64(..)
+                | Self::AddImm64(..)
+                | Self::SubImm64(..)
+                | Self::Select64(..)
+                | Self::Field64 { .. }
+                | Self::WriteField64 { .. }
+        )
+    }
+    pub fn wide_predicate(self) -> bool {
+        matches!(
+            self,
+            Self::Test64(..)
+                | Self::Equal64(..)
+                | Self::SignedLt64(..)
+                | Self::SignedLe64(..)
+                | Self::UnsignedLt64(..)
+                | Self::UnsignedLe64(..)
+        )
+    }
     pub fn field(self) -> Option<(T, u32, u32)> {
         match self {
+            Self::Field64 { base, offset } | Self::WriteField64 { base, offset, .. } => {
+                Some((base, offset, 64))
+            }
             Self::Field32 { base, offset } => Some((base, offset, 32)),
             Self::SignedField {
                 base,
@@ -240,6 +292,32 @@ impl<T: Copy> Op<T> {
                 base: read(base),
                 offset,
                 width,
+            },
+            Self::Move64(x) => Op::Move64(read(x)),
+            Self::Constant64(n) => Op::Constant64(n),
+            Self::Add64(x, y) => Op::Add64(read(x), read(y)),
+            Self::Sub64(x, y) => Op::Sub64(read(x), read(y)),
+            Self::AddImm64(x, n) => Op::AddImm64(read(x), n),
+            Self::SubImm64(x, n) => Op::SubImm64(read(x), n),
+            Self::Test64(x, y) => Op::Test64(read(x), read(y)),
+            Self::Equal64(x, y) => Op::Equal64(read(x), read(y)),
+            Self::SignedLt64(x, y) => Op::SignedLt64(read(x), read(y)),
+            Self::SignedLe64(x, y) => Op::SignedLe64(read(x), read(y)),
+            Self::UnsignedLt64(x, y) => Op::UnsignedLt64(read(x), read(y)),
+            Self::UnsignedLe64(x, y) => Op::UnsignedLe64(read(x), read(y)),
+            Self::Select64(c, x, y) => Op::Select64(read(c), read(x), read(y)),
+            Self::Field64 { base, offset } => Op::Field64 {
+                base: read(base),
+                offset,
+            },
+            Self::WriteField64 {
+                base,
+                offset,
+                source,
+            } => Op::WriteField64 {
+                base: read(base),
+                offset,
+                source: read(source),
             },
             Self::CopyWide(x) => Op::CopyWide(read(x)),
             Self::TableWord {
@@ -420,6 +498,11 @@ impl<T: Copy> Op<T> {
         matches!(
             self,
             Self::Frame { .. }
+                | Self::Add64(..)
+                | Self::Sub64(..)
+                | Self::AddImm64(..)
+                | Self::SubImm64(..)
+                | Self::Select64(..)
                 | Self::Or32(..)
                 | Self::And32(..)
                 | Self::Multiply32(..)
@@ -482,14 +565,20 @@ impl Trace {
                 || matches!(s.raw, Op::BorrowBranch{word,..} if i==0 || self.steps[i-1].destination!=Some(word) || !matches!(self.steps[i-1].raw,Op::Sub32(x,_) if x==word))
                 || matches!(s.raw, Op::ScaleRemainder(q,k) if q!=Slot(0) || !matches!(k,2|3|5|9) || s.destination!=Some(Slot(2)) || i==0 || !matches!(self.steps[i-1].raw,Op::Quotient32(..)))
                 || matches!(s.raw, Op::ShiftLeft(_, 32..) | Op::ShiftRight(_, 32..))
-                || s.raw.field().is_some_and(|(base, offset, _)| {
-                    offset > 4092 || matches!(base.0, 4 | 5 | 16..)
+                || s.raw.field().is_some_and(|(base, offset, bits)| {
+                    offset > 4096 - (bits / 8).max(4) || matches!(base.0, 4 | 5 | 16..)
                 })
                 || matches!(s.raw, Op::RotateImmediate(_, 32..))
                 || matches!(s.raw, Op::ResultBranch{word,..} if i==0 || self.steps[i-1].destination!=Some(word) || !matches!(self.steps[i-1].raw,Op::SubImmediate(..) | Op::AndImmediate(..)))
                 || matches!(
                     s.raw,
-                    Op::Equal32(..)
+                    Op::Test64(..)
+                        | Op::Equal64(..)
+                        | Op::SignedLt64(..)
+                        | Op::SignedLe64(..)
+                        | Op::UnsignedLt64(..)
+                        | Op::UnsignedLe64(..)
+                        | Op::Equal32(..)
                         | Op::UnsignedLe32(..)
                         | Op::SignedLt32(..)
                         | Op::SignedLe32(..)
@@ -503,7 +592,7 @@ impl Trace {
                 || matches!(s.raw, Op::InsertLow(dst,..) if s.destination!=Some(dst))
                 || matches!(s.raw, Op::TableByte{span,..} if span.len!=4)
                 || matches!(s.raw, Op::Quotient32(lo,hi,d) if lo!=Slot(0) || hi!=Slot(2) || matches!(d.0,0|2|4|16..) || s.destination!=Some(lo))
-                || matches!(s.raw, Op::Select32(c,a,b) if c!=ZF || last[16].is_none() || a.0>=16 || b.0>=16)
+                || matches!(s.raw, Op::Select32(c,a,b)|Op::Select64(c,a,b) if c!=ZF || last[16].is_none() || a.0>=16 || b.0>=16)
                 || matches!(s.raw, Op::Branch{zero,..} if zero!=ZF || last[16].is_none())
                 || (s.raw.ends_region()
                     || matches!(s.raw, Op::EntryMarker | Op::Padding | Op::Frame { .. }))

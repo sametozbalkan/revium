@@ -116,7 +116,13 @@ fn intersection(parents: &Set<u64>, nodes: &[Node], index: &Map<u64, usize>) -> 
 
 fn infer(expr: Op<Use>) -> Result<Type> {
     match expr {
-        Op::Equal32(..)
+        Op::Test64(..)
+        | Op::Equal64(..)
+        | Op::SignedLt64(..)
+        | Op::SignedLe64(..)
+        | Op::UnsignedLt64(..)
+        | Op::UnsignedLe64(..)
+        | Op::Equal32(..)
         | Op::SignedLt32(..)
         | Op::SignedLe32(..)
         | Op::UnsignedLtImmediate(..)
@@ -128,7 +134,17 @@ fn infer(expr: Op<Use>) -> Result<Type> {
         | Op::Borrow32(..)
         | Op::IsZero(..) => Ok(Type::Bool),
         Op::ScaledAdd(_, _, 1 | 2 | 4 | 8, _) => Ok(Type::Word32),
-        Op::CopyWide(..) | Op::Product64(..) => Ok(Type::Wide64),
+        Op::Move64(..)
+        | Op::Constant64(..)
+        | Op::Add64(..)
+        | Op::Sub64(..)
+        | Op::AddImm64(..)
+        | Op::SubImm64(..)
+        | Op::Select64(..)
+        | Op::Field64 { .. }
+        | Op::WriteField64 { .. }
+        | Op::CopyWide(..)
+        | Op::Product64(..) => Ok(Type::Wide64),
         Op::Address64(_) => Ok(Type::Address64),
         Op::ReadLe32 { .. }
         | Op::TableWord { .. }
@@ -450,7 +466,7 @@ impl Program {
                         );
                         let mut valid = true;
                         let expr = raw.map(|s| {
-                            if s == ZF && matches!(raw, Op::Select32(..)) {
+                            if s == ZF && matches!(raw, Op::Select32(..) | Op::Select64(..)) {
                                 return flag.unwrap_or_else(|| {
                                     valid = false;
                                     Use::Input(s)
@@ -714,7 +730,7 @@ impl Program {
                         !remainder_unknown || slot != Slot(2),
                         "unmodeled division remainder"
                     );
-                    if i == 0 && matches!(ins.expr, Op::Select32(..)) {
+                    if i == 0 && matches!(ins.expr, Op::Select32(..) | Op::Select64(..)) {
                         ensure!(
                             ty == Type::Bool && slot == ZF && zf == Some(v),
                             "stale select condition"

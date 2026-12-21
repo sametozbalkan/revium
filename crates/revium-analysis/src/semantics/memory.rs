@@ -16,6 +16,48 @@ pub struct MemoryAccess {
     pub verified: bool,
 }
 
+/// Encoded address components. No mapping or runtime pointer is assumed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AddressParts {
+    pub base: Option<String>,
+    pub index: Option<String>,
+    pub scale: u32,
+    pub displacement: i64,
+    pub segment: Option<String>,
+    pub bits: u32,
+}
+
+pub fn address_parts(line: &Line) -> Option<AddressParts> {
+    let i = Decoder::with_ip(64, &line.bytes, line.va, DecoderOptions::NONE).decode();
+    if i.is_invalid()
+        || i.len() != line.bytes.len()
+        || !i.op_kinds().any(|k| k == iced_x86::OpKind::Memory)
+    {
+        return None;
+    }
+    let bits = i.memory_size().size() as u32 * 8;
+    if bits == 0 {
+        return None;
+    }
+    let name = |r: Register| (r != Register::None).then(|| format!("{r:?}").to_ascii_lowercase());
+    // iced resolves RIP-relative targets. Recover the signed encoded delta.
+    let displacement = if i.is_ip_rel_memory_operand() {
+        i.ip_rel_memory_address().wrapping_sub(i.next_ip()) as i32 as i64
+    } else if i.memory_base().is_gpr32() || i.memory_index().is_gpr32() {
+        i.memory_displacement64() as i32 as i64
+    } else {
+        i.memory_displacement64() as i64
+    };
+    Some(AddressParts {
+        base: name(i.memory_base()),
+        index: name(i.memory_index()),
+        scale: i.memory_index_scale(),
+        displacement,
+        segment: name(i.segment_prefix()),
+        bits,
+    })
+}
+
 impl Report {
     pub fn memory_accesses(&self) -> Vec<MemoryAccess> {
         let mut rows = BTreeMap::new();
@@ -31,6 +73,13 @@ impl Report {
         };
         for step in self.traces.values().flat_map(|t| &t.steps) {
             let op = step.raw;
+            // Without closed flow even the base may have been reassigned.
+            // Keep the decoded operand below, without a symbolic field claim.
+            if matches!(op, Op::Field64 { .. } | Op::WriteField64 { .. })
+                && !matches!(self.flow, Flow::Ready(_))
+            {
+                continue;
+            }
             let site = step.source.va;
             let mut data = None;
             let mut signed = false;
@@ -60,6 +109,25 @@ impl Report {
                         format!("Little-endian word at file offset {:#x}", span.file),
                     )
                 }
+                Op::WriteField64 {
+                    base,
+                    offset,
+                    source,
+                } => {
+                    action = "Write";
+                    (
+                        "Field",
+                        64,
+                        format!("{} + {offset:#x}", display::slot(base)),
+                        format!("Symbolic 64-bit store from {}", display::slot(source)),
+                    )
+                }
+                Op::Field64 { base, offset } => (
+                    "Field",
+                    64,
+                    format!("{} + {offset:#x}", display::slot(base)),
+                    "Symbolic 64-bit load · extent unknown".into(),
+                ),
                 Op::WriteField32 {
                     base,
                     offset,
@@ -148,8 +216,7 @@ impl Report {
                     | Mnemonic::Movsx
                     | Mnemonic::Movzx
                     | Mnemonic::Movsxd
-            ) || ins.has_segment_prefix()
-                || ins.has_lock_prefix()
+            ) || ins.has_lock_prefix()
                 || ins.has_rep_prefix()
                 || ins.has_repne_prefix()
             {

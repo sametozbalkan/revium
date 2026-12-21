@@ -34,6 +34,29 @@ pub(super) fn expression_with<T: Copy>(
                 value
             }
         }
+        Constant64(n) => format!("{n}ull"),
+        Move64(x) => read(x),
+        Add64(x, y) => format!("({} + {})", read(x), read(y)),
+        Sub64(x, y) => format!("({} - {})", read(x), read(y)),
+        AddImm64(x, n) => format!("({} + {n}ull)", read(x)),
+        SubImm64(x, n) => format!("({} - {n}ull)", read(x)),
+        Equal64(x, y) => format!("({} == {})", read(x), read(y)),
+        SignedLt64(x, y) => format!("((int64_t){} < (int64_t){})", read(x), read(y)),
+        SignedLe64(x, y) => format!("((int64_t){} <= (int64_t){})", read(x), read(y)),
+        UnsignedLt64(x, y) => format!("({} < {})", read(x), read(y)),
+        UnsignedLe64(x, y) => format!("({} <= {})", read(x), read(y)),
+        Test64(x, y) => format!("(({} & {}) == 0ull)", read(x), read(y)),
+        Select64(c, x, y) => format!("select64({}, {}, {})", read(c), read(x), read(y)),
+        Field64 { base, offset } => format!("read_le64({} + {offset:#x}u)", read(base)),
+        WriteField64 {
+            base,
+            offset,
+            source,
+        } => format!(
+            "store_le64({} + {offset:#x}u, {})",
+            read(base),
+            read(source)
+        ),
         CopyWide(x) => read(x),
         InsertLow(x, y, w) => format!(
             "(({} & {:#x}) | ({} & {:#x}))",
@@ -197,23 +220,27 @@ impl Step {
         match self.definition {
             Some(id) => format!(
                 "v{id}: {} = {rhs}",
-                if matches!(
-                    self.raw,
-                    Op::UnsignedLe32(..)
-                        | Op::SignedLt32(..)
-                        | Op::SignedLe32(..)
-                        | Op::UnsignedLtImmediate(..)
-                        | Op::UnsignedLt32(..)
-                        | Op::Equal32(..)
-                        | Op::EqualImmediate(..)
-                        | Op::MaskedZero(..)
-                        | Op::Test32(..)
-                ) {
+                if self.raw.wide_predicate()
+                    || matches!(
+                        self.raw,
+                        Op::UnsignedLe32(..)
+                            | Op::SignedLt32(..)
+                            | Op::SignedLe32(..)
+                            | Op::UnsignedLtImmediate(..)
+                            | Op::UnsignedLt32(..)
+                            | Op::Equal32(..)
+                            | Op::EqualImmediate(..)
+                            | Op::MaskedZero(..)
+                            | Op::Test32(..)
+                    )
+                {
                     "bool"
-                } else if matches!(
-                    self.raw,
-                    Op::Address64(_) | Op::Product64(..) | Op::CopyWide(..)
-                ) {
+                } else if self.raw.wide_effect()
+                    || matches!(
+                        self.raw,
+                        Op::Address64(_) | Op::Product64(..) | Op::CopyWide(..)
+                    )
+                {
                     "u64"
                 } else {
                     "u32"
@@ -238,22 +265,32 @@ impl Step {
             Some(r) if matches!(self.raw, Op::ByteLogic32(..) | Op::InsertLow(..)) => {
                 format!("low32({}) = {rhs}  /  upper bits unchanged", slot(r))
             }
-            Some(_) if matches!(self.raw, Op::Store32 { .. } | Op::WriteField32 { .. }) => rhs,
-            Some(r)
+            Some(_)
                 if matches!(
                     self.raw,
-                    Op::Address64(_)
-                        | Op::Product64(..)
-                        | Op::UnsignedLe32(..)
-                        | Op::SignedLt32(..)
-                        | Op::SignedLe32(..)
-                        | Op::UnsignedLtImmediate(..)
-                        | Op::UnsignedLt32(..)
-                        | Op::Equal32(..)
-                        | Op::EqualImmediate(..)
-                        | Op::MaskedZero(..)
-                        | Op::Test32(..)
+                    Op::Store32 { .. } | Op::WriteField32 { .. } | Op::WriteField64 { .. }
                 ) =>
+            {
+                rhs
+            }
+            Some(r)
+                if self.raw.wide_effect()
+                    || self.raw.wide_predicate()
+                    || matches!(
+                        self.raw,
+                        Op::Address64(_)
+                            | Op::CopyWide(..)
+                            | Op::Product64(..)
+                            | Op::UnsignedLe32(..)
+                            | Op::SignedLt32(..)
+                            | Op::SignedLe32(..)
+                            | Op::UnsignedLtImmediate(..)
+                            | Op::UnsignedLt32(..)
+                            | Op::Equal32(..)
+                            | Op::EqualImmediate(..)
+                            | Op::MaskedZero(..)
+                            | Op::Test32(..)
+                    ) =>
             {
                 format!("{} = {rhs}", slot(r))
             }

@@ -19,6 +19,26 @@ pub(super) fn render(
                 value
             }
         }
+        Constant64(n) => format!("{n}ull"),
+        Move64(x) => raw(x),
+        Add64(x, y) => format!("({} + {})", raw(x), raw(y)),
+        Sub64(x, y) => format!("({} - {})", raw(x), raw(y)),
+        AddImm64(x, n) => format!("({} + {n}ull)", raw(x)),
+        SubImm64(x, n) => format!("({} - {n}ull)", raw(x)),
+        Equal64(x, y) => format!("({} == {})", raw(x), raw(y)),
+        SignedLt64(x, y) => format!("((int64_t){} < (int64_t){})", raw(x), raw(y)),
+        SignedLe64(x, y) => format!("((int64_t){} <= (int64_t){})", raw(x), raw(y)),
+        UnsignedLt64(x, y) => format!("({} < {})", raw(x), raw(y)),
+        UnsignedLe64(x, y) => format!("({} <= {})", raw(x), raw(y)),
+        Test64(x, y) if x == y => format!("({} == 0ull)", raw(x)),
+        Test64(x, y) => format!("(({} & {}) == 0ull)", raw(x), raw(y)),
+        Select64(c, x, y) => format!("select64({}, {}, {})", raw(c), raw(x), raw(y)),
+        Field64 { base, offset } => format!("read_le64({} + {offset:#x}u)", raw(base)),
+        WriteField64 {
+            base,
+            offset,
+            source,
+        } => format!("store_le64({} + {offset:#x}u, {})", raw(base), raw(source)),
         CopyWide(x) => raw(x),
         InsertLow(x, y, w) => format!(
             "(({} & {:#x}u) | ({} & {:#x}u))",

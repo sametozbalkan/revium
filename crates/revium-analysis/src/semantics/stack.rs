@@ -79,6 +79,17 @@ impl Slots {
             self.moved = true;
             self.entries.clear();
         }
+        if let Op::WriteField64 {
+            base,
+            offset,
+            source,
+        } = op
+        {
+            return dest == Some(FIELD_WRITE)
+                && matches!(base.0,0..=3|6..=15)
+                && source.0 < 16
+                && offset <= 4088;
+        }
         if let Op::WriteField32 {
             base,
             offset,
@@ -95,8 +106,11 @@ impl Slots {
         }
         let mut valid = true;
         op.map(|s| {
-            valid &=
-                s.0 < 16 || matches!(op, Op::Branch { .. } | Op::Reload { .. } | Op::Select32(..));
+            valid &= s.0 < 16
+                || matches!(
+                    op,
+                    Op::Branch { .. } | Op::Reload { .. } | Op::Select32(..) | Op::Select64(..)
+                );
             s
         });
         if !valid {

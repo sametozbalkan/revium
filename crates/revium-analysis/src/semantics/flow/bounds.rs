@@ -10,7 +10,48 @@ impl Program {
                         .iter()
                         .find(|item| Use::Def(item.output.id) == v)
                 };
+                if a.expr.wide_effect() || a.expr.wide_predicate() {
+                    // Only a full word write clears the upper half. Do not
+                    // widen a partial write or a join with ambiguous ancestry.
+                    let mut complete = true;
+                    a.expr.map(|v| {
+                        if let Use::Def(id) = v {
+                            let writer = self
+                                .nodes
+                                .iter()
+                                .flat_map(|b| &b.body)
+                                .find(|op| op.output.id == id);
+                            complete &= writer.is_some_and(|op| {
+                                !matches!(op.expr, Op::ByteLogic32(..) | Op::InsertLow(..))
+                            });
+                        }
+                    });
+                    ensure!(complete, "unknown upper bits in wide operand");
+                }
                 match a.expr {
+                    Op::WriteField64 {
+                        base,
+                        offset,
+                        source,
+                    } => {
+                        ensure!(
+                            self.nodes.len() == 1
+                                && pos + 1 == n.body.len()
+                                && matches!(n.exit, Exit::Return(_))
+                                && matches!(base, Use::Input(_))
+                                && offset <= 4088
+                                && matches!(source, Use::Def(_))
+                                && n.body[..pos].iter().all(|prior| {
+                                    if let Some((p, o, width)) = prior.expr.field() {
+                                        p == base && (o + width / 8 <= offset || offset + 8 <= o)
+                                    } else {
+                                        !matches!(prior.expr, Op::WriteField32 { .. })
+                                    }
+                                }),
+                            "unproven wide field store"
+                        );
+                    }
+                    Op::Field64 { offset, .. } => ensure!(offset <= 4088, "invalid qword extent"),
                     Op::Product64(x, y) => {
                         for v in [x, y] {
                             let input =
