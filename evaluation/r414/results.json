@@ -1,0 +1,2263 @@
+{
+  "r413": {
+    "cli": "727622f063f9f910b6cee3aa3ca577e5af3dcf68a45af15db383f0d076eb125b",
+    "compiler": {
+      "r48": {
+        "ssa": {
+          "correct": 24,
+          "incorrect": 0,
+          "unsupported": 0,
+          "unscored": 0
+        },
+        "printed": {
+          "correct": 20,
+          "incorrect": 0,
+          "unsupported": 0,
+          "unscored": 4
+        },
+        "vectors": 361,
+        "checker": "5af6fcb3b2fc81026edd996f7df19dfa7353cefb6159baf641f20893ce22516f",
+        "runner": {
+          "run.py": "345b81900c09268bd6ea7253e968225aed2230955f844f046c89938c6d5a9094",
+          "interpret.py": "1ab661d5c266167f1325e330c0ff631758925f972eb1a15af2e00110eca5385a"
+        },
+        "sources": {
+          "parcel.c": "72191b3728b8a88d927aaeba9238ce894f6b14e4d0997d5581ffc74bb21392fc",
+          "meter.cpp": "06504548236357f4327c21362c9dd090aea51d43f4427425c2c59c536050e0dc",
+          "grid.rs": "df8a642adea36ce989c64755ebdb7a0ba72339ee2b4702155d7ebdd9aa148c54",
+          "oracle.py": "7158396863ad950ac41db43032da505a3a8c99cd9c04e134c674eb6727f12738",
+          "README.md": "8ae1422d0d2325de0f4ea1395240e0bab6bc56835094f8492411de45c04e1ca7",
+          "run.py": "abaa2c3c6826a8f57b72ecb87fb8df5c2993839ed4be3ce8fc084810a5e1c0ff"
+        },
+        "focused": {
+          "rust_grid_choice-O1": {
+            "optimization": 1,
+            "symbol": "rust_grid_choice",
+            "address": 5120,
+            "status": "correct",
+            "vectors": 361,
+            "reads": 1
+          },
+          "rust_grid_choice-O2": {
+            "optimization": 2,
+            "symbol": "rust_grid_choice",
+            "address": 5120,
+            "status": "correct",
+            "vectors": 361,
+            "reads": 1
+          },
+          "c_parcel_per_unit-O1": {
+            "sites": 9,
+            "duplicate_rows": 0,
+            "labels": 0,
+            "jumps": 0,
+            "merges": 0,
+            "vectors": 361,
+            "status": "correct"
+          },
+          "c_parcel_per_unit-O2": {
+            "sites": 9,
+            "duplicate_rows": 0,
+            "labels": 0,
+            "jumps": 0,
+            "merges": 0,
+            "vectors": 361,
+            "status": "correct"
+          }
+        },
+        "combined": {
+          "c_parcel_fee-O1": "correct",
+          "c_parcel_band-O1": "correct",
+          "c_parcel_repeated_fee-O1": "correct",
+          "c_parcel_per_unit-O1": "correct",
+          "c_parcel_fee-O2": "correct",
+          "c_parcel_band-O2": "correct",
+          "c_parcel_repeated_fee-O2": "correct",
+          "c_parcel_per_unit-O2": "correct",
+          "cpp_meter_delta-O1": "correct",
+          "cpp_meter_scale-O1": "correct",
+          "cpp_meter_cap-O1": "correct",
+          "cpp_meter_roll-O1": "correct",
+          "cpp_meter_delta-O2": "correct",
+          "cpp_meter_scale-O2": "correct",
+          "cpp_meter_cap-O2": "correct",
+          "cpp_meter_roll-O2": "correct",
+          "rust_grid_axis-O1": "correct",
+          "rust_grid_mix-O1": "correct",
+          "rust_grid_choice-O1": "correct",
+          "rust_grid_product_tile-O1": "correct",
+          "rust_grid_axis-O2": "correct",
+          "rust_grid_mix-O2": "correct",
+          "rust_grid_choice-O2": "correct",
+          "rust_grid_product_tile-O2": "correct"
+        }
+      },
+      "r49": {
+        "ssa": {
+          "correct": 24,
+          "incorrect": 0,
+          "unsupported": 0,
+          "unscored": 0
+        },
+        "printed": {
+          "correct": 16,
+          "incorrect": 0,
+          "unsupported": 0,
+          "unscored": 8
+        },
+        "vectors": 900,
+        "checker": "5af6fcb3b2fc81026edd996f7df19dfa7353cefb6159baf641f20893ce22516f",
+        "runner": {
+          "run.py": "345b81900c09268bd6ea7253e968225aed2230955f844f046c89938c6d5a9094",
+          "interpret.py": "1ab661d5c266167f1325e330c0ff631758925f972eb1a15af2e00110eca5385a"
+        },
+        "sources": {
+          "garden.c": "752d5fa9839e6b92007379e7f8eac932294bdbc24ec28144917da7f743d46b6d",
+          "studio.cpp": "4aeec89abe4ab667a066b8ee4031da26957c9e1dcac1f4ac111f917addc8c517",
+          "orbit.rs": "759c24a36c4bd1bf5b1e508e2f9e53c8e1360313b0c9230766417d729bf16d8e",
+          "oracle.py": "8a2eb3a20d106dec274b5be2672058902427165c55ed7979015ca34c5713e967",
+          "vectors.py": "ec6e357054ef83d3b3b0fe6bd3b8e89520c8f4e04279477675306f7d541cbedc"
+        },
+        "focused": {
+          "studio_palette-O1": {
+            "optimization": 1,
+            "symbol": "studio_palette",
+            "address": 4188,
+            "status": "correct",
+            "vectors": 900,
+            "reads": 2
+          },
+          "studio_palette-O2": {
+            "optimization": 2,
+            "symbol": "studio_palette",
+            "address": 4208,
+            "status": "correct",
+            "vectors": 900,
+            "reads": 2
+          },
+          "garden_yield-O1": {
+            "sites": 12,
+            "duplicate_rows": 0,
+            "labels": 0,
+            "jumps": 0,
+            "merges": 0,
+            "vectors": 900,
+            "status": "correct"
+          },
+          "garden_yield-O2": {
+            "sites": 12,
+            "duplicate_rows": 0,
+            "labels": 0,
+            "jumps": 0,
+            "merges": 0,
+            "vectors": 900,
+            "status": "correct"
+          },
+          "orbit_apogee-O1": {
+            "sites": 18,
+            "duplicate_rows": 0,
+            "labels": 0,
+            "jumps": 0,
+            "merges": 0,
+            "vectors": 900,
+            "status": "correct"
+          },
+          "orbit_phase-O1": {
+            "sites": 67,
+            "duplicate_rows": 0,
+            "labels": 0,
+            "jumps": 0,
+            "merges": 0,
+            "vectors": 900,
+            "status": "correct"
+          },
+          "orbit_apogee-O2": {
+            "sites": 18,
+            "duplicate_rows": 0,
+            "labels": 0,
+            "jumps": 0,
+            "merges": 0,
+            "vectors": 900,
+            "status": "correct"
+          },
+          "orbit_phase-O2": {
+            "sites": 67,
+            "duplicate_rows": 0,
+            "labels": 0,
+            "jumps": 0,
+            "merges": 0,
+            "vectors": 900,
+            "status": "correct"
+          }
+        },
+        "combined": {
+          "garden_beds-O1": "correct",
+          "garden_prune-O1": "correct",
+          "garden_yield-O1": "correct",
+          "garden_trellis-O1": "correct",
+          "garden_beds-O2": "correct",
+          "garden_prune-O2": "correct",
+          "garden_yield-O2": "correct",
+          "garden_trellis-O2": "correct",
+          "studio_gain-O1": "correct",
+          "studio_clamp-O1": "correct",
+          "studio_scale-O1": "correct",
+          "studio_palette-O1": "correct",
+          "studio_gain-O2": "correct",
+          "studio_clamp-O2": "correct",
+          "studio_scale-O2": "correct",
+          "studio_palette-O2": "correct",
+          "orbit_drift-O1": "correct",
+          "orbit_apogee-O1": "correct",
+          "orbit_phase-O1": "correct",
+          "orbit_impulse-O1": "correct",
+          "orbit_drift-O2": "correct",
+          "orbit_apogee-O2": "correct",
+          "orbit_phase-O2": "correct",
+          "orbit_impulse-O2": "correct"
+        }
+      }
+    },
+    "lua": {
+      "image": "890b4bdd0f2b5606b63a38cf25b518fc0786a0f8fea9b7f243c83361de195851",
+      "catalog": [
+        [
+          8.729,
+          6232
+        ],
+        [
+          8.709,
+          6356
+        ],
+        [
+          8.694,
+          6268
+        ]
+      ],
+      "error": null,
+      "found": 512,
+      "truncated": true,
+      "reference": 695,
+      "matches": 510,
+      "misses": 185,
+      "spurious": [],
+      "unknown": 2,
+      "selection": [
+        [
+          8.742,
+          6528
+        ],
+        [
+          7.754,
+          6512
+        ],
+        [
+          8.463,
+          6516
+        ]
+      ],
+      "linked": 7,
+      "decoded": 2000,
+      "modeled": 219,
+      "rows": [
+        {
+          "start": "0x402a00",
+          "name": "luaD_throw.cold",
+          "linked": false,
+          "modeled": 1,
+          "decoded": 5,
+          "local_count": 3,
+          "local_modeled": 0,
+          "first": "mov rax,[0]"
+        },
+        {
+          "start": "0x402b70",
+          "name": "_dl_relocate_static_pie",
+          "linked": true,
+          "modeled": 2,
+          "decoded": 2,
+          "local_count": 2,
+          "local_modeled": 2,
+          "first": null
+        },
+        {
+          "start": "0x405520",
+          "name": "lua_status",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x405ba0",
+          "name": "lua_warning",
+          "linked": false,
+          "modeled": 3,
+          "decoded": 12,
+          "local_count": 12,
+          "local_modeled": 3,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x402a05",
+          "name": "correctgraylist.cold",
+          "linked": false,
+          "modeled": 0,
+          "decoded": 2,
+          "local_count": 2,
+          "local_modeled": 0,
+          "first": "mov rax,[0]"
+        },
+        {
+          "start": "0x402a0f",
+          "name": "genlink.cold",
+          "linked": false,
+          "modeled": 0,
+          "decoded": 2,
+          "local_count": 2,
+          "local_modeled": 0,
+          "first": "mov [0],rcx"
+        },
+        {
+          "start": "0x402a2a",
+          "name": "propagatemark.cold",
+          "linked": false,
+          "modeled": 0,
+          "decoded": 2,
+          "local_count": 2,
+          "local_modeled": 0,
+          "first": "mov [0],rcx"
+        },
+        {
+          "start": "0x402a34",
+          "name": "luaC_barrierback_.cold",
+          "linked": false,
+          "modeled": 0,
+          "decoded": 2,
+          "local_count": 2,
+          "local_modeled": 0,
+          "first": "mov [0],rdi"
+        },
+        {
+          "start": "0x4072e0",
+          "name": "luaL_pushresultsize",
+          "linked": false,
+          "modeled": 4,
+          "decoded": 87,
+          "local_count": 87,
+          "local_modeled": 4,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x408770",
+          "name": "pairscont",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x421110",
+          "name": "lua_setcstacklimit",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x402a3e",
+          "name": "statement.cold",
+          "linked": false,
+          "modeled": 1,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 1,
+          "first": "mov [8],eax"
+        },
+        {
+          "start": "0x40a5e0",
+          "name": "luaK_getlabel",
+          "linked": true,
+          "modeled": 4,
+          "decoded": 4,
+          "local_count": 4,
+          "local_modeled": 4,
+          "first": null
+        },
+        {
+          "start": "0x40eae0",
+          "name": "lua_gethookmask",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x40eaf0",
+          "name": "lua_gethookcount",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x425ce0",
+          "name": "str_match",
+          "linked": false,
+          "modeled": 36,
+          "decoded": 232,
+          "local_count": 232,
+          "local_modeled": 36,
+          "first": "push r15"
+        },
+        {
+          "start": "0x406ae0",
+          "name": "luaL_fileresult",
+          "linked": false,
+          "modeled": 5,
+          "decoded": 47,
+          "local_count": 47,
+          "local_modeled": 5,
+          "first": "push r14"
+        },
+        {
+          "start": "0x42bd10",
+          "name": "luaV_finishset",
+          "linked": false,
+          "modeled": 22,
+          "decoded": 281,
+          "local_count": 281,
+          "local_modeled": 22,
+          "first": "mov [0],rdi"
+        },
+        {
+          "start": "0x40f5a0",
+          "name": "luaG_ordererror",
+          "linked": false,
+          "modeled": 4,
+          "decoded": 65,
+          "local_count": 65,
+          "local_modeled": 4,
+          "first": "push r12"
+        },
+        {
+          "start": "0x40b2d0",
+          "name": "luaK_exp2val",
+          "linked": false,
+          "modeled": 8,
+          "decoded": 51,
+          "local_count": 51,
+          "local_modeled": 8,
+          "first": "ja 000000000040AC30h"
+        },
+        {
+          "start": "0x41cb10",
+          "name": "errorlimit",
+          "linked": false,
+          "modeled": 1,
+          "decoded": 29,
+          "local_count": 29,
+          "local_modeled": 1,
+          "first": "push rbp"
+        },
+        {
+          "start": "0x419530",
+          "name": "luaM_realloc_",
+          "linked": false,
+          "modeled": 2,
+          "decoded": 33,
+          "local_count": 33,
+          "local_modeled": 2,
+          "first": "push r14"
+        },
+        {
+          "start": "0x422a00",
+          "name": "addlenmod",
+          "linked": false,
+          "modeled": 2,
+          "decoded": 29,
+          "local_count": 25,
+          "local_modeled": 0,
+          "first": "push r14"
+        },
+        {
+          "start": "0x42c640",
+          "name": "luaV_concat",
+          "linked": false,
+          "modeled": 29,
+          "decoded": 269,
+          "local_count": 269,
+          "local_modeled": 29,
+          "first": "push r15"
+        },
+        {
+          "start": "0x419fb0",
+          "name": "setpath",
+          "linked": false,
+          "modeled": 34,
+          "decoded": 381,
+          "local_count": 381,
+          "local_modeled": 34,
+          "first": "mov rax,[rdi+10h]"
+        },
+        {
+          "start": "0x406390",
+          "name": "warnfcont",
+          "linked": false,
+          "modeled": 6,
+          "decoded": 43,
+          "local_count": 37,
+          "local_modeled": 3,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x4246b0",
+          "name": "gmatch_aux",
+          "linked": false,
+          "modeled": 12,
+          "decoded": 82,
+          "local_count": 82,
+          "local_modeled": 12,
+          "first": "push r14"
+        },
+        {
+          "start": "0x4062c0",
+          "name": "l_alloc",
+          "linked": false,
+          "modeled": 3,
+          "decoded": 15,
+          "local_count": 13,
+          "local_modeled": 2,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x406b90",
+          "name": "luaL_execresult",
+          "linked": false,
+          "modeled": 4,
+          "decoded": 42,
+          "local_count": 42,
+          "local_modeled": 4,
+          "first": "push r12"
+        },
+        {
+          "start": "0x4084e0",
+          "name": "luaL_addgsub",
+          "linked": false,
+          "modeled": 3,
+          "decoded": 94,
+          "local_count": 94,
+          "local_modeled": 3,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x416920",
+          "name": "f_seek",
+          "linked": false,
+          "modeled": 14,
+          "decoded": 106,
+          "local_count": 106,
+          "local_modeled": 14,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x422530",
+          "name": "str_lower",
+          "linked": false,
+          "modeled": 4,
+          "decoded": 65,
+          "local_count": 65,
+          "local_modeled": 4,
+          "first": "push rbp"
+        }
+      ]
+    },
+    "minigzip": {
+      "image": "0563abb018a16142f86d976bc5d5196a0d5bb52a06b266c556594609f7053973",
+      "catalog": [
+        [
+          7.875,
+          6092
+        ],
+        [
+          7.449,
+          6240
+        ],
+        [
+          7.918,
+          6180
+        ]
+      ],
+      "error": null,
+      "found": 144,
+      "truncated": false,
+      "reference": 142,
+      "matches": 142,
+      "misses": 0,
+      "spurious": [],
+      "unknown": 2,
+      "selection": [
+        [
+          7.614,
+          6520
+        ],
+        [
+          7.474,
+          6536
+        ],
+        [
+          8.232,
+          6492
+        ]
+      ],
+      "linked": 5,
+      "decoded": 5943,
+      "modeled": 882,
+      "rows": [
+        {
+          "start": "0x401880",
+          "name": "_dl_relocate_static_pie",
+          "linked": true,
+          "modeled": 2,
+          "decoded": 2,
+          "local_count": 2,
+          "local_modeled": 2,
+          "first": null
+        },
+        {
+          "start": "0x407020",
+          "name": "gzseek",
+          "linked": false,
+          "modeled": 26,
+          "decoded": 183,
+          "local_count": 134,
+          "local_modeled": 15,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x4025c0",
+          "name": "get_crc_table",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x4073a0",
+          "name": "gz_intmax",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x40fee0",
+          "name": "zlibVersion",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x40fef0",
+          "name": "zlibCompileFlags",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x402250",
+          "name": "adler32",
+          "linked": false,
+          "modeled": 3,
+          "decoded": 295,
+          "local_count": 295,
+          "local_modeled": 3,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x402a50",
+          "name": "crc32",
+          "linked": false,
+          "modeled": 17,
+          "decoded": 279,
+          "local_count": 279,
+          "local_modeled": 17,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x40ff40",
+          "name": "zcfree",
+          "linked": false,
+          "modeled": 1,
+          "decoded": 5,
+          "local_count": 5,
+          "local_modeled": 1,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x40ff30",
+          "name": "zcalloc",
+          "linked": false,
+          "modeled": 4,
+          "decoded": 6,
+          "local_count": 6,
+          "local_modeled": 4,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x402570",
+          "name": "compress",
+          "linked": false,
+          "modeled": 17,
+          "decoded": 83,
+          "local_count": 83,
+          "local_modeled": 17,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x406c40",
+          "name": "gzopen",
+          "linked": false,
+          "modeled": 47,
+          "decoded": 209,
+          "local_count": 197,
+          "local_modeled": 41,
+          "first": "push r14"
+        },
+        {
+          "start": "0x406c60",
+          "name": "gzopen64",
+          "linked": false,
+          "modeled": 47,
+          "decoded": 209,
+          "local_count": 197,
+          "local_modeled": 41,
+          "first": "push r14"
+        },
+        {
+          "start": "0x401414",
+          "name": "file_compress.cold",
+          "linked": false,
+          "modeled": 17,
+          "decoded": 95,
+          "local_count": 95,
+          "local_modeled": 17,
+          "first": "mov rdi,rbx"
+        },
+        {
+          "start": "0x401426",
+          "name": "file_uncompress.cold",
+          "linked": false,
+          "modeled": 16,
+          "decoded": 91,
+          "local_count": 91,
+          "local_modeled": 16,
+          "first": "mov rdi,rbp"
+        },
+        {
+          "start": "0x40ac90",
+          "name": "inflateInit_",
+          "linked": false,
+          "modeled": 38,
+          "decoded": 171,
+          "local_count": 61,
+          "local_modeled": 14,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x404be0",
+          "name": "deflateSetHeader",
+          "linked": false,
+          "modeled": 18,
+          "decoded": 48,
+          "local_count": 17,
+          "local_modeled": 5,
+          "first": "test rdi,rdi"
+        },
+        {
+          "start": "0x407910",
+          "name": "gz_skip.constprop.0",
+          "linked": false,
+          "modeled": 16,
+          "decoded": 45,
+          "local_count": 45,
+          "local_modeled": 16,
+          "first": "push rbp"
+        },
+        {
+          "start": "0x40dde0",
+          "name": "build_tree",
+          "linked": false,
+          "modeled": 126,
+          "decoded": 516,
+          "local_count": 453,
+          "local_modeled": 116,
+          "first": "push r15"
+        },
+        {
+          "start": "0x404a00",
+          "name": "deflateResetKeep",
+          "linked": false,
+          "modeled": 49,
+          "decoded": 716,
+          "local_count": 56,
+          "local_modeled": 7,
+          "first": "push r12"
+        },
+        {
+          "start": "0x408940",
+          "name": "gzvprintf",
+          "linked": false,
+          "modeled": 18,
+          "decoded": 111,
+          "local_count": 111,
+          "local_modeled": 18,
+          "first": "test rdi,rdi"
+        },
+        {
+          "start": "0x407190",
+          "name": "gzeof",
+          "linked": false,
+          "modeled": 4,
+          "decoded": 9,
+          "local_count": 9,
+          "local_modeled": 4,
+          "first": "test rdi,rdi"
+        },
+        {
+          "start": "0x4040a0",
+          "name": "deflate_stored",
+          "linked": false,
+          "modeled": 92,
+          "decoded": 1124,
+          "local_count": 329,
+          "local_modeled": 62,
+          "first": "push r15"
+        },
+        {
+          "start": "0x407990",
+          "name": "gz_read",
+          "linked": false,
+          "modeled": 38,
+          "decoded": 142,
+          "local_count": 142,
+          "local_modeled": 38,
+          "first": "push r15"
+        },
+        {
+          "start": "0x402b50",
+          "name": "crc32_combine",
+          "linked": false,
+          "modeled": 48,
+          "decoded": 59,
+          "local_count": 59,
+          "local_modeled": 48,
+          "first": "mov r10,rsi"
+        },
+        {
+          "start": "0x408150",
+          "name": "gz_init",
+          "linked": false,
+          "modeled": 130,
+          "decoded": 1171,
+          "local_count": 64,
+          "local_modeled": 8,
+          "first": "push rbp"
+        },
+        {
+          "start": "0x40d6d0",
+          "name": "inflateCodesUsed",
+          "linked": false,
+          "modeled": 4,
+          "decoded": 25,
+          "local_count": 25,
+          "local_modeled": 4,
+          "first": "test rdi,rdi"
+        },
+        {
+          "start": "0x402c50",
+          "name": "crc32_combine_gen64",
+          "linked": false,
+          "modeled": 30,
+          "decoded": 41,
+          "local_count": 41,
+          "local_modeled": 30,
+          "first": "test rdi,rdi"
+        },
+        {
+          "start": "0x4073c0",
+          "name": "gz_load",
+          "linked": false,
+          "modeled": 23,
+          "decoded": 127,
+          "local_count": 44,
+          "local_modeled": 7,
+          "first": "push r13"
+        },
+        {
+          "start": "0x4088d0",
+          "name": "gzputs",
+          "linked": false,
+          "modeled": 10,
+          "decoded": 37,
+          "local_count": 37,
+          "local_modeled": 10,
+          "first": "test rdi,rdi"
+        },
+        {
+          "start": "0x408c20",
+          "name": "gzsetparams",
+          "linked": false,
+          "modeled": 20,
+          "decoded": 71,
+          "local_count": 71,
+          "local_modeled": 20,
+          "first": "push r13"
+        },
+        {
+          "start": "0x40dcf0",
+          "name": "pqdownheap",
+          "linked": false,
+          "modeled": 9,
+          "decoded": 61,
+          "local_count": 61,
+          "local_modeled": 9,
+          "first": "mov r9d,[rdi+14B4h]"
+        }
+      ]
+    },
+    "control": {
+      "image": "c65dc9b482ccd91aa145aa35873455096ba5f871fb891ed625d7e0870a9ba78c",
+      "catalog": [
+        [
+          41.272,
+          12548
+        ],
+        [
+          38.887,
+          12612
+        ],
+        [
+          42.117,
+          12552
+        ]
+      ],
+      "error": null,
+      "found": 512,
+      "truncated": true,
+      "reference": 0,
+      "matches": 0,
+      "misses": 0,
+      "spurious": [],
+      "unknown": 512
+    }
+  },
+  "r414": {
+    "cli": "33e9fb56946ca59e236a7e6e106400b5d236bfce64a712dba122036f32e7c093",
+    "compiler": {
+      "r48": {
+        "ssa": {
+          "correct": 24,
+          "incorrect": 0,
+          "unsupported": 0,
+          "unscored": 0
+        },
+        "printed": {
+          "correct": 20,
+          "incorrect": 0,
+          "unsupported": 0,
+          "unscored": 4
+        },
+        "vectors": 361,
+        "checker": "5af6fcb3b2fc81026edd996f7df19dfa7353cefb6159baf641f20893ce22516f",
+        "runner": {
+          "run.py": "345b81900c09268bd6ea7253e968225aed2230955f844f046c89938c6d5a9094",
+          "interpret.py": "1ab661d5c266167f1325e330c0ff631758925f972eb1a15af2e00110eca5385a"
+        },
+        "sources": {
+          "parcel.c": "72191b3728b8a88d927aaeba9238ce894f6b14e4d0997d5581ffc74bb21392fc",
+          "meter.cpp": "06504548236357f4327c21362c9dd090aea51d43f4427425c2c59c536050e0dc",
+          "grid.rs": "df8a642adea36ce989c64755ebdb7a0ba72339ee2b4702155d7ebdd9aa148c54",
+          "oracle.py": "7158396863ad950ac41db43032da505a3a8c99cd9c04e134c674eb6727f12738",
+          "README.md": "8ae1422d0d2325de0f4ea1395240e0bab6bc56835094f8492411de45c04e1ca7",
+          "run.py": "abaa2c3c6826a8f57b72ecb87fb8df5c2993839ed4be3ce8fc084810a5e1c0ff"
+        },
+        "focused": {
+          "rust_grid_choice-O1": {
+            "optimization": 1,
+            "symbol": "rust_grid_choice",
+            "address": 5120,
+            "status": "correct",
+            "vectors": 361,
+            "reads": 1
+          },
+          "rust_grid_choice-O2": {
+            "optimization": 2,
+            "symbol": "rust_grid_choice",
+            "address": 5120,
+            "status": "correct",
+            "vectors": 361,
+            "reads": 1
+          },
+          "c_parcel_per_unit-O1": {
+            "sites": 9,
+            "duplicate_rows": 0,
+            "labels": 0,
+            "jumps": 0,
+            "merges": 0,
+            "vectors": 361,
+            "status": "correct"
+          },
+          "c_parcel_per_unit-O2": {
+            "sites": 9,
+            "duplicate_rows": 0,
+            "labels": 0,
+            "jumps": 0,
+            "merges": 0,
+            "vectors": 361,
+            "status": "correct"
+          }
+        },
+        "combined": {
+          "c_parcel_fee-O1": "correct",
+          "c_parcel_band-O1": "correct",
+          "c_parcel_repeated_fee-O1": "correct",
+          "c_parcel_per_unit-O1": "correct",
+          "c_parcel_fee-O2": "correct",
+          "c_parcel_band-O2": "correct",
+          "c_parcel_repeated_fee-O2": "correct",
+          "c_parcel_per_unit-O2": "correct",
+          "cpp_meter_delta-O1": "correct",
+          "cpp_meter_scale-O1": "correct",
+          "cpp_meter_cap-O1": "correct",
+          "cpp_meter_roll-O1": "correct",
+          "cpp_meter_delta-O2": "correct",
+          "cpp_meter_scale-O2": "correct",
+          "cpp_meter_cap-O2": "correct",
+          "cpp_meter_roll-O2": "correct",
+          "rust_grid_axis-O1": "correct",
+          "rust_grid_mix-O1": "correct",
+          "rust_grid_choice-O1": "correct",
+          "rust_grid_product_tile-O1": "correct",
+          "rust_grid_axis-O2": "correct",
+          "rust_grid_mix-O2": "correct",
+          "rust_grid_choice-O2": "correct",
+          "rust_grid_product_tile-O2": "correct"
+        }
+      },
+      "r49": {
+        "ssa": {
+          "correct": 24,
+          "incorrect": 0,
+          "unsupported": 0,
+          "unscored": 0
+        },
+        "printed": {
+          "correct": 16,
+          "incorrect": 0,
+          "unsupported": 0,
+          "unscored": 8
+        },
+        "vectors": 900,
+        "checker": "5af6fcb3b2fc81026edd996f7df19dfa7353cefb6159baf641f20893ce22516f",
+        "runner": {
+          "run.py": "345b81900c09268bd6ea7253e968225aed2230955f844f046c89938c6d5a9094",
+          "interpret.py": "1ab661d5c266167f1325e330c0ff631758925f972eb1a15af2e00110eca5385a"
+        },
+        "sources": {
+          "garden.c": "752d5fa9839e6b92007379e7f8eac932294bdbc24ec28144917da7f743d46b6d",
+          "studio.cpp": "4aeec89abe4ab667a066b8ee4031da26957c9e1dcac1f4ac111f917addc8c517",
+          "orbit.rs": "759c24a36c4bd1bf5b1e508e2f9e53c8e1360313b0c9230766417d729bf16d8e",
+          "oracle.py": "8a2eb3a20d106dec274b5be2672058902427165c55ed7979015ca34c5713e967",
+          "vectors.py": "ec6e357054ef83d3b3b0fe6bd3b8e89520c8f4e04279477675306f7d541cbedc"
+        },
+        "focused": {
+          "studio_palette-O1": {
+            "optimization": 1,
+            "symbol": "studio_palette",
+            "address": 4188,
+            "status": "correct",
+            "vectors": 900,
+            "reads": 2
+          },
+          "studio_palette-O2": {
+            "optimization": 2,
+            "symbol": "studio_palette",
+            "address": 4208,
+            "status": "correct",
+            "vectors": 900,
+            "reads": 2
+          },
+          "garden_yield-O1": {
+            "sites": 12,
+            "duplicate_rows": 0,
+            "labels": 0,
+            "jumps": 0,
+            "merges": 0,
+            "vectors": 900,
+            "status": "correct"
+          },
+          "garden_yield-O2": {
+            "sites": 12,
+            "duplicate_rows": 0,
+            "labels": 0,
+            "jumps": 0,
+            "merges": 0,
+            "vectors": 900,
+            "status": "correct"
+          },
+          "orbit_apogee-O1": {
+            "sites": 18,
+            "duplicate_rows": 0,
+            "labels": 0,
+            "jumps": 0,
+            "merges": 0,
+            "vectors": 900,
+            "status": "correct"
+          },
+          "orbit_phase-O1": {
+            "sites": 67,
+            "duplicate_rows": 0,
+            "labels": 0,
+            "jumps": 0,
+            "merges": 0,
+            "vectors": 900,
+            "status": "correct"
+          },
+          "orbit_apogee-O2": {
+            "sites": 18,
+            "duplicate_rows": 0,
+            "labels": 0,
+            "jumps": 0,
+            "merges": 0,
+            "vectors": 900,
+            "status": "correct"
+          },
+          "orbit_phase-O2": {
+            "sites": 67,
+            "duplicate_rows": 0,
+            "labels": 0,
+            "jumps": 0,
+            "merges": 0,
+            "vectors": 900,
+            "status": "correct"
+          }
+        },
+        "combined": {
+          "garden_beds-O1": "correct",
+          "garden_prune-O1": "correct",
+          "garden_yield-O1": "correct",
+          "garden_trellis-O1": "correct",
+          "garden_beds-O2": "correct",
+          "garden_prune-O2": "correct",
+          "garden_yield-O2": "correct",
+          "garden_trellis-O2": "correct",
+          "studio_gain-O1": "correct",
+          "studio_clamp-O1": "correct",
+          "studio_scale-O1": "correct",
+          "studio_palette-O1": "correct",
+          "studio_gain-O2": "correct",
+          "studio_clamp-O2": "correct",
+          "studio_scale-O2": "correct",
+          "studio_palette-O2": "correct",
+          "orbit_drift-O1": "correct",
+          "orbit_apogee-O1": "correct",
+          "orbit_phase-O1": "correct",
+          "orbit_impulse-O1": "correct",
+          "orbit_drift-O2": "correct",
+          "orbit_apogee-O2": "correct",
+          "orbit_phase-O2": "correct",
+          "orbit_impulse-O2": "correct"
+        }
+      }
+    },
+    "lua": {
+      "image": "890b4bdd0f2b5606b63a38cf25b518fc0786a0f8fea9b7f243c83361de195851",
+      "catalog": [
+        [
+          14.019,
+          6512
+        ],
+        [
+          14.617,
+          6468
+        ],
+        [
+          15.356,
+          6524
+        ]
+      ],
+      "error": null,
+      "found": 512,
+      "truncated": true,
+      "reference": 695,
+      "matches": 510,
+      "misses": 185,
+      "spurious": [],
+      "unknown": 2,
+      "selection": [
+        [
+          14.112,
+          6472
+        ],
+        [
+          12.435,
+          6576
+        ],
+        [
+          11.229,
+          6648
+        ]
+      ],
+      "linked": 7,
+      "decoded": 2000,
+      "modeled": 284,
+      "rows": [
+        {
+          "start": "0x402a00",
+          "name": "luaD_throw.cold",
+          "linked": false,
+          "modeled": 1,
+          "decoded": 5,
+          "local_count": 3,
+          "local_modeled": 0,
+          "first": "mov rax,[0]"
+        },
+        {
+          "start": "0x402b70",
+          "name": "_dl_relocate_static_pie",
+          "linked": true,
+          "modeled": 2,
+          "decoded": 2,
+          "local_count": 2,
+          "local_modeled": 2,
+          "first": null
+        },
+        {
+          "start": "0x405520",
+          "name": "lua_status",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x405ba0",
+          "name": "lua_warning",
+          "linked": false,
+          "modeled": 3,
+          "decoded": 12,
+          "local_count": 12,
+          "local_modeled": 3,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x402a05",
+          "name": "correctgraylist.cold",
+          "linked": false,
+          "modeled": 0,
+          "decoded": 2,
+          "local_count": 2,
+          "local_modeled": 0,
+          "first": "mov rax,[0]"
+        },
+        {
+          "start": "0x402a0f",
+          "name": "genlink.cold",
+          "linked": false,
+          "modeled": 0,
+          "decoded": 2,
+          "local_count": 2,
+          "local_modeled": 0,
+          "first": "mov [0],rcx"
+        },
+        {
+          "start": "0x402a2a",
+          "name": "propagatemark.cold",
+          "linked": false,
+          "modeled": 0,
+          "decoded": 2,
+          "local_count": 2,
+          "local_modeled": 0,
+          "first": "mov [0],rcx"
+        },
+        {
+          "start": "0x402a34",
+          "name": "luaC_barrierback_.cold",
+          "linked": false,
+          "modeled": 0,
+          "decoded": 2,
+          "local_count": 2,
+          "local_modeled": 0,
+          "first": "mov [0],rdi"
+        },
+        {
+          "start": "0x4072e0",
+          "name": "luaL_pushresultsize",
+          "linked": false,
+          "modeled": 4,
+          "decoded": 87,
+          "local_count": 87,
+          "local_modeled": 4,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x408770",
+          "name": "pairscont",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x421110",
+          "name": "lua_setcstacklimit",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x402a3e",
+          "name": "statement.cold",
+          "linked": false,
+          "modeled": 1,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 1,
+          "first": "mov [8],eax"
+        },
+        {
+          "start": "0x40a5e0",
+          "name": "luaK_getlabel",
+          "linked": true,
+          "modeled": 4,
+          "decoded": 4,
+          "local_count": 4,
+          "local_modeled": 4,
+          "first": null
+        },
+        {
+          "start": "0x40eae0",
+          "name": "lua_gethookmask",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x40eaf0",
+          "name": "lua_gethookcount",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x425ce0",
+          "name": "str_match",
+          "linked": false,
+          "modeled": 36,
+          "decoded": 232,
+          "local_count": 232,
+          "local_modeled": 36,
+          "first": "push r15"
+        },
+        {
+          "start": "0x406ae0",
+          "name": "luaL_fileresult",
+          "linked": false,
+          "modeled": 17,
+          "decoded": 47,
+          "local_count": 47,
+          "local_modeled": 17,
+          "first": "mov rbx,rdi"
+        },
+        {
+          "start": "0x42bd10",
+          "name": "luaV_finishset",
+          "linked": false,
+          "modeled": 25,
+          "decoded": 281,
+          "local_count": 281,
+          "local_modeled": 25,
+          "first": "mov [0],rdi"
+        },
+        {
+          "start": "0x40f5a0",
+          "name": "luaG_ordererror",
+          "linked": false,
+          "modeled": 5,
+          "decoded": 65,
+          "local_count": 65,
+          "local_modeled": 5,
+          "first": "mov r12,rdx"
+        },
+        {
+          "start": "0x40b2d0",
+          "name": "luaK_exp2val",
+          "linked": false,
+          "modeled": 16,
+          "decoded": 51,
+          "local_count": 51,
+          "local_modeled": 16,
+          "first": "ja 000000000040AC30h"
+        },
+        {
+          "start": "0x41cb10",
+          "name": "errorlimit",
+          "linked": false,
+          "modeled": 2,
+          "decoded": 29,
+          "local_count": 29,
+          "local_modeled": 2,
+          "first": "mov rbp,rdx"
+        },
+        {
+          "start": "0x419530",
+          "name": "luaM_realloc_",
+          "linked": false,
+          "modeled": 3,
+          "decoded": 33,
+          "local_count": 33,
+          "local_modeled": 3,
+          "first": "mov r14,rdx"
+        },
+        {
+          "start": "0x422a00",
+          "name": "addlenmod",
+          "linked": false,
+          "modeled": 4,
+          "decoded": 29,
+          "local_count": 25,
+          "local_modeled": 2,
+          "first": "mov r13,rsi"
+        },
+        {
+          "start": "0x42c640",
+          "name": "luaV_concat",
+          "linked": false,
+          "modeled": 30,
+          "decoded": 269,
+          "local_count": 269,
+          "local_modeled": 30,
+          "first": "mov r15,rdi"
+        },
+        {
+          "start": "0x419fb0",
+          "name": "setpath",
+          "linked": false,
+          "modeled": 36,
+          "decoded": 381,
+          "local_count": 381,
+          "local_modeled": 36,
+          "first": "mov rax,[rdi+10h]"
+        },
+        {
+          "start": "0x406390",
+          "name": "warnfcont",
+          "linked": false,
+          "modeled": 11,
+          "decoded": 43,
+          "local_count": 37,
+          "local_modeled": 8,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x4246b0",
+          "name": "gmatch_aux",
+          "linked": false,
+          "modeled": 18,
+          "decoded": 82,
+          "local_count": 82,
+          "local_modeled": 18,
+          "first": "mov rbx,rdi"
+        },
+        {
+          "start": "0x4062c0",
+          "name": "l_alloc",
+          "linked": false,
+          "modeled": 6,
+          "decoded": 15,
+          "local_count": 13,
+          "local_modeled": 5,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x406b90",
+          "name": "luaL_execresult",
+          "linked": false,
+          "modeled": 12,
+          "decoded": 42,
+          "local_count": 42,
+          "local_modeled": 12,
+          "first": "mov rbp,rdi"
+        },
+        {
+          "start": "0x4084e0",
+          "name": "luaL_addgsub",
+          "linked": false,
+          "modeled": 5,
+          "decoded": 94,
+          "local_count": 94,
+          "local_modeled": 5,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x416920",
+          "name": "f_seek",
+          "linked": false,
+          "modeled": 20,
+          "decoded": 106,
+          "local_count": 106,
+          "local_modeled": 20,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x422530",
+          "name": "str_lower",
+          "linked": false,
+          "modeled": 8,
+          "decoded": 65,
+          "local_count": 65,
+          "local_modeled": 8,
+          "first": "mov rbp,fs:[28h]"
+        }
+      ]
+    },
+    "minigzip": {
+      "image": "0563abb018a16142f86d976bc5d5196a0d5bb52a06b266c556594609f7053973",
+      "catalog": [
+        [
+          11.2,
+          6388
+        ],
+        [
+          10.515,
+          6400
+        ],
+        [
+          13.136,
+          6404
+        ]
+      ],
+      "error": null,
+      "found": 144,
+      "truncated": false,
+      "reference": 142,
+      "matches": 142,
+      "misses": 0,
+      "spurious": [],
+      "unknown": 2,
+      "selection": [
+        [
+          13.635,
+          6632
+        ],
+        [
+          15.21,
+          6644
+        ],
+        [
+          17.973,
+          6652
+        ]
+      ],
+      "linked": 5,
+      "decoded": 5943,
+      "modeled": 941,
+      "rows": [
+        {
+          "start": "0x401880",
+          "name": "_dl_relocate_static_pie",
+          "linked": true,
+          "modeled": 2,
+          "decoded": 2,
+          "local_count": 2,
+          "local_modeled": 2,
+          "first": null
+        },
+        {
+          "start": "0x407020",
+          "name": "gzseek",
+          "linked": false,
+          "modeled": 26,
+          "decoded": 183,
+          "local_count": 134,
+          "local_modeled": 15,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x4025c0",
+          "name": "get_crc_table",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x4073a0",
+          "name": "gz_intmax",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x40fee0",
+          "name": "zlibVersion",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x40fef0",
+          "name": "zlibCompileFlags",
+          "linked": true,
+          "modeled": 3,
+          "decoded": 3,
+          "local_count": 3,
+          "local_modeled": 3,
+          "first": null
+        },
+        {
+          "start": "0x402250",
+          "name": "adler32",
+          "linked": false,
+          "modeled": 11,
+          "decoded": 295,
+          "local_count": 295,
+          "local_modeled": 11,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x402a50",
+          "name": "crc32",
+          "linked": false,
+          "modeled": 18,
+          "decoded": 279,
+          "local_count": 279,
+          "local_modeled": 18,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x40ff40",
+          "name": "zcfree",
+          "linked": false,
+          "modeled": 1,
+          "decoded": 5,
+          "local_count": 5,
+          "local_modeled": 1,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x40ff30",
+          "name": "zcalloc",
+          "linked": false,
+          "modeled": 4,
+          "decoded": 6,
+          "local_count": 6,
+          "local_modeled": 4,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x402570",
+          "name": "compress",
+          "linked": false,
+          "modeled": 17,
+          "decoded": 83,
+          "local_count": 83,
+          "local_modeled": 17,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x406c40",
+          "name": "gzopen",
+          "linked": false,
+          "modeled": 53,
+          "decoded": 209,
+          "local_count": 197,
+          "local_modeled": 47,
+          "first": "test rdi,rdi"
+        },
+        {
+          "start": "0x406c60",
+          "name": "gzopen64",
+          "linked": false,
+          "modeled": 53,
+          "decoded": 209,
+          "local_count": 197,
+          "local_modeled": 47,
+          "first": "test rdi,rdi"
+        },
+        {
+          "start": "0x401414",
+          "name": "file_compress.cold",
+          "linked": false,
+          "modeled": 17,
+          "decoded": 95,
+          "local_count": 95,
+          "local_modeled": 17,
+          "first": "mov rdi,rbx"
+        },
+        {
+          "start": "0x401426",
+          "name": "file_uncompress.cold",
+          "linked": false,
+          "modeled": 16,
+          "decoded": 91,
+          "local_count": 91,
+          "local_modeled": 16,
+          "first": "mov rdi,rbp"
+        },
+        {
+          "start": "0x40ac90",
+          "name": "inflateInit_",
+          "linked": false,
+          "modeled": 41,
+          "decoded": 171,
+          "local_count": 61,
+          "local_modeled": 17,
+          "first": "endbr64"
+        },
+        {
+          "start": "0x404be0",
+          "name": "deflateSetHeader",
+          "linked": false,
+          "modeled": 18,
+          "decoded": 48,
+          "local_count": 17,
+          "local_modeled": 5,
+          "first": "test rdi,rdi"
+        },
+        {
+          "start": "0x407910",
+          "name": "gz_skip.constprop.0",
+          "linked": false,
+          "modeled": 17,
+          "decoded": 45,
+          "local_count": 45,
+          "local_modeled": 17,
+          "first": "mov rbp,rsi"
+        },
+        {
+          "start": "0x40dde0",
+          "name": "build_tree",
+          "linked": false,
+          "modeled": 133,
+          "decoded": 516,
+          "local_count": 453,
+          "local_modeled": 123,
+          "first": "mov rbx,[rsi]"
+        },
+        {
+          "start": "0x404a00",
+          "name": "deflateResetKeep",
+          "linked": false,
+          "modeled": 52,
+          "decoded": 716,
+          "local_count": 56,
+          "local_modeled": 10,
+          "first": "test rdi,rdi"
+        },
+        {
+          "start": "0x408940",
+          "name": "gzvprintf",
+          "linked": false,
+          "modeled": 19,
+          "decoded": 111,
+          "local_count": 111,
+          "local_modeled": 19,
+          "first": "test rdi,rdi"
+        },
+        {
+          "start": "0x407190",
+          "name": "gzeof",
+          "linked": false,
+          "modeled": 4,
+          "decoded": 9,
+          "local_count": 9,
+          "local_modeled": 4,
+          "first": "test rdi,rdi"
+        },
+        {
+          "start": "0x4040a0",
+          "name": "deflate_stored",
+          "linked": false,
+          "modeled": 94,
+          "decoded": 1124,
+          "local_count": 329,
+          "local_modeled": 64,
+          "first": "mov r14,rdi"
+        },
+        {
+          "start": "0x407990",
+          "name": "gz_read",
+          "linked": false,
+          "modeled": 45,
+          "decoded": 142,
+          "local_count": 142,
+          "local_modeled": 45,
+          "first": "mov rax,fs:[28h]"
+        },
+        {
+          "start": "0x402b50",
+          "name": "crc32_combine",
+          "linked": false,
+          "modeled": 48,
+          "decoded": 59,
+          "local_count": 59,
+          "local_modeled": 48,
+          "first": "mov r10,rsi"
+        },
+        {
+          "start": "0x408150",
+          "name": "gz_init",
+          "linked": false,
+          "modeled": 132,
+          "decoded": 1171,
+          "local_count": 64,
+          "local_modeled": 10,
+          "first": "mov rbx,rdi"
+        },
+        {
+          "start": "0x40d6d0",
+          "name": "inflateCodesUsed",
+          "linked": false,
+          "modeled": 4,
+          "decoded": 25,
+          "local_count": 25,
+          "local_modeled": 4,
+          "first": "test rdi,rdi"
+        },
+        {
+          "start": "0x402c50",
+          "name": "crc32_combine_gen64",
+          "linked": false,
+          "modeled": 30,
+          "decoded": 41,
+          "local_count": 41,
+          "local_modeled": 30,
+          "first": "test rdi,rdi"
+        },
+        {
+          "start": "0x4073c0",
+          "name": "gz_load",
+          "linked": false,
+          "modeled": 25,
+          "decoded": 127,
+          "local_count": 44,
+          "local_modeled": 9,
+          "first": "mov r13,rcx"
+        },
+        {
+          "start": "0x4088d0",
+          "name": "gzputs",
+          "linked": false,
+          "modeled": 15,
+          "decoded": 37,
+          "local_count": 37,
+          "local_modeled": 15,
+          "first": "test rdi,rdi"
+        },
+        {
+          "start": "0x408c20",
+          "name": "gzsetparams",
+          "linked": false,
+          "modeled": 25,
+          "decoded": 71,
+          "local_count": 71,
+          "local_modeled": 25,
+          "first": "test rdi,rdi"
+        },
+        {
+          "start": "0x40dcf0",
+          "name": "pqdownheap",
+          "linked": false,
+          "modeled": 9,
+          "decoded": 61,
+          "local_count": 61,
+          "local_modeled": 9,
+          "first": "mov r9d,[rdi+14B4h]"
+        }
+      ]
+    },
+    "control": {
+      "image": "c65dc9b482ccd91aa145aa35873455096ba5f871fb891ed625d7e0870a9ba78c",
+      "catalog": [
+        [
+          74.655,
+          12784
+        ],
+        [
+          52.998,
+          12844
+        ],
+        [
+          66.965,
+          12832
+        ]
+      ],
+      "error": null,
+      "found": 512,
+      "truncated": true,
+      "reference": 0,
+      "matches": 0,
+      "misses": 0,
+      "spurious": [],
+      "unknown": 512
+    }
+  },
+  "events": {
+    "Unknown": 158,
+    "Return": 35,
+    "Save": 134,
+    "Allocate": 23,
+    "Call": 62,
+    "Release": 6,
+    "Restore": 34,
+    "Write": 27,
+    "Read": 18
+  },
+  "prologues": [
+    {
+      "image": "lua",
+      "name": "str_match",
+      "save": "0x425920",
+      "instruction": "push r15",
+      "tracked": false,
+      "slot": null,
+      "issue": "Conflicting incoming frame states",
+      "next_site": "0x425920",
+      "next_instruction": "push r15",
+      "balanced": false,
+      "saves": 0,
+      "restores": 0
+    },
+    {
+      "image": "lua",
+      "name": "luaL_fileresult",
+      "save": "0x406ae4",
+      "instruction": "push r14",
+      "tracked": true,
+      "slot": -8,
+      "issue": null,
+      "next_site": "0x406ae7",
+      "next_instruction": "mov rbx,rdi",
+      "balanced": true,
+      "saves": 2,
+      "restores": 4
+    },
+    {
+      "image": "lua",
+      "name": "luaG_ordererror",
+      "save": "0x40f5a4",
+      "instruction": "push r12",
+      "tracked": true,
+      "slot": -8,
+      "issue": "Call site is not 16-byte aligned",
+      "next_site": "0x40f5a6",
+      "next_instruction": "mov r12,rdx",
+      "balanced": false,
+      "saves": 6,
+      "restores": 0
+    },
+    {
+      "image": "lua",
+      "name": "errorlimit",
+      "save": "0x41cb10",
+      "instruction": "push rbp",
+      "tracked": true,
+      "slot": -8,
+      "issue": null,
+      "next_site": "0x41cb11",
+      "next_instruction": "mov rbp,rdx",
+      "balanced": false,
+      "saves": 2,
+      "restores": 0
+    },
+    {
+      "image": "lua",
+      "name": "luaM_realloc_",
+      "save": "0x419534",
+      "instruction": "push r14",
+      "tracked": true,
+      "slot": -8,
+      "issue": "Unresolved access may alias the frame",
+      "next_site": "0x419536",
+      "next_instruction": "mov r14,rdx",
+      "balanced": false,
+      "saves": 5,
+      "restores": 0
+    },
+    {
+      "image": "lua",
+      "name": "addlenmod",
+      "save": "0x422a00",
+      "instruction": "push r14",
+      "tracked": true,
+      "slot": -8,
+      "issue": "Unresolved access may alias the frame",
+      "next_site": "0x422a04",
+      "next_instruction": "mov r13,rsi",
+      "balanced": false,
+      "saves": 5,
+      "restores": 0
+    },
+    {
+      "image": "lua",
+      "name": "luaV_concat",
+      "save": "0x42b270",
+      "instruction": "push r15",
+      "tracked": true,
+      "slot": -8,
+      "issue": "Conflicting incoming frame states",
+      "next_site": "0x42b272",
+      "next_instruction": "mov r15,rdi",
+      "balanced": false,
+      "saves": 6,
+      "restores": 0
+    },
+    {
+      "image": "lua",
+      "name": "gmatch_aux",
+      "save": "0x4246b4",
+      "instruction": "push r14",
+      "tracked": true,
+      "slot": -8,
+      "issue": "Unresolved access may alias the frame",
+      "next_site": "0x4246c1",
+      "next_instruction": "mov rbx,rdi",
+      "balanced": false,
+      "saves": 5,
+      "restores": 0
+    },
+    {
+      "image": "lua",
+      "name": "luaL_execresult",
+      "save": "0x406b94",
+      "instruction": "push r12",
+      "tracked": true,
+      "slot": -8,
+      "issue": "Conflicting incoming frame states",
+      "next_site": "0x406b9a",
+      "next_instruction": "mov rbp,rdi",
+      "balanced": false,
+      "saves": 3,
+      "restores": 3
+    },
+    {
+      "image": "lua",
+      "name": "str_lower",
+      "save": "0x422534",
+      "instruction": "push rbp",
+      "tracked": true,
+      "slot": -8,
+      "issue": "Conflicting incoming frame states",
+      "next_site": "0x422542",
+      "next_instruction": "mov rbp,fs:[28h]",
+      "balanced": false,
+      "saves": 2,
+      "restores": 0
+    },
+    {
+      "image": "minigzip",
+      "name": "gzopen",
+      "save": "0x4068a0",
+      "instruction": "push r14",
+      "tracked": true,
+      "slot": -8,
+      "issue": "Unresolved access may alias the frame",
+      "next_site": "0x4068ac",
+      "next_instruction": "test rdi,rdi",
+      "balanced": false,
+      "saves": 5,
+      "restores": 0
+    },
+    {
+      "image": "minigzip",
+      "name": "gzopen64",
+      "save": "0x4068a0",
+      "instruction": "push r14",
+      "tracked": true,
+      "slot": -8,
+      "issue": "Unresolved access may alias the frame",
+      "next_site": "0x4068ac",
+      "next_instruction": "test rdi,rdi",
+      "balanced": false,
+      "saves": 5,
+      "restores": 0
+    },
+    {
+      "image": "minigzip",
+      "name": "gz_skip.constprop.0",
+      "save": "0x407910",
+      "instruction": "push rbp",
+      "tracked": true,
+      "slot": -8,
+      "issue": "Conflicting incoming frame states",
+      "next_site": "0x407911",
+      "next_instruction": "mov rbp,rsi",
+      "balanced": false,
+      "saves": 2,
+      "restores": 0
+    },
+    {
+      "image": "minigzip",
+      "name": "build_tree",
+      "save": "0x40dde0",
+      "instruction": "push r15",
+      "tracked": true,
+      "slot": -8,
+      "issue": "Unresolved access may alias the frame",
+      "next_site": "0x40ddee",
+      "next_instruction": "mov rbx,[rsi]",
+      "balanced": false,
+      "saves": 6,
+      "restores": 0
+    },
+    {
+      "image": "minigzip",
+      "name": "deflateResetKeep",
+      "save": "0x404a04",
+      "instruction": "push r12",
+      "tracked": true,
+      "slot": -8,
+      "issue": "Unresolved access may alias the frame",
+      "next_site": "0x404a08",
+      "next_instruction": "test rdi,rdi",
+      "balanced": false,
+      "saves": 3,
+      "restores": 0
+    },
+    {
+      "image": "minigzip",
+      "name": "deflate_stored",
+      "save": "0x4040a4",
+      "instruction": "push r15",
+      "tracked": true,
+      "slot": -8,
+      "issue": "Conflicting incoming frame states",
+      "next_site": "0x4040a8",
+      "next_instruction": "mov r14,rdi",
+      "balanced": false,
+      "saves": 6,
+      "restores": 0
+    },
+    {
+      "image": "minigzip",
+      "name": "gz_read",
+      "save": "0x407990",
+      "instruction": "push r15",
+      "tracked": true,
+      "slot": -8,
+      "issue": "Conflicting incoming frame states",
+      "next_site": "0x40799e",
+      "next_instruction": "mov rax,fs:[28h]",
+      "balanced": false,
+      "saves": 6,
+      "restores": 0
+    },
+    {
+      "image": "minigzip",
+      "name": "gz_init",
+      "save": "0x408150",
+      "instruction": "push rbp",
+      "tracked": true,
+      "slot": -8,
+      "issue": "Unresolved access may alias the frame",
+      "next_site": "0x408152",
+      "next_instruction": "mov rbx,rdi",
+      "balanced": false,
+      "saves": 2,
+      "restores": 0
+    },
+    {
+      "image": "minigzip",
+      "name": "gz_load",
+      "save": "0x4073c0",
+      "instruction": "push r13",
+      "tracked": true,
+      "slot": -8,
+      "issue": "Unresolved access may alias the frame",
+      "next_site": "0x4073c4",
+      "next_instruction": "mov r13,rcx",
+      "balanced": false,
+      "saves": 4,
+      "restores": 0
+    },
+    {
+      "image": "minigzip",
+      "name": "gzsetparams",
+      "save": "0x408c24",
+      "instruction": "push r13",
+      "tracked": true,
+      "slot": -8,
+      "issue": "Conflicting incoming frame states",
+      "next_site": "0x408c2e",
+      "next_instruction": "test rdi,rdi",
+      "balanced": false,
+      "saves": 4,
+      "restores": 0
+    }
+  ],
+  "fixtures": {
+    "frame": {
+      "sha256": "a878a30686d1d0c9c994fce77f56e992b848646a40f5588438018fc047e91a8e",
+      "events": 8,
+      "sites": 8
+    },
+    "frame-call": {
+      "sha256": "4237c44d617f394d95fbacda353369f32488d7f3b75301cffb79da636aa6ab98",
+      "events": 4,
+      "sites": 6
+    },
+    "frame-pe": {
+      "sha256": "03cd121b8483a2169044e2ced4bf267ca4f9902bd8970f64ca46e4e6955d56aa",
+      "events": 8,
+      "sites": 8
+    },
+    "frame-call-pe": {
+      "sha256": "dd422cd1e86372b4c37fde1cf613c5ea9315769b9d6f6aa7272380689af9d108",
+      "events": 6,
+      "sites": 8
+    }
+  }
+}
