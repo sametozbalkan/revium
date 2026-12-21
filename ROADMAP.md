@@ -24,7 +24,7 @@ Each stage builds a usable capability and a falsifiable acceptance test. E0–E5
 | R4.11 · Function and call analysis | [Development checks complete](docs/27-r411.md) | Work on one function and inspect bounded direct call chains | Preserve partial regions, verify argument, clobber and return evidence across calls |
 | R4.12 · Instructions and memory | [Development checks complete](docs/28-r412.md) | Broaden word, pointer, stack, array and field coverage | Differential values and negative alias, width and lifetime controls |
 | R4.13 · Decompiler quality | [Development checks complete](docs/29-r413.md) | Infer types and structure more branches and loops | Independently evaluate rendered paths and test source navigation |
-| R4.14 · Stack frames and ABI | Planned | Track register saves, restores and frame lifetimes | Verify balanced paths and reject conflicting frame states on both x86-64 ABIs |
+| R4.14 · Stack frames and ABI | [Development checks complete](docs/30-r414.md) | Track register saves, restores and frame lifetimes | Verify balanced paths and reject conflicting frame states on both x86-64 ABIs |
 | R4.15 · 64-bit semantics | Planned | Track wide values, pointer arithmetic and memory accesses | Check boundary values, address provenance and ambiguous aliases |
 | R4.16 · Type recovery | Planned | Infer structures, arrays, pointers and function signatures | Compare with withheld types and preserve analyst edits |
 | R4.17 · Interprocedural analysis | Planned | Propagate arguments, returns and side effects across functions | Validate summaries and stop propagation at unknown effects |
@@ -156,6 +156,8 @@ Start with register saves, the first opaque instruction in 20 of the 64 [R4.12 s
 
 **Exit evidence.** Check leaf and non-leaf frames, multiple returns and omitted frame pointers on both ABIs. A mismatched restore, an unknown stack adjustment or conflicting incoming offsets must invalidate affected facts. Record the next blocker for each newly understood prologue.
 
+**Development result.** The [R4.14 study](docs/30-r414.md) tracks stack movement and restore provenance under both calling conventions. Local modeling passed the initial push on 19 of 20 affected selections. One conflicting join stays unknown. The next blockers were 15 moves and four tests. The compiler checks held at 48/48 with focused readers. Program coverage stayed at 12/64.
+
 ### R4.15 — 64-bit semantics
 
 Extend SSA to common 64-bit arithmetic, comparisons, flag consumers, loads and stores. Keep integer width, pointer origin and known extent distinct. Show the base, displacement, index, scale and access width in the workbench where the instruction supplies them.
@@ -188,7 +190,7 @@ Freeze a new set of permitted programs, selection rules, reference answers and r
 
 ### Targets before R5
 
-Keep the original targets of at least **39/64 linked outputs** on the known program selections and **46/48 verified SSA rows** on the compiler controls, with zero regressions in previously verified rows. R4.13 reached 12/64 and 48/48 respectively. The remaining program gap is 27 linked selections. Review progress after each increment through R4.19. Keep the historical printed checker and additional independent checks separate. Report unseen-program results with their own denominators.
+Keep the original targets of at least **39/64 linked outputs** on the known program selections and **46/48 verified SSA rows** on the compiler controls, with zero regressions in previously verified rows. R4.14 retained 12/64 and 48/48 respectively. The remaining program gap is 27 linked selections. Review progress after each increment through R4.19. Keep the historical printed checker and additional independent checks separate. Report unseen-program results with their own denominators.
 
 ### R5 — Package the validated subset
 

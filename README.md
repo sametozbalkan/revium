@@ -13,14 +13,14 @@
   <a href="docs/03-architecture.md">Architecture</a> ·
   <a href="ROADMAP.md">Roadmap</a> ·
   <a href="docs/20-r4.md">MCP and plugins</a> ·
-  <a href="docs/29-r413.md">R4.13 guide</a>
+  <a href="docs/30-r414.md">R4.14 guide</a>
 </p>
 
 Follow a string to the instruction that uses it, find its caller, and save what you learn. Revium reads owned x86-64 ELF64 and PE32+ files offline. The CLI and optional desktop share a Rust reader and a portable SQLite project. Neither requires an account, an external suite or a model provider.
 
-**R4.13 development checkout.** [Trace a decompiled calculation](docs/29-r413.md). Pick a variable to see its definitions and uses, follow a branch back to assembly, and check why a comparison is signed. The experimental [component SDK](sdk/README.md) and [read-only MCP server](docs/20-r4.md) are optional.
+**R4.14 development checkout.** [Follow a stack frame](docs/30-r414.md) from the first register save to the last return. Inspect the exact instructions behind a stack slot and see where the analysis loses track of it. The experimental [component SDK](sdk/README.md) and [read-only MCP server](docs/20-r4.md) are optional.
 
-![Revium links a signed comparison and two early returns to the assembly and input bytes.](docs/assets/r413-range.png)
+![The Frame tab shows how the stack pointer moves and links a saved register to its restore.](docs/assets/r414-frame.png)
 
 > [!IMPORTANT]
 > Use trusted local files you own or have permission to study. The reader runs in a separate process with time and I/O limits, but has no OS sandbox. Projects and backups contain the **entire input file**.
@@ -36,6 +36,17 @@ cargo run --locked --bin revium -- target/player.elf info
 ```
 
 The example creates a 728-byte data fixture. It refuses to overwrite an existing file, so skip the generation step when repeating the walkthrough.
+
+### Follow a stack slot
+
+```sh
+cargo run --locked --example make_fixture -- target/frame.elf --frame
+cargo run --locked --bin revium -- target/frame.elf memory --local
+cargo run --locked --bin revium -- target/frame.elf import target/frame.revium
+cargo run --locked --features desktop --bin revium -- target/frame.revium workbench --memory
+```
+
+In **Memory → Frame**, select **Saves**. Follow the saved `rbp` at `0x2000` to its restore at `0x2012`. Switch to **Accesses** to inspect the four-byte word at offset −12 from the entry stack pointer. Try the [Windows call example](docs/30-r414.md#inspect-a-call) to see how the caller reserves space.
 
 ### Trace a result
 
@@ -247,7 +258,7 @@ Add `--c-like` to `prepare` to share the simplified pseudocode. Review the new f
 | **R4.11 · Development** | [Local function traversal, direct call chains and register evidence](docs/27-r411.md) |
 | **R4.12 · Development** | [Register widths, indexed tables, field copies and memory evidence](docs/28-r412.md) |
 | **R4.13 · Development** | [Signed comparisons, early returns, loops and variable navigation](docs/29-r413.md) |
-| **R4.14 · Planned** | [Stack frames, register saves and calling conventions](ROADMAP.md#r414--stack-frames-and-abi) |
+| **R4.14 · Development** | [Stack frames, register saves and calling conventions](docs/30-r414.md) |
 | **R4.15 · Planned** | [64-bit arithmetic, pointers and memory operations](ROADMAP.md#r415--64-bit-semantics) |
 | **R4.16 · Planned** | [Structure, array and function signature recovery](ROADMAP.md#r416--type-recovery) |
 | **R4.17 · Planned** | [Cross-function data flow and side effects](ROADMAP.md#r417--interprocedural-analysis) |
