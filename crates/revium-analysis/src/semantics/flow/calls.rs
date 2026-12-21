@@ -167,6 +167,7 @@ impl Program {
                 .marker
                 .into_iter()
                 .chain(n.padding.iter().copied())
+                .chain(n.frame.iter().map(|(s, _, _)| *s))
                 .chain(n.body.iter().map(|a| a.source))
                 .collect();
             spans.sort_unstable_by_key(|s| s.va);

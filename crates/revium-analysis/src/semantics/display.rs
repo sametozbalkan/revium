@@ -21,6 +21,7 @@ pub(super) fn expression_with<T: Copy>(
 ) -> String {
     use Op::*;
     match op {
+        Frame { action, after, .. } => action.label(after),
         EntryMarker => "entry_marker()".into(),
         Padding => "nop()".into(),
         TableWord {

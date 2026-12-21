@@ -28,6 +28,12 @@ fn main() -> std::io::Result<()> {
         (Some(flag), None) if flag == "--range" || flag == "--range-pe" => {
             support::preview::range(flag == "--range-pe")
         }
+        (Some(flag), None) if flag == "--frame" || flag == "--frame-pe" => {
+            support::preview::frame(flag == "--frame-pe")
+        }
+        (Some(flag), None) if flag == "--frame-call" || flag == "--frame-call-pe" => {
+            support::preview::frame_call(flag == "--frame-call-pe")
+        }
         (None, None) => support::specimen(),
         (Some(flag), None) if flag == "--stripped" => support::stripped_specimen(),
         (Some(flag), None) if flag == "--preview-elf" => support::preview::elf_specimen(),
@@ -73,7 +79,7 @@ fn main() -> std::io::Result<()> {
         }
         _ => {
             return Err(std::io::Error::other(
-                "usage: make_fixture OUTPUT [--stripped|--preview-elf|--preview-pe|--wide|--diamond|--diamond-pe|--sum-loop|--sum-loop-pe|--local-word|--local-word-pe|--countdown|--countdown-pe|--saved-word|--saved-word-pe|--leaf[-pe]|--fields[-pe]|--cases[-pe]|--grid[-pe]|--latches[-pe]|--invariant[-pe]|--blend[-pe]|--weights[-pe]|--halves[-pe]|--record[-pe]|--relay[-pe]|--palette[-pe]|--lanes[-pe]|--range[-pe]]",
+                "usage: make_fixture OUTPUT [--stripped|--preview-elf|--preview-pe|--wide|--diamond|--diamond-pe|--sum-loop|--sum-loop-pe|--local-word|--local-word-pe|--countdown|--countdown-pe|--saved-word|--saved-word-pe|--leaf[-pe]|--fields[-pe]|--cases[-pe]|--grid[-pe]|--latches[-pe]|--invariant[-pe]|--blend[-pe]|--weights[-pe]|--halves[-pe]|--record[-pe]|--relay[-pe]|--palette[-pe]|--lanes[-pe]|--range[-pe]|--frame[-pe]|--frame-call[-pe]]",
             ));
         }
     };

@@ -1,7 +1,9 @@
 //! Translate a bounded, owned arithmetic example into inspectable value flow.
 //! Local effects remain available when a closed SSA region cannot be proven.
 mod arithmetic;
+mod frames;
 mod memory;
+pub use frames::{FrameAnalysis, FrameEvent, FrameOp};
 mod overview;
 pub use memory::MemoryAccess;
 pub use overview::{CallSite, RegisterUse, RegisterWrite, call_sites};
@@ -149,7 +151,8 @@ impl Report {
             || self.traces.values().flat_map(|t| &t.steps).any(|s| {
                 matches!(
                     s.raw,
-                    Op::WriteField32 { .. }
+                    Op::Frame { .. }
+                        | Op::WriteField32 { .. }
                         | Op::ZeroExtend(..)
                         | Op::SignExtend(..)
                         | Op::SignedField { .. }
@@ -234,6 +237,7 @@ impl Image<'_> {
             }
             previous = Some(line);
         }
+        let frame = frames::Plan::new(graph, self.header.is_none());
         for b in &graph.blocks {
             let mut trace = Trace::default();
             let mut last = [None; stack::COUNT];
@@ -250,7 +254,8 @@ impl Image<'_> {
                     file: line.file,
                     len: line.bytes.len() as u8,
                 };
-                let ins = Decoder::with_ip(64, &line.bytes, line.va, DecoderOptions::NONE).decode();
+                let mut ins =
+                    Decoder::with_ip(64, &line.bytes, line.va, DecoderOptions::NONE).decode();
                 ensure!(
                     !ins.is_invalid() && ins.len() == line.bytes.len(),
                     "source width mismatch"
@@ -264,6 +269,10 @@ impl Image<'_> {
                     // The query starts here. Keep the marker as evidence and
                     // model only the subsequent integer register projection.
                     (None, Op::EntryMarker)
+                } else if let Some(op) = frame.effect(line.va) {
+                    (None, op)
+                } else if !frame.normalize(&mut ins) {
+                    (None, Op::Opaque(Stop::UnknownStack))
                 } else {
                     self.table_read(&ins, &trace)
                         .or_else(|| arithmetic::special(&ins, &mut trace, &words, last[16]))

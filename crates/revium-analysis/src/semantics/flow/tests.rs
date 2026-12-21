@@ -1,3 +1,4 @@
+mod frames414;
 use super::super::support::preview::{arithmetic, diamond, local_word, sum_loop};
 use super::*;
 use crate::Image;
@@ -195,7 +196,7 @@ fn local(r: &super::super::Report, a: u32, b: u32, ssa: bool) -> Option<u32> {
                 s.raw.map(|reg| state[reg.0 as usize])
             };
             match op {
-                Op::EntryMarker | Op::Padding => continue,
+                Op::EntryMarker | Op::Padding | Op::Frame { .. } => continue,
                 Op::ResultBranch {
                     word,
                     on_equal,

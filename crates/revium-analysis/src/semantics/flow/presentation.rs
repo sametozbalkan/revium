@@ -84,7 +84,12 @@ impl Context<'_> {
             }
             out.push(line);
         }
-        if !n.padding.is_empty() {
+        if !n.padding.is_empty() || !n.frame.is_empty() {
+            out.extend(
+                n.frame
+                    .iter()
+                    .map(|&(s, op, sp)| row(depth, s, op.label(sp))),
+            );
             out.extend(n.padding.iter().map(|&s| row(depth, s, "nop()".into())));
             out[start..].sort_by_key(|r| r.origins[0].va);
         }
@@ -386,6 +391,7 @@ impl Program {
                     0,
                     n.marker
                         .into_iter()
+                        .chain(n.frame.first().map(|(s, _, _)| *s))
                         .chain(n.padding.first().copied())
                         .chain(n.body.first().map(|a| a.source))
                         .min_by_key(|s| s.va)

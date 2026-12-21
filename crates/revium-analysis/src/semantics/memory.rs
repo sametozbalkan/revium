@@ -19,6 +19,16 @@ pub struct MemoryAccess {
 impl Report {
     pub fn memory_accesses(&self) -> Vec<MemoryAccess> {
         let mut rows = BTreeMap::new();
+        let base_reg = if self
+            .traces
+            .values()
+            .flat_map(|t| &t.steps)
+            .any(|s| matches!(s.raw, Op::Frame { closed: true, .. }))
+        {
+            "entry rsp"
+        } else {
+            "rsp"
+        };
         for step in self.traces.values().flat_map(|t| &t.steps) {
             let op = step.raw;
             let site = step.source.va;
@@ -68,7 +78,7 @@ impl Report {
                     (
                         "Stack",
                         32,
-                        format!("rsp {offset:+}"),
+                        format!("{base_reg} {offset:+}"),
                         format!("Low word of {}", display::slot(source)),
                     )
                 }
@@ -76,14 +86,14 @@ impl Report {
                     signed = matches!(width, Width::I8 | Width::I16);
                     let detail = match op {
                         Op::Reload { base, .. } => {
-                            format!("{} from rsp {base:+}", width.operation())
+                            format!("{} from {base_reg} {base:+}", width.operation())
                         }
                         _ => format!("{} from incoming stack state", width.operation()),
                     };
                     (
                         "Stack",
                         8 * width.size() as u32,
-                        format!("rsp {offset:+}"),
+                        format!("{base_reg} {offset:+}"),
                         detail,
                     )
                 }

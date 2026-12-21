@@ -170,7 +170,10 @@ impl View {
                 continue;
             }
             let op = self.plan.exprs[&id];
-            let text = expr::render(op, |v| self.word(v), |v| self.raw(v));
+            let mut text = expr::render(op, |v| self.word(v), |v| self.raw(v));
+            if !n.frame.is_empty() && matches!(op, Op::Store32 { .. }) {
+                text = text.replacen("rsp", "entry_rsp", 1);
+            }
             let mut sites = self.plan.evidence[&id].clone();
             if matches!(op, Op::Borrow32(..) | Op::ScaledRemainder32(..)) {
                 sites.push(n.body[pos - 1].source);
@@ -244,7 +247,10 @@ impl View {
         for &site in &n.padding {
             self.push(depth, site, "// alignment");
         }
-        if !n.padding.is_empty() {
+        for &(site, op, sp) in &n.frame {
+            self.push(depth, site, format!("// {}", op.label(sp)));
+        }
+        if !n.padding.is_empty() || !n.frame.is_empty() {
             self.rows[start..].sort_by_key(|r| r.origins.iter().map(|s| s.va).max());
         }
     }
@@ -440,6 +446,7 @@ impl View {
 fn first(n: &Node) -> Span {
     n.marker
         .into_iter()
+        .chain(n.frame.first().map(|(s, _, _)| *s))
         .chain(n.padding.first().copied())
         .chain(n.body.first().map(|a| a.source))
         .min_by_key(|s| s.va)

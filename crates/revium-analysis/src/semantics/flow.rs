@@ -55,6 +55,8 @@ pub enum Exit {
 pub struct Node {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub padding: Vec<Span>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub frame: Vec<(Span, super::FrameOp, i64)>,
     pub marker: Option<Span>,
     pub start: u64,
     pub dominators: Set<u64>,
@@ -328,12 +330,26 @@ impl Program {
             let mut flag = None;
             let mut body: Vec<Assign> = vec![];
             let mut marker = None;
+            let mut frame = vec![];
             let mut padding = vec![];
             let trace = &traces[&start];
             let end = trace.steps.last().context("missing terminator")?.source;
             let mut exit = None;
             for step in &trace.steps {
                 match step.raw {
+                    Op::Frame {
+                        action,
+                        after,
+                        closed,
+                        ..
+                    } => {
+                        ensure!(
+                            closed && (graph.blocks.len() == 1 || !calls.is_empty()),
+                            "frame evidence only at {:#x}",
+                            step.source.va
+                        );
+                        frame.push((step.source, action, after));
+                    }
                     Op::Padding => padding.push(step.source),
                     Op::EntryMarker => {
                         ensure!(
@@ -487,6 +503,7 @@ impl Program {
             index.insert(start, nodes.len());
             nodes.push(Node {
                 padding,
+                frame,
                 marker,
                 start,
                 dominators,

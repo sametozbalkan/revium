@@ -84,6 +84,12 @@ pub enum Op<T> {
         offset: u32,
         width: Narrow,
     },
+    Frame {
+        action: super::FrameOp,
+        before: i64,
+        after: i64,
+        closed: bool,
+    },
     EntryMarker,
     Padding,
     Copy32(T),
@@ -260,6 +266,17 @@ impl<T: Copy> Op<T> {
                 offset,
                 width,
             },
+            Self::Frame {
+                action,
+                before,
+                after,
+                closed,
+            } => Op::Frame {
+                action,
+                before,
+                after,
+                closed,
+            },
             Self::EntryMarker => Op::EntryMarker,
             Self::Padding => Op::Padding,
             Self::Copy32(a) => Op::Copy32(read(a)),
@@ -402,7 +419,8 @@ impl<T: Copy> Op<T> {
     pub fn flags_unknown(&self) -> bool {
         matches!(
             self,
-            Self::Or32(..)
+            Self::Frame { .. }
+                | Self::Or32(..)
                 | Self::And32(..)
                 | Self::Multiply32(..)
                 | Self::RotateImmediate(..)
@@ -487,7 +505,8 @@ impl Trace {
                 || matches!(s.raw, Op::Quotient32(lo,hi,d) if lo!=Slot(0) || hi!=Slot(2) || matches!(d.0,0|2|4|16..) || s.destination!=Some(lo))
                 || matches!(s.raw, Op::Select32(c,a,b) if c!=ZF || last[16].is_none() || a.0>=16 || b.0>=16)
                 || matches!(s.raw, Op::Branch{zero,..} if zero!=ZF || last[16].is_none())
-                || (s.raw.ends_region() || matches!(s.raw, Op::EntryMarker | Op::Padding))
+                || (s.raw.ends_region()
+                    || matches!(s.raw, Op::EntryMarker | Op::Padding | Op::Frame { .. }))
                     != s.destination.is_none()
                 || (matches!(s.raw, Op::EntryMarker) && i != 0)
                 || s.definition != s.destination.map(|_| i)

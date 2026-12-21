@@ -440,3 +440,36 @@ pub fn invariant(pe: bool) -> Vec<u8> {
         ],
     )
 }
+
+/// An explicit frame with a local word holding the first argument.
+pub fn frame(pe: bool) -> Vec<u8> {
+    let source = if pe { 0x4d } else { 0x7d };
+    arithmetic(
+        pe,
+        &[
+            0x55, // push rbp
+            0x48, 0x89, 0xe5, // mov rbp,rsp
+            0x48, 0x83, 0xec, 16, // sub rsp,16
+            0x89, source, 0xfc, // mov [rbp-4],arg1
+            0x8b, 0x45, 0xfc, // mov eax,[rbp-4]
+            0x48, 0x83, 0xc4, 16, // add rsp,16
+            0x5d, 0xc3, // pop rbp; ret
+        ],
+    )
+}
+
+/// A frame-pointer-free caller with an ABI-aligned call to a local leaf.
+pub fn frame_call(pe: bool) -> Vec<u8> {
+    let mut code = vec![0x53]; // push rbx
+    if pe {
+        code.extend_from_slice(&[0x48, 0x83, 0xec, 32]); // sub rsp,32
+    }
+    let skip = if pe { 6 } else { 2 };
+    code.extend_from_slice(&[0xe8, skip, 0, 0, 0]);
+    if pe {
+        code.extend_from_slice(&[0x48, 0x83, 0xc4, 32]); // add rsp,32
+    }
+    code.extend_from_slice(&[0x5b, 0xc3]); // pop rbx; ret
+    code.extend_from_slice(&[0x89, if pe { 0xc8 } else { 0xf8 }, 0xc3]); // mov eax,arg1; ret
+    arithmetic(pe, &code)
+}
