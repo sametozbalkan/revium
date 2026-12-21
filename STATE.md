@@ -2,7 +2,7 @@
 
 **Last updated — 21 December 2026, Europe/Istanbul.**
 **Implementation authorized on 13 December 2026 following R0.**
-**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.12 published. R4.13 development checks complete locally on codex/r4.13. The external SDK author trial is pending. R5 has not started.**
+**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.13 published. The external SDK author trial is pending. R5 has not started.**
 
 ## Current mandate
 
@@ -138,11 +138,11 @@ Windows and Ubuntu/WSL2 each passed 224 all-feature tests, 179 default release t
 
 ## Planning pause after R4.12
 
-On 21 December 2026 the user added [R4.14–R4.19](ROADMAP.md#r414--stack-frames-and-abi) to the plan and requested a pause. R4.12 at `579e91c` remains the latest published milestone.
+On 21 December 2026 the user added [R4.14–R4.19](ROADMAP.md#r414--stack-frames-and-abi) to the plan and requested a pause. R4.12 at `579e91c` was the latest published milestone at that point.
 
 ## R4.13 handoff
 
-The user subsequently authorized implementation through R4.13. The [controls](evaluation/r413/README.md) were frozen in `3f2b075`. The [development record](docs/29-r413.md) covers engine `27cf0de`, desktop `60efb1c` and evaluation `659a977`. Sol High resumed the guard tests after interruption. Helium High covered desktop navigation and the independent byte-table reader. Integration and final checks ran locally. No R4.13 push was requested.
+The user subsequently authorized implementation through R4.13. The [controls](evaluation/r413/README.md) were frozen in `3f2b075`. The [development record](docs/29-r413.md) covers engine `27cf0de`, desktop `60efb1c` and evaluation `659a977`. Sol High resumed the guard tests after interruption. Helium High covered desktop navigation and the independent byte-table reader. Integration and final checks ran locally. On 21 December 2026 the user authorized publishing the R4.13 record at `32c4490` and this handoff to `r4.13` and `prod`.
 
 Windows and Ubuntu under WSL2 each passed 242 all-feature tests, 189 default release tests, the region timing check and 20 saved-project replays. The two Windows MCP clients each verified 444 records across 154 pages. The matched runs reached 48/48 SSA, 36/48 with the historical printed grammar and 48/48 including additional checks. R4.12 scored 38/48 under the same combined checks. Linked selections stayed at 12/64. The [program target](ROADMAP.md#targets-before-r5) is still 39/64.
 
