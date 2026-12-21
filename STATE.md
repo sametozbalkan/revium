@@ -2,7 +2,7 @@
 
 **Last updated — 22 December 2026, Europe/Istanbul.**
 **Implementation authorized on 13 December 2026 following R0.**
-**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.14 published. R4.15 development checks complete locally on codex/r4.15. The external SDK author trial is pending. R5 has not started.**
+**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.15 published. The external SDK author trial is pending. R5 has not started.**
 
 ## Current mandate
 
@@ -154,7 +154,7 @@ Windows and Ubuntu under WSL2 each passed 260 all-feature tests, 201 default rel
 
 ## R4.15 handoff
 
-On 22 December 2026 the [R4.15 development record](docs/31-r415.md) closed the [controls](evaluation/r415/README.md) frozen in `9494737`. Sol High built the passive fixtures and independent SSA controls. Helium High implemented the address display in parallel. Codex integrated the lifter, validation, rendering and evidence checks, fixed partial memory classification and narrow layouts, and verified both hosts. Engine `3d9b360`, CLI and desktop `20520a0`, matched run `844d9c2`, documentation `1c02acc`. Local only. No publication was requested.
+On 22 December 2026 the [R4.15 development record](docs/31-r415.md) closed the [controls](evaluation/r415/README.md) frozen in `9494737`. Sol High built the passive fixtures and independent SSA controls. Helium High implemented the address display in parallel. Codex integrated the lifter, validation, rendering and evidence checks, fixed partial memory classification and narrow layouts, and verified both hosts. Engine `3d9b360`, CLI and desktop `20520a0`, matched run `844d9c2`, documentation `1c02acc`. On 22 December 2026 the user authorized publishing the R4.15 record at `010d476` and this handoff to `r4.15` and `prod`.
 
 Windows and Ubuntu under WSL2 each passed 274 all-feature tests, 210 default release tests, the separate timing check and 30 project replays. Both Windows SDK clients checked 626 records over 216 pages with matching view hashes. The eight scored wide projections passed 1,352 printed checks. Two indexed reads stayed symbolic. Across the prior blockers 16 of 19 now count locally. One field load remains deferred and two FS-relative loads remain opaque. Local coverage reached 1,782/5,007 and expanded coverage reached 2,321/7,943. The compiler checks held at 48/48 with focused readers. Linked output remains 12/64.
 
