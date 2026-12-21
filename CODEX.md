@@ -45,11 +45,13 @@ For decompiler changes, follow the [R4.13 protocol](evaluation/r413/README.md). 
 
 Follow the [R4.14 protocol](evaluation/r414/README.md) for stack changes. Compare incoming stack offsets, exact save sites and lifetime barriers. Keep root-local ABI assumptions separate from verified word values. Check the next blocker for every previously opaque prologue. Preserve inactive and dirty Memory views when testing navigation.
 
+Follow the [R4.15 protocol](evaluation/r415/README.md) for width and address changes. Preserve low-word casts, invalidate stale conditions and require an unchanged base and disjoint ranges for a terminal field store. Keep decoded addresses separate from data targets and known object bounds. Recheck signed, unsigned and mixed-width cases on both ABIs. Count a deferred field only after flow validation. Keep Memory, JSON and the partial coverage counters aligned.
+
 For [R5.5](docs/07-evaluation.md#mcp-only-agent-trials), make independently verified MCP-only task success the primary metric. Preserve the full native, human, latency, resource and cost results. SDK pagination checks do not measure agent performance.
 
 ## Agent collaboration
 
-Codex owns shared interfaces, design decisions, integration and final verification. For R4.9 through R4.14 the user chose Helium High and Sol High in parallel with a short Sol XHigh review when needed. Keep usage proportional to independent tasks and available quotas. Prefer short, scoped briefs and reuse existing context when appropriate.
+Codex owns shared interfaces, design decisions, integration and final verification. For R4.9 through R4.15 the user chose Helium High and Sol High in parallel with a short Sol XHigh review when needed. Keep usage proportional to independent tasks and available quotas. Prefer short, scoped briefs and reuse existing context when appropriate.
 
 | Role | Default assignment | Boundary |
 |---|---|---|

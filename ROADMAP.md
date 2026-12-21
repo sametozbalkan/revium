@@ -25,7 +25,7 @@ Each stage builds a usable capability and a falsifiable acceptance test. E0–E5
 | R4.12 · Instructions and memory | [Development checks complete](docs/28-r412.md) | Broaden word, pointer, stack, array and field coverage | Differential values and negative alias, width and lifetime controls |
 | R4.13 · Decompiler quality | [Development checks complete](docs/29-r413.md) | Infer types and structure more branches and loops | Independently evaluate rendered paths and test source navigation |
 | R4.14 · Stack frames and ABI | [Development checks complete](docs/30-r414.md) | Track register saves, restores and frame lifetimes | Verify balanced paths and reject conflicting frame states on both x86-64 ABIs |
-| R4.15 · 64-bit semantics | Planned | Track wide values, pointer arithmetic and memory accesses | Check boundary values, address provenance and ambiguous aliases |
+| R4.15 · 64-bit semantics | [Development checks complete](docs/31-r415.md) | Track wide values, encoded addresses and memory accesses | Check boundary values, address provenance and ambiguous aliases |
 | R4.16 · Type recovery | Planned | Infer structures, arrays, pointers and function signatures | Compare with withheld types and preserve analyst edits |
 | R4.17 · Interprocedural analysis | Planned | Propagate arguments, returns and side effects across functions | Validate summaries and stop propagation at unknown effects |
 | R4.18 · Decompiler optimization | Planned | Simplify expressions and reduce temporary variables | Check behavior, source links and readability before and after each pass |
@@ -164,6 +164,8 @@ Extend SSA to common 64-bit arithmetic, comparisons, flag consumers, loads and s
 
 **Exit evidence.** Compare independent results at signed and unsigned boundaries, including truncation, wraparound and mixed-width writes. Check changed bases, overlapping stores and out-of-range indices. An uncertain address must remain symbolic and prevent unjustified value forwarding.
 
+**Development result.** The [R4.15 study](docs/31-r415.md) accounted for 12 register moves and four tests among the 19 prior blockers. One load needs a closed flow and two segment-relative loads remain unresolved. Local modeling rose from 938 to 1,782 of 5,007 instructions. Linked output stayed at 12/64. The address display makes unresolved operands inspectable.
+
 ### R4.16 — Type recovery
 
 Combine access widths, offsets, strides and ABI evidence into candidate structures, arrays, pointers and function signatures. Present supporting sites and conflicting interpretations together. Let analysts accept, edit and undo a proposed type while retaining the original observations.
@@ -190,7 +192,7 @@ Freeze a new set of permitted programs, selection rules, reference answers and r
 
 ### Targets before R5
 
-Keep the original targets of at least **39/64 linked outputs** on the known program selections and **46/48 verified SSA rows** on the compiler controls, with zero regressions in previously verified rows. R4.14 retained 12/64 and 48/48 respectively. The remaining program gap is 27 linked selections. Review progress after each increment through R4.19. Keep the historical printed checker and additional independent checks separate. Report unseen-program results with their own denominators.
+Keep the original targets of at least **39/64 linked outputs** on the known program selections and **46/48 verified SSA rows** on the compiler controls, with zero regressions in previously verified rows. R4.15 retained 12/64 and 48/48 respectively. The remaining program gap is 27 linked selections. Review progress after each increment through R4.19. Keep the historical printed checker and additional independent checks separate. Report unseen-program results with their own denominators.
 
 ### R5 — Package the validated subset
 

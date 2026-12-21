@@ -30,6 +30,8 @@ The [R4.13 study](29-r413.md) applies the same focused readers to both versions.
 
 The [R4.14 study](30-r414.md) distinguishes local changes to the stack pointer, matched restore sites, balanced frames under ABI assumptions and complete value flow. Record the next opaque instruction for each affected selection and keep unknown joins in the denominator.
 
+The [R4.15 study](31-r415.md) checks wide values in SSA and independently reads the printed arithmetic, casts and memory effects. Keep unresolved indexed operands in a separate category. An encoded scale gives no array bound. Record per-site transitions and report deferred memory effects separately from modeled instructions and fully linked selections.
+
 For function and reference recovery, precision is correct reported items divided by all reported items. Recall is correct recovered items divided by all known eligible items. Report guessed, ambiguous and unscored items as separate counts. Freeze eligibility before evaluation. A result of 98 correct items among 100 proposed with 200 expected yields 98% precision and 49% recall. A narrow correct subset is not evidence of broad coverage.
 
 The [R3 result](19-r3-gate.md) records the exact E3 subset, denominators, independent arithmetic controls and unsupported cases. The two formats share a calculation and the compiler controls share a source formula. They do not represent independent project families.
