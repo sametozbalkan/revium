@@ -1,0 +1,76 @@
+{
+  "cli": {
+    "baseline": "b7e14ae739e34b62b9898f66736619c6097aaebfe2122c5ef768f89d84c5b0e6",
+    "candidate": "e048dacc2b26c0254193fc0ad58f0d7685fd7faaf6badc98640d60e5db7ef815"
+  },
+  "images": {
+    "lua": {
+      "roots": 32,
+      "sha256": "890b4bdd0f2b5606b63a38cf25b518fc0786a0f8fea9b7f243c83361de195851"
+    },
+    "minigzip": {
+      "roots": 32,
+      "sha256": "0563abb018a16142f86d976bc5d5196a0d5bb52a06b266c556594609f7053973"
+    }
+  },
+  "totals": {
+    "access_status": {
+      "deferred": 219,
+      "modeled": 144,
+      "opaque": 335,
+      "skipped": 720
+    },
+    "copy_status": {
+      "deferred": 1,
+      "opaque": 1,
+      "skipped": 1
+    },
+    "expanded": {
+      "decoded": 7943,
+      "linked": 12,
+      "modeled": 2321
+    },
+    "expanded_stops": {
+      "at most four direct arithmetic leaves": 5,
+      "callee or caller has unknown, stack or memory effects": 1,
+      "local listing only, callees not expanded": 23,
+      "opaque effect": 15,
+      "region exceeds 128 blocks or 512 instructions": 4,
+      "requires distinct direct arithmetic leaves in a straight-line caller": 4
+    },
+    "local": {
+      "deferred": 384,
+      "modeled": 1782,
+      "opaque": 619,
+      "skipped": 2222
+    },
+    "memory": {
+      "unverified_Decoded": 1288,
+      "unverified_Field": 125,
+      "verified": 5
+    },
+    "origin_status": {
+      "deferred": 13,
+      "modeled": 5,
+      "opaque": 13,
+      "skipped": 4
+    },
+    "origins": {
+      "rdi": 31,
+      "rsi": 4
+    },
+    "stopped_status": {
+      "deferred": 206,
+      "modeled": 139,
+      "opaque": 322,
+      "skipped": 716
+    },
+    "stops": {
+      "Call boundary": 414,
+      "Earlier write may alias this access": 63,
+      "No plain 64-bit register base": 490,
+      "Partial or width-changing write": 27,
+      "Register reassigned": 389
+    }
+  }
+}

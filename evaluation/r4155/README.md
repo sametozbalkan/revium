@@ -18,3 +18,27 @@
 ## Loop decision before the second experiment
 
 On 22 December the first acyclic pass stopped at 860 of 1,418 rows due to cycles or unavailable paths. A cycle alone can hide an unchanged register. Review of the [Rust compiler dataflow guide](https://rustc-dev-guide.rust-lang.org/mir/dataflow.html) and Revium's [existing frame worklist](../../crates/revium-analysis/src/semantics/frames.rs) at `ac9f513` supports revisiting blocks until incoming facts stabilize. Keep this local and bounded. Using compiler internals would tie offline builds to a compiler revision. No source is copied. Require a preserved register on an unchanged back edge, revoke a provisional origin on a late clobber or alias, and discard provisional answers if the work limit is reached. Retain explicit reasons for all stops.
+
+## Reproduce the comparison
+
+Run from the root on Linux. Use the [original program images](../r410/README.md), Python with assertions enabled and two separate, immutable default release CLI binaries built with `cargo build --release --locked -p revium-cli`. Set `BASE` to the R4.15.4 executable and `CANDIDATE` to the new one. The [record](results.json) includes both hashes. Use fresh output paths.
+
+```sh
+set -eu
+mkdir -p target/r4155
+python3 -B evaluation/r4155/compare.py "$BASE" "$CANDIDATE" > target/r4155/paired.json
+cmp evaluation/r4155/results.json target/r4155/paired.json
+```
+
+The [checker](compare.py) pins the frozen Linux binary and inputs. Rebuilding in another environment may produce different hashes. It rejects the baseline as its own candidate. It compares local and expanded explanations, all three pseudocode projections and every previous Memory field. It checks the new printed lines against JSON and independently counts the local statuses from trace steps. Additional byte checks for the three copied origins were added after inspection and replayed against both binaries. They are regression checks on known examples.
+
+For the compiler and program regressions, repeat the [previous regression checks](../r4154/README.md#regression-checks) with the same prepared fixtures. Replace `base4154` and `final4154` with fresh `base4155` and `final4155` labels and change the output directory `target/r4154` to `target/r4155`. Keep the R4.12 and R4.15 readers unchanged. Do not rerun the old R4.15.4 memory comparison with this pair.
+
+```sh
+cargo test --locked -p revium-analysis --lib base_flow
+cargo test --locked -p revium-cli --test project base_flow
+cargo test --locked -p revium-cli --features desktop --bin revium desktop::memory
+cargo test --locked -p revium-cli --features desktop --bin revium cached_joins
+```
+
+See the [walkthrough and results](../../docs/35-r4155.md) for the desktop examples, status definitions and limits.
