@@ -259,6 +259,47 @@ fn explanations_agree_between_raw_worker_and_project_without_a_second_input() {
     }
 }
 #[test]
+fn base_flow_survives_project_replay_and_distinguishes_conflicting_joins() {
+    for pe in [false, true] {
+        for conflict in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let raw = dir.path().join("join.bin");
+            let db = dir.path().join("join.revium");
+            fs::write(&raw, support::preview::base_flow(pe, conflict)).unwrap();
+            import(&raw, &db);
+            let expected = ok(&[arg(&raw), "memory", "--json"]);
+            fs::remove_file(raw).unwrap();
+            for opts in [
+                vec!["inspect", "memory", "--json"],
+                vec!["inspect", "memory", "--local", "--json"],
+            ] {
+                let mut args = vec![arg(&db)];
+                args.extend(opts);
+                let view: serde_json::Value = serde_json::from_str(&ok(&args)).unwrap();
+                if args.len() == 4 {
+                    assert_eq!(
+                        view,
+                        serde_json::from_str::<serde_json::Value>(&expected).unwrap()
+                    );
+                }
+                let root = view["root"].as_u64().unwrap();
+                let row = &view["base_flow"][(root + 12).to_string()];
+                assert_eq!(row["status"], "Deferred");
+                if conflict {
+                    assert_eq!(row["stop_site"], root + 12);
+                    assert_eq!(row["stop"], "Conflicting incoming bases");
+                    assert!(row["origin"].is_null());
+                } else {
+                    assert_eq!(row["origin"], if pe { "rcx" } else { "rdi" });
+                    assert_eq!(row["copies"], serde_json::json!([root + 4, root + 9]));
+                    assert!(row["stop"].is_null());
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn indexed_update_survives_reopen_as_one_unverified_observation() {
     for pe in [false, true] {
         let dir = tempfile::tempdir().unwrap();

@@ -323,6 +323,7 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
             };
             let frame = report.frame_analysis(data.starts_with(b"MZ"));
             let accesses = report.memory_accesses();
+            let base_flow = report.base_flow(&accesses);
             let partial = match &report.flow {
                 revium_analysis::semantics::Flow::Partial(why) => Some(why),
                 _ => None,
@@ -339,7 +340,8 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
                     out,
                     &serde_json::json!({
                         "root":report.graph.root,"local":local || report.graph.local_only,
-                        "operands":operands,"partial":partial,"accesses":accesses,"frame":frame
+                        "operands":operands,"partial":partial,"accesses":accesses,"frame":frame,
+                        "base_flow":base_flow
                     }),
                 )?;
                 return Ok(());
@@ -396,6 +398,18 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
                         "observation"
                     }
                 )?;
+                let base = &base_flow[&r.site];
+                write!(out, "    Base flow    {}    ", base.status)?;
+                if let Some(origin) = &base.origin {
+                    write!(out, "entry {origin}")?;
+                    for (index, site) in base.copies.iter().enumerate() {
+                        let separator = if index == 0 { "    copies " } else { ", " };
+                        write!(out, "{separator}{site:#x}")?;
+                    }
+                    writeln!(out)?;
+                } else if let (Some(site), Some(why)) = (base.stop_site, &base.stop) {
+                    writeln!(out, "stopped at {site:#x}    {why}")?;
+                }
             }
         }
         Query::Calls { start, local, json } => {

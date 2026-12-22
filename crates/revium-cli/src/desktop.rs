@@ -207,6 +207,7 @@ struct Workbench {
     browser: functions::Browser,
     frame: revium_analysis::semantics::FrameAnalysis,
     memory_rows: Vec<revium_analysis::semantics::MemoryAccess>,
+    base_flow: BTreeMap<u64, revium_analysis::semantics::BaseFlow>,
     call_rows: std::sync::OnceLock<Vec<revium_analysis::semantics::CallSite>>,
     decompiler: decompiler::Panel,
     traces: BTreeMap<u64, Trace>,
@@ -238,6 +239,7 @@ impl Workbench {
         let covered = report.covered();
         let frame = report.frame_analysis(view.bytes.starts_with(b"MZ"));
         let memory_rows = report.memory_accesses();
+        let base_flow = report.base_flow(&memory_rows);
         let Report {
             graph,
             traces,
@@ -251,6 +253,7 @@ impl Workbench {
             browser: Default::default(),
             frame,
             memory_rows,
+            base_flow,
             call_rows: Default::default(),
             decompiler: Default::default(),
             routes: routes(&graph),

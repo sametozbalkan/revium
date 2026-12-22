@@ -1,10 +1,15 @@
 //! Dedicated memory-access view. Keeps analyst annotations distinct from observations.
 use super::*;
-use revium_analysis::semantics::{MemoryAccess, address_parts};
+use revium_analysis::semantics::{BaseFlow, MemoryAccess, address_parts};
 mod address;
 mod frames;
 
 const ROW_H: f32 = 28.;
+const MAX_BASE_FLOW_LINKS: usize = 6;
+const BASE_FLOW_NOTE: &str = "Entry register identity only. No pointer or alias claim.";
+
+const BASE_FLOW_COPIES_TIP: &str =
+    "Contributing copy sites before this instruction (may include multiple paths).";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum MemoryTab {
@@ -181,6 +186,80 @@ fn resolve_selected(
 }
 
 impl Workbench {
+    fn render_base_flow_link(&self, ui: &mut Ui, va: u64, jump_listing: &mut Option<u64>) {
+        if let Some(line) = self.graph.lines.get(&va)
+            && ui
+                .link(mono(format!("{va:#x}"), TEAL))
+                .on_hover_text(format!("Open in Listing\n{}", line.text))
+                .clicked()
+        {
+            *jump_listing = Some(va);
+        }
+    }
+
+    fn render_base_flow(&self, ui: &mut Ui, flow: &BaseFlow, jump_listing: &mut Option<u64>) {
+        let (color, tip) = match flow.status.as_str() {
+            "Modeled" => (TEAL, "Instruction modeled locally."),
+            "Deferred" => (GOLD, "Effect awaits validation of the enclosing flow."),
+            "Opaque" => (GOLD, "Instruction semantics are unresolved."),
+            _ => (MUTED, "Instruction follows an earlier stop in this block."),
+        };
+        let narrow = ui.available_width() < 540.;
+        let body = |ui: &mut Ui| {
+            ui.spacing_mut().item_spacing = vec2(5., 2.);
+            ui.horizontal_wrapped(|ui| {
+                ui.label(mono("BASE FLOW", MUTED))
+                    .on_hover_text(BASE_FLOW_NOTE);
+                ui.label(mono(flow.status.to_uppercase(), color))
+                    .on_hover_text(tip);
+                if let Some(origin) = &flow.origin {
+                    ui.label(mono(format!("Entry {origin}"), PAPER))
+                        .on_hover_text(BASE_FLOW_NOTE);
+                }
+            });
+            if let (Some(site), Some(reason)) = (flow.stop_site, &flow.stop) {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(mono("STOP", GOLD));
+                    self.render_base_flow_link(ui, site, jump_listing);
+                    ui.label(reason);
+                });
+            } else if !flow.copies.is_empty() {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(mono("COPIES", MUTED))
+                        .on_hover_text(BASE_FLOW_COPIES_TIP);
+                    for &site in flow.copies.iter().take(MAX_BASE_FLOW_LINKS) {
+                        self.render_base_flow_link(ui, site, jump_listing);
+                    }
+                    if flow.copies.len() > MAX_BASE_FLOW_LINKS {
+                        ui.label(mono(
+                            format!("+{} more", flow.copies.len() - MAX_BASE_FLOW_LINKS),
+                            MUTED,
+                        ))
+                        .on_hover_text("The complete list is available in memory --json.");
+                    }
+                });
+            }
+            if !narrow && flow.origin.is_some() {
+                ui.label(RichText::new(BASE_FLOW_NOTE).size(11.).color(MUTED));
+            }
+        };
+        if narrow {
+            ui.scope(body);
+        } else {
+            let border = if flow.stop.is_some() {
+                Color32::from_rgb(96, 82, 54)
+            } else {
+                ACTIVE
+            };
+            Frame::new()
+                .fill(INK)
+                .stroke(Stroke::new(1_f32, border))
+                .corner_radius(4.)
+                .inner_margin(Margin::symmetric(9, 5))
+                .show(ui, body);
+        }
+    }
+
     fn has_field_draft(&self) -> bool {
         self.field
             != self
@@ -211,8 +290,10 @@ impl Workbench {
         let note_text = detail_note(row);
         let narrow = ui.available_width() <= 350.;
         ui.horizontal_wrapped(|ui| {
-            ui.label(mono("OBSERVATION", MUTED));
-            ui.separator();
+            if !narrow {
+                ui.label(mono("OBSERVATION", MUTED));
+                ui.separator();
+            }
             if ui
                 .link(mono(format!("{:#x}", row.site), TEAL))
                 .on_hover_text("Open this site in Listing")
@@ -269,6 +350,13 @@ impl Workbench {
         if parts.is_some() || !row.verified {
             ui.add_space(2.);
             address::render_address_components(ui, parts.as_ref(), row.verified);
+            ui.add_space(2.);
+        }
+        if let Some(flow) = self.base_flow.get(&row.site) {
+            if parts.is_none() && row.verified {
+                ui.add_space(2.);
+            }
+            self.render_base_flow(ui, flow, jump_listing);
             ui.add_space(2.);
         }
         if narrow {
@@ -407,9 +495,13 @@ impl Workbench {
             }
             if tab == MemoryTab::Accesses {
                 ui.separator();
+                let compact = ui.max_rect().width() < 420.;
                 for kind in KindFilter::ALL {
                     let count = kind_count(&self.memory_rows, kind);
                     let active = state.kind == kind;
+                    if compact && count == 0 && !active && kind != KindFilter::All {
+                        continue;
+                    }
                     let tint = if active {
                         TEAL
                     } else if count == 0 && kind != KindFilter::All {
@@ -1152,6 +1244,73 @@ mod tests {
                 assert!(!texts.iter().any(|t| t.contains("ReadWrite")));
             }
         }
+        Ok(())
+    }
+
+    #[test]
+    fn base_flow_links_the_contributing_copies_or_the_conflict() -> Result<()> {
+        for pe in [false, true] {
+            for conflict in [false, true] {
+                let (_dir, mut app) = test_workbench(&preview::base_flow(pe, conflict))?;
+                let site = app.memory_rows[0].site;
+                let root = app.graph.root;
+                app.go(site);
+                app.mode = Mode::Memory;
+                app.scroll = true;
+                let ctx = Context::default();
+                theme(&ctx);
+                for size in [vec2(900., 600.), vec2(260., 480.)] {
+                    let texts = render_texts(&ctx, &mut app, size);
+                    let shown = |wanted: &str| texts.iter().any(|t| t == wanted);
+                    assert!(shown("BASE FLOW") && shown("DEFERRED"), "{texts:?}");
+                    if conflict {
+                        assert!(
+                            shown("STOP") && shown("Conflicting incoming bases"),
+                            "{texts:?}"
+                        );
+                        assert!(!shown("COPIES"));
+                    } else {
+                        assert!(
+                            shown(if pe { "Entry rcx" } else { "Entry rdi" }),
+                            "{texts:?}"
+                        );
+                        for va in [root + 4, root + 9] {
+                            assert!(shown(&format!("{va:#x}")), "{texts:?}");
+                        }
+                        if size.x > 540. {
+                            assert!(shown(BASE_FLOW_NOTE));
+                        }
+                    }
+                }
+                if !conflict {
+                    click_exact(
+                        &ctx,
+                        &mut app,
+                        vec2(260., 480.),
+                        &format!("{:#x}", root + 4),
+                    );
+                    assert_eq!((app.selected, app.mode), (root + 4, Mode::Listing));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn blocked_access_links_the_actual_earlier_write() -> Result<()> {
+        let bytes = preview::arithmetic(false, &[0x31, 0xff, 0x8b, 0x47, 8, 0xc3]);
+        let (_dir, mut app) = test_workbench(&bytes)?;
+        let root = app.graph.root;
+        app.go(root + 2);
+        app.mode = Mode::Memory;
+        app.scroll = true;
+        let ctx = Context::default();
+        theme(&ctx);
+        let size = vec2(260., 480.);
+        let texts = render_texts(&ctx, &mut app, size);
+        assert!(texts.iter().any(|t| t == "STOP"), "{texts:?}");
+        click_exact(&ctx, &mut app, size, &format!("{root:#x}"));
+        assert_eq!((app.selected, app.mode), (root, Mode::Listing));
         Ok(())
     }
 }

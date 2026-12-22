@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 
 // Bump when the worker's regional analysis or serialized report contract changes.
-const ANALYSIS_VERSION: u32 = 9;
+const ANALYSIS_VERSION: u32 = 10;
 const MAX_ENTRIES: usize = 8;
 const MAX_REPORT_BYTES: usize = 16 * 1024 * 1024;
 

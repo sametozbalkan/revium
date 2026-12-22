@@ -246,6 +246,7 @@ impl Workbench {
         self.covered = report.covered();
         self.frame = report.frame_analysis(self.view.bytes.starts_with(b"MZ"));
         self.memory_rows = report.memory_accesses();
+        self.base_flow = report.base_flow(&self.memory_rows);
         self.routes = routes(&report.graph);
         self.unresolved = report
             .graph
@@ -649,6 +650,42 @@ mod tests {
                 assert_eq!(&*region.raw, render_region(&bytes, Some(va))?);
                 assert_eq!(serde_json::to_vec(&region.report)?, &*region.raw);
                 cache.insert(region.key, region.raw);
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn cached_joins_replace_the_previous_regions_base_evidence() -> Result<()> {
+        for pe in [false, true] {
+            for conflict in [false, true] {
+                let bytes = preview::base_flow(pe, conflict);
+                let image = Image::parse(&bytes)?;
+                let root = image.entry().unwrap().0;
+                let site = root + 12;
+                let dir = tempfile::tempdir()?;
+                let path = dir.path().join("join.revium");
+                let mut wire = Vec::new();
+                render(None, &bytes, &mut wire)?;
+                Project::import(&path, &bytes, &Manifest::decode(&wire, &bytes)?)?;
+                let db = Project::open(&path)?;
+                let view = db.load(None)?;
+                let log = db.journal(&view)?;
+                let mut app = Workbench::new("Join".into(), db, view, log, image.explain(None)?);
+                let initial = app.base_flow.clone();
+                assert_eq!(initial[&site].stop.is_some(), conflict);
+                let key = CacheKey::new(&app.view.id, root);
+                app.browser
+                    .cache
+                    .insert(key.clone(), render_region(&bytes, None)?.into_boxed_slice());
+                // With a new selection starting at the load, r8 is an entry value.
+                app.apply_region(image.explain(Some(revium_core::Va(site)))?)?;
+                assert_eq!(app.base_flow[&site].origin.as_deref(), Some("r8"));
+                assert!(app.base_flow[&site].copies.is_empty());
+                let cached = app.browser.cache.take(&key);
+                let hit = read_region(key, &bytes, cached, || anyhow::bail!("cache miss"))?;
+                app.apply_region(hit.report)?;
+                assert_eq!(app.base_flow, initial);
             }
         }
         Ok(())
