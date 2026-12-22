@@ -1,0 +1,21 @@
+[workspace]
+exclude = ["waz", "ic"]
+
+[package]
+name = "revium-sleigh-trial"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "trial"
+path = "trial.rs"
+
+[dependencies]
+sleigh = { package = "wazabin-sleigh", path = "waz/core" }
+sleigh-compile = { path = "ic/sleigh/sleigh-compile", default-features = false }
+sleigh-runtime = { path = "ic/sleigh/sleigh-runtime" }
+pcode = { path = "ic/sleigh/pcode" }
+
+[lints.rust]
+unsafe_code = "forbid"

@@ -4,9 +4,13 @@
 **Implementation authorized on 13 December 2026 following R0.**
 **Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.15 published. The external SDK author trial is pending. R5 has not started.**
 
-## Resume after the 22 December pause
+## Pre-R4.16 reviews complete locally
 
-The user paused before R4.16. Wait for the next instruction. R4.15 was published at `b2e0107` on `prod` and `r4.15`. The [roadmap update](ROADMAP.md#where-we-are) at `1f3f42a` is local on `codex/roadmap-foundations`. Preserve that commit when branching for the next milestone. Publication of the planning changes is pending user authorization.
+On 22 December 2026 the user approved the [three reviews](ROADMAP.md#before-type-recovery) and [research before each feature](CODEX.md#open-source-research-before-every-feature). The [initial survey](docs/32-open-source-reuse.md) and [follow-up](docs/33-pre-r416.md) record independent Helium High and Sol High work, source pins, checks and decisions. No Revium runtime or dependency changes. Research artifacts are local. No push was requested.
+
+The [isolated trial](evaluation/r4152/README.md) matched on Windows and Ubuntu/WSL2 in both case orders. Preserve the specification mismatch and incomplete-prefix control. Neither component was adopted. The [Linux replay](evaluation/r4153/README.md) reproduced 12/64 linked selections. Of 29 first opaque memory sites, nine were absent from Memory. In 21 of those 29 selections, an earlier expanded check stopped the analysis. No semantic equivalence claim, new held-out evaluation, macOS check or full product retest.
+
+R4.15 was published at `b2e0107` on `prod` and `r4.15`. The [roadmap update](ROADMAP.md#where-we-are) at `1f3f42a` is local on `codex/roadmap-foundations`. Preserve that commit when branching for the next milestone. Publication of the planning changes is pending user authorization.
 
 When development resumes, start with the [R4.16 type recovery controls](ROADMAP.md#r416--type-recovery) described in the [R4.15 handoff](#r415-handoff). The six foundation tasks follow R4.18. The projected coverage ranges discussed in chat remain estimates. Use the [measured baseline](docs/31-r415.md#matched-results) for comparisons.
 

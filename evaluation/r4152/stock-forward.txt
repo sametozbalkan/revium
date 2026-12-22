@@ -1,0 +1,9 @@
+Wazabin|copy64|3|MOV RAX,RBX|1
+Wazabin|add32|2|ADD EAX,EBX|15
+Wazabin|sub64|3|SUB RAX,RBX|12
+Wazabin|compare32|2|CMP EAX,EBX|13
+Wazabin|load64|4|MOV RAX,qword ptr [RDI + 8]|2
+Wazabin|store32|3|MOV dword ptr [RDI + 4],EAX|2
+Wazabin|address64|5|LEA RAX,[RDI + RSI*8 + 24]|4
+Wazabin|negative32|3|MOV EAX,dword ptr [RDI + -4]|3
+Wazabin|prefix|0|rejected|0

@@ -1,0 +1,18 @@
+Wazabin|copy64|3|MOV RAX,RBX|1
+Wazabin|add32|2|ADD EAX,EBX|10
+Wazabin|sub64|3|SUB RAX,RBX|9
+Wazabin|compare32|2|CMP EAX,EBX|10
+Wazabin|load64|4|MOV RAX,qword ptr [RDI + 8]|2
+Wazabin|store32|3|MOV dword ptr [RDI + 4],EAX|2
+Wazabin|address64|5|LEA RAX,[RDI + RSI*8 + 24]|4
+Wazabin|negative32|3|MOV EAX,dword ptr [RDI + -4]|3
+Wazabin|prefix|0|rejected|0
+Icicle|copy64|3|MOV RAX,RBX|2
+Icicle|add32|2|ADD EAX,EBX|11
+Icicle|sub64|3|SUB RAX,RBX|10
+Icicle|compare32|2|CMP EAX,EBX|11
+Icicle|load64|4|MOV RAX,qword ptr [RDI + 0x8]|3
+Icicle|store32|3|MOV dword ptr [RDI + 0x4],EAX|4
+Icicle|address64|5|LEA RAX,[RDI + RSI*0x8 + 0x18]|5
+Icicle|negative32|3|MOV EAX,dword ptr [RDI + -0x4]|4
+Icicle|prefix|3|length mismatch|0

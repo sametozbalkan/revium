@@ -1,0 +1,40 @@
+{
+  "incomplete": {
+    "deferred": 384,
+    "distinct_first": 48,
+    "distinct_opaque": 574,
+    "first_address_calculation": 3,
+    "first_in_memory_view": 20,
+    "first_in_operand_map": 20,
+    "first_memory": 29,
+    "missing_add": 1,
+    "missing_cmp": 8,
+    "modeled": 1747,
+    "opaque": 619,
+    "remainder": 0,
+    "rows": 52,
+    "skipped": 2222,
+    "unverified_Decoded": 1188,
+    "unverified_Field": 125,
+    "verified": 0
+  },
+  "linked": {
+    "modeled": 35,
+    "opaque": 0,
+    "rows": 12,
+    "skipped": 0,
+    "verified": 5
+  },
+  "memory_stops": {
+    "budget": 2,
+    "calls": 5,
+    "local fallback": 14,
+    "opaque": 8
+  },
+  "stops": {
+    "budget": 4,
+    "calls": 10,
+    "local fallback": 23,
+    "opaque": 15
+  }
+}

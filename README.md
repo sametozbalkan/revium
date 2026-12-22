@@ -271,6 +271,7 @@ Add `--c-like` to `prepare` to share the simplified pseudocode. Review the new f
 | **R4.13 · Development** | [Signed comparisons, early returns, loops and variable navigation](docs/29-r413.md) |
 | **R4.14 · Development** | [Stack frames, register saves and calling conventions](docs/30-r414.md) |
 | **R4.15 · Development** | [64-bit arithmetic, memory operations and symbolic addresses](docs/31-r415.md) |
+| **R4.15.1–3 · Research** | [Engine review, SLEIGH trials and memory evidence](docs/33-pre-r416.md) · [Open-source survey](docs/32-open-source-reuse.md) |
 | **R4.16 · Planned** | [Structure, array and function signature recovery](ROADMAP.md#r416--type-recovery) |
 | **R4.17 · Planned** | [Cross-function data flow and side effects](ROADMAP.md#r417--interprocedural-analysis) |
 | **R4.18 · Planned** | [Expression simplification and pseudocode readability](ROADMAP.md#r418--decompiler-optimization) |

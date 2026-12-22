@@ -4,10 +4,11 @@
 
 ## Where we are
 
-**Published through [R4.15](docs/31-r415.md). Next is [R4.16](#r416--type-recovery).** The workbench opens one file offline, traces instructions to bytes, saves projects and exposes reviewed data through MCP. On the [development inputs](evaluation/r415/results.json), 48/48 controlled compiler cases passed SSA checks and 12/64 program selections produced complete source-linked output. Those measures answer different questions.
+**Published through [R4.15](docs/31-r415.md). The [three reviews](#before-type-recovery) are complete locally. Next is [R4.16](#r416--type-recovery).** The workbench opens one file offline, traces instructions to bytes, saves projects and exposes reviewed data through MCP. On the [development inputs](evaluation/r415/results.json), 48/48 controlled compiler cases passed SSA checks and 12/64 program selections produced complete source-linked output. Those measures answer different questions.
 
 | Order | Work | Decision at the end |
 |---|---|---|
+| Reviewed · [R4.15.1–3](#before-type-recovery) | Audit the engine, compare SLEIGH components and measure memory gaps | Which inputs can type recovery trust? |
 | 1 · R4.16–R4.18 | Recover types, follow values across calls and simplify pseudocode | Can an analyst explain more complete functions and verify each step? |
 | 2 · [R4.18.1–R4.18.6](#foundation-work) | Improve discovery, references, storage, navigation, isolation and automated checks | Can larger projects stay responsive, reproducible and within resource limits? |
 | 3 · [R4.19](#r419--real-world-validation) | Evaluate unseen programs once before tuning | Which capabilities and hosts have enough evidence for a preview? |
@@ -21,6 +22,7 @@ Each stage builds a usable capability and a falsifiable acceptance test. E0–E5
 
 | Stage | Status or estimate | Deliverable | Exit evidence |
 |---|---|---|---|
+| R4.15.1–3 · [Before type recovery](#before-type-recovery) | [Reviewed locally](docs/33-pre-r416.md) | Review the engine and memory evidence | Matched SLEIGH trials and a 64-selection replay |
 | R4.16 · Type recovery | Planned | Infer structures, arrays, pointers and function signatures | Compare with withheld types and preserve analyst edits |
 | R4.17 · Interprocedural analysis | Planned | Propagate arguments, returns and side effects across functions | Validate summaries and stop propagation at unknown effects |
 | R4.18 · Decompiler optimization | Planned | Simplify expressions and reduce temporary variables | Check behavior, source links and readability before and after each pass |
@@ -187,6 +189,18 @@ Extend SSA to common 64-bit arithmetic, comparisons, flag consumers, loads and s
 **Exit evidence.** Compare independent results at signed and unsigned boundaries, including truncation, wraparound and mixed-width writes. Check changed bases, overlapping stores and out-of-range indices. An uncertain address must remain symbolic and prevent unjustified value forwarding.
 
 **Development result.** The [R4.15 study](docs/31-r415.md) accounted for 12 register moves and four tests among the 19 prior blockers. One load needs a closed flow and two segment-relative loads remain unresolved. Local modeling rose from 938 to 1,782 of 5,007 instructions. Linked output stayed at 12/64. The address display makes unresolved operands inspectable.
+
+### Before type recovery
+
+Keep one independent engine. Follow the [feature research rule](CODEX.md#open-source-research-before-every-feature) throughout the roadmap. The [reuse survey](docs/32-open-source-reuse.md) provides examples and candidates. Keep R4.19 and R5.5 inputs sealed.
+
+| Review | Question | Exit evidence |
+|---|---|---|
+| R4.15.1 · Engine audit | Where can R0–R4.15 reuse upstream work without losing evidence? | Map current boundaries to source, identify a contrary case per decision and prioritize reuse, local adaptation or deferral. |
+| R4.15.2 · SLEIGH feasibility | Can Wazabin or Icicle consume the same pinned x86-64 definitions in a standalone Rust trial? | Separate build, decode, operand display and p-code emission on matched passive inputs. Include a negative control, check provenance and record integration costs. Recommend a next experiment or deferral. |
+| R4.15.3 · Memory evidence | Which missing effects constrain type recovery? | Reconcile the 64 existing local selections against published rows. Separate opaque, deferred, skipped and modeled sites, distinguish address arithmetic from reads and writes, and record what remains uncertain. |
+
+**Local result.** The [engine audit and experiments](docs/33-pre-r416.md) support keeping the native engine. The [standalone SLEIGH trial](evaluation/r4152/README.md) showed definition and input-length constraints. The [memory replay](evaluation/r4153/README.md) found that 21 of 29 selections with an explicit memory operand at the first opaque site stop earlier in the expanded checks. Keep type evidence separate from observations awaiting validation.
 
 ### R4.16 — Type recovery
 

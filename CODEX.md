@@ -21,6 +21,15 @@
 
 Use R0–R7 for platform milestones, E0–E5 for platform experiments and P01–P10 for platform cases. V1–V3 and C01–C10 belong to the [optional comparison module](docs/12-comparison.md). Never use success in one suite as evidence for the other. Keep runtime control separate from ordinary static projects.
 
+## Open-source research before every feature
+
+Before designing or implementing **each new feature**, research relevant open-source work. This includes enhancements and covers analysis, storage, desktop, CLI, MCP, plugins and tooling. Record a short, dated decision using the [review questions](docs/32-open-source-reuse.md#before-each-feature). Recheck earlier surveys against the specific feature and refresh changed assumptions.
+
+1. State the user need, current Revium behavior, a success case and a contrary case.
+2. Inspect primary upstream sources. Record revisions, relevant files, limitations and unresolved issues. If no suitable candidate exists, record what was searched and why.
+3. Compare keeping the present solution, library reuse, a bounded port and an independent implementation. Review licenses, attribution, data and generated files, dependencies, offline builds, safety boundaries, maintenance and an exit path. Keep one independent Revium engine.
+4. Record the decision and how to test it before coding. Distinguish reported behavior from local evidence. Measure on matching inputs and budgets before claiming improvement. Preserve unknowns and traceability across affected views.
+
 ## Delivery discipline
 
 Choose one verifiable change at a time. Write the expected result and a contrary case first. Prefer existing maintained components when their behavior, license, cost and failure boundaries fit. Keep decisions reversible. Avoid new services, public interfaces or compatibility promises without a demonstrated need.
