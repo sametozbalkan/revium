@@ -1,0 +1,3037 @@
+{
+  "schema": "revium-r4156-controls-v1",
+  "mode": {
+    "longMode": 1,
+    "addrsize": 2,
+    "opsize": 1
+  },
+  "base_va": "0x0000000000001000",
+  "case_count": 40,
+  "vector_count": 54,
+  "cases": [
+    {
+      "id": "copy64",
+      "category": "r4152_core",
+      "va": "0x0000000000001000",
+      "bytes": "4889d8",
+      "expected_len": 3,
+      "input_len": 3,
+      "mnemonic": "mov rax, rbx",
+      "kind": "semantic",
+      "vectors": [
+        {
+          "label": "basic",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x1122334455667788",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 1,
+            "ZF": 1,
+            "SF": 0,
+            "OF": 1
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0xaabbccdd00112233",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 1,
+              "ZF": 1,
+              "SF": 0,
+              "OF": 1
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001003"
+          }
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "add32",
+      "category": "r4152_core",
+      "va": "0x0000000000001000",
+      "bytes": "01d8",
+      "expected_len": 2,
+      "input_len": 2,
+      "mnemonic": "add eax, ebx",
+      "kind": "semantic",
+      "vectors": [
+        {
+          "label": "normal_dirty_hi",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x1122334400000010",
+            "RBX": "0xaaaabbbb00000022",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0x0000000000000032",
+              "RBX": "0xaaaabbbb00000022",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 0,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001002"
+          }
+        },
+        {
+          "label": "carry_zero",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0xdeadbeefffffffff",
+            "RBX": "0x0000000000000001",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0x0000000000000000",
+              "RBX": "0x0000000000000001",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 1,
+              "ZF": 1,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001002"
+          }
+        },
+        {
+          "label": "signed_overflow",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x555555557fffffff",
+            "RBX": "0x0000000000000001",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0x0000000080000000",
+              "RBX": "0x0000000000000001",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 0,
+              "SF": 1,
+              "OF": 1
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001002"
+          }
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "sub64",
+      "category": "r4152_core",
+      "va": "0x0000000000001000",
+      "bytes": "4829d8",
+      "expected_len": 3,
+      "input_len": 3,
+      "mnemonic": "sub rax, rbx",
+      "kind": "semantic",
+      "vectors": [
+        {
+          "label": "normal",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x0000000100000100",
+            "RBX": "0x0000000000000040",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0x00000001000000c0",
+              "RBX": "0x0000000000000040",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 0,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001003"
+          }
+        },
+        {
+          "label": "borrow",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x0000000000000000",
+            "RBX": "0x0000000000000001",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0xffffffffffffffff",
+              "RBX": "0x0000000000000001",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 1,
+              "ZF": 0,
+              "SF": 1,
+              "OF": 0
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001003"
+          }
+        },
+        {
+          "label": "signed_overflow",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x8000000000000000",
+            "RBX": "0x0000000000000001",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0x7fffffffffffffff",
+              "RBX": "0x0000000000000001",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 0,
+              "SF": 0,
+              "OF": 1
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001003"
+          }
+        },
+        {
+          "label": "equal",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x123456789abcdef0",
+            "RBX": "0x123456789abcdef0",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0x0000000000000000",
+              "RBX": "0x123456789abcdef0",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 1,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001003"
+          }
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "compare32",
+      "category": "r4152_core",
+      "va": "0x0000000000001000",
+      "bytes": "39d8",
+      "expected_len": 2,
+      "input_len": 2,
+      "mnemonic": "cmp eax, ebx",
+      "kind": "semantic",
+      "vectors": [
+        {
+          "label": "equal_preserves_hi",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0xdeadbeef00000042",
+            "RBX": "0x1111222200000042",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0xdeadbeef00000042",
+              "RBX": "0x1111222200000042",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 1,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001002"
+          }
+        },
+        {
+          "label": "unsigned_less",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0xcafebabe00000010",
+            "RBX": "0x0000000000000020",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0xcafebabe00000010",
+              "RBX": "0x0000000000000020",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 1,
+              "ZF": 0,
+              "SF": 1,
+              "OF": 0
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001002"
+          }
+        },
+        {
+          "label": "signed_overflow",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x1234567880000000",
+            "RBX": "0x0000000000000001",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0x1234567880000000",
+              "RBX": "0x0000000000000001",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 0,
+              "SF": 0,
+              "OF": 1
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001002"
+          }
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "load64",
+      "category": "r4152_core",
+      "va": "0x0000000000001000",
+      "bytes": "488b4708",
+      "expected_len": 4,
+      "input_len": 4,
+      "mnemonic": "mov rax, qword ptr [rdi+0x8]",
+      "kind": "semantic",
+      "vectors": [
+        {
+          "label": "basic",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x1122334455667788",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {
+            "0x0000000000020008": "0807060504030201"
+          },
+          "expected": {
+            "regs": {
+              "RAX": "0x0102030405060708",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 0,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [
+              {
+                "addr": "0x0000000000020008",
+                "size": 8,
+                "value": "0x0102030405060708"
+              }
+            ],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001004"
+          }
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "store32",
+      "category": "r4152_core",
+      "va": "0x0000000000001000",
+      "bytes": "894704",
+      "expected_len": 3,
+      "input_len": 3,
+      "mnemonic": "mov dword ptr [rdi+0x4], eax",
+      "kind": "semantic",
+      "vectors": [
+        {
+          "label": "basic",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x1122334455667788",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {
+            "0x0000000000020004": "efbeadde"
+          },
+          "expected": {
+            "regs": {
+              "RAX": "0x1122334455667788",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 0,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [],
+            "mem_writes": [
+              {
+                "addr": "0x0000000000020004",
+                "size": 4,
+                "value": "0x0000000055667788"
+              }
+            ],
+            "next_rip": "0x0000000000001003"
+          }
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "address64",
+      "category": "r4152_core",
+      "va": "0x0000000000001000",
+      "bytes": "488d44f718",
+      "expected_len": 5,
+      "input_len": 5,
+      "mnemonic": "lea rax, [rdi+rsi*8+0x18]",
+      "kind": "semantic",
+      "vectors": [
+        {
+          "label": "no_mem_access",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x1122334455667788",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0x0000000000020030",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 0,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001005"
+          }
+        }
+      ],
+      "note": "Address arithmetic only; zero memory reads or writes permitted."
+    },
+    {
+      "id": "negative32",
+      "category": "r4152_core",
+      "va": "0x0000000000001000",
+      "bytes": "8b47fc",
+      "expected_len": 3,
+      "input_len": 3,
+      "mnemonic": "mov eax, dword ptr [rdi-0x4]",
+      "kind": "semantic",
+      "vectors": [
+        {
+          "label": "signed_disp_zext",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x1122334455667788",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {
+            "0x000000000001fffc": "efcdab89"
+          },
+          "expected": {
+            "regs": {
+              "RAX": "0x0000000089abcdef",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 0,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [
+              {
+                "addr": "0x000000000001fffc",
+                "size": 4,
+                "value": "0x0000000089abcdef"
+              }
+            ],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001003"
+          }
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "mov8_low",
+      "category": "register_lanes",
+      "va": "0x0000000000001000",
+      "bytes": "88d8",
+      "expected_len": 2,
+      "input_len": 2,
+      "mnemonic": "mov al, bl",
+      "kind": "semantic",
+      "vectors": [
+        {
+          "label": "preserve_upper_56",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x1122334455667788",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0x1122334455667733",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 0,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001002"
+          }
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "mov8_high",
+      "category": "register_lanes",
+      "va": "0x0000000000001000",
+      "bytes": "88dc",
+      "expected_len": 2,
+      "input_len": 2,
+      "mnemonic": "mov ah, bl",
+      "kind": "semantic",
+      "vectors": [
+        {
+          "label": "preserve_hi48_and_lo8",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x1122334455667788",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0x1122334455663388",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 0,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001002"
+          }
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "mov16",
+      "category": "register_lanes",
+      "va": "0x0000000000001000",
+      "bytes": "6689d8",
+      "expected_len": 3,
+      "input_len": 3,
+      "mnemonic": "mov ax, bx",
+      "kind": "semantic",
+      "vectors": [
+        {
+          "label": "preserve_upper_48",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x1122334455667788",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0x1122334455662233",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 0,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001003"
+          }
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "movzx32_8",
+      "category": "register_lanes",
+      "va": "0x0000000000001000",
+      "bytes": "0fb6c3",
+      "expected_len": 3,
+      "input_len": 3,
+      "mnemonic": "movzx eax, bl",
+      "kind": "semantic",
+      "vectors": [
+        {
+          "label": "high_bit_byte_zext",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0xffffffffffffffff",
+            "RBX": "0x123456789abcdeff",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0x00000000000000ff",
+              "RBX": "0x123456789abcdeff",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 0,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001003"
+          }
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "movsx64_32",
+      "category": "register_lanes",
+      "va": "0x0000000000001000",
+      "bytes": "4863c3",
+      "expected_len": 3,
+      "input_len": 3,
+      "mnemonic": "movsxd rax, ebx",
+      "kind": "semantic",
+      "vectors": [
+        {
+          "label": "negative_32_sext",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x1122334455667788",
+            "RBX": "0x0000000080000001",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0xffffffff80000001",
+              "RBX": "0x0000000080000001",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 0,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001003"
+          }
+        },
+        {
+          "label": "positive_32_sext",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0xffffffffffffffff",
+            "RBX": "0xffffffff7fff0002",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0x000000007fff0002",
+              "RBX": "0xffffffff7fff0002",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 0,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001003"
+          }
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "xor32_self",
+      "category": "register_lanes",
+      "va": "0x0000000000001000",
+      "bytes": "31c0",
+      "expected_len": 2,
+      "input_len": 2,
+      "mnemonic": "xor eax, eax",
+      "kind": "semantic",
+      "vectors": [
+        {
+          "label": "clears_full_rax",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x1122334455667788",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 1,
+            "ZF": 0,
+            "SF": 1,
+            "OF": 1
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0x0000000000000000",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 1,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001002"
+          }
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "shl32_cl",
+      "category": "alu_flags_cmov",
+      "va": "0x0000000000001000",
+      "bytes": "d3e0",
+      "expected_len": 2,
+      "input_len": 2,
+      "mnemonic": "shl eax, cl",
+      "kind": "semantic",
+      "vectors": [
+        {
+          "label": "count_4",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0xdeadbeef12345678",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0x0000000023456780",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 1,
+              "ZF": 0,
+              "SF": 0,
+              "OF": null
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001002"
+          }
+        },
+        {
+          "label": "count_1_of_defined",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0xdeadbeef40000000",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000001",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0x0000000080000000",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000001",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 0,
+              "SF": 1,
+              "OF": 1
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001002"
+          }
+        },
+        {
+          "label": "count_33_masked_to_1",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0xdeadbeef80000001",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000021",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0x0000000000000002",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000021",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 1,
+              "ZF": 0,
+              "SF": 0,
+              "OF": 1
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001002"
+          }
+        },
+        {
+          "label": "count_32_masked_to_0_flags_preserved",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0xdeadbeef12345678",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000020",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 1,
+            "ZF": 1,
+            "SF": 1,
+            "OF": 1
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0x0000000012345678",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000020",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 1,
+              "ZF": 1,
+              "SF": 1,
+              "OF": 1
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001002"
+          },
+          "notes": "Hardware x86-64 zeroes RAX[63:32] even when CL&31==0; SDM pseudocode and SLEIGH may preserve RAX[63:32]."
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "sar64_imm",
+      "category": "alu_flags_cmov",
+      "va": "0x0000000000001000",
+      "bytes": "48c1f804",
+      "expected_len": 4,
+      "input_len": 4,
+      "mnemonic": "sar rax, 4",
+      "kind": "semantic",
+      "vectors": [
+        {
+          "label": "negative_64",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x8000000000000008",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0xf800000000000000",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 1,
+              "ZF": 0,
+              "SF": 1,
+              "OF": null
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001004"
+          }
+        },
+        {
+          "label": "positive_64",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x0000000000000080",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0x0000000000000008",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 0,
+              "SF": 0,
+              "OF": null
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001004"
+          }
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "imul64",
+      "category": "alu_flags_cmov",
+      "va": "0x0000000000001000",
+      "bytes": "480fafc3",
+      "expected_len": 4,
+      "input_len": 4,
+      "mnemonic": "imul rax, rbx",
+      "kind": "semantic",
+      "vectors": [
+        {
+          "label": "no_overflow_signed",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0xfffffffffffffffd",
+            "RBX": "0x0000000000000007",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0xffffffffffffffeb",
+              "RBX": "0x0000000000000007",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": null,
+              "SF": null,
+              "OF": 0
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001004"
+          }
+        },
+        {
+          "label": "overflow_positive",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x4000000000000000",
+            "RBX": "0x0000000000000004",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0x0000000000000000",
+              "RBX": "0x0000000000000004",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 1,
+              "ZF": null,
+              "SF": null,
+              "OF": 1
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001004"
+          }
+        },
+        {
+          "label": "overflow_min_neg1",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x8000000000000000",
+            "RBX": "0xffffffffffffffff",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0x8000000000000000",
+              "RBX": "0xffffffffffffffff",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 1,
+              "ZF": null,
+              "SF": null,
+              "OF": 1
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001004"
+          }
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "cmove64",
+      "category": "alu_flags_cmov",
+      "va": "0x0000000000001000",
+      "bytes": "480f44c3",
+      "expected_len": 4,
+      "input_len": 4,
+      "mnemonic": "cmove rax, rbx",
+      "kind": "semantic",
+      "vectors": [
+        {
+          "label": "taken_zf1",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x1122334455667788",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 1,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0xaabbccdd00112233",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 1,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001004"
+          }
+        },
+        {
+          "label": "not_taken_zf0",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x1122334455667788",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0x1122334455667788",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 0,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001004"
+          }
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "cmove32",
+      "category": "alu_flags_cmov",
+      "va": "0x0000000000001000",
+      "bytes": "0f44c3",
+      "expected_len": 3,
+      "input_len": 3,
+      "mnemonic": "cmove eax, ebx",
+      "kind": "semantic",
+      "vectors": [
+        {
+          "label": "taken_zf1_zext",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x1122334455667788",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 1,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0x0000000000112233",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 1,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001003"
+          }
+        },
+        {
+          "label": "not_taken_zf0_still_zeroes_hi32",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x1122334455667788",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0x0000000055667788",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 0,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001003"
+          },
+          "notes": "Architectural Intel/AMD x86-64 zeroes RAX[63:32] even when ZF=0."
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "test32",
+      "category": "alu_flags_cmov",
+      "va": "0x0000000000001000",
+      "bytes": "85c0",
+      "expected_len": 2,
+      "input_len": 2,
+      "mnemonic": "test eax, eax",
+      "kind": "semantic",
+      "vectors": [
+        {
+          "label": "zero_low_dirty_hi",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0xdeadbeef00000000",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 1,
+            "ZF": 0,
+            "SF": 1,
+            "OF": 1
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0xdeadbeef00000000",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 1,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001002"
+          }
+        },
+        {
+          "label": "negative_low",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x0000000080000005",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 1,
+            "ZF": 1,
+            "SF": 0,
+            "OF": 1
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0x0000000080000005",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 0,
+              "SF": 1,
+              "OF": 0
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001002"
+          }
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "cmp_mem32",
+      "category": "memory_and_abi",
+      "va": "0x0000000000001000",
+      "bytes": "394708",
+      "expected_len": 3,
+      "input_len": 3,
+      "mnemonic": "cmp dword ptr [rdi+0x8], eax",
+      "kind": "semantic",
+      "vectors": [
+        {
+          "label": "equal",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0xdeadbeef00001c4f",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {
+            "0x0000000000020008": "4f1c0000"
+          },
+          "expected": {
+            "regs": {
+              "RAX": "0xdeadbeef00001c4f",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 1,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [
+              {
+                "addr": "0x0000000000020008",
+                "size": 4,
+                "value": "0x0000000000001c4f"
+              }
+            ],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001003"
+          }
+        },
+        {
+          "label": "mem_less_unsigned",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0xdeadbeef00000020",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {
+            "0x0000000000020008": "10000000"
+          },
+          "expected": {
+            "regs": {
+              "RAX": "0xdeadbeef00000020",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 1,
+              "ZF": 0,
+              "SF": 1,
+              "OF": 0
+            },
+            "mem_reads": [
+              {
+                "addr": "0x0000000000020008",
+                "size": 4,
+                "value": "0x0000000000000010"
+              }
+            ],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001003"
+          }
+        }
+      ],
+      "note": "Read-only memory operand; zero memory writes."
+    },
+    {
+      "id": "add_mem32",
+      "category": "memory_and_abi",
+      "va": "0x0000000000001000",
+      "bytes": "014708",
+      "expected_len": 3,
+      "input_len": 3,
+      "mnemonic": "add dword ptr [rdi+0x8], eax",
+      "kind": "semantic",
+      "vectors": [
+        {
+          "label": "normal",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x1122334400000025",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {
+            "0x0000000000020008": "00010000"
+          },
+          "expected": {
+            "regs": {
+              "RAX": "0x1122334400000025",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 0,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [
+              {
+                "addr": "0x0000000000020008",
+                "size": 4,
+                "value": "0x0000000000000100"
+              }
+            ],
+            "mem_writes": [
+              {
+                "addr": "0x0000000000020008",
+                "size": 4,
+                "value": "0x0000000000000125"
+              }
+            ],
+            "next_rip": "0x0000000000001003"
+          }
+        },
+        {
+          "label": "wrap_carry",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x1122334400000020",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {
+            "0x0000000000020008": "f0ffffff"
+          },
+          "expected": {
+            "regs": {
+              "RAX": "0x1122334400000020",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 1,
+              "ZF": 0,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [
+              {
+                "addr": "0x0000000000020008",
+                "size": 4,
+                "value": "0x00000000fffffff0"
+              }
+            ],
+            "mem_writes": [
+              {
+                "addr": "0x0000000000020008",
+                "size": 4,
+                "value": "0x0000000000000010"
+              }
+            ],
+            "next_rip": "0x0000000000001003"
+          }
+        }
+      ],
+      "note": "Read-modify-write 4-byte memory operand."
+    },
+    {
+      "id": "push_rbx",
+      "category": "memory_and_abi",
+      "va": "0x0000000000001000",
+      "bytes": "53",
+      "expected_len": 1,
+      "input_len": 1,
+      "mnemonic": "push rbx",
+      "kind": "semantic",
+      "vectors": [
+        {
+          "label": "decrement_and_store",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x1122334455667788",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0x1122334455667788",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x000000000003fff8",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 0,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [],
+            "mem_writes": [
+              {
+                "addr": "0x000000000003fff8",
+                "size": 8,
+                "value": "0xaabbccdd00112233"
+              }
+            ],
+            "next_rip": "0x0000000000001001"
+          }
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "endbr64",
+      "category": "memory_and_abi",
+      "va": "0x0000000000001000",
+      "bytes": "f30f1efa",
+      "expected_len": 4,
+      "input_len": 4,
+      "mnemonic": "endbr64",
+      "kind": "semantic",
+      "vectors": [
+        {
+          "label": "architectural_nop",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x1122334455667788",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 1,
+            "ZF": 0,
+            "SF": 1,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0x1122334455667788",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 1,
+              "ZF": 0,
+              "SF": 1,
+              "OF": 0
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001004"
+          }
+        }
+      ],
+      "note": "Intel CET indirect branch landing pad; 14/52 incomplete Lua/minigzip selections stop here locally."
+    },
+    {
+      "id": "rip_load32",
+      "category": "memory_and_abi",
+      "va": "0x0000000000001000",
+      "bytes": "8b0510000000",
+      "expected_len": 6,
+      "input_len": 6,
+      "mnemonic": "mov eax, dword ptr [rip+0x10]",
+      "kind": "semantic",
+      "vectors": [
+        {
+          "label": "next_ip_plus_10",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x1122334455667788",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {
+            "0x0000000000001016": "78563412"
+          },
+          "expected": {
+            "regs": {
+              "RAX": "0x0000000012345678",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 0,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [
+              {
+                "addr": "0x0000000000001016",
+                "size": 4,
+                "value": "0x0000000012345678"
+              }
+            ],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001006"
+          }
+        }
+      ],
+      "note": ""
+    },
+    {
+      "id": "fs_load64",
+      "category": "memory_and_abi",
+      "va": "0x0000000000001000",
+      "bytes": "64488b042528000000",
+      "expected_len": 9,
+      "input_len": 9,
+      "mnemonic": "mov rax, qword ptr fs:[0x28]",
+      "kind": "semantic",
+      "vectors": [
+        {
+          "label": "fs_base_plus_28",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x1122334455667788",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {
+            "0x0000000000080028": "5a5a5a5a1eab11ca"
+          },
+          "expected": {
+            "regs": {
+              "RAX": "0xca11ab1e5a5a5a5a",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 0,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [
+              {
+                "addr": "0x0000000000080028",
+                "size": 8,
+                "value": "0xca11ab1e5a5a5a5a"
+              }
+            ],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001009"
+          }
+        }
+      ],
+      "note": "TLS/canary read; must incorporate FS_OFFSET/FS_BASE, never bare RAM [0x28]."
+    },
+    {
+      "id": "cmp_mem64_imm8",
+      "category": "real_binary_blockers",
+      "va": "0x0000000000001000",
+      "bytes": "48837f4000",
+      "expected_len": 5,
+      "input_len": 5,
+      "mnemonic": "cmp qword ptr [rdi+0x40], 0",
+      "kind": "semantic",
+      "vectors": [
+        {
+          "label": "zero",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x1122334455667788",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {
+            "0x0000000000020040": "0000000000000000"
+          },
+          "expected": {
+            "regs": {
+              "RAX": "0x1122334455667788",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 1,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [
+              {
+                "addr": "0x0000000000020040",
+                "size": 8,
+                "value": "0x0000000000000000"
+              }
+            ],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001005"
+          }
+        },
+        {
+          "label": "negative",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x1122334455667788",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {
+            "0x0000000000020040": "ffffffffffffffff"
+          },
+          "expected": {
+            "regs": {
+              "RAX": "0x1122334455667788",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 0,
+              "SF": 1,
+              "OF": 0
+            },
+            "mem_reads": [
+              {
+                "addr": "0x0000000000020040",
+                "size": 8,
+                "value": "0xffffffffffffffff"
+              }
+            ],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001005"
+          }
+        }
+      ],
+      "note": "First opaque site in minigzip deflateResetKeep / deflateSetHeader / inflateCodesUsed."
+    },
+    {
+      "id": "add_mem64",
+      "category": "real_binary_blockers",
+      "va": "0x0000000000001000",
+      "bytes": "48014b08",
+      "expected_len": 4,
+      "input_len": 4,
+      "mnemonic": "add qword ptr [rbx+0x8], rcx",
+      "kind": "semantic",
+      "vectors": [
+        {
+          "label": "carry_across_32bit_boundary",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x1122334455667788",
+            "RBX": "0x0000000000020000",
+            "RCX": "0x0000000000000010",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {
+            "0x0000000000020008": "f8ffffff00000000"
+          },
+          "expected": {
+            "regs": {
+              "RAX": "0x1122334455667788",
+              "RBX": "0x0000000000020000",
+              "RCX": "0x0000000000000010",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 0,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [
+              {
+                "addr": "0x0000000000020008",
+                "size": 8,
+                "value": "0x00000000fffffff8"
+              }
+            ],
+            "mem_writes": [
+              {
+                "addr": "0x0000000000020008",
+                "size": 8,
+                "value": "0x0000000100000008"
+              }
+            ],
+            "next_rip": "0x0000000000001004"
+          }
+        }
+      ],
+      "note": "First opaque RMW site in minigzip gz_skip.constprop.0."
+    },
+    {
+      "id": "load32_r9d_disp32",
+      "category": "real_binary_blockers",
+      "va": "0x0000000000001000",
+      "bytes": "448b8fb4140000",
+      "expected_len": 7,
+      "input_len": 7,
+      "mnemonic": "mov r9d, dword ptr [rdi+0x14b4]",
+      "kind": "semantic",
+      "vectors": [
+        {
+          "label": "rex_r_upper_bank_zext",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x1122334455667788",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {
+            "0x00000000000214b4": "feca0df0"
+          },
+          "expected": {
+            "regs": {
+              "RAX": "0x1122334455667788",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x00000000f00dcafe"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 0,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [
+              {
+                "addr": "0x00000000000214b4",
+                "size": 4,
+                "value": "0x00000000f00dcafe"
+              }
+            ],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001007"
+          }
+        }
+      ],
+      "note": "Blocker in pqdownheap; tests REX.R upper bank (R9D) + disp32 + 32->64 zero-extend."
+    },
+    {
+      "id": "lea32_rbp",
+      "category": "real_binary_blockers",
+      "va": "0x0000000000001000",
+      "bytes": "8d7c2d00",
+      "expected_len": 4,
+      "input_len": 4,
+      "mnemonic": "lea edi, [rbp+rbp]",
+      "kind": "semantic",
+      "vectors": [
+        {
+          "label": "zero_extend_32bit_lea",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x1122334455667788",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0xdeadbeef11112222",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000140000005",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0x1122334455667788",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x000000008000000a",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000140000005",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 0,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001004"
+          }
+        }
+      ],
+      "note": "Blocker in gz_init; 32-bit LEA zeroes upper 32 bits of RDI with zero memory accesses."
+    },
+    {
+      "id": "store64_rsp_sib",
+      "category": "real_binary_blockers",
+      "va": "0x0000000000001000",
+      "bytes": "4889542408",
+      "expected_len": 5,
+      "input_len": 5,
+      "mnemonic": "mov qword ptr [rsp+0x8], rdx",
+      "kind": "semantic",
+      "vectors": [
+        {
+          "label": "rsp_sib_store",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x1122334455667788",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0x1122334455667788",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 0,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [],
+            "mem_writes": [
+              {
+                "addr": "0x0000000000040008",
+                "size": 8,
+                "value": "0xfeedfacecafebabe"
+              }
+            ],
+            "next_rip": "0x0000000000001005"
+          }
+        }
+      ],
+      "note": "Blocker in luaL_fileresult; SIB index=4 (none), base=4 (RSP)."
+    },
+    {
+      "id": "branch_ja",
+      "category": "real_binary_blockers",
+      "va": "0x0000000000001000",
+      "bytes": "7710",
+      "expected_len": 2,
+      "input_len": 2,
+      "mnemonic": "ja 0x1012",
+      "kind": "semantic",
+      "vectors": [
+        {
+          "label": "taken_cf0_zf0",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x1122334455667788",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0x1122334455667788",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 0,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001012"
+          }
+        },
+        {
+          "label": "not_taken_cf1",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x1122334455667788",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 1,
+            "ZF": 0,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0x1122334455667788",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 1,
+              "ZF": 0,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001002"
+          }
+        },
+        {
+          "label": "not_taken_zf1",
+          "fs_base": "0x0000000000080000",
+          "regs_in": {
+            "RAX": "0x1122334455667788",
+            "RBX": "0xaabbccdd00112233",
+            "RCX": "0x0000000000000004",
+            "RDX": "0xfeedfacecafebabe",
+            "RDI": "0x0000000000020000",
+            "RSI": "0x0000000000000003",
+            "RBP": "0x0000000000030000",
+            "RSP": "0x0000000000040000",
+            "R9": "0x9988776655443322"
+          },
+          "flags_in": {
+            "CF": 0,
+            "ZF": 1,
+            "SF": 0,
+            "OF": 0
+          },
+          "mem_in": {},
+          "expected": {
+            "regs": {
+              "RAX": "0x1122334455667788",
+              "RBX": "0xaabbccdd00112233",
+              "RCX": "0x0000000000000004",
+              "RDX": "0xfeedfacecafebabe",
+              "RDI": "0x0000000000020000",
+              "RSI": "0x0000000000000003",
+              "RBP": "0x0000000000030000",
+              "RSP": "0x0000000000040000",
+              "R9": "0x9988776655443322"
+            },
+            "flags": {
+              "CF": 0,
+              "ZF": 1,
+              "SF": 0,
+              "OF": 0
+            },
+            "mem_reads": [],
+            "mem_writes": [],
+            "next_rip": "0x0000000000001002"
+          }
+        }
+      ],
+      "note": "Blocker in luaK_exp2val; tests CBRANCH semantics and PC-relative target."
+    },
+    {
+      "id": "neg_prefix_only",
+      "category": "negative_controls",
+      "va": "0x0000000000001000",
+      "bytes": "48",
+      "expected_len": 0,
+      "input_len": 1,
+      "mnemonic": "<incomplete prefix>",
+      "kind": "reject_truncated",
+      "vectors": [],
+      "note": "Lone REX.W prefix; must fail decode or be length-rejected."
+    },
+    {
+      "id": "neg_truncated_disp",
+      "category": "negative_controls",
+      "va": "0x0000000000001000",
+      "bytes": "488b47",
+      "expected_len": 0,
+      "input_len": 3,
+      "mnemonic": "<truncated disp8>",
+      "kind": "reject_truncated",
+      "vectors": [],
+      "note": "MOV RAX, [RDI+disp8] missing displacement byte; must fail decode."
+    },
+    {
+      "id": "neg_truncated_imm",
+      "category": "negative_controls",
+      "va": "0x0000000000001000",
+      "bytes": "4881c00102",
+      "expected_len": 0,
+      "input_len": 5,
+      "mnemonic": "<truncated imm32>",
+      "kind": "reject_truncated",
+      "vectors": [],
+      "note": "ADD RAX, imm32 missing 2 immediate bytes; must fail decode."
+    },
+    {
+      "id": "neg_invalid_ud2",
+      "category": "negative_controls",
+      "va": "0x0000000000001000",
+      "bytes": "0f0b",
+      "expected_len": 2,
+      "input_len": 2,
+      "mnemonic": "ud2",
+      "kind": "opaque_trap",
+      "vectors": [],
+      "note": "Valid 2-byte trap (#UD); must emit CALLOTHER/trap/opaque, never silent NOP."
+    },
+    {
+      "id": "neg_invalid_lock_mov",
+      "category": "negative_controls",
+      "va": "0x0000000000001000",
+      "bytes": "f04889d8",
+      "expected_len": 4,
+      "input_len": 4,
+      "mnemonic": "<illegal lock mov>",
+      "kind": "reject_illegal",
+      "vectors": [],
+      "note": "Architecturally #UD: LOCK prefix illegal on register-register MOV."
+    },
+    {
+      "id": "neg_invalid_lea_reg",
+      "category": "negative_controls",
+      "va": "0x0000000000001000",
+      "bytes": "488dc0",
+      "expected_len": 3,
+      "input_len": 3,
+      "mnemonic": "<illegal lea mod=11>",
+      "kind": "reject_illegal",
+      "vectors": [],
+      "note": "Architecturally #UD: LEA with mod=11 register operand (Wazabin #14 class control)."
+    },
+    {
+      "id": "neg_syscall",
+      "category": "negative_controls",
+      "va": "0x0000000000001000",
+      "bytes": "0f05",
+      "expected_len": 2,
+      "input_len": 2,
+      "mnemonic": "syscall",
+      "kind": "opaque_system",
+      "vectors": [],
+      "note": "OS transition; must emit CALLOTHER/opaque, never silent NOP."
+    },
+    {
+      "id": "neg_cpuid",
+      "category": "negative_controls",
+      "va": "0x0000000000001000",
+      "bytes": "0fa2",
+      "expected_len": 2,
+      "input_len": 2,
+      "mnemonic": "cpuid",
+      "kind": "opaque_system",
+      "vectors": [],
+      "note": "Hardware-dependent instruction; must emit CALLOTHER/opaque, never silent NOP."
+    }
+  ]
+}
