@@ -1,0 +1,1147 @@
+{
+  "schema": "revium-r4156-results-v1",
+  "pins": {
+    "wazabin_sleigh": "ad1a84a932bf2fb32053be3c60a119077fe0d02e",
+    "open_sleigh": "d8ae24cb1cb0d1b185424870ef74b1c88efc99b0",
+    "open_sleigh_x86_tree": "b12809716530edd0a6593a00c10e1fa22a05280d",
+    "icicle_ghidra": "50230050fa58bd40d5a96cab9c167fc55bc92a76",
+    "icicle_ghidra_x86_tree": "b3682c90b75b736843db32799969a9b2321f9ff4"
+  },
+  "cross_host_parity_verified": true,
+  "cold_warm_order_parity_verified": true,
+  "serialized_bincode_deterministic": false,
+  "untested_hosts": [
+    "macos_arm64"
+  ],
+  "toolchain_note": "Windows ran rustc 1.99.0 while Ubuntu/WSL2 ran rustc 1.93.1; semantic outputs and SpecFingerprints matched identically across hosts, while timing, RSS, and binary size also reflect the compiler version difference.",
+  "benchmark_scope_note": "native_eval times full ELF64 Image::parse + explain across 32,500 instructions (500 x 65, including 33 ret terminators and 17 early-opaque stops); wazabin_eval times decode_one + pcode_ops/pcode_ops_streamed across 16,000 instructions (500 x 32) with no ELF parsing, CFG, SSA, or Revium-IR lowering. Compare matched 500-iteration batch times alongside scope rather than raw ns/inst.",
+  "native_hosts": {
+    "windows_x86_64": {
+      "rustc": "1.99.0",
+      "modeled": "14/32",
+      "deferred_partial": 1,
+      "opaque": 17,
+      "negative_rejected": 5,
+      "negative_opaque": 3,
+      "cold_first_parse_explain_us": 1597,
+      "warm_ns_per_inst_full_pipeline": 1809.7,
+      "release_binary_bytes": 1326080,
+      "peak_rss_bytes": 6807552
+    },
+    "ubuntu_wsl2_x86_64": {
+      "rustc": "1.93.1",
+      "modeled": "14/32",
+      "deferred_partial": 1,
+      "opaque": 17,
+      "negative_rejected": 5,
+      "negative_opaque": 3,
+      "cold_first_parse_explain_us": 1194,
+      "warm_ns_per_inst_full_pipeline": 987.9,
+      "release_binary_bytes": 1918632,
+      "peak_rss_bytes": 4931584
+    }
+  },
+  "wazabin_hosts": {
+    "windows_x86_64": {
+      "rustc": "1.99.0",
+      "release_binary_bytes": 2438656,
+      "peak_rss_bytes": {
+        "open_sleigh_cold": 236204032,
+        "open_sleigh_warm": 85557248,
+        "icicle_ghidra_cold": 80826368,
+        "icicle_ghidra_warm": 25989120
+      },
+      "runs": {
+        "open_sleigh_cold_fwd": {
+          "host": "windows-x86_64",
+          "spec_label": "open_sleigh",
+          "mode": "cold",
+          "order": "forward",
+          "fingerprint": "a8a68609306c99f3ed02e7513aabfd6e",
+          "unsized_locals_count": 0,
+          "compile_or_load_ms": 6379.58,
+          "serialized_spec_bytes": 5414044,
+          "positive_strict": "25/32",
+          "vectors_strict": "39/54",
+          "positive_diagnostic": "32/32",
+          "vectors_diagnostic": "54/54",
+          "negative_controls": "8/8",
+          "warm_pcode_ops_ns_per_inst": 4952.6,
+          "warm_streamed_ns_per_inst": 3318.8
+        },
+        "open_sleigh_warm_rev": {
+          "host": "windows-x86_64",
+          "spec_label": "open_sleigh",
+          "mode": "warm",
+          "order": "reverse",
+          "fingerprint": "a8a68609306c99f3ed02e7513aabfd6e",
+          "unsized_locals_count": 0,
+          "compile_or_load_ms": 52.95,
+          "serialized_spec_bytes": 5414044,
+          "positive_strict": "25/32",
+          "vectors_strict": "39/54",
+          "positive_diagnostic": "32/32",
+          "vectors_diagnostic": "54/54",
+          "negative_controls": "8/8",
+          "warm_pcode_ops_ns_per_inst": 4964.3,
+          "warm_streamed_ns_per_inst": 3194.5
+        },
+        "icicle_ghidra_cold_fwd": {
+          "host": "windows-x86_64",
+          "spec_label": "icicle_ghidra",
+          "mode": "cold",
+          "order": "forward",
+          "fingerprint": "4eff783ea932cf03535aec6075a7391b",
+          "unsized_locals_count": 0,
+          "compile_or_load_ms": 249.05,
+          "serialized_spec_bytes": 1392977,
+          "positive_strict": "30/32",
+          "vectors_strict": "51/54",
+          "positive_diagnostic": "32/32",
+          "vectors_diagnostic": "54/54",
+          "negative_controls": "8/8",
+          "warm_pcode_ops_ns_per_inst": 4449.2,
+          "warm_streamed_ns_per_inst": 3064.8
+        },
+        "icicle_ghidra_warm_rev": {
+          "host": "windows-x86_64",
+          "spec_label": "icicle_ghidra",
+          "mode": "warm",
+          "order": "reverse",
+          "fingerprint": "4eff783ea932cf03535aec6075a7391b",
+          "unsized_locals_count": 0,
+          "compile_or_load_ms": 13.15,
+          "serialized_spec_bytes": 1392977,
+          "positive_strict": "30/32",
+          "vectors_strict": "51/54",
+          "positive_diagnostic": "32/32",
+          "vectors_diagnostic": "54/54",
+          "negative_controls": "8/8",
+          "warm_pcode_ops_ns_per_inst": 4501.9,
+          "warm_streamed_ns_per_inst": 2922.1
+        }
+      }
+    },
+    "ubuntu_wsl2_x86_64": {
+      "rustc": "1.93.1",
+      "release_binary_bytes": 2844560,
+      "peak_rss_bytes": {
+        "open_sleigh_cold": 195858432,
+        "open_sleigh_warm": 82731008,
+        "icicle_ghidra_cold": 78688256,
+        "icicle_ghidra_warm": 23752704
+      },
+      "runs": {
+        "open_sleigh_cold_fwd": {
+          "host": "linux-x86_64",
+          "spec_label": "open_sleigh",
+          "mode": "cold",
+          "order": "forward",
+          "fingerprint": "a8a68609306c99f3ed02e7513aabfd6e",
+          "unsized_locals_count": 0,
+          "compile_or_load_ms": 5821.82,
+          "serialized_spec_bytes": 5414050,
+          "positive_strict": "25/32",
+          "vectors_strict": "39/54",
+          "positive_diagnostic": "32/32",
+          "vectors_diagnostic": "54/54",
+          "negative_controls": "8/8",
+          "warm_pcode_ops_ns_per_inst": 4329.7,
+          "warm_streamed_ns_per_inst": 3088.5
+        },
+        "open_sleigh_warm_rev": {
+          "host": "linux-x86_64",
+          "spec_label": "open_sleigh",
+          "mode": "warm",
+          "order": "reverse",
+          "fingerprint": "a8a68609306c99f3ed02e7513aabfd6e",
+          "unsized_locals_count": 0,
+          "compile_or_load_ms": 66.36,
+          "serialized_spec_bytes": 5414050,
+          "positive_strict": "25/32",
+          "vectors_strict": "39/54",
+          "positive_diagnostic": "32/32",
+          "vectors_diagnostic": "54/54",
+          "negative_controls": "8/8",
+          "warm_pcode_ops_ns_per_inst": 4134.1,
+          "warm_streamed_ns_per_inst": 2999.7
+        },
+        "icicle_ghidra_cold_fwd": {
+          "host": "linux-x86_64",
+          "spec_label": "icicle_ghidra",
+          "mode": "cold",
+          "order": "forward",
+          "fingerprint": "4eff783ea932cf03535aec6075a7391b",
+          "unsized_locals_count": 0,
+          "compile_or_load_ms": 190.83,
+          "serialized_spec_bytes": 1392961,
+          "positive_strict": "30/32",
+          "vectors_strict": "51/54",
+          "positive_diagnostic": "32/32",
+          "vectors_diagnostic": "54/54",
+          "negative_controls": "8/8",
+          "warm_pcode_ops_ns_per_inst": 3453.8,
+          "warm_streamed_ns_per_inst": 2767.9
+        },
+        "icicle_ghidra_warm_rev": {
+          "host": "linux-x86_64",
+          "spec_label": "icicle_ghidra",
+          "mode": "warm",
+          "order": "reverse",
+          "fingerprint": "4eff783ea932cf03535aec6075a7391b",
+          "unsized_locals_count": 0,
+          "compile_or_load_ms": 16.9,
+          "serialized_spec_bytes": 1392961,
+          "positive_strict": "30/32",
+          "vectors_strict": "51/54",
+          "positive_diagnostic": "32/32",
+          "vectors_diagnostic": "54/54",
+          "negative_controls": "8/8",
+          "warm_pcode_ops_ns_per_inst": 3247.9,
+          "warm_streamed_ns_per_inst": 2636.9
+        }
+      }
+    }
+  },
+  "cases": [
+    {
+      "id": "copy64",
+      "category": "r4152_core",
+      "kind": "semantic",
+      "bytes": "4889d8",
+      "native_status": "modeled",
+      "native_op": "Move64(Slot(3))",
+      "open_sleigh": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 1,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      },
+      "icicle_ghidra": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 1,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      }
+    },
+    {
+      "id": "add32",
+      "category": "r4152_core",
+      "kind": "semantic",
+      "bytes": "01d8",
+      "native_status": "modeled",
+      "native_op": "Add32(Slot(0), Slot(3))",
+      "open_sleigh": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 15,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      },
+      "icicle_ghidra": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 10,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      }
+    },
+    {
+      "id": "sub64",
+      "category": "r4152_core",
+      "kind": "semantic",
+      "bytes": "4829d8",
+      "native_status": "modeled",
+      "native_op": "Sub64(Slot(0), Slot(3))",
+      "open_sleigh": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 12,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      },
+      "icicle_ghidra": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 9,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      }
+    },
+    {
+      "id": "compare32",
+      "category": "r4152_core",
+      "kind": "semantic",
+      "bytes": "39d8",
+      "native_status": "modeled",
+      "native_op": "Equal32(Slot(0), Slot(3))",
+      "open_sleigh": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 13,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      },
+      "icicle_ghidra": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 10,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      }
+    },
+    {
+      "id": "load64",
+      "category": "r4152_core",
+      "kind": "semantic",
+      "bytes": "488b4708",
+      "native_status": "modeled",
+      "native_op": "Field64 { base: Slot(7), offset: 8 }",
+      "open_sleigh": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 2,
+        "callothers": [],
+        "max_raw_mem_reads": 1
+      },
+      "icicle_ghidra": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 2,
+        "callothers": [],
+        "max_raw_mem_reads": 1
+      }
+    },
+    {
+      "id": "store32",
+      "category": "r4152_core",
+      "kind": "semantic",
+      "bytes": "894704",
+      "native_status": "deferred_partial",
+      "native_op": "WriteField32 { base: Slot(7), offset: 4, source: Slot(0) }",
+      "open_sleigh": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 2,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      },
+      "icicle_ghidra": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 2,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      }
+    },
+    {
+      "id": "address64",
+      "category": "r4152_core",
+      "kind": "semantic",
+      "bytes": "488d44f718",
+      "native_status": "opaque",
+      "native_op": "Opaque(Unsupported)",
+      "open_sleigh": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 4,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      },
+      "icicle_ghidra": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 4,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      }
+    },
+    {
+      "id": "negative32",
+      "category": "r4152_core",
+      "kind": "semantic",
+      "bytes": "8b47fc",
+      "native_status": "opaque",
+      "native_op": "Opaque(Unsupported)",
+      "open_sleigh": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 3,
+        "callothers": [],
+        "max_raw_mem_reads": 1
+      },
+      "icicle_ghidra": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 3,
+        "callothers": [],
+        "max_raw_mem_reads": 1
+      }
+    },
+    {
+      "id": "mov8_low",
+      "category": "register_lanes",
+      "kind": "semantic",
+      "bytes": "88d8",
+      "native_status": "modeled",
+      "native_op": "InsertLow(Slot(0), Slot(3), Byte)",
+      "open_sleigh": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 1,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      },
+      "icicle_ghidra": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 1,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      }
+    },
+    {
+      "id": "mov8_high",
+      "category": "register_lanes",
+      "kind": "semantic",
+      "bytes": "88dc",
+      "native_status": "opaque",
+      "native_op": "Opaque(Unsupported)",
+      "open_sleigh": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 1,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      },
+      "icicle_ghidra": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 1,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      }
+    },
+    {
+      "id": "mov16",
+      "category": "register_lanes",
+      "kind": "semantic",
+      "bytes": "6689d8",
+      "native_status": "modeled",
+      "native_op": "InsertLow(Slot(0), Slot(3), Half)",
+      "open_sleigh": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 1,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      },
+      "icicle_ghidra": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 1,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      }
+    },
+    {
+      "id": "movzx32_8",
+      "category": "register_lanes",
+      "kind": "semantic",
+      "bytes": "0fb6c3",
+      "native_status": "modeled",
+      "native_op": "ZeroExtend(Slot(3), Byte)",
+      "open_sleigh": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 2,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      },
+      "icicle_ghidra": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 2,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      }
+    },
+    {
+      "id": "movsx64_32",
+      "category": "register_lanes",
+      "kind": "semantic",
+      "bytes": "4863c3",
+      "native_status": "opaque",
+      "native_op": "Opaque(Unsupported)",
+      "open_sleigh": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 1,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      },
+      "icicle_ghidra": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 1,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      }
+    },
+    {
+      "id": "xor32_self",
+      "category": "register_lanes",
+      "kind": "semantic",
+      "bytes": "31c0",
+      "native_status": "modeled",
+      "native_op": "Xor32(Slot(0), Slot(0))",
+      "open_sleigh": {
+        "verdict": "fail_semantic_mismatch",
+        "diagnostic_passed": true,
+        "pcode_ops": 11,
+        "callothers": [
+          "undef"
+        ],
+        "max_raw_mem_reads": 0
+      },
+      "icicle_ghidra": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 10,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      }
+    },
+    {
+      "id": "shl32_cl",
+      "category": "alu_flags_cmov",
+      "kind": "semantic",
+      "bytes": "d3e0",
+      "native_status": "opaque",
+      "native_op": "Opaque(Unsupported)",
+      "open_sleigh": {
+        "verdict": "fail_semantic_mismatch",
+        "diagnostic_passed": true,
+        "pcode_ops": 55,
+        "callothers": [
+          "undef",
+          "undef"
+        ],
+        "max_raw_mem_reads": 0
+      },
+      "icicle_ghidra": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 40,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      }
+    },
+    {
+      "id": "sar64_imm",
+      "category": "alu_flags_cmov",
+      "kind": "semantic",
+      "bytes": "48c1f804",
+      "native_status": "opaque",
+      "native_op": "Opaque(Unsupported)",
+      "open_sleigh": {
+        "verdict": "fail_semantic_mismatch",
+        "diagnostic_passed": true,
+        "pcode_ops": 51,
+        "callothers": [
+          "undef",
+          "undef"
+        ],
+        "max_raw_mem_reads": 0
+      },
+      "icicle_ghidra": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 34,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      }
+    },
+    {
+      "id": "imul64",
+      "category": "alu_flags_cmov",
+      "kind": "semantic",
+      "bytes": "480fafc3",
+      "native_status": "opaque",
+      "native_op": "Opaque(Unsupported)",
+      "open_sleigh": {
+        "verdict": "fail_semantic_mismatch",
+        "diagnostic_passed": true,
+        "pcode_ops": 12,
+        "callothers": [
+          "undef",
+          "undef",
+          "undef",
+          "undef"
+        ],
+        "max_raw_mem_reads": 0
+      },
+      "icicle_ghidra": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 8,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      }
+    },
+    {
+      "id": "cmove64",
+      "category": "alu_flags_cmov",
+      "kind": "semantic",
+      "bytes": "480f44c3",
+      "native_status": "opaque",
+      "native_op": "Opaque(Unsupported)",
+      "open_sleigh": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 4,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      },
+      "icicle_ghidra": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 4,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      }
+    },
+    {
+      "id": "cmove32",
+      "category": "alu_flags_cmov",
+      "kind": "semantic",
+      "bytes": "0f44c3",
+      "native_status": "opaque",
+      "native_op": "Opaque(Unsupported)",
+      "open_sleigh": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 5,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      },
+      "icicle_ghidra": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 5,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      }
+    },
+    {
+      "id": "test32",
+      "category": "alu_flags_cmov",
+      "kind": "semantic",
+      "bytes": "85c0",
+      "native_status": "modeled",
+      "native_op": "Test32(Slot(0), Slot(0))",
+      "open_sleigh": {
+        "verdict": "fail_semantic_mismatch",
+        "diagnostic_passed": true,
+        "pcode_ops": 10,
+        "callothers": [
+          "undef"
+        ],
+        "max_raw_mem_reads": 0
+      },
+      "icicle_ghidra": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 9,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      }
+    },
+    {
+      "id": "cmp_mem32",
+      "category": "memory_and_abi",
+      "kind": "semantic",
+      "bytes": "394708",
+      "native_status": "opaque",
+      "native_op": "Opaque(Unsupported)",
+      "open_sleigh": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 14,
+        "callothers": [],
+        "max_raw_mem_reads": 1
+      },
+      "icicle_ghidra": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 11,
+        "callothers": [],
+        "max_raw_mem_reads": 1
+      }
+    },
+    {
+      "id": "add_mem32",
+      "category": "memory_and_abi",
+      "kind": "semantic",
+      "bytes": "014708",
+      "native_status": "opaque",
+      "native_op": "Opaque(Unsupported)",
+      "open_sleigh": {
+        "verdict": "fail_semantic_mismatch",
+        "diagnostic_passed": true,
+        "pcode_ops": 24,
+        "callothers": [],
+        "max_raw_mem_reads": 8
+      },
+      "icicle_ghidra": {
+        "verdict": "fail_semantic_mismatch",
+        "diagnostic_passed": true,
+        "pcode_ops": 17,
+        "callothers": [],
+        "max_raw_mem_reads": 6
+      }
+    },
+    {
+      "id": "push_rbx",
+      "category": "memory_and_abi",
+      "kind": "semantic",
+      "bytes": "53",
+      "native_status": "modeled",
+      "native_op": "Frame { action: Save(3), before: 0, after: -8, closed: false }",
+      "open_sleigh": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 3,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      },
+      "icicle_ghidra": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 3,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      }
+    },
+    {
+      "id": "endbr64",
+      "category": "memory_and_abi",
+      "kind": "semantic",
+      "bytes": "f30f1efa",
+      "native_status": "modeled",
+      "native_op": "EntryMarker",
+      "open_sleigh": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 0,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      },
+      "icicle_ghidra": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 0,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      }
+    },
+    {
+      "id": "rip_load32",
+      "category": "memory_and_abi",
+      "kind": "semantic",
+      "bytes": "8b0510000000",
+      "native_status": "modeled",
+      "native_op": "ReadLe32 { span: Span { va: 4118, file: 278, len: 4 }, bytes: [120, 86, 52, 18] }",
+      "open_sleigh": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 2,
+        "callothers": [],
+        "max_raw_mem_reads": 1
+      },
+      "icicle_ghidra": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 2,
+        "callothers": [],
+        "max_raw_mem_reads": 1
+      }
+    },
+    {
+      "id": "fs_load64",
+      "category": "memory_and_abi",
+      "kind": "semantic",
+      "bytes": "64488b042528000000",
+      "native_status": "opaque",
+      "native_op": "Opaque(Prefix)",
+      "open_sleigh": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 2,
+        "callothers": [],
+        "max_raw_mem_reads": 1
+      },
+      "icicle_ghidra": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 2,
+        "callothers": [],
+        "max_raw_mem_reads": 1
+      }
+    },
+    {
+      "id": "cmp_mem64_imm8",
+      "category": "real_binary_blockers",
+      "kind": "semantic",
+      "bytes": "48837f4000",
+      "native_status": "opaque",
+      "native_op": "Opaque(Unsupported)",
+      "open_sleigh": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 14,
+        "callothers": [],
+        "max_raw_mem_reads": 1
+      },
+      "icicle_ghidra": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 11,
+        "callothers": [],
+        "max_raw_mem_reads": 1
+      }
+    },
+    {
+      "id": "add_mem64",
+      "category": "real_binary_blockers",
+      "kind": "semantic",
+      "bytes": "48014b08",
+      "native_status": "opaque",
+      "native_op": "Opaque(Unsupported)",
+      "open_sleigh": {
+        "verdict": "fail_semantic_mismatch",
+        "diagnostic_passed": true,
+        "pcode_ops": 24,
+        "callothers": [],
+        "max_raw_mem_reads": 8
+      },
+      "icicle_ghidra": {
+        "verdict": "fail_semantic_mismatch",
+        "diagnostic_passed": true,
+        "pcode_ops": 17,
+        "callothers": [],
+        "max_raw_mem_reads": 6
+      }
+    },
+    {
+      "id": "load32_r9d_disp32",
+      "category": "real_binary_blockers",
+      "kind": "semantic",
+      "bytes": "448b8fb4140000",
+      "native_status": "opaque",
+      "native_op": "Opaque(Unsupported)",
+      "open_sleigh": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 3,
+        "callothers": [],
+        "max_raw_mem_reads": 1
+      },
+      "icicle_ghidra": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 3,
+        "callothers": [],
+        "max_raw_mem_reads": 1
+      }
+    },
+    {
+      "id": "lea32_rbp",
+      "category": "real_binary_blockers",
+      "kind": "semantic",
+      "bytes": "8d7c2d00",
+      "native_status": "modeled",
+      "native_op": "ScaledAdd(Slot(5), Slot(5), 1, 0)",
+      "open_sleigh": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 4,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      },
+      "icicle_ghidra": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 4,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      }
+    },
+    {
+      "id": "store64_rsp_sib",
+      "category": "real_binary_blockers",
+      "kind": "semantic",
+      "bytes": "4889542408",
+      "native_status": "opaque",
+      "native_op": "Opaque(Unsupported)",
+      "open_sleigh": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 2,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      },
+      "icicle_ghidra": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 2,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      }
+    },
+    {
+      "id": "branch_ja",
+      "category": "real_binary_blockers",
+      "kind": "semantic",
+      "bytes": "7710",
+      "native_status": "opaque",
+      "native_op": "Opaque(Unsupported)",
+      "open_sleigh": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 3,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      },
+      "icicle_ghidra": {
+        "verdict": "pass",
+        "diagnostic_passed": true,
+        "pcode_ops": 3,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      }
+    },
+    {
+      "id": "neg_prefix_only",
+      "category": "negative_controls",
+      "kind": "reject_truncated",
+      "bytes": "48",
+      "native_status": "decoder_rejected",
+      "native_op": "",
+      "open_sleigh": {
+        "verdict": "pass_rejected",
+        "diagnostic_passed": true,
+        "pcode_ops": 0,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      },
+      "icicle_ghidra": {
+        "verdict": "pass_rejected",
+        "diagnostic_passed": true,
+        "pcode_ops": 0,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      }
+    },
+    {
+      "id": "neg_truncated_disp",
+      "category": "negative_controls",
+      "kind": "reject_truncated",
+      "bytes": "488b47",
+      "native_status": "decoder_rejected",
+      "native_op": "",
+      "open_sleigh": {
+        "verdict": "pass_rejected",
+        "diagnostic_passed": true,
+        "pcode_ops": 0,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      },
+      "icicle_ghidra": {
+        "verdict": "pass_rejected",
+        "diagnostic_passed": true,
+        "pcode_ops": 0,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      }
+    },
+    {
+      "id": "neg_truncated_imm",
+      "category": "negative_controls",
+      "kind": "reject_truncated",
+      "bytes": "4881c00102",
+      "native_status": "decoder_rejected",
+      "native_op": "",
+      "open_sleigh": {
+        "verdict": "pass_rejected",
+        "diagnostic_passed": true,
+        "pcode_ops": 0,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      },
+      "icicle_ghidra": {
+        "verdict": "pass_rejected",
+        "diagnostic_passed": true,
+        "pcode_ops": 0,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      }
+    },
+    {
+      "id": "neg_invalid_ud2",
+      "category": "negative_controls",
+      "kind": "opaque_trap",
+      "bytes": "0f0b",
+      "native_status": "opaque",
+      "native_op": "Opaque(Unsupported)",
+      "open_sleigh": {
+        "verdict": "pass_opaque_callother",
+        "diagnostic_passed": true,
+        "pcode_ops": 2,
+        "callothers": [
+          "invalidInstructionException"
+        ],
+        "max_raw_mem_reads": 0
+      },
+      "icicle_ghidra": {
+        "verdict": "pass_opaque_callother",
+        "diagnostic_passed": true,
+        "pcode_ops": 2,
+        "callothers": [
+          "invalidInstructionException"
+        ],
+        "max_raw_mem_reads": 0
+      }
+    },
+    {
+      "id": "neg_invalid_lock_mov",
+      "category": "negative_controls",
+      "kind": "reject_illegal",
+      "bytes": "f04889d8",
+      "native_status": "decoder_rejected",
+      "native_op": "",
+      "open_sleigh": {
+        "verdict": "pass_rejected",
+        "diagnostic_passed": true,
+        "pcode_ops": 0,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      },
+      "icicle_ghidra": {
+        "verdict": "pass_rejected",
+        "diagnostic_passed": true,
+        "pcode_ops": 0,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      }
+    },
+    {
+      "id": "neg_invalid_lea_reg",
+      "category": "negative_controls",
+      "kind": "reject_illegal",
+      "bytes": "488dc0",
+      "native_status": "decoder_rejected",
+      "native_op": "",
+      "open_sleigh": {
+        "verdict": "pass_rejected",
+        "diagnostic_passed": true,
+        "pcode_ops": 0,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      },
+      "icicle_ghidra": {
+        "verdict": "pass_rejected",
+        "diagnostic_passed": true,
+        "pcode_ops": 0,
+        "callothers": [],
+        "max_raw_mem_reads": 0
+      }
+    },
+    {
+      "id": "neg_syscall",
+      "category": "negative_controls",
+      "kind": "opaque_system",
+      "bytes": "0f05",
+      "native_status": "opaque",
+      "native_op": "Opaque(Unsupported)",
+      "open_sleigh": {
+        "verdict": "pass_opaque_callother",
+        "diagnostic_passed": true,
+        "pcode_ops": 1,
+        "callothers": [
+          "syscall"
+        ],
+        "max_raw_mem_reads": 0
+      },
+      "icicle_ghidra": {
+        "verdict": "pass_opaque_callother",
+        "diagnostic_passed": true,
+        "pcode_ops": 41,
+        "callothers": [
+          "syscall"
+        ],
+        "max_raw_mem_reads": 0
+      }
+    },
+    {
+      "id": "neg_cpuid",
+      "category": "negative_controls",
+      "kind": "opaque_system",
+      "bytes": "0fa2",
+      "native_status": "opaque",
+      "native_op": "Opaque(Unsupported)",
+      "open_sleigh": {
+        "verdict": "pass_opaque_callother",
+        "diagnostic_passed": true,
+        "pcode_ops": 83,
+        "callothers": [
+          "cpuid",
+          "cpuid_basic_info",
+          "cpuid_Version_info",
+          "cpuid_cache_tlb_info",
+          "cpuid_serial_info",
+          "cpuid_Deterministic_Cache_Parameters_info",
+          "cpuid_MONITOR_MWAIT_Features_info",
+          "cpuid_Thermal_Power_Management_info",
+          "cpuid_Extended_Feature_Enumeration_info",
+          "cpuid_Direct_Cache_Access_info",
+          "cpuid_Architectural_Performance_Monitoring_info",
+          "cpuid_Extended_Topology_info",
+          "cpuid_Processor_Extended_States_info",
+          "cpuid_Quality_of_Service_info",
+          "cpuid_brand_part1_info",
+          "cpuid_brand_part2_info",
+          "cpuid_brand_part3_info"
+        ],
+        "max_raw_mem_reads": 0
+      },
+      "icicle_ghidra": {
+        "verdict": "pass_opaque_callother",
+        "diagnostic_passed": true,
+        "pcode_ops": 83,
+        "callothers": [
+          "cpuid",
+          "cpuid_basic_info",
+          "cpuid_Version_info",
+          "cpuid_cache_tlb_info",
+          "cpuid_serial_info",
+          "cpuid_Deterministic_Cache_Parameters_info",
+          "cpuid_MONITOR_MWAIT_Features_info",
+          "cpuid_Thermal_Power_Management_info",
+          "cpuid_Extended_Feature_Enumeration_info",
+          "cpuid_Direct_Cache_Access_info",
+          "cpuid_Architectural_Performance_Monitoring_info",
+          "cpuid_Extended_Topology_info",
+          "cpuid_Processor_Extended_States_info",
+          "cpuid_Quality_of_Service_info",
+          "cpuid_brand_part1_info",
+          "cpuid_brand_part2_info",
+          "cpuid_brand_part3_info"
+        ],
+        "max_raw_mem_reads": 0
+      }
+    }
+  ]
+}

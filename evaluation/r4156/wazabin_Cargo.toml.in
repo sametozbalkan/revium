@@ -1,0 +1,21 @@
+[workspace]
+exclude = ["waz"]
+
+[package]
+name = "revium-r4156-wazabin"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "wazabin_eval"
+path = "wazabin_eval.rs"
+
+[dependencies]
+sleigh = { package = "wazabin-sleigh", path = "waz/core" }
+bincode = { version = "2", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[lints.rust]
+unsafe_code = "forbid"
