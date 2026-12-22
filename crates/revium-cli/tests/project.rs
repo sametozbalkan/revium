@@ -259,6 +259,66 @@ fn explanations_agree_between_raw_worker_and_project_without_a_second_input() {
     }
 }
 #[test]
+fn indexed_update_survives_reopen_as_one_unverified_observation() {
+    for pe in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let raw = dir.path().join("update.bin");
+        let db = dir.path().join("update.revium");
+        fs::write(&raw, support::preview::update(pe)).unwrap();
+        import(&raw, &db);
+        let expected = ok(&[arg(&raw), "memory", "--json"]);
+        fs::remove_file(raw).unwrap();
+        assert_eq!(expected, ok(&[arg(&db), "inspect", "memory", "--json"]));
+        let view: serde_json::Value = serde_json::from_str(&expected).unwrap();
+        let root = view["root"].as_u64().unwrap();
+        let rows = view["accesses"].as_array().unwrap();
+        assert!(view["partial"].is_string());
+        assert_eq!(rows.len(), 2);
+        assert_eq!(view["operands"].as_object().unwrap().len(), 2);
+        for (i, site, action, bits, disp) in [
+            (0, root, "ReadWrite", 64, 24),
+            (1, root + 6, "Read", 32, -4),
+        ] {
+            let row = &rows[i];
+            assert_eq!(row["site"], site);
+            assert_eq!(row["kind"], "Decoded");
+            assert_eq!(row["action"], action);
+            assert_eq!(row["verified"], false);
+            assert!(row["data"].is_null());
+            let parts = &view["operands"][site.to_string()];
+            assert_eq!(parts["bits"], bits);
+            assert_eq!(parts["displacement"], disp);
+            assert_eq!(parts["base"], if pe { "rcx" } else { "rdi" });
+        }
+        let update = &view["operands"][root.to_string()];
+        assert_eq!(update["scale"], 8);
+        assert_eq!(update["index"], if pe { "rdx" } else { "rsi" });
+        let shown = ok(&[arg(&db), "inspect", "memory"]);
+        assert_eq!(shown.matches("ReadWrite 64-bit").count(), 1);
+        assert_eq!(shown.matches("observation").count(), 2);
+    }
+}
+
+#[test]
+fn copy_field_hints_name_both_sites_in_each_projection() {
+    for pe in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let raw = dir.path().join("copy.bin");
+        let base = if pe { 0x41 } else { 0x47 };
+        let bytes = support::preview::arithmetic(pe, &[0x8b, base, 32, 0x89, base, 36, 0xc3]);
+        fs::write(&raw, bytes).unwrap();
+        let view: serde_json::Value =
+            serde_json::from_str(&ok(&[arg(&raw), "memory", "--json"])).unwrap();
+        let root = view["root"].as_u64().unwrap();
+        for flag in ["--ssa", "--c-like"] {
+            let shown = ok(&[arg(&raw), "pseudocode", flag]);
+            assert!(shown.contains(&format!("0x20    word32 read at {root:#x}")));
+            assert!(shown.contains(&format!("0x24    word32 write at {:#x}", root + 3)));
+        }
+    }
+}
+
+#[test]
 fn memory_queries_match_saved_snapshots_and_ignore_analyst_labels() {
     for pe in [false, true] {
         for (bytes, kind, len) in [

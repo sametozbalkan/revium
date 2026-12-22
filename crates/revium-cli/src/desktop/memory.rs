@@ -64,6 +64,26 @@ fn width_label(bits: u32, signed: bool) -> String {
     }
 }
 
+fn is_read_write(action: &str) -> bool {
+    action.eq_ignore_ascii_case("ReadWrite")
+}
+
+fn action_label(action: &str) -> &str {
+    if is_read_write(action) {
+        "Read/Write"
+    } else {
+        action
+    }
+}
+
+fn action_extra_terms(action: &str) -> &'static str {
+    if is_read_write(action) {
+        "Read/Write read write read-write read-modify-write"
+    } else {
+        ""
+    }
+}
+
 fn status_info(verified: bool) -> (&'static str, Color32, &'static str) {
     if verified {
         (
@@ -73,10 +93,20 @@ fn status_info(verified: bool) -> (&'static str, Color32, &'static str) {
         )
     } else {
         (
-            "local only",
+            "unverified",
             GOLD,
             "Cross-block flow is unverified. Pointer targets are not proven.",
         )
+    }
+}
+
+fn detail_note(row: &MemoryAccess) -> &'static str {
+    if row.kind == "Table" {
+        "The index and the complete table range were checked against the input file."
+    } else if !row.verified && is_read_write(&row.action) {
+        "Read-modify-write update is unverified. Cross-block flow and pointer targets are not proven."
+    } else {
+        status_info(row.verified).2
     }
 }
 
@@ -116,15 +146,17 @@ fn filter_indices(
             }
             let data = row.data.map_or_else(String::new, |va| format!("{va:#x}"));
             let hay = format!(
-                "{:#x} {} {} {} {} {} {} {} {}",
+                "{:#x} {} {} {} {} {} {} {} {} {} {}",
                 row.site,
                 row.kind,
                 row.action,
+                action_extra_terms(&row.action),
                 width_label(row.bits, row.signed),
                 row.location,
                 row.detail,
                 data,
                 status_info(row.verified).0,
+                if row.verified { "" } else { "local only" },
                 note.unwrap_or(""),
             );
             hay.to_lowercase().contains(&needle).then_some(i)
@@ -175,7 +207,9 @@ impl Workbench {
         jump_listing: &mut Option<u64>,
         select_evidence: &mut Option<u64>,
     ) {
-        let (tag, color, note_text) = status_info(row.verified);
+        let (tag, color, _) = status_info(row.verified);
+        let note_text = detail_note(row);
+        let narrow = ui.available_width() <= 350.;
         ui.horizontal_wrapped(|ui| {
             ui.label(mono("OBSERVATION", MUTED));
             ui.separator();
@@ -186,34 +220,35 @@ impl Workbench {
             {
                 *jump_listing = Some(row.site);
             }
-            if ui.available_width() > 350.
-                && let Some(line) = self.graph.lines.get(&row.site)
-            {
+            if !narrow && let Some(line) = self.graph.lines.get(&row.site) {
                 ui.label(mono(line.text.as_str(), PAPER));
             }
             ui.separator();
-            ui.label(mono(tag.to_uppercase(), color));
+            ui.label(mono(tag.to_uppercase(), color))
+                .on_hover_text(note_text);
         });
-        let parts = self.graph.lines.get(&row.site).and_then(address_parts);
-        if parts.is_some() || !row.verified {
-            ui.add_space(2.);
-            address::render_address_components(ui, parts.as_ref(), row.verified);
-            ui.add_space(2.);
-        }
+        let action = action_label(&row.action);
+        let line = self.graph.lines.get(&row.site);
+        let show_location = line.is_none_or(|l| l.text != row.location);
         ui.horizontal_wrapped(|ui| {
             ui.label(mono("ACCESS", MUTED));
-            ui.label(mono(
+            let access = ui.label(mono(
                 format!(
                     "{} {}  ·  {}",
                     row.kind,
-                    row.action,
+                    action,
                     width_label(row.bits, row.signed)
                 ),
                 PAPER,
             ));
-            ui.separator();
-            ui.label(mono("LOCATION", MUTED));
-            ui.label(mono(row.location.as_str(), PAPER));
+            if is_read_write(&row.action) {
+                access.on_hover_text("Read-modify-write memory operand.");
+            }
+            if show_location && !narrow {
+                ui.separator();
+                ui.label(mono("LOCATION", MUTED));
+                ui.label(mono(row.location.as_str(), PAPER));
+            }
             if let Some(data_va) = row.data {
                 ui.separator();
                 ui.label(mono("DATA", MUTED));
@@ -230,6 +265,18 @@ impl Workbench {
                 }
             }
         });
+        let parts = line.and_then(address_parts);
+        if parts.is_some() || !row.verified {
+            ui.add_space(2.);
+            address::render_address_components(ui, parts.as_ref(), row.verified);
+            ui.add_space(2.);
+        }
+        if narrow {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(mono("LOCATION", MUTED));
+                ui.label(mono(row.location.as_str(), PAPER));
+            });
+        }
         ui.horizontal_wrapped(|ui| {
             ui.label(mono("ANALYST DECISION", TEAL));
             if let Some(saved) = self.log.fields.get(&row.site) {
@@ -246,11 +293,6 @@ impl Workbench {
                 ui.label(mono(row.detail.as_str(), PAPER));
             });
         }
-        let note_text = if row.kind == "Table" {
-            "The index and the complete table range were checked against the input file."
-        } else {
-            note_text
-        };
         ui.colored_label(if row.verified { MUTED } else { GOLD }, note_text);
 
         if let Some(data_va) = row.data
@@ -499,7 +541,8 @@ impl Workbench {
                     let row = &self.memory_rows[idx];
                     let active = active_idx == Some(idx);
                     let note = self.log.fields.get(&row.site).map(String::as_str);
-                    let (tag, color, note_text) = status_info(row.verified);
+                    let (tag, color, _) = status_info(row.verified);
+                    let note_text = detail_note(row);
                     let fill = if active {
                         ACTIVE
                     } else if pos % 2 == 1 {
@@ -526,11 +569,7 @@ impl Workbench {
                                     {
                                         jump_listing = Some(row.site);
                                     }
-                                    let short_tag = if inner_w < 460. {
-                                        if row.verified { "closed" } else { "local" }
-                                    } else {
-                                        tag
-                                    };
+                                    let short_tag = if row.verified && inner_w < 460. { "closed" } else { tag };
                                     ui.label(mono(short_tag, color)).on_hover_text(note_text);
                                     if let Some(note) = note {
                                         let badge = if inner_w >= 580. {
@@ -541,14 +580,20 @@ impl Workbench {
                                         ui.label(mono(badge, TEAL))
                                             .on_hover_text(format!("Analyst annotation: {note}"));
                                     }
+                                    let action = action_label(&row.action);
                                     let width = width_label(row.bits, row.signed);
                                     let summary = format!(
                                         "{} {} · {} · {}",
-                                        row.kind, row.action, width, row.location
+                                        row.kind, action, width, row.location
                                     );
+                                    let hover_status = if row.verified {
+                                        tag
+                                    } else {
+                                        "unverified (local only)"
+                                    };
                                     let mut hover = format!(
-                                        "{:#x}  {} {} ({width})\nLocation: {}\nStatus: {tag}",
-                                        row.site, row.kind, row.action, row.location
+                                        "{:#x}  {} {} ({width})\nLocation: {}\nStatus: {hover_status}",
+                                        row.site, row.kind, action, row.location
                                     );
                                     if !row.detail.is_empty() {
                                         hover.push_str(&format!("\nObserved: {}", row.detail));
@@ -760,7 +805,7 @@ mod tests {
         let (closed, c_color, c_note) = status_info(true);
         let (local, l_color, l_note) = status_info(false);
         assert_eq!((closed, c_color), ("closed flow", TEAL));
-        assert_eq!((local, l_color), ("local only", GOLD));
+        assert_eq!((local, l_color), ("unverified", GOLD));
         assert!(c_note.contains("not proven") && l_note.contains("not proven"));
         assert_eq!(width_label(8, false), "8-bit");
         assert_eq!(width_label(8, true), "8-bit signed");
@@ -1060,6 +1105,52 @@ mod tests {
             );
             assert_eq!(ledger_app.selected, store_row.site);
             assert_eq!(ledger_app.mode, Mode::Listing);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn decoded_updates_are_searchable_in_both_directions_and_stay_unverified() -> Result<()> {
+        for pe in [false, true] {
+            let (_dir, mut app) = test_workbench(&preview::update(pe))?;
+            let search = |query: &str| {
+                let state = MemoryState {
+                    query: query.into(),
+                    ..Default::default()
+                };
+                filter_indices(&app.memory_rows, &app.log.fields, &state)
+            };
+            assert_eq!(search("read"), vec![0, 1]);
+            assert_eq!(search("unverified"), vec![0, 1]);
+            for query in ["write", "readwrite", "read/write", "read-modify-write"] {
+                assert_eq!(search(query), vec![0], "{query}");
+            }
+            app.go(app.memory_rows[0].site);
+            app.mode = Mode::Memory;
+            app.scroll = true;
+            let ctx = Context::default();
+            theme(&ctx);
+            for size in [vec2(900., 600.), vec2(260., 480.)] {
+                let texts = render_texts(&ctx, &mut app, size);
+                for expected in [
+                    "UNVERIFIED",
+                    "Decoded Read/Write  ·  64-bit",
+                    "SYMBOLIC ADDRESS",
+                ] {
+                    assert!(
+                        texts.iter().any(|t| t.contains(expected)),
+                        "{expected}: {texts:?}"
+                    );
+                }
+                if size.x >= 900. {
+                    assert!(
+                        texts
+                            .iter()
+                            .any(|t| t.contains("Read-modify-write update is unverified"))
+                    );
+                }
+                assert!(!texts.iter().any(|t| t.contains("ReadWrite")));
+            }
         }
         Ok(())
     }
