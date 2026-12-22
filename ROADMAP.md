@@ -4,7 +4,7 @@
 
 ## Where we are
 
-**Published through [R4.15](docs/31-r415.md). [Memory semantics](#before-type-recovery) is in progress.** The workbench opens one file offline, traces instructions to bytes, saves projects and exposes reviewed data through MCP. On the [development inputs](evaluation/r415/results.json), 48/48 controlled compiler cases passed SSA checks and 12/64 program selections produced complete source-linked output. Those measures answer different questions.
+**Published through [R4.15](docs/31-r415.md). [R4.15.4](docs/34-r4154.md) is complete locally. [Data flow](#r4155--data-flow-foundations) comes next.** The workbench opens one file offline, traces instructions to bytes, saves projects and exposes reviewed data through MCP. On the [development inputs](evaluation/r415/results.json), 48/48 controlled compiler cases passed SSA checks and 12/64 program selections produced complete source-linked output. Those measures answer different questions.
 
 | Order | Work | Decision at the end |
 |---|---|---|
@@ -23,7 +23,7 @@ Each stage builds a usable capability and a falsifiable acceptance test. E0–E5
 | Stage | Status or estimate | Deliverable | Exit evidence |
 |---|---|---|---|
 | R4.15.1–3 · [Before type recovery](#before-type-recovery) | [Reviewed locally](docs/33-pre-r416.md) | Review the engine and memory evidence | Matched SLEIGH trials and a 64-selection replay |
-| R4.15.4 · Memory semantics | In progress | Distinguish reads, writes and updates and align field hints | Recheck the nine missing observations and preserve proof boundaries |
+| R4.15.4 · Memory semantics | [Complete locally](docs/34-r4154.md) | Distinguish reads, writes and updates and align field hints | Recheck the nine missing observations and preserve proof boundaries |
 | R4.15.5 · Data flow foundations | Planned | Track base identity, copies, alias uncertainty and analysis stops | Validate joins, reassignment and contradictory uses |
 | R4.15.6 · SLEIGH semantic evaluation | Planned | Check Wazabin effects, cost and integration options | Compare independent answers and source links before an adoption decision |
 | R4.16 · Type recovery | Planned | Infer structures, arrays, pointers and function signatures | Compare with withheld types and preserve analyst edits |
@@ -208,6 +208,8 @@ Keep one independent engine. Follow the [feature research rule](CODEX.md#open-so
 #### R4.15.4 — Memory semantics
 
 Recover missing comparison reads and addition reads or updates on bounded single operands. Align 32-bit field copy destinations with 64-bit field hints. Check the [controls](evaluation/r4154/README.md) on both ABIs, the CLI, JSON and desktop. Reject false access claims for address calculations. Preserve the existing linked set and distinguish decoded observations from validated effects.
+
+**Development result.** The [paired run](evaluation/r4154/results.json) recovered all nine missing first observations. New rows cover 96 distinct instruction sites across the two images. All remain unverified. The same 12 of 64 selections produced linked output. A validated 32-bit field copy now shows both source and destination.
 
 #### R4.15.5 — Data flow foundations
 

@@ -4,15 +4,23 @@
 **Implementation authorized on 13 December 2026 following R0.**
 **Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.15 published. The external SDK author trial is pending. R5 has not started.**
 
-## Pre-R4.16 reviews complete locally
+## R4.15.4 complete locally
+
+On 22 December 2026 the user approved [R4.15.4–6](ROADMAP.md#before-type-recovery) and implementation through R4.15.4. Work is local on `codex/r4.15.4`. The branch includes the earlier planning and research commits. No push or release was requested.
+
+The [controls](evaluation/r4154/README.md) were frozen in `3a2f4ab`. Sol High built the paired replay while Helium High worked on Memory. Codex implemented the engine and fixtures, reviewed both contributions, fixed the narrow layout, checked the destination hint and verified the integrated result. Engine `cbf1cb5`, desktop and CLI `cf77308`, [paired results and guide](docs/34-r4154.md) `7d9efed`.
+
+All nine missing first observations are now visible. The 96 distinct new sites remain unverified. The linked set stayed at 12/64 and the compiler SSA result stayed at 48/48. Both hosts passed 279 all-feature and 214 default release tests each. Both new projects matched across hosts. Both MCP clients agreed on both prepared views. Agent task success, clean installations and macOS remain open.
+
+**Next task when authorized.** Start [R4.15.5](ROADMAP.md#r4155--data-flow-foundations) with the feature research review. Freeze positive and conflicting base-copy examples before implementation. Include partial writes, reassignment, aliases and branch joins. Preserve the current unverified rows and record the first reason inference must stop. R4.15.6 follows as an isolated evaluation before R4.16. Neither has started.
+
+## Pre-R4.16 reviews
 
 On 22 December 2026 the user approved the [three reviews](ROADMAP.md#before-type-recovery) and [research before each feature](CODEX.md#open-source-research-before-every-feature). The [initial survey](docs/32-open-source-reuse.md) and [follow-up](docs/33-pre-r416.md) record independent Helium High and Sol High work, source pins, checks and decisions. No Revium runtime or dependency changes. Research artifacts are local. No push was requested.
 
 The [isolated trial](evaluation/r4152/README.md) matched on Windows and Ubuntu/WSL2 in both case orders. Preserve the specification mismatch and incomplete-prefix control. Neither component was adopted. The [Linux replay](evaluation/r4153/README.md) reproduced 12/64 linked selections. Of 29 first opaque memory sites, nine were absent from Memory. In 21 of those 29 selections, an earlier expanded check stopped the analysis. No semantic equivalence claim, new held-out evaluation, macOS check or full product retest.
 
-R4.15 was published at `b2e0107` on `prod` and `r4.15`. The [roadmap update](ROADMAP.md#where-we-are) at `1f3f42a` is local on `codex/roadmap-foundations`. Preserve that commit when branching for the next milestone. Publication of the planning changes is pending user authorization.
-
-When development resumes, start with the [R4.16 type recovery controls](ROADMAP.md#r416--type-recovery) described in the [R4.15 handoff](#r415-handoff). The six foundation tasks follow R4.18. The projected coverage ranges discussed in chat remain estimates. Use the [measured baseline](docs/31-r415.md#matched-results) for comparisons.
+R4.15 was published at `b2e0107` on `prod` and `r4.15`. The [roadmap update](ROADMAP.md#where-we-are) at `1f3f42a` and the research at `3de9526` are included in this branch. The six foundation tasks follow R4.18. The projected coverage ranges discussed in chat remain estimates.
 
 ## Current mandate
 
@@ -170,6 +178,6 @@ Windows and Ubuntu under WSL2 each passed 274 all-feature tests, 210 default rel
 
 On 22 December 2026 the user approved the [six foundation tasks](ROADMAP.md#foundation-work) between R4.18 and R4.19. The [short roadmap](ROADMAP.md#where-we-are) keeps the order visible. A read-only check of the R4.15 inputs found frame records for all 185 Lua starts absent from the bounded catalog. The effect of pagination remains unmeasured. This was a planning change only.
 
-**Next task when authorized.** Begin [R4.16](ROADMAP.md#r416--type-recovery) by freezing stripped type fixtures and a separate source and debug reference. Score candidate fields and parameters before consulting that reference. Preserve alternative interpretations and test analyst decisions across reanalysis, reopening and undo. Keep the R4.19 programs separate from R5.5. The user prioritized [verified task success through MCP alone](docs/07-evaluation.md#mcp-only-agent-trials) alongside native accuracy, desktop usability, performance and cost. Install and verify reference tools on matched hosts during R5.5. No competitive comparison has run.
+**After R4.15.6.** Begin [R4.16](ROADMAP.md#r416--type-recovery) by freezing stripped type fixtures and a separate source and debug reference. Score candidate fields and parameters before consulting that reference. Preserve alternative interpretations and test analyst decisions across reanalysis, reopening and undo. Keep the R4.19 programs separate from R5.5. The user prioritized [verified task success through MCP alone](docs/07-evaluation.md#mcp-only-agent-trials) alongside native accuracy, desktop usability, performance and cost. Install and verify reference tools on matched hosts during R5.5. No competitive comparison has run.
 
 Reassess R5 scope, effort and the advertised host matrix before packaging. Keep the [external author trial](sdk/README.md#external-author-trial) open until an independent developer participates with user authorization. Compare component worker costs separately from desktop reuse. Production isolation, live permission controls, accessibility, clean installs, macOS arm64 and broader user evaluation remain open. Preserve the optional comparison track.
