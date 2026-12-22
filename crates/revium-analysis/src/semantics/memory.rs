@@ -201,22 +201,28 @@ impl Report {
             );
         }
         // A partial trace can stop well before the end of a block. Recover only
-        // single, fixed-width transfers. Keep address expressions symbolic.
+        // single, fixed-width accesses. An update is one observation and
+        // never supplies a value for a later load.
         let mut factory = InstructionInfoFactory::new();
         for (&site, line) in &self.graph.lines {
             if rows.contains_key(&site) {
                 continue;
             }
             let ins = Decoder::with_ip(64, &line.bytes, site, DecoderOptions::NONE).decode();
-            if !matches!(
-                ins.mnemonic(),
-                Mnemonic::Push
-                    | Mnemonic::Pop
-                    | Mnemonic::Mov
-                    | Mnemonic::Movsx
-                    | Mnemonic::Movzx
-                    | Mnemonic::Movsxd
-            ) || ins.has_lock_prefix()
+            if ins.is_invalid()
+                || ins.len() != line.bytes.len()
+                || !matches!(
+                    ins.mnemonic(),
+                    Mnemonic::Push
+                        | Mnemonic::Pop
+                        | Mnemonic::Mov
+                        | Mnemonic::Movsx
+                        | Mnemonic::Movzx
+                        | Mnemonic::Movsxd
+                        | Mnemonic::Cmp
+                        | Mnemonic::Add
+                )
+                || ins.has_lock_prefix()
                 || ins.has_rep_prefix()
                 || ins.has_repne_prefix()
             {
@@ -228,6 +234,7 @@ impl Report {
             let action = match mem.access() {
                 OpAccess::Read => "Read",
                 OpAccess::Write => "Write",
+                OpAccess::ReadWrite => "ReadWrite",
                 _ => continue,
             };
             let bits = mem.memory_size().size() as u32 * 8;

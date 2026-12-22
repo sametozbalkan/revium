@@ -265,7 +265,9 @@ impl<T: Copy> Op<T> {
             Self::Field64 { base, offset } | Self::WriteField64 { base, offset, .. } => {
                 Some((base, offset, 64))
             }
-            Self::Field32 { base, offset } => Some((base, offset, 32)),
+            Self::Field32 { base, offset } | Self::WriteField32 { base, offset, .. } => {
+                Some((base, offset, 32))
+            }
             Self::SignedField {
                 base,
                 offset,

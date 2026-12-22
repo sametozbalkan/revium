@@ -295,6 +295,20 @@ pub fn stride(pe: bool) -> Vec<u8> {
     arithmetic(pe, &[0x48, 0x8b, 0x44, sib, 0x18, 0xc3])
 }
 
+/// One indexed update and a comparison, followed by address arithmetic only.
+pub fn update(pe: bool) -> Vec<u8> {
+    let (sib, base) = if pe { (0xd1, 0x79) } else { (0xf7, 0x7f) };
+    arithmetic(
+        pe,
+        &[
+            0x48, 0x83, 0x44, sib, 0x18, 1, // add qword [arg1 + arg2*8 + 24], 1
+            0x83, base, 0xfc, 0, // cmp dword [arg1 - 4], 0
+            0x48, 0x8d, 0x44, sib, 0x18, // lea rax, [arg1 + arg2*8 + 24]
+            0xc3,
+        ],
+    )
+}
+
 /// Return the smaller unsigned input rotated by the low five bits of the second.
 pub fn blend(pe: bool) -> Vec<u8> {
     let (load, cmp, source, count) = if pe {

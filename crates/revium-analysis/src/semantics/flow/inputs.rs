@@ -82,7 +82,7 @@ impl Program {
                         offset,
                         bits,
                         matches!(a.expr, Op::SignedField { .. }),
-                        matches!(a.expr, Op::WriteField64 { .. }),
+                        matches!(a.expr, Op::WriteField32 { .. } | Op::WriteField64 { .. }),
                     ))
                     .or_insert_with(Vec::new)
                     .push(a.source);

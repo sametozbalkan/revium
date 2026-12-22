@@ -186,6 +186,73 @@ fn wide_copy_needs_current_product_and_preserves_upper_half() {
     }
 }
 #[test]
+fn decoded_memory_preserves_direction_and_width_without_proof() {
+    for pe in [false, true] {
+        let base = if pe { 0x41 } else { 0x47 };
+        for (prefix, bits, cmp, update, load) in [
+            (&[][..], 8, 0x38, 0x00, 0x02),
+            (&[0x66][..], 16, 0x39, 0x01, 0x03),
+            (&[][..], 32, 0x39, 0x01, 0x03),
+            (&[0x48][..], 64, 0x39, 0x01, 0x03),
+        ] {
+            for (opcode, action) in [
+                (cmp, "Read"),
+                (cmp + 2, "Read"),
+                (update, "ReadWrite"),
+                (load, "Read"),
+            ] {
+                let code = [prefix, &[opcode, base, 0xfc, 0xc3]].concat();
+                let r = report(&arithmetic(pe, &code));
+                let rows = r.memory_accesses();
+                assert_eq!(rows.len(), 1, "{code:x?}");
+                let row = &rows[0];
+                assert_eq!(row.site, r.graph.root);
+                assert_eq!(
+                    (row.kind.as_str(), row.action.as_str(), row.bits),
+                    ("Decoded", action, bits)
+                );
+                assert!(!row.verified && row.data.is_none());
+                let parts = crate::semantics::address_parts(&r.graph.lines[&row.site]).unwrap();
+                assert_eq!((parts.bits, parts.displacement), (bits, -4));
+            }
+        }
+    }
+}
+
+#[test]
+fn memory_observations_survive_a_stopped_trace_without_creating_aliases() {
+    // Compare a dword, then update a qword through an indexed address.
+    let r = report(&arithmetic(
+        false,
+        &[0x83, 0x7f, 24, 1, 0x48, 0x01, 0x44, 0xf7, 24, 0xc3],
+    ));
+    assert!(matches!(r.flow, Flow::Partial(_)));
+    let rows = r.memory_accesses();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].action, "Read");
+    assert_eq!(rows[1].action, "ReadWrite");
+    assert_eq!(rows[1].site, r.graph.root + 4);
+    let parts = crate::semantics::address_parts(&r.graph.lines[&rows[1].site]).unwrap();
+    assert_eq!(
+        (parts.index.as_deref(), parts.scale, parts.displacement),
+        (Some("rsi"), 8, 24)
+    );
+    assert!(rows.iter().all(|a| !a.verified && a.data.is_none()));
+    for code in [
+        &[0x48, 0x8d, 0x44, 0xf7, 24, 0xc3][..],
+        &[0x01, 0xd8, 0x39, 0xd8, 0xc3],
+        &[0xf0, 0x01, 0x07, 0xc3],
+        &[0xf3, 0x01, 0x07, 0xc3],
+    ] {
+        assert!(
+            report(&arithmetic(false, code))
+                .memory_accesses()
+                .is_empty()
+        );
+    }
+}
+
+#[test]
 fn field_copy_requires_one_unchanged_base_and_disjoint_words() {
     for pe in [false, true] {
         let m = if pe { 0x41 } else { 0x47 };
@@ -197,6 +264,14 @@ fn field_copy_requires_one_unchanged_base_and_disjoint_words() {
         let rows = r.memory_accesses();
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[1].action, "Write");
+        let hints = p.field_hints();
+        assert_eq!(hints.len(), 2);
+        for (i, h) in hints.iter().enumerate() {
+            assert_eq!((h.offset, h.bits, h.write), (32 + i as u32 * 4, 32, i == 1));
+            assert_eq!(h.sites.len(), 1);
+            assert_eq!(h.sites[0].va, rows[i].site);
+            assert!(rows[i].verified);
+        }
         assert_eq!(p.dependencies(rows[1].site).len(), 2);
         let lines = p.c_like(pe).unwrap();
         assert_eq!(

@@ -42,11 +42,12 @@ impl Program {
                                 && offset <= 4088
                                 && matches!(source, Use::Def(_))
                                 && n.body[..pos].iter().all(|prior| {
-                                    if let Some((p, o, width)) = prior.expr.field() {
+                                    !matches!(
+                                        prior.expr,
+                                        Op::WriteField32 { .. } | Op::WriteField64 { .. }
+                                    ) && prior.expr.field().is_none_or(|(p, o, width)| {
                                         p == base && (o + width / 8 <= offset || offset + 8 <= o)
-                                    } else {
-                                        !matches!(prior.expr, Op::WriteField32 { .. })
-                                    }
+                                    })
                                 }),
                             "unproven wide field store"
                         );
