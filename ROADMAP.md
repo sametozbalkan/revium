@@ -4,11 +4,11 @@
 
 ## Where we are
 
-**Published through [R4.15](docs/31-r415.md). The [three reviews](#before-type-recovery) are complete locally. Next is [R4.16](#r416--type-recovery).** The workbench opens one file offline, traces instructions to bytes, saves projects and exposes reviewed data through MCP. On the [development inputs](evaluation/r415/results.json), 48/48 controlled compiler cases passed SSA checks and 12/64 program selections produced complete source-linked output. Those measures answer different questions.
+**Published through [R4.15](docs/31-r415.md). [Memory semantics](#before-type-recovery) is in progress.** The workbench opens one file offline, traces instructions to bytes, saves projects and exposes reviewed data through MCP. On the [development inputs](evaluation/r415/results.json), 48/48 controlled compiler cases passed SSA checks and 12/64 program selections produced complete source-linked output. Those measures answer different questions.
 
 | Order | Work | Decision at the end |
 |---|---|---|
-| Reviewed · [R4.15.1–3](#before-type-recovery) | Audit the engine, compare SLEIGH components and measure memory gaps | Which inputs can type recovery trust? |
+| Before R4.16 · [R4.15.1–6](#before-type-recovery) | Review the engine, improve memory and data flow, then evaluate SLEIGH | Which inputs can type recovery trust? |
 | 1 · R4.16–R4.18 | Recover types, follow values across calls and simplify pseudocode | Can an analyst explain more complete functions and verify each step? |
 | 2 · [R4.18.1–R4.18.6](#foundation-work) | Improve discovery, references, storage, navigation, isolation and automated checks | Can larger projects stay responsive, reproducible and within resource limits? |
 | 3 · [R4.19](#r419--real-world-validation) | Evaluate unseen programs once before tuning | Which capabilities and hosts have enough evidence for a preview? |
@@ -23,6 +23,9 @@ Each stage builds a usable capability and a falsifiable acceptance test. E0–E5
 | Stage | Status or estimate | Deliverable | Exit evidence |
 |---|---|---|---|
 | R4.15.1–3 · [Before type recovery](#before-type-recovery) | [Reviewed locally](docs/33-pre-r416.md) | Review the engine and memory evidence | Matched SLEIGH trials and a 64-selection replay |
+| R4.15.4 · Memory semantics | In progress | Distinguish reads, writes and updates and align field hints | Recheck the nine missing observations and preserve proof boundaries |
+| R4.15.5 · Data flow foundations | Planned | Track base identity, copies, alias uncertainty and analysis stops | Validate joins, reassignment and contradictory uses |
+| R4.15.6 · SLEIGH semantic evaluation | Planned | Check Wazabin effects, cost and integration options | Compare independent answers and source links before an adoption decision |
 | R4.16 · Type recovery | Planned | Infer structures, arrays, pointers and function signatures | Compare with withheld types and preserve analyst edits |
 | R4.17 · Interprocedural analysis | Planned | Propagate arguments, returns and side effects across functions | Validate summaries and stop propagation at unknown effects |
 | R4.18 · Decompiler optimization | Planned | Simplify expressions and reduce temporary variables | Check behavior, source links and readability before and after each pass |
@@ -201,6 +204,18 @@ Keep one independent engine. Follow the [feature research rule](CODEX.md#open-so
 | R4.15.3 · Memory evidence | Which missing effects constrain type recovery? | Reconcile the 64 existing local selections against published rows. Separate opaque, deferred, skipped and modeled sites, distinguish address arithmetic from reads and writes, and record what remains uncertain. |
 
 **Local result.** The [engine audit and experiments](docs/33-pre-r416.md) support keeping the native engine. The [standalone SLEIGH trial](evaluation/r4152/README.md) showed definition and input-length constraints. The [memory replay](evaluation/r4153/README.md) found that 21 of 29 selections with an explicit memory operand at the first opaque site stop earlier in the expanded checks. Keep type evidence separate from observations awaiting validation.
+
+#### R4.15.4 — Memory semantics
+
+Recover missing comparison reads and addition reads or updates on bounded single operands. Align 32-bit field copy destinations with 64-bit field hints. Check the [controls](evaluation/r4154/README.md) on both ABIs, the CLI, JSON and desktop. Reject false access claims for address calculations. Preserve the existing linked set and distinguish decoded observations from validated effects.
+
+#### R4.15.5 — Data flow foundations
+
+Track a base through width-preserving register copies and compatible joins. Stop dependent inference on partial writes, reassignment, unknown aliases or conflicting paths. Expose the first reason for stopping and distinguish deferred effects from skipped lines. Verify clean and incremental answers on matching and conflicting paths, then recount the same 64 roots.
+
+#### R4.15.6 — SLEIGH semantic evaluation
+
+Test the pinned Wazabin candidate outside the product on passive arithmetic and memory controls. Check values, flags, register lanes, memory effects and source spans independently, including truncated and unsupported inputs. Measure cold and warm time, memory and packaging cost against the native path on matched hosts. Record whether to adopt, defer or reject. Keep the single-engine constraint.
 
 ### R4.16 — Type recovery
 
