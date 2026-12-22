@@ -1,0 +1,171 @@
+{
+  "schema": "revium-r416-withheld-reference-v1",
+  "note": "Withheld ground truth for the 20 stripped R4.16 fixtures. Never read by Revium crates or MCP views.",
+  "cases": [
+    {
+      "archetype": "fixed_struct_copy",
+      "abi_variants": ["sysv_amd64", "win64"],
+      "expected_params": [
+        {"slot": 1, "kind": "pointer"}
+      ],
+      "forbidden_param_slots": [2, 3, 4, 5, 6],
+      "expected_fields": [
+        {"base_slot": 1, "offset": 0, "bits": 32, "action": "Read", "signed": null},
+        {"base_slot": 1, "offset": 4, "bits": 16, "action": "Read", "signed": false},
+        {"base_slot": 1, "offset": 6, "bits": 8, "action": "Read", "signed": true},
+        {"base_slot": 1, "offset": 8, "bits": 64, "action": "Read", "signed": null}
+      ],
+      "expected_layout_kinds": ["struct"],
+      "forbidden_layout_kinds": [],
+      "expected_conflicts": [],
+      "expected_excluded_count": 0,
+      "expect_copy_provenance": true
+    },
+    {
+      "archetype": "overlap_conflict",
+      "abi_variants": ["sysv_amd64", "win64"],
+      "expected_params": [
+        {"slot": 1, "kind": "pointer"}
+      ],
+      "forbidden_param_slots": [2, 3, 4],
+      "expected_fields": [
+        {"base_slot": 1, "offset": 0, "bits": 32, "action": "Read", "signed": null},
+        {"base_slot": 1, "offset": 2, "bits": 16, "action": "Read", "signed": false}
+      ],
+      "expected_layout_kinds": ["struct"],
+      "forbidden_layout_kinds": [],
+      "expected_conflicts": ["overlapping_field"],
+      "expected_excluded_count": 0,
+      "expect_copy_provenance": false
+    },
+    {
+      "archetype": "changed_base_conflict",
+      "abi_variants": ["sysv_amd64", "win64"],
+      "expected_params": [],
+      "forbidden_param_slots": [],
+      "expected_fields": [],
+      "expected_layout_kinds": [],
+      "forbidden_layout_kinds": ["struct", "array"],
+      "expected_conflicts": [],
+      "expected_excluded_count": 1,
+      "expected_excluded_reason_contains": "Conflicting incoming bases",
+      "expect_copy_provenance": false
+    },
+    {
+      "archetype": "ambiguous_struct_or_array",
+      "abi_variants": ["sysv_amd64", "win64"],
+      "expected_params": [
+        {"slot": 1, "kind": "pointer"}
+      ],
+      "forbidden_param_slots": [2, 3, 4],
+      "expected_fields": [
+        {"base_slot": 1, "offset": 0, "bits": 32, "action": "Read", "signed": null},
+        {"base_slot": 1, "offset": 4, "bits": 32, "action": "Read", "signed": null}
+      ],
+      "expected_layout_kinds": ["struct", "array"],
+      "forbidden_layout_kinds": [],
+      "expected_conflicts": ["struct_or_array"],
+      "expected_excluded_count": 0,
+      "expect_copy_provenance": false,
+      "forbid_known_array_count": true
+    },
+    {
+      "archetype": "strided_array",
+      "abi_variants": ["sysv_amd64", "win64"],
+      "expected_params": [
+        {"slot": 1, "kind": "pointer"}
+      ],
+      "forbidden_param_slots": [3, 4],
+      "expected_fields": [],
+      "expected_strides": [
+        {"base_slot": 1, "scale": 8, "displacement": 24, "bits": 64}
+      ],
+      "expected_layout_kinds": ["array"],
+      "forbidden_layout_kinds": [],
+      "expected_conflicts": [],
+      "expected_excluded_count": 0,
+      "expect_copy_provenance": false,
+      "forbid_known_array_count": true
+    },
+    {
+      "archetype": "skipped_param_abi",
+      "abi_variants": ["sysv_amd64", "win64"],
+      "expected_params": [
+        {"slot": 2, "kind": "integer"},
+        {"slot": 3, "kind": "integer"}
+      ],
+      "forbidden_param_slots": [1, 4],
+      "expected_fields": [],
+      "expected_layout_kinds": [],
+      "forbidden_layout_kinds": ["struct", "array"],
+      "expected_conflicts": [],
+      "expected_excluded_count": 0,
+      "expect_copy_provenance": false
+    },
+    {
+      "archetype": "scratch_no_param",
+      "abi_variants": ["sysv_amd64", "win64"],
+      "expected_params": [],
+      "forbidden_param_slots": [1, 2, 3, 4, 5, 6],
+      "expected_fields": [],
+      "expected_layout_kinds": [],
+      "forbidden_layout_kinds": ["struct", "array"],
+      "expected_conflicts": [],
+      "expected_excluded_count": 0,
+      "expect_copy_provenance": false
+    },
+    {
+      "archetype": "signed_unsigned_conflict",
+      "abi_variants": ["sysv_amd64", "win64"],
+      "expected_params": [
+        {"slot": 1, "kind": "pointer"}
+      ],
+      "forbidden_param_slots": [2, 3, 4],
+      "expected_fields": [
+        {"base_slot": 1, "offset": 4, "bits": 16, "action": "Read", "signed": "conflict"}
+      ],
+      "expected_layout_kinds": ["struct"],
+      "forbidden_layout_kinds": [],
+      "expected_conflicts": ["signedness_conflict"],
+      "expected_excluded_count": 0,
+      "expect_copy_provenance": false
+    },
+    {
+      "archetype": "field_read_write_copy",
+      "abi_variants": ["sysv_amd64", "win64"],
+      "expected_params": [
+        {"slot": 1, "kind": "pointer"}
+      ],
+      "forbidden_param_slots": [2, 3, 4],
+      "expected_fields": [
+        {"base_slot": 1, "offset": 0, "bits": 32, "action": "Read", "signed": null},
+        {"base_slot": 1, "offset": 4, "bits": 32, "action": "Write", "signed": null}
+      ],
+      "expected_layout_kinds": ["struct", "array"],
+      "forbidden_layout_kinds": [],
+      "expected_conflicts": ["struct_or_array"],
+      "expected_excluded_count": 0,
+      "expect_copy_provenance": false,
+      "forbid_known_array_count": true
+    },
+    {
+      "archetype": "pointer_return_and_fields",
+      "abi_variants": ["sysv_amd64", "win64"],
+      "expected_params": [
+        {"slot": 1, "kind": "pointer"},
+        {"slot": 2, "kind": "integer"}
+      ],
+      "forbidden_param_slots": [3, 4],
+      "expected_fields": [
+        {"base_slot": 1, "offset": 8, "bits": 64, "action": "Read", "signed": null},
+        {"base_slot": 1, "offset": 16, "bits": 64, "action": "Write", "signed": null}
+      ],
+      "expected_layout_kinds": ["struct", "array"],
+      "forbidden_layout_kinds": [],
+      "expected_conflicts": ["struct_or_array"],
+      "expected_excluded_count": 0,
+      "expect_copy_provenance": false,
+      "forbid_known_array_count": true
+    }
+  ]
+}
