@@ -1,0 +1,210 @@
+{
+  "cli": {
+    "baseline": "612fbadb95da8313672d63d8532f3d015debff961e4f0f332de452cdad1fa8c8",
+    "candidate": "b7e14ae739e34b62b9898f66736619c6097aaebfe2122c5ef768f89d84c5b0e6"
+  },
+  "images": {
+    "lua": {
+      "roots": 32,
+      "sha256": "890b4bdd0f2b5606b63a38cf25b518fc0786a0f8fea9b7f243c83361de195851"
+    },
+    "minigzip": {
+      "roots": 32,
+      "sha256": "0563abb018a16142f86d976bc5d5196a0d5bb52a06b266c556594609f7053973"
+    }
+  },
+  "recovered_first_sites": [
+    {
+      "action": "Read",
+      "image": "lua",
+      "instruction": "cmp [rax+20h],rbx",
+      "name": "gmatch_aux",
+      "operands": {
+        "base": "rax",
+        "bits": 64,
+        "displacement": 32,
+        "index": null,
+        "scale": 1,
+        "segment": null
+      },
+      "root": "0x4246b0",
+      "site": "0x4246d0"
+    },
+    {
+      "action": "Read",
+      "image": "minigzip",
+      "instruction": "cmp qword ptr [rdi+40h],0",
+      "name": "deflateResetKeep",
+      "operands": {
+        "base": "rdi",
+        "bits": 64,
+        "displacement": 64,
+        "index": null,
+        "scale": 1,
+        "segment": null
+      },
+      "root": "0x404a00",
+      "site": "0x404a11"
+    },
+    {
+      "action": "Read",
+      "image": "minigzip",
+      "instruction": "cmp qword ptr [rdi+40h],0",
+      "name": "deflateSetHeader",
+      "operands": {
+        "base": "rdi",
+        "bits": 64,
+        "displacement": 64,
+        "index": null,
+        "scale": 1,
+        "segment": null
+      },
+      "root": "0x404be0",
+      "site": "0x404be9"
+    },
+    {
+      "action": "Read",
+      "image": "minigzip",
+      "instruction": "cmp dword ptr [rdi+18h],1C4Fh",
+      "name": "gzeof",
+      "operands": {
+        "base": "rdi",
+        "bits": 32,
+        "displacement": 24,
+        "index": null,
+        "scale": 1,
+        "segment": null
+      },
+      "root": "0x407190",
+      "site": "0x40719b"
+    },
+    {
+      "action": "ReadWrite",
+      "image": "minigzip",
+      "instruction": "add [rbx+8],rcx",
+      "name": "gz_skip.constprop.0",
+      "operands": {
+        "base": "rbx",
+        "bits": 64,
+        "displacement": 8,
+        "index": null,
+        "scale": 1,
+        "segment": null
+      },
+      "root": "0x407910",
+      "site": "0x40794a"
+    },
+    {
+      "action": "Read",
+      "image": "minigzip",
+      "instruction": "cmp dword ptr [rdi+18h],79B1h",
+      "name": "gzputs",
+      "operands": {
+        "base": "rdi",
+        "bits": 32,
+        "displacement": 24,
+        "index": null,
+        "scale": 1,
+        "segment": null
+      },
+      "root": "0x4088d0",
+      "site": "0x4088d9"
+    },
+    {
+      "action": "Read",
+      "image": "minigzip",
+      "instruction": "cmp dword ptr [rdi+18h],79B1h",
+      "name": "gzvprintf",
+      "operands": {
+        "base": "rdi",
+        "bits": 32,
+        "displacement": 24,
+        "index": null,
+        "scale": 1,
+        "segment": null
+      },
+      "root": "0x408940",
+      "site": "0x40894d"
+    },
+    {
+      "action": "Read",
+      "image": "minigzip",
+      "instruction": "cmp dword ptr [rdi+18h],79B1h",
+      "name": "gzsetparams",
+      "operands": {
+        "base": "rdi",
+        "bits": 32,
+        "displacement": 24,
+        "index": null,
+        "scale": 1,
+        "segment": null
+      },
+      "root": "0x408c20",
+      "site": "0x408c37"
+    },
+    {
+      "action": "Read",
+      "image": "minigzip",
+      "instruction": "cmp qword ptr [rdi+40h],0",
+      "name": "inflateCodesUsed",
+      "operands": {
+        "base": "rdi",
+        "bits": 64,
+        "displacement": 64,
+        "index": null,
+        "scale": 1,
+        "segment": null
+      },
+      "root": "0x40d6d0",
+      "site": "0x40d6d9"
+    }
+  ],
+  "totals": {
+    "baseline": {
+      "unverified_Decoded": 1188,
+      "unverified_Field": 125,
+      "verified": 5
+    },
+    "candidate": {
+      "unverified_Decoded": 1288,
+      "unverified_Field": 125,
+      "verified": 5
+    },
+    "distinct_new_by_action": {
+      "Read": 67,
+      "ReadWrite": 29
+    },
+    "expanded": {
+      "decoded": 7943,
+      "linked": 12,
+      "modeled": 2321
+    },
+    "expanded_stops": {
+      "at most four direct arithmetic leaves": 5,
+      "callee or caller has unknown, stack or memory effects": 1,
+      "local listing only, callees not expanded": 23,
+      "opaque effect": 15,
+      "region exceeds 128 blocks or 512 instructions": 4,
+      "requires distinct direct arithmetic leaves in a straight-line caller": 4
+    },
+    "first_memory": {
+      "baseline": 20,
+      "candidate": 29,
+      "selected": 29
+    },
+    "local": {
+      "deferred": 384,
+      "modeled": 1782,
+      "opaque": 619,
+      "skipped": 2222
+    },
+    "new_by_action": {
+      "Read": 71,
+      "ReadWrite": 29
+    },
+    "new_by_local_status": {
+      "opaque": 61,
+      "skipped": 39
+    }
+  }
+}
