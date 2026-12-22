@@ -94,6 +94,232 @@ impl View {
         };
         Ok(Self::project_rows(report, snapshot, revision, rows))
     }
+    /// Project type recovery findings (signature, layouts, fields, strides,
+    /// conflicts, excluded sites, and optional analyst decisions) as bounded,
+    /// parent-cited native records.
+    pub fn project_types(
+        report: &Report,
+        snapshot: String,
+        revision: i64,
+        pe: bool,
+        decisions: &[(String, String)],
+    ) -> Self {
+        let mut view = Self::project_rows(report, snapshot, revision, None);
+        let types = report.type_recovery(pe);
+        let has_line = |va: u64| report.graph.lines.contains_key(&va);
+        let insn_parents = |sites: &[u64]| -> Vec<String> {
+            let mut ids = BTreeSet::new();
+            for &va in sites {
+                if has_line(va) {
+                    ids.insert(instruction(va));
+                }
+            }
+            if ids.is_empty() && has_line(types.root) {
+                ids.insert(instruction(types.root));
+            }
+            ids.into_iter().collect()
+        };
+
+        // 1. Signature record
+        let mut sig_sites: Vec<u64> = types
+            .signature
+            .parameters
+            .iter()
+            .flat_map(|p| p.evidence_sites.iter().copied())
+            .chain(types.signature.return_sites.iter().copied())
+            .collect();
+        sig_sites.sort_unstable();
+        sig_sites.dedup();
+        let params_text = if types.signature.parameters.is_empty() {
+            "none".to_owned()
+        } else {
+            types
+                .signature
+                .parameters
+                .iter()
+                .map(|p| {
+                    format!(
+                        "#{} {}:{} ({})",
+                        p.slot, p.register, p.proposed_type, p.confidence
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        view.records.push(native(
+            format!("signature:{:x}", types.root),
+            "signature",
+            format!(
+                "{} [{}] fn({}) -> {}",
+                types.abi, types.flow_scope, params_text, types.signature.return_type
+            ),
+            types.root,
+            insn_parents(&sig_sites),
+        ));
+
+        // 2. Layouts -> Fields / Strides -> Conflicts
+        for layout in &types.layouts {
+            let layout_id = format!("type_layout:{:x}:{}", types.root, layout.base_register);
+            let mut lay_sites: Vec<u64> = layout.copy_sites.clone();
+            for f in &layout.fields {
+                lay_sites.extend(&f.supporting_sites);
+            }
+            for st in &layout.strides {
+                lay_sites.push(st.site);
+            }
+            let kinds = layout
+                .kind_proposals
+                .iter()
+                .map(|k| {
+                    if let Some(stride) = k.stride_bytes {
+                        format!(
+                            "{}(stride={},count=unknown{})",
+                            k.kind,
+                            stride,
+                            if k.ambiguous { ",ambiguous" } else { "" }
+                        )
+                    } else if k.ambiguous {
+                        format!("{}(ambiguous)", k.kind)
+                    } else {
+                        k.kind.clone()
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(" | ");
+            let slot_tag = layout
+                .abi_param_slot
+                .map_or_else(String::new, |s| format!(" param#{s}"));
+            let copy_tag = if layout.copy_sites.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    " copies=[{}]",
+                    layout
+                        .copy_sites
+                        .iter()
+                        .map(|v| addr(*v))
+                        .collect::<Vec<_>>()
+                        .join(",")
+                )
+            };
+            view.records.push(native(
+                layout_id.clone(),
+                "type_layout",
+                format!("base {}{slot_tag}: {kinds}{copy_tag}", layout.base_register),
+                types.root,
+                insn_parents(&lay_sites),
+            ));
+
+            for f in &layout.fields {
+                let mut parents = vec![layout_id.clone()];
+                for p in insn_parents(&f.supporting_sites) {
+                    if !parents.contains(&p) {
+                        parents.push(p);
+                    }
+                }
+                for p in insn_parents(&f.copy_sites) {
+                    if !parents.contains(&p) {
+                        parents.push(p);
+                    }
+                }
+                let flow_tag = if f.verified_flow {
+                    "closed_flow"
+                } else {
+                    "unverified"
+                };
+                let site_va = f.supporting_sites.first().copied().unwrap_or(types.root);
+                view.records.push(native(
+                    format!(
+                        "type_field:{:x}:{}:{:x}:{}",
+                        types.root, layout.base_register, f.offset, f.bits
+                    ),
+                    "type_field",
+                    format!(
+                        "{}+0x{:x} {} {} ({}, {})",
+                        layout.base_register, f.offset, f.proposed_type, f.action, f.bits, flow_tag
+                    ),
+                    site_va,
+                    parents,
+                ));
+            }
+
+            for (idx, st) in layout.strides.iter().enumerate() {
+                let mut parents = vec![layout_id.clone()];
+                for p in insn_parents(&[st.site]) {
+                    if !parents.contains(&p) {
+                        parents.push(p);
+                    }
+                }
+                view.records.push(native(
+                    format!(
+                        "type_stride:{:x}:{}:{idx}",
+                        types.root, layout.base_register
+                    ),
+                    "type_field",
+                    format!(
+                        "{}+{}*{}+0x{:x} {} {}-bit (stride, bounds unknown)",
+                        layout.base_register,
+                        st.index_register,
+                        st.scale,
+                        st.displacement,
+                        st.action,
+                        st.bits
+                    ),
+                    st.site,
+                    parents,
+                ));
+            }
+
+            for (idx, c) in layout.conflicts.iter().enumerate() {
+                let mut parents = vec![layout_id.clone()];
+                for p in insn_parents(&c.sites) {
+                    if !parents.contains(&p) {
+                        parents.push(p);
+                    }
+                }
+                let site_va = c.sites.first().copied().unwrap_or(types.root);
+                view.records.push(native(
+                    format!(
+                        "type_conflict:{:x}:{}:{idx}",
+                        types.root, layout.base_register
+                    ),
+                    "type_conflict",
+                    format!("[{}] {}", c.kind, c.detail),
+                    site_va,
+                    parents,
+                ));
+            }
+        }
+
+        // 3. Excluded sites
+        for (idx, ex) in types.excluded_sites.iter().enumerate() {
+            let mut sites = vec![ex.site];
+            if let Some(stop) = ex.stop_site {
+                sites.push(stop);
+            }
+            view.records.push(native(
+                format!("type_excluded:{:x}:{idx}", types.root),
+                "type_conflict",
+                format!("[excluded] {} at {}", ex.reason, addr(ex.site)),
+                ex.site,
+                insn_parents(&sites),
+            ));
+        }
+
+        // 4. Optional analyst decisions overlay (never erases inferred proposals/conflicts)
+        for (idx, (target, spec)) in decisions.iter().enumerate() {
+            view.records.push(native(
+                format!("type_decision:{:x}:{idx}", types.root),
+                "type_decision",
+                format!("{target} = {spec} (analyst choice; inferred observations retained)"),
+                types.root,
+                insn_parents(&[types.root]),
+            ));
+        }
+
+        view
+    }
+
     fn project_rows(
         report: &Report,
         snapshot: String,

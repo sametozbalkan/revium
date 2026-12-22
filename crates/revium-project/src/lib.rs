@@ -11,7 +11,7 @@ use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior, limits::
 use std::{path::Path, time::Duration};
 
 const APPLICATION_ID: i64 = 0x52564d31;
-const SCHEMA: i64 = 3;
+const SCHEMA: i64 = 4;
 fn version(db: &Connection) -> Result<i64> {
     Ok(db.query_row("PRAGMA user_version", [], |r| r.get(0))?)
 }
@@ -259,7 +259,7 @@ impl Project {
     pub fn upgrade(&self, path: &Path) -> Result<()> {
         ensure!(
             version(&self.0)? < SCHEMA,
-            "upgrade requires a v1 or v2 project"
+            "upgrade requires a v1, v2, or v3 project"
         );
         self.verify()?;
         self.copy_to(path, true)

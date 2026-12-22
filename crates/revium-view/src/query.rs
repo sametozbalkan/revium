@@ -132,10 +132,16 @@ impl Session {
         if name != "describe_view" && (args["view"] != self.id || args["snapshot"] != v.snapshot) {
             return Err("OUT_OF_SCOPE");
         }
+        let has_decisions = v.records.iter().any(|r| r.kind == "type_decision");
+        let omitted = if has_decisions {
+            json!(["raw_bytes", "notes", "paths"])
+        } else {
+            json!(["raw_bytes", "notes", "edit_history", "paths"])
+        };
         let mut out = json!({
             "schema":"revium.page/1", "view":self.id, "snapshot":v.snapshot, "revision":v.revision,
             "coverage":v.coverage, "expires_unix":self.expires, "truncated":false,
-            "next_cursor":null, "omitted":["raw_bytes","notes","edit_history","paths"],"records":[]
+            "next_cursor":null, "omitted":omitted,"records":[]
         });
         if name == "describe_view" {
             out["tools"] = json!(TOOLS);

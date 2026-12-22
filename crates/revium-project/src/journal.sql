@@ -5,4 +5,4 @@ CREATE TABLE edit (
   record BLOB NOT NULL CHECK (length(record) BETWEEN 1 AND 4096),
   PRIMARY KEY(snapshot, revision)
 ) STRICT;
-PRAGMA user_version = 3;
+PRAGMA user_version = 4;

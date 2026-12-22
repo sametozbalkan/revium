@@ -103,7 +103,7 @@ impl Program {
             .collect()
     }
 
-    pub(super) fn wide_inputs(&self) -> Set<u8> {
+    pub(crate) fn wide_inputs(&self) -> Set<u8> {
         let mut wide = Set::new();
         for a in self.nodes.iter().flat_map(|n| &n.body) {
             if a.expr.wide_effect() || a.expr.wide_predicate() {

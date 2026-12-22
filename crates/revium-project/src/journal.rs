@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 pub const MAX_EXCHANGE: usize = 16 * 1024 * 1024;
 const FORMAT: &str = "revium.edits/1";
 const TYPED_FORMAT: &str = "revium.edits/2";
+const DECISION_FORMAT: &str = "revium.edits/3";
 const MAX_EDITS: usize = 4096;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,12 +62,20 @@ pub enum Action {
     Propose { source: String, ty: WordType },
     Choose(WordType),
     ResetType,
+    SetTypeDecision { target: String, spec: String },
+    ResetTypeDecision { target: String },
 }
 impl Action {
     fn is_type(&self) -> bool {
         matches!(
             self,
             Self::Propose { .. } | Self::Choose(_) | Self::ResetType
+        )
+    }
+    fn is_type_decision(&self) -> bool {
+        matches!(
+            self,
+            Self::SetTypeDecision { .. } | Self::ResetTypeDecision { .. }
         )
     }
 }
@@ -84,6 +93,7 @@ pub struct Journal {
     pub labels: BTreeMap<u64, String>,
     pub types: BTreeMap<u64, TypeHistory>,
     pub fields: BTreeMap<u64, String>,
+    pub type_decisions: BTreeMap<(u64, String), String>,
     pub selection: Option<u64>,
     snapshot_id: String,
     records: Vec<Record>,
@@ -126,6 +136,30 @@ impl Journal {
                     .push((source.clone(), ty.clone()));
             }
             Action::Choose(_) | Action::ResetType => self.active.push(self.records.len()),
+            Action::SetTypeDecision { target, spec } => {
+                ensure!(
+                    !target.trim().is_empty()
+                        && target.len() <= 128
+                        && !target.chars().any(char::is_control),
+                    "type decision target must be one nonempty line of at most 128 bytes"
+                );
+                ensure!(
+                    !spec.trim().is_empty()
+                        && spec.len() <= 256
+                        && !spec.chars().any(char::is_control),
+                    "type decision spec must be one nonempty line of at most 256 bytes"
+                );
+                self.active.push(self.records.len());
+            }
+            Action::ResetTypeDecision { target } => {
+                ensure!(
+                    !target.trim().is_empty()
+                        && target.len() <= 128
+                        && !target.chars().any(char::is_control),
+                    "type decision target must be one nonempty line of at most 128 bytes"
+                );
+                self.active.push(self.records.len());
+            }
             Action::Rename(text) | Action::Annotate(text) => {
                 let max = if matches!(r.action, Action::Rename(_)) {
                     128
@@ -163,6 +197,13 @@ impl Journal {
                 }
                 Action::Choose(ty) => self.types.entry(r.va).or_default().chosen = Some(ty.clone()),
                 Action::ResetType => self.types.entry(r.va).or_default().chosen = None,
+                Action::SetTypeDecision { target, spec } => {
+                    self.type_decisions
+                        .insert((r.va, target.clone()), spec.clone());
+                }
+                Action::ResetTypeDecision { target } => {
+                    self.type_decisions.remove(&(r.va, target.clone()));
+                }
                 _ => unreachable!(),
             }
         }
@@ -172,8 +213,18 @@ impl Journal {
         !self.active.is_empty()
     }
 
+    pub fn decisions_for_root(&self, root: u64) -> Vec<(String, String)> {
+        self.type_decisions
+            .iter()
+            .filter(|((va, _), _)| *va == root)
+            .map(|((_, target), spec)| (target.clone(), spec.clone()))
+            .collect()
+    }
+
     pub fn export(&self) -> Result<Vec<u8>> {
-        let schema = if self.records.iter().any(|r| r.action.is_type()) {
+        let schema = if self.records.iter().any(|r| r.action.is_type_decision()) {
+            DECISION_FORMAT
+        } else if self.records.iter().any(|r| r.action.is_type()) {
             TYPED_FORMAT
         } else {
             FORMAT
@@ -203,8 +254,12 @@ fn read(db: &Connection, view: &Snapshot) -> Result<Journal> {
         ensure!(blob.len() <= 4096, "oversized edit");
         let record: Record = serde_json::from_slice(blob)?;
         ensure!(
-            schema == SCHEMA || !record.action.is_type(),
+            schema >= 3 || !record.action.is_type(),
             "type history in legacy project"
+        );
+        ensure!(
+            schema >= SCHEMA || !record.action.is_type_decision(),
+            "type decision in legacy project"
         );
         log.push(view, record)
             .with_context(|| format!("invalid edit {rev}"))?;
@@ -214,9 +269,14 @@ fn read(db: &Connection, view: &Snapshot) -> Result<Journal> {
 }
 
 fn append(db: &Connection, id: &str, revision: i64, r: &Record) -> Result<()> {
+    let schema = version(db)?;
     ensure!(
-        !r.action.is_type() || version(db)? == SCHEMA,
-        "use upgrade to create a v3 copy for type edits"
+        !r.action.is_type() || schema >= 3,
+        "use upgrade to create a v4 copy for type edits"
+    );
+    ensure!(
+        !r.action.is_type_decision() || schema >= SCHEMA,
+        "use upgrade to create a v4 copy for type decisions"
     );
     db.execute(
         "INSERT INTO edit(snapshot,revision,record) VALUES(?,?,?)",
@@ -249,7 +309,17 @@ fn unsupported_key(value: &serde_json::Value) -> Option<&str> {
     action
         .as_object()?
         .keys()
-        .find(|k| !matches!(k.as_str(), "annotate" | "rename" | "choose" | "propose"))
+        .find(|k| {
+            !matches!(
+                k.as_str(),
+                "annotate"
+                    | "rename"
+                    | "choose"
+                    | "propose"
+                    | "set_type_decision"
+                    | "reset_type_decision"
+            )
+        })
         .map(String::as_str)
 }
 
@@ -277,7 +347,7 @@ impl Project {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        ensure!(version(&tx)? >= 2, "use upgrade to create a v3 copy first");
+        ensure!(version(&tx)? >= 2, "use upgrade to create a v4 copy first");
         ensure!(current(&tx)? == id, "stale snapshot. Reopen before editing");
         let view = snapshot(&tx, id.to_owned())?;
         let log = read(&tx, &view)?;
@@ -311,7 +381,10 @@ impl Project {
         ensure!(data.len() <= MAX_EXCHANGE, "exchange too large");
         let file: Exchange = serde_json::from_slice(data)?;
         ensure!(
-            matches!(file.schema.as_str(), FORMAT | TYPED_FORMAT),
+            matches!(
+                file.schema.as_str(),
+                FORMAT | TYPED_FORMAT | DECISION_FORMAT
+            ),
             "unsupported exchange schema"
         );
         ensure!(id == file.snapshot, "exchange snapshot mismatch");
@@ -335,8 +408,13 @@ impl Project {
                     .map_err(anyhow::Error::from)
                     .and_then(|r| {
                         ensure!(
-                            !r.action.is_type() || file.schema == TYPED_FORMAT,
-                            "typed record requires revium.edits/2"
+                            !r.action.is_type()
+                                || matches!(file.schema.as_str(), TYPED_FORMAT | DECISION_FORMAT),
+                            "typed record requires revium.edits/2 or revium.edits/3"
+                        );
+                        ensure!(
+                            !r.action.is_type_decision() || file.schema == DECISION_FORMAT,
+                            "type decision record requires revium.edits/3"
                         );
                         ensure!(
                             local.records.get(i).is_none_or(|old| old == &r),

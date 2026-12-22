@@ -442,3 +442,126 @@ fn v2_upgrade_and_typed_exchange_preserve_the_original() -> Result<()> {
     assert_eq!(fs::read(path)?, before);
     Ok(())
 }
+
+#[test]
+fn v3_upgrade_reversible_type_decisions_and_snapshot_isolation() -> Result<()> {
+    let (dir, path, id) = fixture()?;
+    let mut old = Project::open(&path)?;
+    old.0.pragma_update(None, "user_version", 3)?;
+    // v3 still allows word-type edits, but refuses v4 type decisions.
+    old.edit(&id, 0, Va(0x4000), Action::Choose(WordType::U32))?;
+    let before = fs::read(&path)?;
+    assert!(
+        old.edit(
+            &id,
+            1,
+            Va(0x4000),
+            Action::SetTypeDecision {
+                target: "layout:rdi".into(),
+                spec: "struct".into(),
+            },
+        )
+        .is_err()
+    );
+
+    let dest = dir.path().join("v4.revium");
+    old.upgrade(&dest)?;
+    assert_eq!(fs::read(&path)?, before);
+
+    // v4 supports reversible decisions, reopen persistence, undo, and revium.edits/3 exchange.
+    let mut db = Project::open(&dest)?;
+    let root = Va(0x4000);
+    db.edit(
+        &id,
+        1,
+        root,
+        Action::SetTypeDecision {
+            target: "layout:rdi".into(),
+            spec: "struct".into(),
+        },
+    )?;
+    db.edit(
+        &id,
+        2,
+        root,
+        Action::SetTypeDecision {
+            target: "layout:rdi".into(),
+            spec: "array<u32>".into(),
+        },
+    )?;
+    drop(db);
+
+    // Reopen and verify persisted choice.
+    let mut reopened = Project::open(&dest)?;
+    let j = reopened.journal(&reopened.load(None)?)?;
+    assert_eq!(j.types[&root.0].chosen, Some(WordType::U32));
+    assert_eq!(
+        j.decisions_for_root(root.0),
+        vec![("layout:rdi".to_owned(), "array<u32>".to_owned())]
+    );
+    let exported = j.export()?;
+    let exported_json: serde_json::Value = serde_json::from_slice(&exported)?;
+    assert_eq!(exported_json["schema"], "revium.edits/3");
+
+    // Undo restores the prior decision; reset removes it; undo restores again.
+    reopened.edit(&id, 3, root, Action::Undo)?;
+    assert_eq!(
+        reopened
+            .journal(&reopened.load(None)?)?
+            .decisions_for_root(root.0),
+        vec![("layout:rdi".to_owned(), "struct".to_owned())]
+    );
+    reopened.edit(
+        &id,
+        4,
+        root,
+        Action::ResetTypeDecision {
+            target: "layout:rdi".into(),
+        },
+    )?;
+    assert!(
+        reopened
+            .journal(&reopened.load(None)?)?
+            .decisions_for_root(root.0)
+            .is_empty()
+    );
+    reopened.edit(&id, 5, root, Action::Undo)?;
+    assert_eq!(
+        reopened
+            .journal(&reopened.load(None)?)?
+            .decisions_for_root(root.0),
+        vec![("layout:rdi".to_owned(), "struct".to_owned())]
+    );
+
+    // Exchange applies cleanly to matching snapshot and is rejected for a changed binary snapshot.
+    let (_same_dir, same_path, _) = fixture()?;
+    let mut same = Project::open(&same_path)?;
+    assert_eq!(same.apply_exchange(&id, 0, &exported)?.appended, 3);
+    assert_eq!(
+        same.journal(&same.load(None)?)?.decisions_for_root(root.0),
+        vec![("layout:rdi".to_owned(), "array<u32>".to_owned())]
+    );
+
+    let changed = b"different binary bytes for snapshot isolation";
+    let changed_manifest = Manifest::new(
+        changed,
+        Some(0x4000),
+        vec![Load {
+            offset: 0,
+            va: 0x4000,
+            stored: changed.len() as u64,
+            mapped: changed.len() as u64,
+            executable: true,
+        }],
+    );
+    let changed_path = dir.path().join("changed.revium");
+    let changed_id = Project::import(&changed_path, changed, &changed_manifest)?;
+    let mut changed_db = Project::open(&changed_path)?;
+    assert_ne!(changed_id, id);
+    assert!(
+        changed_db
+            .apply_exchange(&changed_id, 0, &exported)
+            .is_err()
+    );
+    Ok(())
+}

@@ -3,6 +3,12 @@
 mod arithmetic;
 mod base_flow;
 pub use base_flow::BaseFlow;
+mod types;
+pub use types::{
+    AnalystTypeDecision, ExcludedSite, FieldProposal, LayoutKindProposal, LayoutProposal,
+    ParameterProposal, SignatureProposal, StrideEvidence, TypeConflict, TypeReport,
+    UseInterpretation,
+};
 mod frames;
 mod memory;
 pub use frames::{FrameAnalysis, FrameEvent, FrameOp};
