@@ -24,6 +24,9 @@ pub enum Command {
         /// Include C-like pseudocode in this projection instead of the default rendering
         #[arg(long)]
         c_like: bool,
+        /// Include recovered types, conflicts and saved analyst type decisions for this root
+        #[arg(long, conflicts_with = "c_like")]
+        types: bool,
         /// Reviewed manifest. Repeat to enable more providers for this projection only.
         #[arg(long)]
         provider: Vec<PathBuf>,
@@ -60,13 +63,15 @@ pub fn run(path: &Path, command: Command, stats: bool, out: &mut impl Write) -> 
         Command::Prepare {
             destination,
             c_like,
+            types,
             start,
             provider,
         } => {
             ensure!(provider.len() <= 8, "provider limit");
             let db = Project::open(path)?;
             let snapshot = db.load(None)?;
-            let revision = db.journal(&snapshot)?.revision;
+            let journal = db.journal(&snapshot)?;
+            let revision = journal.revision;
             let raw = worker::run(
                 &snapshot.bytes,
                 Some(Query::Explain {
@@ -79,13 +84,12 @@ pub fn run(path: &Path, command: Command, stats: bool, out: &mut impl Write) -> 
             )?;
             let report: Report = serde_json::from_slice(&raw)?;
             report.verify_sources(&snapshot.bytes)?;
-            let mut view = if c_like {
-                View::project_c_like(
-                    &report,
-                    snapshot.id,
-                    revision,
-                    snapshot.bytes.starts_with(b"MZ"),
-                )?
+            let pe = snapshot.bytes.starts_with(b"MZ");
+            let mut view = if types {
+                let decisions = journal.decisions_for_root(report.graph.root);
+                View::project_types(&report, snapshot.id, revision, pe, &decisions)
+            } else if c_like {
+                View::project_c_like(&report, snapshot.id, revision, pe)?
             } else {
                 View::project(&report, snapshot.id, revision)
             };

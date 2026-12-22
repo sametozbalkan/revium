@@ -67,7 +67,7 @@ enum Action {
         #[arg(long)]
         snapshot: Option<String>,
     },
-    /// Create a verified v3 copy of a v1 or v2 project
+    /// Create a verified v4 copy of a v1, v2 or v3 project
     Upgrade { destination: PathBuf },
     /// Record a display edit against the expected snapshot and edit revision
     Edit {
@@ -112,8 +112,11 @@ enum Action {
         #[arg(long,conflicts_with_all=["graph","explain","pseudocode","functions","data_flow","c_like"])]
         calls: bool,
         /// Inspect observed memory accesses and their source sites
-        #[arg(long,conflicts_with_all=["graph","explain","pseudocode","functions","data_flow","c_like","calls"])]
+        #[arg(long,conflicts_with_all=["graph","explain","pseudocode","functions","data_flow","c_like","calls","types"])]
         memory: bool,
+        /// Inspect recovered types, layouts, conflicts and analyst type decisions
+        #[arg(long,conflicts_with_all=["graph","explain","pseudocode","functions","data_flow","c_like","calls","memory"])]
+        types: bool,
         /// Open regions without recursively expanding calls
         #[arg(long)]
         local: bool,
@@ -141,6 +144,15 @@ enum Change {
     },
     /// Remove the human type choice and retain proposals
     ResetType,
+    /// Save an analyst type decision (layout, field, parameter or signature) on a mapped root VA
+    SetType {
+        target: String,
+        spec: String,
+    },
+    /// Remove an analyst type decision while retaining inferred observations
+    ResetTypeDecision {
+        target: String,
+    },
     /// Undo the latest active human edit in this snapshot
     Undo,
     Select,
@@ -172,8 +184,40 @@ fn run(cli: Cli, mut out: impl Write) -> Result<()> {
             out.write_all(&worker::run(&data, Some(query), stats)?)?;
         }
         Action::Inspect { snapshot, query } => {
-            let view = Project::open(path)?.load(snapshot.as_deref())?;
-            out.write_all(&worker::run(&view.bytes, Some(query), stats)?)?;
+            let db = Project::open(path)?;
+            let view = db.load(snapshot.as_deref())?;
+            if let Query::Types { start, local, json } = query {
+                let raw = worker::run(
+                    &view.bytes,
+                    Some(Query::Types {
+                        start,
+                        local,
+                        json: true,
+                    }),
+                    stats,
+                )?;
+                let mut report: revium_analysis::semantics::TypeReport =
+                    serde_json::from_slice(&raw)?;
+                let journal = db.journal(&view)?;
+                report.analyst_decisions = journal
+                    .decisions_for_root(report.root)
+                    .into_iter()
+                    .map(
+                        |(target, spec)| revium_analysis::semantics::AnalystTypeDecision {
+                            target,
+                            spec,
+                        },
+                    )
+                    .collect();
+                if json {
+                    serde_json::to_writer(&mut out, &report)?;
+                    writeln!(out)?;
+                } else {
+                    render::write_type_report(&report, &mut out)?;
+                }
+            } else {
+                out.write_all(&worker::run(&view.bytes, Some(query), stats)?)?;
+            }
         }
         Action::Note { snapshot, va, text } => {
             let revision = Project::open(path)?.note(&snapshot, Va(va), &text)?;
@@ -216,6 +260,9 @@ fn run(cli: Cli, mut out: impl Write) -> Result<()> {
                     writeln!(out, "Type conflict {va:#x}")?;
                 }
             }
+            for ((va, target), spec) in journal.type_decisions {
+                writeln!(out, "Type decision {va:#x}  {target} = {spec}")?;
+            }
             db.notes(&view, |n| {
                 writeln!(
                     out,
@@ -229,7 +276,7 @@ fn run(cli: Cli, mut out: impl Write) -> Result<()> {
         }
         Action::Upgrade { destination } => {
             Project::open(path)?.upgrade(&destination)?;
-            writeln!(out, "Verified v3 copy created")?;
+            writeln!(out, "Verified v4 copy created")?;
         }
         Action::Edit {
             snapshot,
@@ -244,6 +291,8 @@ fn run(cli: Cli, mut out: impl Write) -> Result<()> {
                 Change::Propose { source, ty } => Edit::Propose { source, ty },
                 Change::Choose { ty } => Edit::Choose(ty),
                 Change::ResetType => Edit::ResetType,
+                Change::SetType { target, spec } => Edit::SetTypeDecision { target, spec },
+                Change::ResetTypeDecision { target } => Edit::ResetTypeDecision { target },
                 Change::Select => Edit::Select,
                 Change::Undo => Edit::Undo,
             };
@@ -280,6 +329,7 @@ fn run(cli: Cli, mut out: impl Write) -> Result<()> {
             functions,
             calls,
             memory,
+            types,
             local,
         } => desktop::open(
             path,
@@ -288,7 +338,7 @@ fn run(cli: Cli, mut out: impl Write) -> Result<()> {
             graph,
             explain,
             (pseudocode, data_flow, c_like),
-            (functions, calls, memory, local),
+            (functions, calls, memory, types, local),
         )?,
         Action::History => Project::open(path)?.history(|rev, id| {
             writeln!(out, "Revision {rev}  Snapshot {id}")?;

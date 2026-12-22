@@ -54,6 +54,15 @@ pub(crate) enum Query {
         #[arg(long)]
         json: bool,
     },
+    /// Recover candidate structures, arrays, pointers and function signatures
+    Types {
+        #[arg(long,value_parser=parse_number)]
+        start: Option<u64>,
+        #[arg(long)]
+        local: bool,
+        #[arg(long)]
+        json: bool,
+    },
     /// Inspect direct and unresolved call sites, inputs and return evidence
     Calls {
         #[arg(long,value_parser=parse_number)]
@@ -313,6 +322,20 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
                         report.graph.lines.len()
                     )?;
                 }
+            }
+        }
+        Query::Types { start, local, json } => {
+            let report = if local {
+                image.explain_local(start.map(Va))?
+            } else {
+                image.explain(start.map(Va))?
+            };
+            let types = report.type_recovery(data.starts_with(b"MZ"));
+            if json {
+                serde_json::to_writer(&mut out, &types)?;
+                writeln!(out)?;
+            } else {
+                write_type_report(&types, &mut out)?;
             }
         }
         Query::Memory { start, local, json } => {
@@ -621,6 +644,150 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
                 )?;
             }
         }
+    }
+    Ok(())
+}
+
+pub(crate) fn write_type_report(
+    report: &revium_analysis::semantics::TypeReport,
+    mut out: impl Write,
+) -> Result<()> {
+    writeln!(
+        out,
+        "Type recovery at {:#x}  ABI {}  scope {}",
+        report.root, report.abi, report.flow_scope
+    )?;
+    if report.signature.parameters.is_empty() {
+        writeln!(out, "Parameters        none observed")?;
+    } else {
+        writeln!(out, "Parameters")?;
+        for p in &report.signature.parameters {
+            let sites = p
+                .evidence_sites
+                .iter()
+                .map(|s| format!("{s:#x}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let alts = if p.alternatives.is_empty() {
+                String::new()
+            } else {
+                format!("  alt [{}]", p.alternatives.join(", "))
+            };
+            writeln!(
+                out,
+                "  #{}  {:4}  {:8}  ({})  sites [{}]{alts}",
+                p.slot, p.register, p.proposed_type, p.confidence, sites
+            )?;
+            for c in &p.conflicts {
+                writeln!(out, "      conflict [{}] {}", c.kind, c.detail)?;
+            }
+        }
+    }
+    writeln!(out, "Return            {}", report.signature.return_type)?;
+    if let Some(reason) = &report.signature.unknown_reason {
+        writeln!(out, "Return note       {reason}")?;
+    }
+    if report.layouts.is_empty() {
+        writeln!(out, "Layouts           none recovered")?;
+    } else {
+        for lay in &report.layouts {
+            let slot = lay
+                .abi_param_slot
+                .map_or_else(String::new, |s| format!(" (param #{s})"));
+            let kinds = lay
+                .kind_proposals
+                .iter()
+                .map(|k| {
+                    if let Some(st) = k.stride_bytes {
+                        format!(
+                            "{}(stride={},count=unknown{})",
+                            k.kind,
+                            st,
+                            if k.ambiguous { ",ambiguous" } else { "" }
+                        )
+                    } else if k.ambiguous {
+                        format!("{}(ambiguous)", k.kind)
+                    } else {
+                        k.kind.clone()
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(" | ");
+            writeln!(out, "Layout base {}{slot}  [{kinds}]", lay.base_register)?;
+            if !lay.copy_sites.is_empty() {
+                let copies = lay
+                    .copy_sites
+                    .iter()
+                    .map(|v| format!("{v:#x}"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                writeln!(out, "  Copy sites      {copies}")?;
+            }
+            for f in &lay.fields {
+                let sites = f
+                    .supporting_sites
+                    .iter()
+                    .map(|v| format!("{v:#x}"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                writeln!(
+                    out,
+                    "  +{:#x}  {:2}-bit  {:9}  {}  [{}]  sites [{}]",
+                    f.offset,
+                    f.bits,
+                    f.action,
+                    f.proposed_type,
+                    if f.verified_flow {
+                        "closed flow"
+                    } else {
+                        "unverified"
+                    },
+                    sites
+                )?;
+                for u in &f.signedness_uses {
+                    writeln!(
+                        out,
+                        "      use {:#x}  {}  ({})",
+                        u.site,
+                        if u.signed { "signed" } else { "unsigned" },
+                        u.detail
+                    )?;
+                }
+            }
+            for st in &lay.strides {
+                writeln!(
+                    out,
+                    "  stride {}*{} + {:#x}  {}-bit  {}  at {:#x}  (bounds unknown)",
+                    st.index_register, st.scale, st.displacement, st.bits, st.action, st.site
+                )?;
+            }
+            for c in &lay.conflicts {
+                let sites = c
+                    .sites
+                    .iter()
+                    .map(|v| format!("{v:#x}"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                writeln!(
+                    out,
+                    "  Conflict [{}] {}  sites [{}]",
+                    c.kind, c.detail, sites
+                )?;
+            }
+        }
+    }
+    for ex in &report.excluded_sites {
+        let stop = ex
+            .stop_site
+            .map_or_else(String::new, |v| format!(" (stop {v:#x})"));
+        writeln!(out, "Excluded {:#x}    {}{stop}", ex.site, ex.reason)?;
+    }
+    for d in &report.analyst_decisions {
+        writeln!(
+            out,
+            "Analyst decision  {} = {}  (inferred observations retained)",
+            d.target, d.spec
+        )?;
     }
     Ok(())
 }

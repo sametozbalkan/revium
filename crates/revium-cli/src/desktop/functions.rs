@@ -239,14 +239,20 @@ impl Workbench {
                         .log
                         .fields
                         .get(&self.selected)
-                        .map_or("", String::as_str),
+                        .map_or("", String::as_str)
+                && self.type_target.is_empty()
+                && self.type_spec.is_empty(),
             "Save or clear the draft before changing functions"
         );
         self.browser.ensure_initial(&self.view.id, self.graph.root);
         self.covered = report.covered();
-        self.frame = report.frame_analysis(self.view.bytes.starts_with(b"MZ"));
+        let pe = self.view.bytes.starts_with(b"MZ");
+        self.frame = report.frame_analysis(pe);
         self.memory_rows = report.memory_accesses();
         self.base_flow = report.base_flow(&self.memory_rows);
+        self.type_report = report.type_recovery_from(pe, &self.memory_rows, &self.base_flow);
+        self.type_target.clear();
+        self.type_spec.clear();
         self.routes = routes(&report.graph);
         self.unresolved = report
             .graph

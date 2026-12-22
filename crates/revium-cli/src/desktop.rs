@@ -12,6 +12,7 @@ mod memory;
 mod program;
 #[cfg(feature = "extensions")]
 mod review;
+mod types;
 #[cfg(feature = "extensions")]
 pub use review::review;
 use std::collections::BTreeMap;
@@ -50,7 +51,7 @@ pub fn open(
     diagram: bool,
     explain: bool,
     (pseudocode, data_flow, c_like): (bool, bool, bool),
-    (functions, calls, memory, local): (bool, bool, bool, bool),
+    (functions, calls, memory, types, local): (bool, bool, bool, bool, bool),
 ) -> Result<()> {
     let db = Project::open(path)?;
     let view = db.load(None)?;
@@ -96,7 +97,9 @@ pub fn open(
         app.selected = site.va;
         app.refresh();
     }
-    app.mode = if memory {
+    app.mode = if types {
+        Mode::Types
+    } else if memory {
         Mode::Memory
     } else if calls {
         Mode::Calls
@@ -196,6 +199,7 @@ fn visible_rows(top: f32, bottom: f32, total: usize) -> std::ops::Range<usize> {
 enum Mode {
     Calls,
     Memory,
+    Types,
     Functions,
     Listing,
     Graph,
@@ -208,6 +212,9 @@ struct Workbench {
     frame: revium_analysis::semantics::FrameAnalysis,
     memory_rows: Vec<revium_analysis::semantics::MemoryAccess>,
     base_flow: BTreeMap<u64, revium_analysis::semantics::BaseFlow>,
+    type_report: revium_analysis::semantics::TypeReport,
+    type_target: String,
+    type_spec: String,
     call_rows: std::sync::OnceLock<Vec<revium_analysis::semantics::CallSite>>,
     decompiler: decompiler::Panel,
     traces: BTreeMap<u64, Trace>,
@@ -237,9 +244,11 @@ struct Workbench {
 impl Workbench {
     fn new(name: String, db: Project, view: Snapshot, log: Journal, report: Report) -> Self {
         let covered = report.covered();
-        let frame = report.frame_analysis(view.bytes.starts_with(b"MZ"));
+        let pe = view.bytes.starts_with(b"MZ");
+        let frame = report.frame_analysis(pe);
         let memory_rows = report.memory_accesses();
         let base_flow = report.base_flow(&memory_rows);
+        let type_report = report.type_recovery_from(pe, &memory_rows, &base_flow);
         let Report {
             graph,
             traces,
@@ -254,6 +263,9 @@ impl Workbench {
             frame,
             memory_rows,
             base_flow,
+            type_report,
+            type_target: String::new(),
+            type_spec: String::new(),
             call_rows: Default::default(),
             decompiler: Default::default(),
             routes: routes(&graph),
@@ -326,9 +338,12 @@ impl Workbench {
         }
     }
     fn save(&mut self, action: Action) {
+        self.save_at(self.selected, action);
+    }
+    fn save_at(&mut self, va: u64, action: Action) {
         match self
             .db
-            .edit(&self.view.id, self.log.revision, Va(self.selected), action)
+            .edit(&self.view.id, self.log.revision, Va(va), action)
             .and_then(|_| self.db.journal(&self.view))
         {
             Ok(log) => {
@@ -384,6 +399,14 @@ impl Workbench {
             return;
         }
         let hit = |k| ctx.input(|i| i.key_pressed(k));
+        if hit(Key::T) && !ctx.input(|i| i.modifiers.any()) {
+            self.mode = if self.mode == Mode::Types {
+                Mode::Listing
+            } else {
+                Mode::Types
+            };
+            return;
+        }
         if hit(Key::M) && !ctx.input(|i| i.modifiers.any()) {
             self.mode = if self.mode == Mode::Memory {
                 Mode::Listing
@@ -908,10 +931,10 @@ impl Workbench {
             ui.horizontal(|ui|{
                 ui.label(mono(format!("{}   rev {}",&self.view.id[..12],self.log.revision),TEAL));
                 if self.error.is_empty(){
-                    ui.label(if self.mode==Mode::Memory { "M  Listing     F  Functions     K  Calls     P  Pseudocode     Left / Right  History" } else if self.mode==Mode::Calls { "K  Listing     F  Functions     P  Pseudocode     Left / Right  History" } else if self.mode == Mode::Functions {
+                    ui.label(if self.mode==Mode::Types { "T  Listing     M  Memory     F  Functions     P  Pseudocode     Ctrl+Z  Undo" } else if self.mode==Mode::Memory { "M  Listing     T  Types     F  Functions     K  Calls     P  Pseudocode     Left / Right  History" } else if self.mode==Mode::Calls { "K  Listing     F  Functions     P  Pseudocode     Left / Right  History" } else if self.mode == Mode::Functions {
                         "Up / Down  Select candidate      Enter  Analyze      F  Listing      P  Pseudocode"
                     } else {
-                        "Up / Down  Move    Left / Right  History    Enter  Follow    X  Incoming    F  Functions    K  Calls    M  Memory    G  Graph    B  Behavior    P  Pseudocode    C  C-like    D  Data flow"
+                        "Up / Down  Move    Left / Right  History    Enter  Follow    X  Incoming    F  Functions    K  Calls    M  Memory    T  Types    G  Graph    B  Behavior    P  Pseudocode    C  C-like    D  Data flow"
                     });
                 }else{ui.colored_label(GOLD,&self.error);}
             });
@@ -937,6 +960,7 @@ impl Workbench {
                     (Mode::Functions, "Functions"),
                     (Mode::Calls, "Calls"),
                     (Mode::Memory, "Memory"),
+                    (Mode::Types, "Types"),
                 ] {
                     if ui.selectable_value(&mut self.mode, mode, title).clicked() {
                         self.scroll = true;
@@ -976,6 +1000,7 @@ impl Workbench {
                     Mode::Functions => self.functions(ui),
                     Mode::Calls => self.calls_panel(ui),
                     Mode::Memory => self.memory_panel(ui),
+                    Mode::Types => self.types_panel(ui),
                 }
             });
             self.scroll = false;
