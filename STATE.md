@@ -2,17 +2,17 @@
 
 **Last updated — 22 December 2026, Europe/Istanbul.**
 **Implementation authorized on 13 December 2026 following R0.**
-**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.15.6 published. The external SDK author trial is pending. R5 has not started.**
+**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.16 published. The external SDK author trial is pending. R5 has not started.**
 
-## R4.16 complete locally
+## R4.16 publication
 
-On 22 December 2026 the user approved Path B and proceeding into [R4.16](ROADMAP.md#r416--type-recovery) on a fresh branch `r4.16` off `prod` (`68af442`). No R4.16 push or R4.17 implementation has started.
+On 22 December 2026 the user approved Path B, implementing [R4.16](ROADMAP.md#r416--type-recovery) on `r4.16` off `prod` (`68af442`), and subsequently authorized publishing `569190f` and this handoff to `r4.16` and `prod` before compacting context and starting R4.17.
 
 The [20 stripped ELF64/PE32+ controls, withheld reference, blind scorer, and R4.15.6 baseline](evaluation/r416/README.md) were frozen in `900114c` before implementing R4.16. Independent **Gemini Helium (High)** agents contributed the persistence/view/desktop audit, the Desktop **Types** panel (`desktop/types.rs`), the CLI/MCP/upgrade integration tests (`tests/types_r416.rs`), and a skeptical post-implementation review whose three must-fix findings (conjunctive `verified_flow`, separating pointer base operands from field-value signedness, and guarding `type_target` on region switches) were resolved and covered by regression tests. Zero new external crate dependencies were added.
 
 Blind scoring ([results.json](evaluation/r416/results.json), [record](docs/37-r416.md)) matched identically on Windows x86-64 (`rustc 1.99.0`) and Ubuntu/WSL2 x86-64 (`rustc 1.93.1`): **20/20** ABI parameters, **26/26** fields, **2/2** strides, **20/20** layout alternatives, **10/10** conflicts, and **20/20** excluded controls with zero wrong or extra invented items. Windows passed `rustfmt`, strict Clippy (default and `--all-features`), **305** all-feature debug tests, **232** default release tests, and live Python MCP stdio parity checks (`18` records across `4` pages on ELF64 and PE32+ `--types` views). Ubuntu/WSL2 passed **232** default release tests and **299** desktop debug tests (`--features extensions` skipped on WSL2 because `wasmtime 51.0.1` requires `rustc 1.97.0`). Node MCP client check, macOS arm64, MCP-only agent grading, and unseen R4.19 binaries remain open.
 
-**Next task when authorized.** Publish R4.16 if desired, then begin [R4.17](ROADMAP.md#r417--interprocedural-analysis) (Path B: interprocedural call summaries paired with a layered pure-Rust LLIL + non-fatal `OpaqueEffect` pass validated offline against the R4.15.6 Wazabin/SLEIGH differential oracle).
+**Next task (authorized after `/compact`).** Branch `r4.17` from `prod` and begin [R4.17](ROADMAP.md#r417--interprocedural-analysis) under Path B: (1) refresh the R4.17 open-source reuse review and freeze passive interprocedural + layered LLIL controls (shared callees, nested calls, writes through arguments, recursion, unresolved targets, competing aliases, exhausted budgets, plus non-fatal `OpaqueEffect` continuation and Wazabin/SLEIGH offline differential verification of the native `iced-x86` → LLIL lifter); (2) implement the layered pure-Rust LLIL + non-fatal `OpaqueEffect` foundation and reusable interprocedural call summaries with invalidation; (3) expose caller↔callee provenance in CLI, Desktop, and bounded MCP views and re-measure on the 64 Lua/minigzip selections and 48 compiler controls.
 
 ## R4.15.6 publication (decision: defer)
 

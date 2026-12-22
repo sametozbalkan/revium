@@ -4,7 +4,7 @@
 
 ## Where we are
 
-**Published through [R4.15.6](docs/36-r4156.md) (SLEIGH adoption deferred). [R4.16](docs/37-r416.md) is complete locally. [Interprocedural analysis + layered LLIL](#r417--interprocedural-analysis) comes next.** The workbench opens one file offline, traces instructions to bytes, saves projects and exposes reviewed data through MCP. On the [development inputs](evaluation/r415/results.json), 48/48 controlled compiler cases passed SSA checks and 12/64 program selections produced complete source-linked output. Those measures answer different questions.
+**Published through [R4.16](docs/37-r416.md). [Interprocedural analysis + layered LLIL](#r417--interprocedural-analysis) comes next.** The workbench opens one file offline, traces instructions to bytes, saves projects and exposes reviewed data through MCP. On the [development inputs](evaluation/r415/results.json), 48/48 controlled compiler cases passed SSA checks and 12/64 program selections produced complete source-linked output. Those measures answer different questions.
 
 | Order | Work | Decision at the end |
 |---|---|---|
@@ -26,7 +26,7 @@ Each stage builds a usable capability and a falsifiable acceptance test. E0–E5
 | R4.15.4 · Memory semantics | [Published](docs/34-r4154.md) | Distinguish reads, writes and updates and align field hints | Recheck the nine missing observations and preserve proof boundaries |
 | R4.15.5 · Data flow foundations | [Published](docs/35-r4155.md) | Track base identity, copies, alias uncertainty and analysis stops | Validate joins, reassignment and contradictory uses |
 | R4.15.6 · SLEIGH semantic evaluation | [Published (deferred)](docs/36-r4156.md) | Check Wazabin effects, cost and integration options | Compare independent answers and source links before an adoption decision |
-| R4.16 · Type recovery | [Complete locally](docs/37-r416.md) | Infer structures, arrays, pointers and function signatures | Compare with withheld types and preserve analyst edits |
+| R4.16 · Type recovery | [Published](docs/37-r416.md) | Infer structures, arrays, pointers and function signatures | Compare with withheld types and preserve analyst edits |
 | R4.17 · Interprocedural analysis | Planned | Propagate arguments, returns and side effects across functions | Validate summaries and stop propagation at unknown effects |
 | R4.18 · Decompiler optimization | Planned | Simplify expressions and reduce temporary variables | Check behavior, source links and readability before and after each pass |
 | R4.18.1–R4.18.6 · [Foundation work](#foundation-work) | Planned | Scale and verify the existing workbench | Test discovery, references, recovery, interaction, isolation and regressions |
