@@ -25,6 +25,12 @@ fn main() -> std::io::Result<()> {
         (Some(flag), None) if flag == "--stride" || flag == "--stride-pe" => {
             support::preview::stride(flag == "--stride-pe")
         }
+        (Some(flag), None) if flag == "--base-flow" || flag == "--base-flow-pe" => {
+            support::preview::base_flow(flag == "--base-flow-pe", false)
+        }
+        (Some(flag), None) if flag == "--conflict" || flag == "--conflict-pe" => {
+            support::preview::base_flow(flag == "--conflict-pe", true)
+        }
         (Some(flag), None) if flag == "--update" || flag == "--update-pe" => {
             support::preview::update(flag == "--update-pe")
         }
@@ -91,7 +97,7 @@ fn main() -> std::io::Result<()> {
         }
         _ => {
             return Err(std::io::Error::other(
-                "usage: make_fixture OUTPUT [--stripped|--preview-elf|--preview-pe|--wide|--diamond|--diamond-pe|--sum-loop|--sum-loop-pe|--local-word|--local-word-pe|--countdown|--countdown-pe|--saved-word|--saved-word-pe|--leaf[-pe]|--fields[-pe]|--cases[-pe]|--grid[-pe]|--latches[-pe]|--invariant[-pe]|--blend[-pe]|--weights[-pe]|--halves[-pe]|--record[-pe]|--relay[-pe]|--palette[-pe]|--lanes[-pe]|--range[-pe]|--frame[-pe]|--frame-call[-pe]|--tally[-pe]|--ledger[-pe]|--stride[-pe]|--update[-pe]]",
+                "usage: make_fixture OUTPUT [--stripped|--preview-elf|--preview-pe|--wide|--diamond|--diamond-pe|--sum-loop|--sum-loop-pe|--local-word|--local-word-pe|--countdown|--countdown-pe|--saved-word|--saved-word-pe|--leaf[-pe]|--fields[-pe]|--cases[-pe]|--grid[-pe]|--latches[-pe]|--invariant[-pe]|--blend[-pe]|--weights[-pe]|--halves[-pe]|--record[-pe]|--relay[-pe]|--palette[-pe]|--lanes[-pe]|--range[-pe]|--frame[-pe]|--frame-call[-pe]|--tally[-pe]|--ledger[-pe]|--stride[-pe]|--update[-pe]|--base-flow[-pe]|--conflict[-pe]]",
             ));
         }
     };

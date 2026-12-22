@@ -46,7 +46,7 @@ struct State {
     dirty: u16,
 }
 
-fn writes(access: OpAccess) -> bool {
+pub(super) fn writes(access: OpAccess) -> bool {
     matches!(
         access,
         OpAccess::Write | OpAccess::CondWrite | OpAccess::ReadWrite | OpAccess::ReadCondWrite
@@ -289,13 +289,7 @@ impl State {
     }
 }
 
-pub(super) fn analyze(g: &Structure, pe: bool) -> FrameAnalysis {
-    // A site changes at most twice: unseen -> exact -> unknown. Revisit
-    // successors when a back edge or a late incoming path invalidates facts.
-    let mut inputs = BTreeMap::from([(g.root, Some(State::default()))]);
-    let mut pending = VecDeque::from([g.root]);
-    let mut events = BTreeMap::new();
-    let mut conflict = BTreeSet::new();
+pub(super) fn ambiguous_sites(g: &Structure) -> BTreeSet<u64> {
     let mut ambiguous = BTreeSet::new();
     let mut last = None;
     for (&va, line) in &g.lines {
@@ -309,6 +303,17 @@ pub(super) fn analyze(g: &Structure, pe: bool) -> FrameAnalysis {
         }
         last = Some((va, va.saturating_add(line.bytes.len() as u64)));
     }
+    ambiguous
+}
+
+pub(super) fn analyze(g: &Structure, pe: bool) -> FrameAnalysis {
+    // A site changes at most twice: unseen -> exact -> unknown. Revisit
+    // successors when a back edge or a late incoming path invalidates facts.
+    let mut inputs = BTreeMap::from([(g.root, Some(State::default()))]);
+    let mut pending = VecDeque::from([g.root]);
+    let mut events = BTreeMap::new();
+    let mut conflict = BTreeSet::new();
+    let ambiguous = ambiguous_sites(g);
     let mut factory = InstructionInfoFactory::new();
     while let Some(site) = pending.pop_front() {
         events.remove(&site);

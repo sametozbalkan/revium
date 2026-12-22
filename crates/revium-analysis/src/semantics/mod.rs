@@ -1,6 +1,8 @@
 //! Translate a bounded, owned arithmetic example into inspectable value flow.
 //! Local effects remain available when a closed SSA region cannot be proven.
 mod arithmetic;
+mod base_flow;
+pub use base_flow::BaseFlow;
 mod frames;
 mod memory;
 pub use frames::{FrameAnalysis, FrameEvent, FrameOp};
@@ -227,19 +229,7 @@ impl Image<'_> {
     fn lift_graph(&self, graph: &Structure) -> Result<BTreeMap<u64, Trace>> {
         let mut traces = BTreeMap::new();
         // Conflicting starts invalidate both interpretations, even across blocks.
-        let mut ambiguous = std::collections::BTreeSet::new();
-        let mut previous: Option<&Line> = None;
-        for line in graph.lines.values() {
-            if let Some(other) = previous
-                && line.va < other.va + other.bytes.len() as u64
-            {
-                ambiguous.extend([line.va, other.va]);
-                if other.va + other.bytes.len() as u64 > line.va + line.bytes.len() as u64 {
-                    continue;
-                }
-            }
-            previous = Some(line);
-        }
+        let ambiguous = frames::ambiguous_sites(graph);
         let frame = frames::Plan::new(graph, self.header.is_none());
         for b in &graph.blocks {
             let mut trace = Trace::default();

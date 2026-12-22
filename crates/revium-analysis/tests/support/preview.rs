@@ -295,6 +295,33 @@ pub fn stride(pe: bool) -> Vec<u8> {
     arithmetic(pe, &[0x48, 0x8b, 0x44, sib, 0x18, 0xc3])
 }
 
+/// Both paths copy the same entry register to r8 unless the second uses arg2.
+pub fn base_flow(pe: bool, conflict: bool) -> Vec<u8> {
+    let (first, second) = if pe { (0xc8, 0xd0) } else { (0xf8, 0xf0) };
+    arithmetic(
+        pe,
+        &[
+            0x85,
+            0xc0,
+            0x74,
+            5, // test eax, eax, then branch
+            0x49,
+            0x89,
+            first,
+            0xeb,
+            3,
+            0x49,
+            0x89,
+            if conflict { second } else { first },
+            0x41,
+            0x8b,
+            0x40,
+            0x18,
+            0xc3, // mov eax, [r8 + 24], ret
+        ],
+    )
+}
+
 /// One indexed update and a comparison, followed by address arithmetic only.
 pub fn update(pe: bool) -> Vec<u8> {
     let (sib, base) = if pe { (0xd1, 0x79) } else { (0xf7, 0x7f) };
