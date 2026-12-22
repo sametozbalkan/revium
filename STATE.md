@@ -2,11 +2,11 @@
 
 **Last updated — 22 December 2026, Europe/Istanbul.**
 **Implementation authorized on 13 December 2026 following R0.**
-**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.15 published. The external SDK author trial is pending. R5 has not started.**
+**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.15.4 published. The external SDK author trial is pending. R5 has not started.**
 
-## R4.15.4 complete locally
+## R4.15.4 publication
 
-On 22 December 2026 the user approved [R4.15.4–6](ROADMAP.md#before-type-recovery) and implementation through R4.15.4. Work is local on `codex/r4.15.4`. The branch includes the earlier planning and research commits. No push or release was requested.
+On 22 December 2026 the user approved [R4.15.4–6](ROADMAP.md#before-type-recovery) and implementation through R4.15.4. The user subsequently authorized publication of `1a3f6a8` and this handoff to `r4.15.4` and `prod`, including the earlier planning and research commits.
 
 The [controls](evaluation/r4154/README.md) were frozen in `3a2f4ab`. Sol High built the paired replay while Helium High worked on Memory. Codex implemented the engine and fixtures, reviewed both contributions, fixed the narrow layout, checked the destination hint and verified the integrated result. Engine `cbf1cb5`, desktop and CLI `cf77308`, [paired results and guide](docs/34-r4154.md) `7d9efed`.
 
@@ -16,7 +16,7 @@ All nine missing first observations are now visible. The 96 distinct new sites r
 
 ## Pre-R4.16 reviews
 
-On 22 December 2026 the user approved the [three reviews](ROADMAP.md#before-type-recovery) and [research before each feature](CODEX.md#open-source-research-before-every-feature). The [initial survey](docs/32-open-source-reuse.md) and [follow-up](docs/33-pre-r416.md) record independent Helium High and Sol High work, source pins, checks and decisions. No Revium runtime or dependency changes. Research artifacts are local. No push was requested.
+On 22 December 2026 the user approved the [three reviews](ROADMAP.md#before-type-recovery) and [research before each feature](CODEX.md#open-source-research-before-every-feature). The [initial survey](docs/32-open-source-reuse.md) and [follow-up](docs/33-pre-r416.md) record independent Helium High and Sol High work, source pins, checks and decisions. No Revium runtime or dependency changes. The reviews accompanied R4.15.4.
 
 The [isolated trial](evaluation/r4152/README.md) matched on Windows and Ubuntu/WSL2 in both case orders. Preserve the specification mismatch and incomplete-prefix control. Neither component was adopted. The [Linux replay](evaluation/r4153/README.md) reproduced 12/64 linked selections. Of 29 first opaque memory sites, nine were absent from Memory. In 21 of those 29 selections, an earlier expanded check stopped the analysis. No semantic equivalence claim, new held-out evaluation, macOS check or full product retest.
 
