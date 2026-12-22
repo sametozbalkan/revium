@@ -274,7 +274,7 @@ Add `--c-like` to `prepare` to share the simplified pseudocode. Review the new f
 | **R4.15.1–3 · Research** | [Engine review, SLEIGH trials and memory evidence](docs/33-pre-r416.md) · [Open-source survey](docs/32-open-source-reuse.md) |
 | **R4.15.4 · Development** | [Memory updates, comparison reads and field copy destinations](docs/34-r4154.md) |
 | **R4.15.5 · Development** | [Follow register copies, branch joins and analysis stops](docs/35-r4155.md) |
-| **R4.15.6 · Planned** | [Evaluate SLEIGH semantics outside the product](ROADMAP.md#r4156--sleigh-semantic-evaluation) |
+| **R4.15.6 · Research** | [Evaluate SLEIGH semantics outside the product (deferred)](docs/36-r4156.md) |
 | **R4.16 · Planned** | [Structure, array and function signature recovery](ROADMAP.md#r416--type-recovery) |
 | **R4.17 · Planned** | [Cross-function data flow and side effects](ROADMAP.md#r417--interprocedural-analysis) |
 | **R4.18 · Planned** | [Expression simplification and pseudocode readability](ROADMAP.md#r418--decompiler-optimization) |

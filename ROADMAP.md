@@ -4,7 +4,7 @@
 
 ## Where we are
 
-**Published through [R4.15.5](docs/35-r4155.md). [SLEIGH evaluation](#r4156--sleigh-semantic-evaluation) comes next.** The workbench opens one file offline, traces instructions to bytes, saves projects and exposes reviewed data through MCP. On the [development inputs](evaluation/r415/results.json), 48/48 controlled compiler cases passed SSA checks and 12/64 program selections produced complete source-linked output. Those measures answer different questions.
+**Published through [R4.15.5](docs/35-r4155.md). [R4.15.6](docs/36-r4156.md) is complete locally (SLEIGH adoption deferred). [Type recovery](#r416--type-recovery) comes next.** The workbench opens one file offline, traces instructions to bytes, saves projects and exposes reviewed data through MCP. On the [development inputs](evaluation/r415/results.json), 48/48 controlled compiler cases passed SSA checks and 12/64 program selections produced complete source-linked output. Those measures answer different questions.
 
 | Order | Work | Decision at the end |
 |---|---|---|
@@ -25,7 +25,7 @@ Each stage builds a usable capability and a falsifiable acceptance test. E0–E5
 | R4.15.1–3 · [Before type recovery](#before-type-recovery) | [Reviewed](docs/33-pre-r416.md) | Review the engine and memory evidence | Matched SLEIGH trials and a 64-selection replay |
 | R4.15.4 · Memory semantics | [Published](docs/34-r4154.md) | Distinguish reads, writes and updates and align field hints | Recheck the nine missing observations and preserve proof boundaries |
 | R4.15.5 · Data flow foundations | [Published](docs/35-r4155.md) | Track base identity, copies, alias uncertainty and analysis stops | Validate joins, reassignment and contradictory uses |
-| R4.15.6 · SLEIGH semantic evaluation | Planned | Check Wazabin effects, cost and integration options | Compare independent answers and source links before an adoption decision |
+| R4.15.6 · SLEIGH semantic evaluation | [Evaluated locally (deferred)](docs/36-r4156.md) | Check Wazabin effects, cost and integration options | Compare independent answers and source links before an adoption decision |
 | R4.16 · Type recovery | Planned | Infer structures, arrays, pointers and function signatures | Compare with withheld types and preserve analyst edits |
 | R4.17 · Interprocedural analysis | Planned | Propagate arguments, returns and side effects across functions | Validate summaries and stop propagation at unknown effects |
 | R4.18 · Decompiler optimization | Planned | Simplify expressions and reduce temporary variables | Check behavior, source links and readability before and after each pass |
@@ -220,6 +220,8 @@ Track a base through width-preserving register copies and compatible joins. Stop
 #### R4.15.6 — SLEIGH semantic evaluation
 
 Test the pinned Wazabin candidate outside the product on passive arithmetic and memory controls. Check values, flags, register lanes, memory effects and source spans independently, including truncated and unsupported inputs. Measure cold and warm time, memory and packaging cost against the native path on matched hosts. Record whether to adopt, defer or reject. Keep the single-engine constraint.
+
+**Evaluation result (decision: defer).** The [outside-the-product study](docs/36-r4156.md) and [frozen 40-case controls](evaluation/r4156/results.json) matched across Windows x86-64 and Ubuntu/WSL2 x86-64 in both cold-forward and warm-reverse runs (macOS arm64 untested). Native Revium modeled 14/32 positive cases in isolation (1 deferred, 17 opaque) and passed 8/8 negative controls at 4.7–6.5 MiB RSS. Wazabin passed 8/8 negative controls on both pinned trees and 30/32 strict (`icicle_ghidra`) or 25/32 strict (`open_sleigh`), rising to 32/32 (54/54 vectors) under a diagnostic check handling `CALLOTHER:undef` and coalescing the 6–8 redundant RMW loads emitted by SLEIGH flag macros. Adoption is **deferred** for R4.16–R4.18 because of the 1-to-1 `Step` IR impedance mismatch, non-deterministic `bincode` spec serialization, `cc`/`psm`/`stacker` build dependencies, and the fact that 37/52 incomplete program selections stop before opaque instructions. Reopen under the documented post-R4.18 coverage, R6 multi-arch, or multi-op IR triggers.
 
 ### R4.16 — Type recovery
 

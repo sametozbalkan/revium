@@ -4,15 +4,23 @@
 **Implementation authorized on 13 December 2026 following R0.**
 **Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.15.5 published. The external SDK author trial is pending. R5 has not started.**
 
+## R4.15.6 complete locally (decision: defer)
+
+On 22 December 2026 the user authorized publishing R4.15.5 (`11659b1` on `r4.15.5` and `prod`) and running [R4.15.6](ROADMAP.md#r4156--sleigh-semantic-evaluation) on a fresh branch `codex/r4.15.6` with independent **Gemini Helium (High)** audits. No R4.15.6 push or R4.16 implementation has started.
+
+The [40-case controls and native baseline](evaluation/r4156/README.md) were frozen in `577e048` before compiling or running Wazabin. Three independent Helium High passes audited Revium's native `semantics/` lifter, verified all x86-64 encodings and architectural edge cases, and reviewed the isolated p-code evaluator, benchmark framing and `defer` decision. No Revium product crate, `Cargo.toml`, `Cargo.lock` or project format was changed.
+
+Matched outside-the-product runs on Windows x86-64 (`rustc 1.99.0`) and Ubuntu/WSL2 x86-64 (`rustc 1.93.1`) verified 100% cross-host, cold/warm and forward/reverse semantic and `SpecFingerprint` parity ([results.json](evaluation/r4156/results.json), [study](docs/36-r4156.md)). Native Revium modeled 14/32 positive cases in isolation (1 deferred, 17 opaque) and passed 8/8 negative controls (4.70–6.49 MiB RSS, 1.19–1.60 ms cold parse+explain). Wazabin passed 8/8 negative controls on both pinned trees and scored 30/32 strict (`icicle_ghidra`: 51/54 vectors; 13–17 ms warm load, 22.65–24.79 MiB warm RSS, 1.33 MiB spec) and 25/32 strict (`open_sleigh`: 39/54 vectors; 53–66 ms warm load, 78.90–81.59 MiB warm RSS, 5.16 MiB spec), reaching 32/32 (54/54 vectors) under the separate diagnostic check handling `CALLOTHER:undef` and pre-write RMW load coalescing (6–8 raw `LOAD`s per RMW instruction). Both trees exhibited non-deterministic `bincode` spec serialization and require `cc`/`psm`/`stacker` via `pest_stack_guard`. **Decision: Defer** adoption and keep Revium's single native engine for R4.16–R4.18; reopen under the coverage, R6 multi-arch or multi-op IR triggers in [docs/36-r4156.md](docs/36-r4156.md). macOS arm64 remains untested.
+
+**Next task when authorized.** Publish R4.15.6 if desired, then begin [R4.16](ROADMAP.md#r416--type-recovery) on a clean branch from `prod` by recording the R4.16 open-source review refresh and freezing stripped type fixtures plus withheld source/debug references before implementing type recovery.
+
 ## R4.15.5 publication
 
-On 22 December 2026 the user authorized publishing R4.15.4 and implementing R4.15.5. GitHub returned `ac9f513` for both `prod` and `r4.15.4`. The user subsequently authorized publication of `70cb375` and this handoff to `r4.15.5` and `prod`. No R4.15.6 or R4.16 implementation has started.
+On 22 December 2026 the user authorized publishing R4.15.4 and implementing R4.15.5. GitHub returned `ac9f513` for both `prod` and `r4.15.4`. The user subsequently authorized publication of `70cb375` and handoff `11659b1` to `r4.15.5` and `prod`.
 
 The [research and controls](evaluation/r4155/README.md) began in `de6ff29`. Sol High implemented the comparison while Helium High worked on the desktop panel. Codex integrated and checked both, implemented the register and alias analysis, added bounded loop revisits, simplified the narrow layout and verified the two hosts. Engine `3c36d08`, CLI and desktop `baff910`, [results and guide](docs/35-r4155.md) `b25a9f1`.
 
 The [paired run](evaluation/r4155/results.json) retained 35 entry origins including three copied bases. A further 1,383 memory rows have a stop reason. The same 12/64 selections produced linked output. Both versions passed 48/48 compiler SSA checks. Each host passed 290 all-feature and 222 default release tests plus the renderer timing check. All four saved examples matched across hosts and both MCP clients agreed. MCP-only task success, clean installs and macOS remain open.
-
-**Next task when authorized.** Begin [R4.15.6](ROADMAP.md#r4156--sleigh-semantic-evaluation) by refreshing the [isolated feasibility review](evaluation/r4152/README.md). Freeze native results and independent references for values, flags, register lanes, memory effects, source spans and negative controls before measuring Wazabin. Preserve the prior definition mismatch and separate cold and warm costs. Keep the experiment outside the product. No adoption decision has been made.
 
 ## R4.15.4 publication
 
