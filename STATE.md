@@ -2,11 +2,11 @@
 
 **Last updated — 22 December 2026, Europe/Istanbul.**
 **Implementation authorized on 13 December 2026 following R0.**
-**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.15.4 published. The external SDK author trial is pending. R5 has not started.**
+**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.15.5 published. The external SDK author trial is pending. R5 has not started.**
 
-## R4.15.5 complete locally
+## R4.15.5 publication
 
-On 22 December 2026 the user authorized publishing R4.15.4 and implementing R4.15.5. GitHub returned `ac9f513` for both `prod` and `r4.15.4`. R4.15.5 remains local on `codex/r4.15.5`. No R4.15.5 push or R4.15.6 implementation was requested.
+On 22 December 2026 the user authorized publishing R4.15.4 and implementing R4.15.5. GitHub returned `ac9f513` for both `prod` and `r4.15.4`. The user subsequently authorized publication of `70cb375` and this handoff to `r4.15.5` and `prod`. No R4.15.6 or R4.16 implementation has started.
 
 The [research and controls](evaluation/r4155/README.md) began in `de6ff29`. Sol High implemented the comparison while Helium High worked on the desktop panel. Codex integrated and checked both, implemented the register and alias analysis, added bounded loop revisits, simplified the narrow layout and verified the two hosts. Engine `3c36d08`, CLI and desktop `baff910`, [results and guide](docs/35-r4155.md) `b25a9f1`.
 

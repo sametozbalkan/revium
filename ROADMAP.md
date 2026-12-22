@@ -4,7 +4,7 @@
 
 ## Where we are
 
-**Published through [R4.15.4](docs/34-r4154.md). [R4.15.5](docs/35-r4155.md) is complete locally. [SLEIGH evaluation](#r4156--sleigh-semantic-evaluation) comes next.** The workbench opens one file offline, traces instructions to bytes, saves projects and exposes reviewed data through MCP. On the [development inputs](evaluation/r415/results.json), 48/48 controlled compiler cases passed SSA checks and 12/64 program selections produced complete source-linked output. Those measures answer different questions.
+**Published through [R4.15.5](docs/35-r4155.md). [SLEIGH evaluation](#r4156--sleigh-semantic-evaluation) comes next.** The workbench opens one file offline, traces instructions to bytes, saves projects and exposes reviewed data through MCP. On the [development inputs](evaluation/r415/results.json), 48/48 controlled compiler cases passed SSA checks and 12/64 program selections produced complete source-linked output. Those measures answer different questions.
 
 | Order | Work | Decision at the end |
 |---|---|---|
@@ -24,7 +24,7 @@ Each stage builds a usable capability and a falsifiable acceptance test. E0–E5
 |---|---|---|---|
 | R4.15.1–3 · [Before type recovery](#before-type-recovery) | [Reviewed](docs/33-pre-r416.md) | Review the engine and memory evidence | Matched SLEIGH trials and a 64-selection replay |
 | R4.15.4 · Memory semantics | [Published](docs/34-r4154.md) | Distinguish reads, writes and updates and align field hints | Recheck the nine missing observations and preserve proof boundaries |
-| R4.15.5 · Data flow foundations | [Complete locally](docs/35-r4155.md) | Track base identity, copies, alias uncertainty and analysis stops | Validate joins, reassignment and contradictory uses |
+| R4.15.5 · Data flow foundations | [Published](docs/35-r4155.md) | Track base identity, copies, alias uncertainty and analysis stops | Validate joins, reassignment and contradictory uses |
 | R4.15.6 · SLEIGH semantic evaluation | Planned | Check Wazabin effects, cost and integration options | Compare independent answers and source links before an adoption decision |
 | R4.16 · Type recovery | Planned | Infer structures, arrays, pointers and function signatures | Compare with withheld types and preserve analyst edits |
 | R4.17 · Interprocedural analysis | Planned | Propagate arguments, returns and side effects across functions | Validate summaries and stop propagation at unknown effects |
