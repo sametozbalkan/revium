@@ -4,12 +4,12 @@
 
 ## Where we are
 
-**Published through [R4.15.5](docs/35-r4155.md). [R4.15.6](docs/36-r4156.md) is complete locally (SLEIGH adoption deferred). [Type recovery](#r416--type-recovery) comes next.** The workbench opens one file offline, traces instructions to bytes, saves projects and exposes reviewed data through MCP. On the [development inputs](evaluation/r415/results.json), 48/48 controlled compiler cases passed SSA checks and 12/64 program selections produced complete source-linked output. Those measures answer different questions.
+**Published through [R4.15.6](docs/36-r4156.md) (SLEIGH adoption deferred). [Type recovery](#r416--type-recovery) comes next.** The workbench opens one file offline, traces instructions to bytes, saves projects and exposes reviewed data through MCP. On the [development inputs](evaluation/r415/results.json), 48/48 controlled compiler cases passed SSA checks and 12/64 program selections produced complete source-linked output. Those measures answer different questions.
 
 | Order | Work | Decision at the end |
 |---|---|---|
 | Before R4.16 · [R4.15.1–6](#before-type-recovery) | Review the engine, improve memory and data flow, then evaluate SLEIGH | Which inputs can type recovery trust? |
-| 1 · R4.16–R4.18 | Recover types, follow values across calls and simplify pseudocode | Can an analyst explain more complete functions and verify each step? |
+| 1 · R4.16–R4.18 | Recover types, introduce layered Rust LLIL + non-fatal opaque effects alongside interprocedural summaries, and simplify pseudocode | Can an analyst explain more complete functions and verify each step? |
 | 2 · [R4.18.1–R4.18.6](#foundation-work) | Improve discovery, references, storage, navigation, isolation and automated checks | Can larger projects stay responsive, reproducible and within resource limits? |
 | 3 · [R4.19](#r419--real-world-validation) | Evaluate unseen programs once before tuning | Which capabilities and hosts have enough evidence for a preview? |
 | 4 · [R5](#r5--package-the-validated-subset) and [R5.5](#r55--competitive-benchmarking) | Package the preview, then compare tools on matched tasks | Where does Revium help most, including tasks completed through MCP alone? |
@@ -25,7 +25,7 @@ Each stage builds a usable capability and a falsifiable acceptance test. E0–E5
 | R4.15.1–3 · [Before type recovery](#before-type-recovery) | [Reviewed](docs/33-pre-r416.md) | Review the engine and memory evidence | Matched SLEIGH trials and a 64-selection replay |
 | R4.15.4 · Memory semantics | [Published](docs/34-r4154.md) | Distinguish reads, writes and updates and align field hints | Recheck the nine missing observations and preserve proof boundaries |
 | R4.15.5 · Data flow foundations | [Published](docs/35-r4155.md) | Track base identity, copies, alias uncertainty and analysis stops | Validate joins, reassignment and contradictory uses |
-| R4.15.6 · SLEIGH semantic evaluation | [Evaluated locally (deferred)](docs/36-r4156.md) | Check Wazabin effects, cost and integration options | Compare independent answers and source links before an adoption decision |
+| R4.15.6 · SLEIGH semantic evaluation | [Published (deferred)](docs/36-r4156.md) | Check Wazabin effects, cost and integration options | Compare independent answers and source links before an adoption decision |
 | R4.16 · Type recovery | Planned | Infer structures, arrays, pointers and function signatures | Compare with withheld types and preserve analyst edits |
 | R4.17 · Interprocedural analysis | Planned | Propagate arguments, returns and side effects across functions | Validate summaries and stop propagation at unknown effects |
 | R4.18 · Decompiler optimization | Planned | Simplify expressions and reduce temporary variables | Check behavior, source links and readability before and after each pass |
@@ -232,6 +232,8 @@ Combine access widths, offsets, strides and ABI evidence into candidate structur
 ### R4.17 — Interprocedural analysis
 
 Extend the bounded direct calls from R4.11 with reusable summaries of arguments, return values, changed registers and memory effects. Invalidate dependent summaries when their inputs change. Let the analyst follow a value from the caller through a callee and back to its first use.
+
+**Path B architectural pairing (approved 22 December 2026).** Alongside or immediately ahead of R4.17 call summaries, introduce a layered pure-Rust low-level IR (LLIL) fed by `iced-x86` with non-fatal `OpaqueEffect` barriers (recording unknown register/memory clobbers without truncating the rest of the basic block) while preserving exact `Span` byte attribution. Use the out-of-tree Wazabin + SLEIGH harness from [R4.15.6](docs/36-r4156.md) as an offline differential oracle to validate the native `iced-x86` → LLIL lifter without adding SLEIGH to the product runtime.
 
 **Exit evidence.** Compare summarized and directly analyzed results on shared callees, nested calls and writes through arguments. Test recursion, unresolved targets, competing aliases and exhausted analysis budgets. Unknown effects must block dependent conclusions. Compare incremental reanalysis with a clean run.
 

@@ -2,11 +2,11 @@
 
 **Last updated — 22 December 2026, Europe/Istanbul.**
 **Implementation authorized on 13 December 2026 following R0.**
-**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.15.5 published. The external SDK author trial is pending. R5 has not started.**
+**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.15.6 published. The external SDK author trial is pending. R5 has not started.**
 
-## R4.15.6 complete locally (decision: defer)
+## R4.15.6 publication (decision: defer)
 
-On 22 December 2026 the user authorized publishing R4.15.5 (`11659b1` on `r4.15.5` and `prod`) and running [R4.15.6](ROADMAP.md#r4156--sleigh-semantic-evaluation) on a fresh branch `codex/r4.15.6` with independent **Gemini Helium (High)** audits. No R4.15.6 push or R4.16 implementation has started.
+On 22 December 2026 the user authorized publishing R4.15.5 (`11659b1` on `r4.15.5` and `prod`) and running [R4.15.6](ROADMAP.md#r4156--sleigh-semantic-evaluation) on `codex/r4.15.6` with independent **Gemini Helium (High)** audits. The user subsequently approved **Path B** (publishing `2e1cfe6` and this handoff to `r4.15.6` and `prod`, proceeding directly into [R4.16](ROADMAP.md#r416--type-recovery), and pairing R4.17 with a layered pure-Rust LLIL + non-fatal `OpaqueEffect` pass validated offline against the Wazabin/SLEIGH differential oracle).
 
 The [40-case controls and native baseline](evaluation/r4156/README.md) were frozen in `577e048` before compiling or running Wazabin. Three independent Helium High passes audited Revium's native `semantics/` lifter, verified all x86-64 encodings and architectural edge cases, and reviewed the isolated p-code evaluator, benchmark framing and `defer` decision. No Revium product crate, `Cargo.toml`, `Cargo.lock` or project format was changed.
 
