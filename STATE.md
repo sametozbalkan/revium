@@ -4,6 +4,16 @@
 **Implementation authorized on 13 December 2026 following R0.**
 **Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.15.4 published. The external SDK author trial is pending. R5 has not started.**
 
+## R4.15.5 complete locally
+
+On 22 December 2026 the user authorized publishing R4.15.4 and implementing R4.15.5. GitHub returned `ac9f513` for both `prod` and `r4.15.4`. R4.15.5 remains local on `codex/r4.15.5`. No R4.15.5 push or R4.15.6 implementation was requested.
+
+The [research and controls](evaluation/r4155/README.md) began in `de6ff29`. Sol High implemented the comparison while Helium High worked on the desktop panel. Codex integrated and checked both, implemented the register and alias analysis, added bounded loop revisits, simplified the narrow layout and verified the two hosts. Engine `3c36d08`, CLI and desktop `baff910`, [results and guide](docs/35-r4155.md) `b25a9f1`.
+
+The [paired run](evaluation/r4155/results.json) retained 35 entry origins including three copied bases. A further 1,383 memory rows have a stop reason. The same 12/64 selections produced linked output. Both versions passed 48/48 compiler SSA checks. Each host passed 290 all-feature and 222 default release tests plus the renderer timing check. All four saved examples matched across hosts and both MCP clients agreed. MCP-only task success, clean installs and macOS remain open.
+
+**Next task when authorized.** Begin [R4.15.6](ROADMAP.md#r4156--sleigh-semantic-evaluation) by refreshing the [isolated feasibility review](evaluation/r4152/README.md). Freeze native results and independent references for values, flags, register lanes, memory effects, source spans and negative controls before measuring Wazabin. Preserve the prior definition mismatch and separate cold and warm costs. Keep the experiment outside the product. No adoption decision has been made.
+
 ## R4.15.4 publication
 
 On 22 December 2026 the user approved [R4.15.4–6](ROADMAP.md#before-type-recovery) and implementation through R4.15.4. The user subsequently authorized publication of `1a3f6a8` and this handoff to `r4.15.4` and `prod`, including the earlier planning and research commits.
@@ -12,7 +22,7 @@ The [controls](evaluation/r4154/README.md) were frozen in `3a2f4ab`. Sol High bu
 
 All nine missing first observations are now visible. The 96 distinct new sites remain unverified. The linked set stayed at 12/64 and the compiler SSA result stayed at 48/48. Both hosts passed 279 all-feature and 214 default release tests each. Both new projects matched across hosts. Both MCP clients agreed on both prepared views. Agent task success, clean installations and macOS remain open.
 
-**Next task when authorized.** Start [R4.15.5](ROADMAP.md#r4155--data-flow-foundations) with the feature research review. Freeze positive and conflicting base-copy examples before implementation. Include partial writes, reassignment, aliases and branch joins. Preserve the current unverified rows and record the first reason inference must stop. R4.15.6 follows as an isolated evaluation before R4.16. Neither has started.
+The subsequent [R4.15.5 study](docs/35-r4155.md) uses this version as its baseline.
 
 ## Pre-R4.16 reviews
 

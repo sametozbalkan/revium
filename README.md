@@ -13,12 +13,12 @@
   <a href="docs/03-architecture.md">Architecture</a> ·
   <a href="ROADMAP.md">Roadmap</a> ·
   <a href="docs/20-r4.md">MCP and plugins</a> ·
-  <a href="docs/34-r4154.md">Memory guide</a>
+  <a href="docs/35-r4155.md">Memory guide</a>
 </p>
 
 Follow a string to the instruction that uses it, find its caller, and save what you learn. Revium reads owned x86-64 ELF64 and PE32+ files offline. The CLI and optional desktop share a Rust reader and a portable SQLite project. Neither requires an account, an external suite or a model provider.
 
-**R4.15.4 development checkout.** [Inspect an in-place update](docs/34-r4154.md) or [trace a 64-bit result](docs/31-r415.md). Memory distinguishes reads, writes and instructions that do both. You can inspect how the processor forms an address even when the pointer target remains unknown. The experimental [component SDK](sdk/README.md) and [read-only MCP server](docs/20-r4.md) are optional.
+**R4.15.5 development checkout.** [Follow a register through two branches](docs/35-r4155.md) and see where conflicting inputs stop the analysis. [Inspect an in-place update](docs/34-r4154.md) or [trace a 64-bit result](docs/31-r415.md). Memory distinguishes reads, writes and instructions that do both. You can inspect how the processor forms an address even when the pointer target remains unknown. The experimental [component SDK](sdk/README.md) and [read-only MCP server](docs/20-r4.md) are optional.
 
 ![Memory shows an indexed 64-bit read. Its base, index, scale and displacement are known. The pointer target is unknown.](docs/assets/r415-stride.png)
 
@@ -273,7 +273,7 @@ Add `--c-like` to `prepare` to share the simplified pseudocode. Review the new f
 | **R4.15 · Development** | [64-bit arithmetic, memory operations and symbolic addresses](docs/31-r415.md) |
 | **R4.15.1–3 · Research** | [Engine review, SLEIGH trials and memory evidence](docs/33-pre-r416.md) · [Open-source survey](docs/32-open-source-reuse.md) |
 | **R4.15.4 · Development** | [Memory updates, comparison reads and field copy destinations](docs/34-r4154.md) |
-| **R4.15.5 · Planned** | [Track copied addresses and explain where evidence ends](ROADMAP.md#r4155--data-flow-foundations) |
+| **R4.15.5 · Development** | [Follow register copies, branch joins and analysis stops](docs/35-r4155.md) |
 | **R4.15.6 · Planned** | [Evaluate SLEIGH semantics outside the product](ROADMAP.md#r4156--sleigh-semantic-evaluation) |
 | **R4.16 · Planned** | [Structure, array and function signature recovery](ROADMAP.md#r416--type-recovery) |
 | **R4.17 · Planned** | [Cross-function data flow and side effects](ROADMAP.md#r417--interprocedural-analysis) |
