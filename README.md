@@ -282,7 +282,7 @@ Add `--c-like` to `prepare` to share the simplified pseudocode. Review the new f
 | **R4.18.2 · Development** | [ELF/PE imports, relocations, symbol provenance, identity-checked DWARF/PDB twins, and bidirectional xrefs](docs/41-r4182.md) |
 | **R4.18.3 · Published** | [Bounded input, chunked projects and validated cache](docs/43-r4183.md) |
 | **R4.18.4 · In progress** | [Full reference sweep, diagnostics and regression checks](docs/44-r4184.md) |
-| **R4.18.5–R4.18.11 · Planned** | [Function boundaries, iterative analysis research, semantics, control flow, data, readability, batch analysis, desktop and isolation](ROADMAP.md#foundation-work) |
+| **R4.18.5–R4.18.11 · Planned** | [Function boundaries, iterative analysis research, instruction semantics, DecBench baseline, control flow, data, readability, batch analysis, desktop and isolation](ROADMAP.md#foundation-work) |
 | **R4.19 · Planned** | [Validation on unseen programs and R5 readiness review](ROADMAP.md#r419--real-world-validation) |
 | **R5 · Planned** | Packaged preview and host acceptance |
 | **R5.5 · Planned** | [Competitive benchmarking](ROADMAP.md#r55--competitive-benchmarking) of verified MCP-only task success alongside analysis quality, desktop usability and resource use |
