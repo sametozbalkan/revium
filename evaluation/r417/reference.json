@@ -1,0 +1,158 @@
+{
+  "schema": "revium-r417-withheld-reference-v1",
+  "note": "Withheld ground truth for the 24 stripped R4.17 fixtures. Never read by Revium crates or MCP views.",
+  "cases": [
+    {
+      "archetype": "shared_callee_diamond",
+      "abi_variants": ["sysv_amd64", "win64"],
+      "category": "verified_summaries",
+      "expected_call_count": 2,
+      "expect_shared_target": true,
+      "expect_reused_call": true,
+      "expect_distinct_provenance": true,
+      "expected_verified_summary_count": 1,
+      "expected_summary_statuses": ["Verified"]
+    },
+    {
+      "archetype": "nested_call_chain",
+      "abi_variants": ["sysv_amd64", "win64"],
+      "category": "verified_summaries",
+      "expected_call_count": 1,
+      "expected_verified_summary_count": 2,
+      "expected_summary_statuses": ["Verified"],
+      "expect_nested_composition": true,
+      "min_nested_summaries": 1
+    },
+    {
+      "archetype": "five_sequential_calls",
+      "abi_variants": ["sysv_amd64", "win64"],
+      "category": "verified_summaries",
+      "expected_call_count": 5,
+      "expect_distinct_targets": 5,
+      "expected_verified_summary_count": 5,
+      "expected_summary_statuses": ["Verified"]
+    },
+    {
+      "archetype": "arg_pointer_write",
+      "abi_variants": ["sysv_amd64", "win64"],
+      "category": "verified_summaries",
+      "expected_call_count": 1,
+      "expected_verified_summary_count": 1,
+      "expected_summary_statuses": ["Verified"],
+      "expected_memory_writes": [
+        {
+          "direction": "write",
+          "base_slot": 1,
+          "offset": 8,
+          "width_bits": 32,
+          "verified": true
+        }
+      ]
+    },
+    {
+      "archetype": "competing_alias_write",
+      "abi_variants": ["sysv_amd64", "win64"],
+      "category": "alias_barriers",
+      "expected_call_count": 1,
+      "expected_verified_summary_count": 1,
+      "expect_caller_memory_barrier": true,
+      "expected_memory_writes": [
+        {
+          "direction": "write",
+          "base_slot": 1,
+          "offset": 8,
+          "width_bits": 32,
+          "verified": true
+        }
+      ]
+    },
+    {
+      "archetype": "callee_saved_preservation",
+      "abi_variants": ["sysv_amd64", "win64"],
+      "category": "callee_saved_preservation",
+      "expected_call_count": 1,
+      "expected_verified_summary_count": 1,
+      "expected_summary_statuses": ["Verified"],
+      "expected_preserved_regs": ["rbx"],
+      "expected_clobbered_regs": ["r10"],
+      "forbidden_clobbered_regs": ["rbx"],
+      "forbidden_preserved_regs": ["r10"]
+    },
+    {
+      "archetype": "self_recursion",
+      "abi_variants": ["sysv_amd64", "win64"],
+      "category": "negative_controls",
+      "expected_call_count": 1,
+      "expected_negative_status": "Recursive",
+      "min_negative_summaries": 1,
+      "require_empty_preserved_regs": true,
+      "require_unknown_memory_barrier": true,
+      "require_nonempty_clobbers": true,
+      "require_unverified_calls": true
+    },
+    {
+      "archetype": "mutual_recursion",
+      "abi_variants": ["sysv_amd64", "win64"],
+      "category": "negative_controls",
+      "expected_call_count": 1,
+      "expected_negative_status": "Recursive",
+      "min_negative_summaries": 2,
+      "require_empty_preserved_regs": true,
+      "require_unknown_memory_barrier": true,
+      "require_nonempty_clobbers": true,
+      "require_unverified_calls": true
+    },
+    {
+      "archetype": "unresolved_indirect_call",
+      "abi_variants": ["sysv_amd64", "win64"],
+      "category": "negative_controls",
+      "expected_call_count": 1,
+      "expect_indirect_unresolved": true,
+      "require_unverified_calls": true,
+      "require_caller_memory_barrier": true,
+      "forbid_verified_summaries": true
+    },
+    {
+      "archetype": "budget_exhaustion_chain",
+      "abi_variants": ["sysv_amd64", "win64"],
+      "category": "negative_controls",
+      "expected_call_count": 1,
+      "expected_negative_status": "BudgetExhausted",
+      "min_negative_summaries": 1,
+      "require_empty_preserved_regs": true,
+      "require_unknown_memory_barrier": true,
+      "require_nonempty_clobbers": true,
+      "require_unverified_negative_calls": true
+    },
+    {
+      "archetype": "opaque_nonfatal_continue",
+      "abi_variants": ["sysv_amd64", "win64"],
+      "category": "llil_nonfatal_continuation",
+      "llil": {
+        "min_opaque_instructions": 1,
+        "min_continued_after_opaque": 1,
+        "min_lifted_instructions": 3,
+        "required_barrier_mnemonic": "cpuid",
+        "required_barrier_clobbers": ["rax", "rbx", "rcx", "rdx"],
+        "forbidden_barrier_clobbers": ["r8", "r9"],
+        "require_clobbers_flags": false,
+        "require_nonfatal": true
+      }
+    },
+    {
+      "archetype": "opaque_clobber_barrier",
+      "abi_variants": ["sysv_amd64", "win64"],
+      "category": "llil_opaque_barriers",
+      "llil": {
+        "min_opaque_instructions": 1,
+        "min_continued_after_opaque": 1,
+        "min_lifted_instructions": 3,
+        "required_barrier_mnemonic": "cpuid",
+        "required_barrier_clobbers": ["rax", "rbx", "rcx", "rdx"],
+        "forbidden_barrier_clobbers": [],
+        "require_clobbers_flags": true,
+        "require_nonfatal": true
+      }
+    }
+  ]
+}
