@@ -2,9 +2,9 @@
 
 **Last updated — 23 December 2026, Europe/Istanbul.**
 **Implementation authorized on 13 December 2026 following R0.**
-**Phase — R1 complete on Windows and Ubuntu/WSL2. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.18.2 (`03c77ad`), Option 2 — Decompiler Coverage Bridge (`eb58284`), and the persistent Revium vs Ghidra 12.2 tracker (`fe24854`) are published on `origin/prod`. `R4.18.3` (Large files and projects) is locally complete and verified on branch `r4.18.3` (`8/8` blind R4.18.3 control groups, `7/7` `--self-test`, `72 MiB` ELF64/PE32+ bounded queries at `3.2–5.4 MiB` RSS and chunked SQLite `v5` import at `10.1 MiB` RSS, `lua` warm reopen `cache=hit` `12.5 ms → 4.8 ms` byte-identical to `--no-cache`, `0` regressions; awaiting explicit user authorization to merge into `prod` and push to `origin`). The external SDK author trial is pending. R5 has not started.**
+**Phase — R1 complete on Windows and Ubuntu/WSL2. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.18.3 (`docs/43-r4183.md`), Option 2 — Decompiler Coverage Bridge (`eb58284`), and the persistent Revium vs Ghidra 12.2 tracker (`fe24854`) are fast-forward merged and published on `origin/prod` (`8/8` blind R4.18.3 control groups, `7/7` `--self-test`, `72 MiB` ELF64/PE32+ bounded queries at `3.2–5.4 MiB` RSS and chunked SQLite `v5` import at `10.1 MiB` RSS, `lua` warm reopen `cache=hit` `12.5 ms → 4.8 ms` byte-identical to `--no-cache`, `47/64` real-world Lua/minigzip Ready, `840/840` discovery recall, `0` regressions). The external SDK author trial is pending. R5 has not started.**
 
-## R4.18.3 — Large files and projects (locally verified on `r4.18.3`)
+## R4.18.3 — Large files and projects (published on `prod`)
 
 On 23 December 2026 the user authorized publishing `evaluation/bench/` (`fe24854`) and implementing [R4.18.3 — Large files and projects](ROADMAP.md#foundation-work) on branch `r4.18.3` with four independent **Gemini Helium (High)** agents (macOS arm64, `rustc 1.100.1`, zero new Cargo dependencies, `unsafe_code = "forbid"`, SQLite schema `v4 → v5`). Full record: [docs/43-r4183.md](docs/43-r4183.md).
 
@@ -16,7 +16,7 @@ On 23 December 2026 the user authorized publishing `evaluation/bench/` (`fe24854
 - **Verification on macOS arm64 (`rustc 1.100.1`):**
   - `evaluation/r4183/score.py`: `7/7` `--self-test`, **`8/8`** control groups passed ([results.json](evaluation/r4183/results.json)): `72 MiB` ELF64 & PE32+ raw queries at `3.17–5.44 MiB` RSS (`~138 ms`), chunked `v5` import (`72` chunks) at `10.1 MiB` RSS (`~620 ms`), `>512 MiB` rejected in `3.9 ms` (`2.72 MiB` RSS), `v4 → v5` copy-only upgrade, all 5 independent cache invalidation axes + corrupt payload recovery (`cache=corrupt`), crash-safe edits + atomic no-clobber, and `lua` warm reopen `cache=hit` (`12.5 ms → 4.8 ms`, byte-identical to `--no-cache`).
   - Zero regressions across all workspace tests and prior R4.18–R4.18.2 / Bridge suites; `evaluation/bench/report.html` refreshed with `03_r4.18.3.json`.
-- **Next task (awaiting explicit user authorization):** Merge `r4.18.3` into `prod`, push to `origin`, and continue with [R4.18.4 — Graph and desktop](ROADMAP.md#foundation-work).
+- **Next task (awaiting discussion):** Choose between [R4.18.4 — Graph and desktop](ROADMAP.md#foundation-work), [R4.18.5 — Worker isolation](ROADMAP.md#foundation-work), or [R4.18.6 — Automated regression checks](ROADMAP.md#foundation-work).
 
 ## R4.18 Option 2 — Decompiler Coverage Bridge & Ghidra Benchmark (published on `prod`)
 
