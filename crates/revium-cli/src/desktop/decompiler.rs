@@ -1327,4 +1327,161 @@ mod tests {
         assert!(app.decompiler.ssa_rows.is_none());
         Ok(())
     }
+
+    #[test]
+    fn abi_call_provenance_and_source_spans_render_cleanly() -> Result<()> {
+        let base = 0x40_0000u64;
+        let text_va = base + 0x1000;
+        let plt_va = base + 0x1100;
+        let got_va = base + 0x2000;
+        let shoff = 0x2600usize;
+        let mut b = vec![0u8; shoff + 9 * 64];
+        let p16 = |b: &mut [u8], at: usize, v: u16| b[at..at + 2].copy_from_slice(&v.to_le_bytes());
+        let p32 = |b: &mut [u8], at: usize, v: u32| b[at..at + 4].copy_from_slice(&v.to_le_bytes());
+        let p64 = |b: &mut [u8], at: usize, v: u64| b[at..at + 8].copy_from_slice(&v.to_le_bytes());
+        let phdr = |b: &mut [u8], i: usize, fl: u32, off: u64, va: u64, sz: u64| {
+            let at = 64 + i * 56;
+            p32(b, at, 1);
+            p32(b, at + 4, fl);
+            p64(b, at + 8, off);
+            p64(b, at + 16, va);
+            p64(b, at + 32, sz);
+            p64(b, at + 40, sz);
+            p64(b, at + 48, 0x1000);
+        };
+        #[allow(clippy::too_many_arguments)]
+        let shdr = |b: &mut [u8],
+                    i: usize,
+                    name: u32,
+                    ty: u32,
+                    fl: u64,
+                    va: u64,
+                    off: u64,
+                    sz: u64,
+                    link: u32,
+                    info: u32,
+                    ent: u64| {
+            let at = shoff + i * 64;
+            p32(b, at, name);
+            p32(b, at + 4, ty);
+            p64(b, at + 8, fl);
+            p64(b, at + 16, va);
+            p64(b, at + 24, off);
+            p64(b, at + 32, sz);
+            p32(b, at + 40, link);
+            p32(b, at + 44, info);
+            p64(b, at + 48, 8);
+            p64(b, at + 56, ent);
+        };
+
+        b[..7].copy_from_slice(b"\x7fELF\x02\x01\x01");
+        b[16..20].copy_from_slice(&[2, 0, 62, 0]);
+        p32(&mut b, 20, 1);
+        p64(&mut b, 24, text_va);
+        p64(&mut b, 32, 64);
+        p64(&mut b, 40, shoff as u64);
+        p16(&mut b, 52, 64);
+        p16(&mut b, 54, 56);
+        p16(&mut b, 56, 2);
+        p16(&mut b, 58, 64);
+        p16(&mut b, 60, 9);
+        p16(&mut b, 62, 8);
+        phdr(&mut b, 0, 5, 0x1000, text_va, 0x200);
+        phdr(&mut b, 1, 6, 0x2000, got_va, 0x500);
+
+        // .text: call free@plt; xor eax, eax; ret
+        b[0x1000] = 0xe8;
+        p32(
+            &mut b,
+            0x1001,
+            (plt_va as i64 - (text_va + 5) as i64) as u32,
+        );
+        b[0x1005..0x1008].copy_from_slice(&[0x31, 0xc0, 0xc3]);
+        // .plt.sec: endbr64; jmp [rip -> got_va]
+        b[0x1100..0x1106].copy_from_slice(&[0xf3, 0x0f, 0x1e, 0xfa, 0xff, 0x25]);
+        p32(
+            &mut b,
+            0x1106,
+            (got_va as i64 - (plt_va + 10) as i64) as u32,
+        );
+        // .dynstr / .dynsym / .rela.plt / .dynamic / .shstrtab
+        let dynstr = b"\0free\0libc.so.6\0";
+        b[0x2200..0x2200 + dynstr.len()].copy_from_slice(dynstr);
+        p32(&mut b, 0x2100 + 24, 1);
+        b[0x2100 + 24 + 4] = 0x12;
+        p64(&mut b, 0x2300, got_va);
+        p64(&mut b, 0x2300 + 8, (1u64 << 32) | 7);
+        p64(&mut b, 0x2380, 1);
+        p64(&mut b, 0x2388, 6);
+        let shstr =
+            b"\0.text\0.plt.sec\0.got.plt\0.dynsym\0.dynstr\0.rela.plt\0.dynamic\0.shstrtab\0";
+        b[0x2480..0x2480 + shstr.len()].copy_from_slice(shstr);
+
+        shdr(&mut b, 1, 1, 1, 6, text_va, 0x1000, 8, 0, 0, 0);
+        shdr(&mut b, 2, 7, 1, 6, plt_va, 0x1100, 16, 0, 0, 16);
+        shdr(&mut b, 3, 16, 1, 3, got_va, 0x2000, 8, 0, 0, 8);
+        shdr(&mut b, 4, 25, 11, 2, base + 0x2100, 0x2100, 48, 5, 1, 24);
+        shdr(
+            &mut b,
+            5,
+            33,
+            3,
+            2,
+            base + 0x2200,
+            0x2200,
+            dynstr.len() as u64,
+            0,
+            0,
+            0,
+        );
+        shdr(&mut b, 6, 41, 4, 2, base + 0x2300, 0x2300, 24, 4, 0, 24);
+        shdr(&mut b, 7, 51, 6, 3, base + 0x2380, 0x2380, 32, 5, 0, 16);
+        shdr(
+            &mut b,
+            8,
+            60,
+            3,
+            0,
+            base + 0x2480,
+            0x2480,
+            shstr.len() as u64,
+            0,
+            0,
+            0,
+        );
+
+        let (_dir, mut app) = open_workbench(&b)?;
+        assert!(matches!(app.flow, Flow::Ready(_)));
+        app.mode = Mode::Program;
+        app.decompiler.active = true;
+        let ctx = Context::default();
+        theme(&ctx);
+        let frame = run_frame(&ctx, &mut app, vec2(1280., 760.), vec![]);
+
+        let rows = app
+            .decompiler
+            .rows
+            .as_deref()
+            .expect("expected C-like rows");
+        let call_row = rows
+            .iter()
+            .find(|r| r.text.contains("free(") && r.text.contains("external_abi_import"))
+            .unwrap_or_else(|| panic!("missing AbiCall provenance row: {rows:?}"));
+        assert!(
+            call_row
+                .origins
+                .iter()
+                .any(|s| s.va == text_va && s.file == 0x1000 && s.len == 5),
+            "expected exact call Span in origins: {:?}",
+            call_row.origins
+        );
+        assert!(
+            frame.shapes.iter().any(|shape| match &shape.shape {
+                Shape::Text(t) => t.galley.text().contains("external_abi_import"),
+                _ => false,
+            }),
+            "expected rendered desktop frame to display external_abi_import provenance"
+        );
+        Ok(())
+    }
 }

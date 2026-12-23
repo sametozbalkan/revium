@@ -274,7 +274,7 @@ Freeze a new set of permitted programs, selection rules, reference answers and r
 
 ### Targets before R5
 
-Keep the original targets of at least **39/64 linked outputs** on the known program selections and **46/48 verified SSA rows** on the compiler controls, with zero regressions in previously verified rows. R4.15 retained 12/64 and 48/48 respectively. The remaining program gap is 27 linked selections. Review progress after each increment through R4.19. Keep the historical printed checker and additional independent checks separate. Report unseen-program results with their own denominators.
+Keep the original targets of at least **39/64 linked outputs** on the known program selections and **46/48 verified SSA rows** on the compiler controls, with zero regressions in previously verified rows. R4.15 retained 12/64 and 48/48 respectively. On 23 December 2026, the [R4.18 Option 2 Decompiler Coverage Bridge](docs/42-r418-bridge.md) raised linked output on the 64 stripped Linux x86-64 Lua 5.4.7 + minigzip selections from **12/64 (18.8%) to 47/64 (73.4%)** (`21/32` Lua, `26/32` minigzip; `+35` functions, `0` regressions), surpassing the `≥39/64` pre-R5 target while holding `32/32` C/C++ Linux x86-64 compiler controls (`0` wrong) and `18/18` blind bridge controls (`7/7` negative Sound). Review progress after each increment through R4.19. Keep the historical printed checker and additional independent checks separate. Report unseen-program results with their own denominators.
 
 ### R5 — Package the validated subset
 
