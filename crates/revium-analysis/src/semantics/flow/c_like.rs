@@ -54,6 +54,7 @@ impl View {
         let mut pointers = Set::new();
         let hints = p.input_hints(pe);
         let live = p.live_inputs();
+        let mut used_var_names = Set::<String>::new();
         let mut observe = |v, site| match v {
             Use::Input(r) => {
                 let reg = display::slot(r);
@@ -65,9 +66,23 @@ impl View {
                     if let Some(ov) = overlay.param_override(r, pos, pe)
                         && let Some(name) = ov.name
                     {
-                        return name;
+                        let base = if overlay::is_reserved_ssa_name(&name) {
+                            format!("{name}_ov")
+                        } else {
+                            name
+                        };
+                        let mut candidate = base.clone();
+                        let mut suffix = 2usize;
+                        while used_var_names.contains(&candidate) {
+                            candidate = format!("{base}_{suffix}");
+                            suffix += 1;
+                        }
+                        used_var_names.insert(candidate.clone());
+                        return candidate;
                     }
-                    pos.map_or_else(|| format!("in_{reg}"), |p| format!("arg{p}"))
+                    let default = pos.map_or_else(|| format!("in_{reg}"), |p| format!("arg{p}"));
+                    used_var_names.insert(default.clone());
+                    default
                 });
             }
             Use::Def(id) => uses.entry(id).or_default().push(site),
@@ -107,7 +122,6 @@ impl View {
                 observe(v, Some(n.start));
             }
         }
-        let used_var_names: Set<String> = inputs.values().cloned().collect();
         Self {
             pe,
             overlay,
@@ -135,10 +149,15 @@ impl View {
             return existing.clone();
         }
         if let Some(pref) = preferred {
-            let mut candidate = pref.to_owned();
+            let base = if overlay::is_reserved_ssa_name(pref) {
+                format!("{pref}_ov")
+            } else {
+                pref.to_owned()
+            };
+            let mut candidate = base.clone();
             let mut suffix = 2usize;
             while self.used_var_names.contains(&candidate) {
-                candidate = format!("{pref}_{suffix}");
+                candidate = format!("{base}_{suffix}");
                 suffix += 1;
             }
             self.used_var_names.insert(candidate.clone());
@@ -240,11 +259,20 @@ impl View {
                 target,
                 args,
                 arg_count,
+                wide_args,
                 ..
             } = op
             {
                 let rendered = (0..usize::from(arg_count).min(4))
-                    .filter_map(|i| args[i].map(|v| self.word(v)))
+                    .filter_map(|i| {
+                        args[i].map(|v| {
+                            if (wide_args & (1u8 << i)) != 0 {
+                                self.raw(v)
+                            } else {
+                                self.word(v)
+                            }
+                        })
+                    })
                     .collect::<Vec<_>>()
                     .join(", ");
                 let callee_name = self.overlay.function_name(target);
@@ -455,7 +483,7 @@ impl View {
                 .retain(|(b, _, _)| self.bindings.contains_key(&b.id));
             self.body(d.head, 1);
             for &(b, _, _) in &d.copies {
-                self.push(1, d.head.end, format!("{} {};", ty(b.ty), variable(b)));
+                self.push(1, d.head.end, format!("{} {};", ty(b.ty), self.var_name(b)));
             }
             self.guard(d.head, 1, d.condition, false);
             for (arm, yes) in [(d.yes, true), (d.no, false)] {
@@ -467,7 +495,11 @@ impl View {
                     self.push(
                         2,
                         arm.end,
-                        format!("{} = {};", variable(b), self.raw(if yes { l } else { r })),
+                        format!(
+                            "{} = {};",
+                            self.var_name(b),
+                            self.raw(if yes { l } else { r })
+                        ),
                     );
                 }
                 if d.copies.is_empty() {
@@ -487,7 +519,7 @@ impl View {
                 self.push(
                     1,
                     l.entry.end,
-                    format!("uint32_t {} = {};", variable(b), self.word(init)),
+                    format!("uint32_t {} = {};", self.var_name(b), self.word(init)),
                 );
             }
             // Only move a pure, solitary comparison into a pre-test.
@@ -537,13 +569,13 @@ impl View {
                 let name = if stage {
                     format!("uint32_t next{}", b.id)
                 } else {
-                    variable(b)
+                    self.var_name(b)
                 };
                 self.push(2, back, format!("{name} = {};", self.word(v)));
             }
             if stage {
                 for &(b, _, _) in &l.copies {
-                    self.push(2, back, format!("{} = next{};", variable(b), b.id));
+                    self.push(2, back, format!("{} = next{};", self.var_name(b), b.id));
                 }
             }
             self.push(1, back, "}");
@@ -585,7 +617,7 @@ impl View {
                 self.rows.push(SourceRow {
                     depth: 1,
                     origins,
-                    text: format!("{} {} = phi({arms});", ty(b.ty), variable(b)),
+                    text: format!("{} {} = phi({arms});", ty(b.ty), self.var_name(b)),
                 });
             }
             self.body(n, 1);

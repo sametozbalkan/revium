@@ -149,6 +149,19 @@ pub(super) fn build_with_summaries(
     );
 
     let cycles = cycle::schedule(&mut parents, graph.root)?;
+    // Fail closed on direct calls inside natural loops so caller-saved
+    // register clobbers can never silently leak across a back-edge.
+    for c in &cycles {
+        for start in &c.members {
+            ensure!(
+                !traces[start]
+                    .steps
+                    .iter()
+                    .any(|s| matches!(s.raw, Op::DirectCall(_))),
+                "direct call inside loop not supported by summary bridge"
+            );
+        }
+    }
     let mut written = Map::<u64, Set<u8>>::new();
     for c in &cycles {
         let slots = written.entry(c.header).or_default();
@@ -270,56 +283,52 @@ pub(super) fn build_with_summaries(
                         .copied()
                         .context("missing call summary")?;
                     ensure!(
-                        summary.status == SummaryStatus::Verified && summary.memory.kind == "None",
-                        "unverified or memory-accessing call at {:#x}",
+                        summary.status == SummaryStatus::Verified
+                            && summary.memory.kind == "None"
+                            && summary.rsp_delta == Some(0),
+                        "unverified, unbalanced, or memory-accessing call at {:#x}",
                         step.source.va
                     );
-                    // Reject callees that read arbitrary/uninitialized stack memory
-                    // (e.g. `mov eax, [rsp-8]`) or read `rsp`/`esp` as a value
-                    // (e.g. `mov eax, esp`) even when no external memory effect
-                    // was classified.
-                    if let Ok(callee_graph) =
-                        image.function_structure(Some(revium_core::Va(target)))
-                        && let Ok(callee_llil) = crate::semantics::llil::lift_graph(&callee_graph)
-                    {
-                        let has_disallowed_op = callee_llil.blocks.iter().flat_map(|b| &b.ops).any(
-                            |op| {
-                                use crate::semantics::llil::{LlilKind, LlilOperand};
-                                let reads_rsp_op = |v: &LlilOperand| {
-                                    matches!(v, LlilOperand::Reg(r) if r.slot == 4)
-                                };
-                                match &op.kind {
-                                    LlilKind::Load { .. }
-                                    | LlilKind::MemBinOp { .. }
-                                    | LlilKind::MemCompare { .. } => true,
-                                    LlilKind::Move { dst, src }
-                                    | LlilKind::ZeroExt { dst, src }
-                                    | LlilKind::SignExt { dst, src }
-                                    | LlilKind::UnaryOp { dst, src, .. }
-                                    | LlilKind::CondMove { dst, src, .. } => {
-                                        dst.slot != 4 && src.slot == 4
-                                    }
-                                    LlilKind::BinOp { dst, lhs, rhs, .. } => {
-                                        dst.slot != 4 && (reads_rsp_op(lhs) || reads_rsp_op(rhs))
-                                    }
-                                    LlilKind::Compare { lhs, rhs, .. } => {
-                                        reads_rsp_op(lhs) || reads_rsp_op(rhs)
-                                    }
-                                    LlilKind::EffectiveAddr { dst, addr } => {
-                                        dst.slot != 4
-                                            && (addr.base == Some(4)
-                                                || addr.index.is_some_and(|(s, _)| s == 4))
-                                    }
-                                    _ => false,
+                    // Fail closed: require clean LLIL lifting of the callee and
+                    // reject arbitrary/uninitialized stack reads or `rsp`/`esp`
+                    // value reads even when no external memory effect was classified.
+                    let callee_graph = image.function_structure(Some(revium_core::Va(target)))?;
+                    let callee_llil = crate::semantics::llil::lift_graph(&callee_graph)?;
+                    let has_disallowed_op =
+                        callee_llil.blocks.iter().flat_map(|b| &b.ops).any(|op| {
+                            use crate::semantics::llil::{LlilKind, LlilOperand};
+                            let reads_rsp_op =
+                                |v: &LlilOperand| matches!(v, LlilOperand::Reg(r) if r.slot == 4);
+                            match &op.kind {
+                                LlilKind::Load { .. }
+                                | LlilKind::MemBinOp { .. }
+                                | LlilKind::MemCompare { .. } => true,
+                                LlilKind::Move { dst, src }
+                                | LlilKind::ZeroExt { dst, src }
+                                | LlilKind::SignExt { dst, src }
+                                | LlilKind::UnaryOp { dst, src, .. }
+                                | LlilKind::CondMove { dst, src, .. } => {
+                                    dst.slot != 4 && src.slot == 4
                                 }
-                            },
-                        );
-                        ensure!(
-                            !has_disallowed_op,
-                            "callee reads memory or stack pointer at {:#x}",
-                            target
-                        );
-                    }
+                                LlilKind::BinOp { dst, lhs, rhs, .. } => {
+                                    dst.slot != 4 && (reads_rsp_op(lhs) || reads_rsp_op(rhs))
+                                }
+                                LlilKind::Compare { lhs, rhs, .. } => {
+                                    reads_rsp_op(lhs) || reads_rsp_op(rhs)
+                                }
+                                LlilKind::EffectiveAddr { dst, addr } => {
+                                    dst.slot != 4
+                                        && (addr.base == Some(4)
+                                            || addr.index.is_some_and(|(s, _)| s == 4))
+                                }
+                                _ => false,
+                            }
+                        });
+                    ensure!(
+                        !has_disallowed_op,
+                        "callee reads memory or stack pointer at {:#x}",
+                        target
+                    );
                     let ret = summary
                         .return_value
                         .as_ref()
@@ -332,6 +341,7 @@ pub(super) fn build_with_summaries(
                         (inp.argument_position.unwrap_or(99), inp.register.clone())
                     });
                     let mut args = [None, None, None, None];
+                    let mut wide_args = 0u8;
                     for (idx, inp) in sorted_inputs.iter().enumerate() {
                         ensure!(
                             inp.slot < 16 && inp.slot != 4,
@@ -342,7 +352,16 @@ pub(super) fn build_with_summaries(
                             (clobbered & (1u16 << slot.0)) == 0,
                             "clobbered call argument"
                         );
-                        args[idx] = Some(state[slot.0 as usize]);
+                        let arg_val = state[slot.0 as usize];
+                        if inp.width_bits > 32
+                            || matches!(
+                                arg_val,
+                                Use::Def(id) if matches!(bindings[id].ty, Type::Wide64 | Type::Address64)
+                            )
+                        {
+                            wide_args |= 1u8 << idx;
+                        }
+                        args[idx] = Some(arg_val);
                     }
                     let wide_return = ret.width_bits > 32;
                     let preserved = summary.preserved_mask();
@@ -360,6 +379,7 @@ pub(super) fn build_with_summaries(
                         target,
                         args,
                         arg_count: sorted_inputs.len() as u8,
+                        wide_args,
                         wide_return,
                         clobbered_mask: call_clobbered,
                     };

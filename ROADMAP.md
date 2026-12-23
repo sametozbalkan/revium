@@ -4,7 +4,7 @@
 
 ## Where we are
 
-**Published through [R4.17](docs/38-r417.md). [Decompiler optimization + LLIL/summary bridge](#r418--decompiler-optimization) comes next.** The workbench opens one file offline, traces instructions to bytes, saves projects and exposes reviewed data through MCP. On the [development inputs](evaluation/r415/results.json), 48/48 controlled compiler cases passed SSA checks and 12/64 program selections produced complete source-linked output. Those measures answer different questions.
+**Published through [R4.17](docs/38-r417.md); [R4.18](docs/39-r418.md) development checks complete locally on `r4.18`. [Foundation work (R4.18.1–R4.18.6)](#foundation-work) comes next.** The workbench opens one file offline, traces instructions to bytes, saves projects and exposes reviewed data through MCP. On the [development inputs](evaluation/r415/results.json), 48/48 controlled compiler cases passed SSA checks and 12/64 program selections produced complete source-linked output (Linux x86-64 post-R4.18 replay pending). Those measures answer different questions.
 
 | Order | Work | Decision at the end |
 |---|---|---|
@@ -28,7 +28,7 @@ Each stage builds a usable capability and a falsifiable acceptance test. E0–E5
 | R4.15.6 · SLEIGH semantic evaluation | [Published (deferred)](docs/36-r4156.md) | Check Wazabin effects, cost and integration options | Compare independent answers and source links before an adoption decision |
 | R4.16 · Type recovery | [Published](docs/37-r416.md) | Infer structures, arrays, pointers and function signatures | Compare with withheld types and preserve analyst edits |
 | R4.17 · Interprocedural analysis | [Published](docs/38-r417.md) | Propagate arguments, returns and side effects across functions alongside layered pure-Rust LLIL + non-fatal `OpaqueEffect` | Validate summaries, differential oracle vectors and stop propagation at unknown effects |
-| R4.18 · Decompiler optimization | Planned | Simplify expressions and reduce temporary variables | Check behavior, source links and readability before and after each pass |
+| R4.18 · Decompiler optimization | [Local checks complete](docs/39-r418.md) | Simplify expressions, structure SESE paths, preserve analyst names/types, and bridge R4.17 summaries + verified x86-64 ops into `Flow`/`Program` | Check behavior, source links, contrary guards and temp counts before and after each pass |
 | R4.18.1–R4.18.6 · [Foundation work](#foundation-work) | Planned | Scale and verify the existing workbench | Test discovery, references, recovery, interaction, isolation and regressions |
 | R4.19 · Real-world validation | Planned | Evaluate previously unseen programs and review readiness for R5 | Publish separate regression and first-run results with documented gaps |
 | R5 · Independent public preview | 7–12 weeks | Integrated desktop, packaged builds, recovery, accessible navigation and published coverage | E5. P10 plus all earlier gates, clean-machine trial and reviewed release controls |
@@ -246,6 +246,8 @@ Extend the bounded direct calls from R4.11 with reusable summaries of arguments,
 Simplify expressions, eliminate redundant temporaries and improve branch and loop presentation while preserving evaluation order. Keep the original SSA available beside simplified pseudocode. Retain links to every contributing instruction and preserve analyst names and types.
 
 **Exit evidence.** Evaluate each pass independently against the same inputs before and after transformation. Check return values, memory effects, conditional execution and source navigation. Compare readability with blinded review tasks. Track temporary counts and rendering cost separately from reviewer judgments.
+
+**Development result.** The [R4.18 record](docs/39-r418.md) and [blind stripped-fixture run](evaluation/r418/results.json) on macOS arm64 (`rustc 1.100.1`) scored **24/24 Ready** (0 partial, up from 20/24 baseline), **148/148** concrete semantic equivalence vectors, **24/24** 100% instruction span coverage, **6/6** expression simplifications, **4/4** contrary guards (nonzero high bit, shift overflow, guarded `div32`), **14/14** structured control-flow checks (negated ordering ops, sequential diamonds, branch inside loop), **8/8** reversible analyst overlay checks, **2/2** shared-callee `CallSummary` bridge checks, and **2/2** real-world x86-64 op lifts with zero wrong, extra, or missed items and zero new dependencies (`ANALYSIS_VERSION = 12`). Matched 20 baseline-ready fixtures dropped from 44 to 42 temporary declarations while total render time improved from 164.0 ms to 159.3 ms. Cross-host Windows/WSL2 verification and Linux x86-64 replay of the 64 Lua/minigzip selections and 48 compiler controls remain open before publication.
 
 ### Foundation work
 

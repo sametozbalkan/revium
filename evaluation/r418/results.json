@@ -1,0 +1,1501 @@
+{
+  "schema": "revium-r418-score-v1",
+  "cli_sha256": "27c892611f66db066c8b1634f177108d493d4191843fbbcf4c036abb812caef2",
+  "fixture_count": 24,
+  "ready_count": 24,
+  "partial_count": 0,
+  "total_temp_declarations": 50,
+  "total_render_ms": 159.315,
+  "totals": {
+    "expression_simplification": {
+      "correct": 6,
+      "wrong": 0,
+      "extra": 0,
+      "missed": 0
+    },
+    "contrary_guards": {
+      "correct": 4,
+      "wrong": 0,
+      "extra": 0,
+      "missed": 0
+    },
+    "structured_control_flow": {
+      "correct": 14,
+      "wrong": 0,
+      "extra": 0,
+      "missed": 0
+    },
+    "analyst_overlay": {
+      "correct": 8,
+      "wrong": 0,
+      "extra": 0,
+      "missed": 0
+    },
+    "call_summary_bridge": {
+      "correct": 2,
+      "wrong": 0,
+      "extra": 0,
+      "missed": 0
+    },
+    "real_world_ops": {
+      "correct": 2,
+      "wrong": 0,
+      "extra": 0,
+      "missed": 0
+    },
+    "span_coverage": {
+      "correct": 24,
+      "wrong": 0,
+      "extra": 0,
+      "missed": 0
+    },
+    "semantic_equivalence": {
+      "correct": 148,
+      "wrong": 0,
+      "extra": 0,
+      "missed": 0
+    }
+  },
+  "cases": [
+    {
+      "id": "redundant_copies_and_constants_elf",
+      "archetype": "redundant_copies_and_constants",
+      "abi": "sysv_amd64",
+      "sha256": "40205abade38d32a8de8e1e7a03b7872894394be451da72a3935e0f32c3e9380",
+      "status": "ready",
+      "temp_count": 0,
+      "render_ms": 8.461,
+      "buckets": {
+        "expression_simplification": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "contrary_guards": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "structured_control_flow": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "analyst_overlay": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "call_summary_bridge": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "real_world_ops": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "span_coverage": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "semantic_equivalence": {
+          "correct": 7,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "redundant_copies_and_constants_exe",
+      "archetype": "redundant_copies_and_constants",
+      "abi": "win64",
+      "sha256": "7be352cc6f1c29857935e2a69a31096a87de634cc8181a26b3399082fb0436fb",
+      "status": "ready",
+      "temp_count": 0,
+      "render_ms": 7.29,
+      "buckets": {
+        "expression_simplification": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "contrary_guards": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "structured_control_flow": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "analyst_overlay": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "call_summary_bridge": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "real_world_ops": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "span_coverage": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "semantic_equivalence": {
+          "correct": 7,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "zero_ext_proven_zero_high_elf",
+      "archetype": "zero_ext_proven_zero_high",
+      "abi": "sysv_amd64",
+      "sha256": "2b249e84eaf567bd821985a6e5a7a1da8cd65a7ca601bc377468ce8ac2ebf82a",
+      "status": "ready",
+      "temp_count": 0,
+      "render_ms": 7.113,
+      "buckets": {
+        "expression_simplification": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "contrary_guards": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "structured_control_flow": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "analyst_overlay": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "call_summary_bridge": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "real_world_ops": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "span_coverage": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "semantic_equivalence": {
+          "correct": 6,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "zero_ext_proven_zero_high_exe",
+      "archetype": "zero_ext_proven_zero_high",
+      "abi": "win64",
+      "sha256": "019bd6d7df968c3be1b33472ac2adbb0b46a4cd45d180d4fc5d802d8b3cdde89",
+      "status": "ready",
+      "temp_count": 0,
+      "render_ms": 6.812,
+      "buckets": {
+        "expression_simplification": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "contrary_guards": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "structured_control_flow": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "analyst_overlay": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "call_summary_bridge": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "real_world_ops": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "span_coverage": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "semantic_equivalence": {
+          "correct": 6,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "zero_ext_nonzero_high_contrary_elf",
+      "archetype": "zero_ext_nonzero_high_contrary",
+      "abi": "sysv_amd64",
+      "sha256": "b9ab821aa095ef1ea22ac3cf2dc2832e37077766f63ba9e8c069cfc487028804",
+      "status": "ready",
+      "temp_count": 0,
+      "render_ms": 6.861,
+      "buckets": {
+        "expression_simplification": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "contrary_guards": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "structured_control_flow": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "analyst_overlay": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "call_summary_bridge": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "real_world_ops": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "span_coverage": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "semantic_equivalence": {
+          "correct": 7,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "zero_ext_nonzero_high_contrary_exe",
+      "archetype": "zero_ext_nonzero_high_contrary",
+      "abi": "win64",
+      "sha256": "c84c37ab04d1b89c7ccb8f6ed4ed1745489cc05ea1d41aaf549ab27af2f32048",
+      "status": "ready",
+      "temp_count": 0,
+      "render_ms": 6.705,
+      "buckets": {
+        "expression_simplification": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "contrary_guards": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "structured_control_flow": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "analyst_overlay": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "call_summary_bridge": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "real_world_ops": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "span_coverage": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "semantic_equivalence": {
+          "correct": 7,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "bitmask_and_shift_combines_elf",
+      "archetype": "bitmask_and_shift_combines",
+      "abi": "sysv_amd64",
+      "sha256": "dde655d43a4c41b2c3c4b1ee6f3b3cbc5f20f08d2bc103d48b965c9bc4076bdf",
+      "status": "ready",
+      "temp_count": 0,
+      "render_ms": 6.789,
+      "buckets": {
+        "expression_simplification": {
+          "correct": 2,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "contrary_guards": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "structured_control_flow": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "analyst_overlay": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "call_summary_bridge": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "real_world_ops": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "span_coverage": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "semantic_equivalence": {
+          "correct": 7,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "bitmask_and_shift_combines_exe",
+      "archetype": "bitmask_and_shift_combines",
+      "abi": "win64",
+      "sha256": "8fe4e390bd8d5558db7f61409c8120e2f82cff9099fea5f5cdbb10af9338f492",
+      "status": "ready",
+      "temp_count": 0,
+      "render_ms": 6.523,
+      "buckets": {
+        "expression_simplification": {
+          "correct": 2,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "contrary_guards": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "structured_control_flow": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "analyst_overlay": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "call_summary_bridge": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "real_world_ops": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "span_coverage": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "semantic_equivalence": {
+          "correct": 7,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "shift_overflow_contrary_elf",
+      "archetype": "shift_overflow_contrary",
+      "abi": "sysv_amd64",
+      "sha256": "3bdbfd9d0a96e86f6489ceb491f5c5b971cf31c3107ba1b7486c91cf4a54cc4a",
+      "status": "ready",
+      "temp_count": 0,
+      "render_ms": 6.474,
+      "buckets": {
+        "expression_simplification": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "contrary_guards": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "structured_control_flow": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "analyst_overlay": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "call_summary_bridge": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "real_world_ops": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "span_coverage": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "semantic_equivalence": {
+          "correct": 6,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "shift_overflow_contrary_exe",
+      "archetype": "shift_overflow_contrary",
+      "abi": "win64",
+      "sha256": "e4520161652c91f3c69b37b3bf2ad36915e7a509da368c3f0ffdddaa0d93a85d",
+      "status": "ready",
+      "temp_count": 0,
+      "render_ms": 6.326,
+      "buckets": {
+        "expression_simplification": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "contrary_guards": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "structured_control_flow": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "analyst_overlay": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "call_summary_bridge": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "real_world_ops": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "span_coverage": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "semantic_equivalence": {
+          "correct": 6,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "side_effect_trap_guard_contrary_elf",
+      "archetype": "side_effect_trap_guard_contrary",
+      "abi": "sysv_amd64",
+      "sha256": "fd42f39b47a18fa538e0d1e3e64a0d9922e4b8cbeddd69ee830b999adecac3d4",
+      "status": "ready",
+      "temp_count": 1,
+      "render_ms": 6.488,
+      "buckets": {
+        "expression_simplification": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "contrary_guards": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "structured_control_flow": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "analyst_overlay": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "call_summary_bridge": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "real_world_ops": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "span_coverage": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "semantic_equivalence": {
+          "correct": 6,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "side_effect_trap_guard_contrary_exe",
+      "archetype": "side_effect_trap_guard_contrary",
+      "abi": "win64",
+      "sha256": "61c2a9ba2906c066c903b61221042aed4b3691e01480a1aff6d2327d463e8371",
+      "status": "ready",
+      "temp_count": 1,
+      "render_ms": 6.625,
+      "buckets": {
+        "expression_simplification": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "contrary_guards": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "structured_control_flow": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "analyst_overlay": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "call_summary_bridge": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "real_world_ops": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "span_coverage": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "semantic_equivalence": {
+          "correct": 6,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "negated_branch_conditions_elf",
+      "archetype": "negated_branch_conditions",
+      "abi": "sysv_amd64",
+      "sha256": "cfb5890cd9b83a23bffa69ae13121d1f6a3ea13fb82e5f9b289ac6f31d0e5b07",
+      "status": "ready",
+      "temp_count": 3,
+      "render_ms": 6.402,
+      "buckets": {
+        "expression_simplification": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "contrary_guards": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "structured_control_flow": {
+          "correct": 3,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "analyst_overlay": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "call_summary_bridge": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "real_world_ops": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "span_coverage": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "semantic_equivalence": {
+          "correct": 8,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "negated_branch_conditions_exe",
+      "archetype": "negated_branch_conditions",
+      "abi": "win64",
+      "sha256": "6a359db4fc4abc3fa37fe7a8387dc919216563cbb75814391625d5afb11bd7c2",
+      "status": "ready",
+      "temp_count": 3,
+      "render_ms": 6.438,
+      "buckets": {
+        "expression_simplification": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "contrary_guards": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "structured_control_flow": {
+          "correct": 3,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "analyst_overlay": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "call_summary_bridge": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "real_world_ops": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "span_coverage": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "semantic_equivalence": {
+          "correct": 8,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "sequential_diamonds_elf",
+      "archetype": "sequential_diamonds",
+      "abi": "sysv_amd64",
+      "sha256": "8cacb0a0496bae4f108cfb1b2957ccdc79cf72f723b32a059fd9b734359dca29",
+      "status": "ready",
+      "temp_count": 6,
+      "render_ms": 6.345,
+      "buckets": {
+        "expression_simplification": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "contrary_guards": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "structured_control_flow": {
+          "correct": 2,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "analyst_overlay": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "call_summary_bridge": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "real_world_ops": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "span_coverage": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "semantic_equivalence": {
+          "correct": 6,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "sequential_diamonds_exe",
+      "archetype": "sequential_diamonds",
+      "abi": "win64",
+      "sha256": "b0ff482db3732af9844341bb1065448969e17f8cdc0e98aa16c64dcff21229f8",
+      "status": "ready",
+      "temp_count": 6,
+      "render_ms": 6.722,
+      "buckets": {
+        "expression_simplification": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "contrary_guards": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "structured_control_flow": {
+          "correct": 2,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "analyst_overlay": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "call_summary_bridge": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "real_world_ops": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "span_coverage": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "semantic_equivalence": {
+          "correct": 6,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "branch_inside_loop_elf",
+      "archetype": "branch_inside_loop",
+      "abi": "sysv_amd64",
+      "sha256": "80dfcb835d5e1f0b71b9256f54dd56d23a864832d4eb741cbea889ce0ed0ed14",
+      "status": "ready",
+      "temp_count": 9,
+      "render_ms": 6.262,
+      "buckets": {
+        "expression_simplification": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "contrary_guards": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "structured_control_flow": {
+          "correct": 2,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "analyst_overlay": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "call_summary_bridge": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "real_world_ops": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "span_coverage": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "semantic_equivalence": {
+          "correct": 6,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "branch_inside_loop_exe",
+      "archetype": "branch_inside_loop",
+      "abi": "win64",
+      "sha256": "0a2b1b39bd79200f44c100238a70e42842b197fe8a32fdc928099f8564205575",
+      "status": "ready",
+      "temp_count": 9,
+      "render_ms": 6.316,
+      "buckets": {
+        "expression_simplification": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "contrary_guards": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "structured_control_flow": {
+          "correct": 2,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "analyst_overlay": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "call_summary_bridge": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "real_world_ops": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "span_coverage": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "semantic_equivalence": {
+          "correct": 6,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "analyst_names_and_types_overlay_elf",
+      "archetype": "analyst_names_and_types_overlay",
+      "abi": "sysv_amd64",
+      "sha256": "8de7a946552c85c2156e396a1062c5b8fee06f898bd74c69e45f3dc94bce6a69",
+      "status": "ready",
+      "temp_count": 2,
+      "render_ms": 6.323,
+      "buckets": {
+        "expression_simplification": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "contrary_guards": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "structured_control_flow": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "analyst_overlay": {
+          "correct": 4,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "call_summary_bridge": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "real_world_ops": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "span_coverage": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "semantic_equivalence": {
+          "correct": 4,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "analyst_names_and_types_overlay_exe",
+      "archetype": "analyst_names_and_types_overlay",
+      "abi": "win64",
+      "sha256": "78021282713ffeccea418b9c1105eb0dabd6562188852c8370674829038b7124",
+      "status": "ready",
+      "temp_count": 2,
+      "render_ms": 6.251,
+      "buckets": {
+        "expression_simplification": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "contrary_guards": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "structured_control_flow": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "analyst_overlay": {
+          "correct": 4,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "call_summary_bridge": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "real_world_ops": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "span_coverage": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "semantic_equivalence": {
+          "correct": 4,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "summarized_call_in_pseudocode_elf",
+      "archetype": "summarized_call_in_pseudocode",
+      "abi": "sysv_amd64",
+      "sha256": "e95670a6d40bb81bc98fae35d7f723b689612aeb7fc2a9e902b765b65094744b",
+      "status": "ready",
+      "temp_count": 2,
+      "render_ms": 6.581,
+      "buckets": {
+        "expression_simplification": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "contrary_guards": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "structured_control_flow": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "analyst_overlay": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "call_summary_bridge": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "real_world_ops": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "span_coverage": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "semantic_equivalence": {
+          "correct": 5,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "summarized_call_in_pseudocode_exe",
+      "archetype": "summarized_call_in_pseudocode",
+      "abi": "win64",
+      "sha256": "1dad2aeb9e54cc2af679a61112d9cfc0ff7f27517ea9b60ef8a31287e740a631",
+      "status": "ready",
+      "temp_count": 2,
+      "render_ms": 6.307,
+      "buckets": {
+        "expression_simplification": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "contrary_guards": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "structured_control_flow": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "analyst_overlay": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "call_summary_bridge": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "real_world_ops": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "span_coverage": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "semantic_equivalence": {
+          "correct": 5,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "real_world_ops_lifted_elf",
+      "archetype": "real_world_ops_lifted",
+      "abi": "sysv_amd64",
+      "sha256": "55c9c6a676a2481e21a7693fe636532de273b3390653b9db8dc83c281797a357",
+      "status": "ready",
+      "temp_count": 2,
+      "render_ms": 6.466,
+      "buckets": {
+        "expression_simplification": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "contrary_guards": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "structured_control_flow": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "analyst_overlay": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "call_summary_bridge": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "real_world_ops": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "span_coverage": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "semantic_equivalence": {
+          "correct": 6,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "real_world_ops_lifted_exe",
+      "archetype": "real_world_ops_lifted",
+      "abi": "win64",
+      "sha256": "1cd635be14030141eec39bd1b7fa92a3b1572c034d6f13907557338fabd5dd19",
+      "status": "ready",
+      "temp_count": 2,
+      "render_ms": 6.435,
+      "buckets": {
+        "expression_simplification": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "contrary_guards": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "structured_control_flow": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "analyst_overlay": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "call_summary_bridge": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "real_world_ops": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "span_coverage": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "semantic_equivalence": {
+          "correct": 6,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    }
+  ]
+}

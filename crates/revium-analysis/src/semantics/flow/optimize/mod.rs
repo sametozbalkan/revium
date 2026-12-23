@@ -143,6 +143,7 @@ impl Plan {
             | Op::Move64(Use::Def(src_id))
             | Op::CopyWide(Use::Def(src_id)) = expr
                 && let Some(&canon) = plan.copy_of.get(&src_id)
+                && types.get(&src_id).copied() == Some(a.output.ty)
                 && types.get(&src_id).copied() == operand_type(canon, &types)
             {
                 origins.extend_from_slice(&plan.evidence[&src_id]);

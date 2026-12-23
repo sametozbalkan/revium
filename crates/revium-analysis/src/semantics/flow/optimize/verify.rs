@@ -193,3 +193,100 @@ fn bitmask_double_unary_and_shift_overflow_contrary() {
         "shift overflow wrapped mod 32:\n{joined}"
     );
 }
+
+#[test]
+fn review_regressions_loop_call_overlay_collisions_and_wide_call_args() {
+    // 1. Direct call inside a loop whose callee clobbers `rcx` while header reads `rcx`
+    //    must fail closed to Flow::Partial (never leak caller-saved regs across back-edge).
+    // 0: mov eax, 0 (b8 00 00 00 00) [len 5]
+    // 5: header: add eax, ecx (01 c8) [len 2]
+    // 7: call helper (+7 -> 19) (e8 07 00 00 00) [len 5]
+    // 12: sub edi, 1 (83 ef 01) [len 3]
+    // 15: jne header (-12 -> 5) (75 f4) [len 2]
+    // 17: ret (c3) [len 1]
+    // 18: nop (90) [len 1]
+    // 19: helper: mov ecx, 9 (b9 09 00 00 00); add eax, 1 (83 c0 01); ret (c3)
+    let loop_call = arithmetic(
+        false,
+        &[
+            0xb8, 0, 0, 0, 0, 0x01, 0xc8, 0xe8, 0x07, 0, 0, 0, 0x83, 0xef, 1, 0x75, 0xf4, 0xc3,
+            0x90, 0xb9, 9, 0, 0, 0, 0x83, 0xc0, 1, 0xc3,
+        ],
+    );
+    let rep = Image::parse(&loop_call).unwrap().explain(None).unwrap();
+    rep.verify_sources(&loop_call).unwrap();
+    assert!(
+        matches!(rep.flow, Flow::Partial(_)),
+        "call inside loop must stay Partial: {:?}",
+        rep.flow
+    );
+
+    // 2. Duplicate analyst parameter names and reserved SSA names (`value0`) must
+    //    never collide or shadow generated SSA temporaries.
+    let fields = arithmetic(
+        false,
+        &[0x8b, 0x07, 0x8b, 0x4f, 4, 0x01, 0xc8, 0x01, 0xf0, 0xc3],
+    );
+    let (_, p) = ready(&fields);
+    let overlay = AnalystOverlay {
+        labels: Map::new(),
+        type_decisions: vec![
+            crate::semantics::AnalystTypeDecision {
+                target: "param:rdi".into(),
+                spec: "uintptr_t count".into(),
+            },
+            crate::semantics::AnalystTypeDecision {
+                target: "param:rsi".into(),
+                spec: "uint32_t count".into(),
+            },
+            crate::semantics::AnalystTypeDecision {
+                target: "field:rdi:+0x4".into(),
+                spec: "uint32_t value0".into(),
+            },
+        ],
+    };
+    let rows = p.c_like_with_overlay(false, &overlay).unwrap();
+    let joined = rows
+        .iter()
+        .map(|r| r.text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(joined.contains("count, uint32_t count_2"), "{joined}");
+    assert!(joined.contains("value0_ov"), "{joined}");
+
+    // 3. 64-bit call argument passed to a verified callee must not be silently
+    //    truncated with `(uint32_t)` in C-like output.
+    // caller: add rdi, 5 (48 83 c7 05); call helper (+1 -> 10) (e8 01 00 00 00); ret (c3)
+    // helper: mov rax, rdi (48 89 f8); add rax, 7 (48 83 c0 07); ret (c3)
+    // Call twice so it uses summary_bridge (shared callee):
+    // 0: mov rbx, rdi (48 89 fb) [3]
+    // 3: add rdi, 5 (48 83 c7 05) [4]
+    // 7: call helper (+10 -> 22) (e8 0a 00 00 00) [5]
+    // 12: mov rdi, rbx (48 89 df) [3]
+    // 15: call helper (+2 -> 22) (e8 02 00 00 00) [5]
+    // 20: ret (c3) [1]
+    // 21: nop (90) [1]
+    // 22: helper: mov rax, rdi (48 89 f8); add rax, 7 (48 83 c0 07); ret (c3)
+    let wide_call = arithmetic(
+        false,
+        &[
+            0x48, 0x89, 0xfb, 0x48, 0x83, 0xc7, 5, 0xe8, 0x0a, 0, 0, 0, 0x48, 0x89, 0xdf, 0xe8,
+            0x02, 0, 0, 0, 0xc3, 0x90, 0x48, 0x89, 0xf8, 0x48, 0x83, 0xc0, 7, 0xc3,
+        ],
+    );
+    let rep = Image::parse(&wide_call).unwrap().explain(None).unwrap();
+    rep.verify_sources(&wide_call).unwrap();
+    let Flow::Ready(p) = rep.flow else {
+        panic!("expected Ready for 64-bit shared callee: {:?}", rep.flow);
+    };
+    let rows = p.c_like(false).unwrap();
+    let joined = rows
+        .iter()
+        .map(|r| r.text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        !joined.contains("(uint32_t)"),
+        "64-bit call argument was truncated to uint32_t:\n{joined}"
+    );
+}

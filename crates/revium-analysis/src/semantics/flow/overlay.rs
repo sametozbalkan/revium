@@ -217,6 +217,21 @@ fn sanitize_c_type(raw: &str) -> Option<String> {
     None
 }
 
+pub(crate) fn is_reserved_ssa_name(name: &str) -> bool {
+    if name == "entry_rsp" || name.starts_with("in_") {
+        return true;
+    }
+    for prefix in ["value", "saved", "wide", "test", "address", "next", "arg"] {
+        if let Some(rest) = name.strip_prefix(prefix)
+            && !rest.is_empty()
+            && rest.bytes().all(|b| b.is_ascii_digit())
+        {
+            return true;
+        }
+    }
+    false
+}
+
 pub(crate) fn sanitize_ident(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() || trimmed.len() > 64 {

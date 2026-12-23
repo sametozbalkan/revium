@@ -138,14 +138,7 @@ impl<'a> Planner<'a> {
             if Some(va) == stop {
                 continue;
             }
-            if let Some((_hdr, ex)) = active_loop
-                && (va == ex)
-            {
-                continue;
-            } else if let Some((hdr, _)) = active_loop
-                && va == hdr
-                && va != start
-            {
+            if active_loop.is_some_and(|(hdr, ex)| va == hdr || va == ex) {
                 continue;
             }
             if let Some(n) = self.nodes.get(&va) {

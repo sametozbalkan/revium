@@ -116,7 +116,21 @@ impl Program {
     pub(crate) fn wide_inputs(&self) -> Set<u8> {
         let mut wide = Set::new();
         for a in self.nodes.iter().flat_map(|n| &n.body) {
-            if a.expr.wide_effect() || a.expr.wide_predicate() {
+            if let Op::CallResult {
+                args,
+                arg_count,
+                wide_args,
+                ..
+            } = a.expr
+            {
+                for (i, arg) in args.iter().take(usize::from(arg_count).min(4)).enumerate() {
+                    if (wide_args & (1u8 << i)) != 0
+                        && let Some(Use::Input(r)) = arg
+                    {
+                        wide.insert(r.0);
+                    }
+                }
+            } else if a.expr.wide_effect() || a.expr.wide_predicate() {
                 a.expr.map(|v| {
                     if let Use::Input(r) = v {
                         wide.insert(r.0);

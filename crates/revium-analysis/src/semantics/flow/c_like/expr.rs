@@ -146,10 +146,19 @@ pub(super) fn render(
             target,
             args,
             arg_count,
+            wide_args,
             ..
         } => {
             let rendered = (0..usize::from(arg_count).min(4))
-                .filter_map(|i| args[i].map(&word))
+                .filter_map(|i| {
+                    args[i].map(|v| {
+                        if (wide_args & (1u8 << i)) != 0 {
+                            raw(v)
+                        } else {
+                            word(v)
+                        }
+                    })
+                })
                 .collect::<Vec<_>>()
                 .join(", ");
             format!("sub_{target:x}({rendered})")

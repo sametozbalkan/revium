@@ -168,6 +168,7 @@ pub enum Op<T> {
         target: u64,
         args: [Option<T>; 4],
         arg_count: u8,
+        wide_args: u8,
         wide_return: bool,
         clobbered_mask: u16,
     },
@@ -499,6 +500,7 @@ impl<T: Copy> Op<T> {
                 target,
                 args,
                 arg_count,
+                wide_args,
                 wide_return,
                 clobbered_mask,
             } => {
@@ -510,6 +512,7 @@ impl<T: Copy> Op<T> {
                     target,
                     args: mapped,
                     arg_count,
+                    wide_args,
                     wide_return,
                     clobbered_mask,
                 }

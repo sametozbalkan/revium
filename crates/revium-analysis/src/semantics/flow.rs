@@ -867,7 +867,9 @@ impl Program {
                 }
                 if let Op::CallResult { arg_count, .. } = ins.expr {
                     ensure!(
-                        ins.output.slot == Slot(0) && arg_count <= 4,
+                        ins.output.slot == Slot(0)
+                            && arg_count <= 4
+                            && !cycles.iter().any(|c| c.members.contains(&n.start)),
                         "invalid summarized call"
                     );
                 }
