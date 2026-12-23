@@ -1,0 +1,263 @@
+{
+  "cli": "target/release/revium",
+  "synthetic": {
+    "elf_plt_got_imports": {
+      "call": {
+        "status": "ok",
+        "rc": 0,
+        "elapsed_ms": 140.224,
+        "peak_rss_kb": 4672.0,
+        "stderr": ""
+      },
+      "main": {
+        "passed": true,
+        "errors": []
+      },
+      "bidirectional": {
+        "0x402000": {
+          "passed": true,
+          "errors": []
+        },
+        "0x403160": {
+          "passed": true,
+          "errors": []
+        }
+      }
+    },
+    "elf_buildid_pair": {
+      "base_call": {
+        "status": "ok",
+        "rc": 0,
+        "elapsed_ms": 9.265,
+        "peak_rss_kb": 4544.0,
+        "stderr": ""
+      },
+      "base_identity": {
+        "passed": true,
+        "got_build_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4",
+        "expected_build_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4",
+        "debug_status": "none"
+      },
+      "match": {
+        "passed": true,
+        "errors": []
+      },
+      "mismatch": {
+        "passed": true,
+        "errors": []
+      },
+      "bidirectional": {
+        "0x401010": {
+          "passed": true,
+          "errors": []
+        },
+        "0x401020": {
+          "passed": true,
+          "errors": []
+        }
+      }
+    },
+    "elf_debuglink_pair": {
+      "base_call": {
+        "status": "ok",
+        "rc": 0,
+        "elapsed_ms": 11.02,
+        "peak_rss_kb": 4560.0,
+        "stderr": ""
+      },
+      "base_identity": {
+        "passed": true,
+        "got_debuglink": "elf_crc_debug",
+        "got_crc32": 2002567866,
+        "debug_status": "none"
+      },
+      "match": {
+        "passed": true,
+        "errors": []
+      },
+      "mismatch": {
+        "passed": true,
+        "errors": []
+      }
+    },
+    "elf_corrupt_reloc": {
+      "call": {
+        "status": "ok",
+        "rc": 0,
+        "elapsed_ms": 10.098,
+        "peak_rss_kb": 4688.0,
+        "stderr": ""
+      },
+      "main": {
+        "passed": true,
+        "errors": []
+      }
+    },
+    "pe_imports_relocs_exports": {
+      "call": {
+        "status": "ok",
+        "rc": 0,
+        "elapsed_ms": 11.457,
+        "peak_rss_kb": 4576.0,
+        "stderr": ""
+      },
+      "main": {
+        "passed": true,
+        "errors": []
+      },
+      "bidirectional": {
+        "0x140001020": {
+          "passed": true,
+          "errors": []
+        },
+        "0x140003000": {
+          "passed": true,
+          "errors": []
+        }
+      }
+    },
+    "pe_codeview_pdb_pair": {
+      "base_call": {
+        "status": "ok",
+        "rc": 0,
+        "elapsed_ms": 9.079,
+        "peak_rss_kb": 4640.0,
+        "stderr": ""
+      },
+      "base_identity": {
+        "passed": true,
+        "got": {
+          "elf_build_id": null,
+          "elf_debuglink": null,
+          "elf_debuglink_crc32": null,
+          "pe_pdb_guid": "01020304-0506-0708-090a-0b0c0d0e0f10",
+          "pe_pdb_age": 2,
+          "pe_pdb_path": "C:\\never_auto_open\\secret.pdb"
+        },
+        "debug_status": "none"
+      },
+      "match": {
+        "passed": true,
+        "errors": []
+      },
+      "wrong_guid": {
+        "passed": true,
+        "errors": []
+      },
+      "wrong_age": {
+        "passed": true,
+        "errors": []
+      },
+      "bidirectional": {
+        "0x140001010": {
+          "passed": true,
+          "errors": []
+        }
+      }
+    },
+    "pe_corrupt_imports": {
+      "call": {
+        "status": "ok",
+        "rc": 0,
+        "elapsed_ms": 8.426,
+        "peak_rss_kb": 4624.0,
+        "stderr": ""
+      },
+      "main": {
+        "passed": true,
+        "errors": []
+      }
+    }
+  },
+  "real_world": {
+    "lua": {
+      "status": "ok",
+      "elapsed_ms": 10.669,
+      "peak_rss_kb": 5216.0,
+      "stripped": {
+        "passed": true,
+        "errors": [],
+        "needed_libraries": [
+          "libm.so.6",
+          "libc.so.6"
+        ],
+        "plt_relocs": 76,
+        "dyn_relocs": 5,
+        "total_relocs": 81,
+        "imports_count": 78,
+        "has_libc_start_main_call": true,
+        "resolved_imports": 1,
+        "resolved_relocs": 0,
+        "unresolved_count": 0
+      },
+      "debug_match": {
+        "passed": true,
+        "errors": [],
+        "debug_status": "matched_build_id",
+        "elf_debug_symtab": 765,
+        "elf_dwarf_subprogram": 577,
+        "conflicts": 3,
+        "elapsed_ms": 14.809,
+        "peak_rss_kb": 8000.0
+      },
+      "cross_mismatch": {
+        "passed": true,
+        "errors": []
+      }
+    },
+    "minigzip": {
+      "status": "ok",
+      "elapsed_ms": 10.707,
+      "peak_rss_kb": 4928.0,
+      "stripped": {
+        "passed": true,
+        "errors": [],
+        "needed_libraries": [
+          "libc.so.6"
+        ],
+        "plt_relocs": 30,
+        "dyn_relocs": 5,
+        "total_relocs": 35,
+        "imports_count": 32,
+        "has_libc_start_main_call": true,
+        "resolved_imports": 1,
+        "resolved_relocs": 0,
+        "unresolved_count": 0
+      },
+      "debug_match": {
+        "passed": true,
+        "errors": [],
+        "debug_status": "matched_build_id",
+        "elf_debug_symtab": 192,
+        "elf_dwarf_subprogram": 116,
+        "conflicts": 3,
+        "elapsed_ms": 9.153,
+        "peak_rss_kb": 5840.0
+      },
+      "cross_mismatch": {
+        "passed": true,
+        "errors": []
+      }
+    }
+  },
+  "summary": {
+    "synthetic_groups_passed": "7/7",
+    "unsupported_subcommand_groups": 0,
+    "real_world": {
+      "lua": {
+        "stripped_passed": true,
+        "debug_match_passed": true,
+        "cross_mismatch_passed": true,
+        "elapsed_ms": 10.669,
+        "peak_rss_kb": 5216.0
+      },
+      "minigzip": {
+        "stripped_passed": true,
+        "debug_match_passed": true,
+        "cross_mismatch_passed": true,
+        "elapsed_ms": 10.707,
+        "peak_rss_kb": 4928.0
+      }
+    }
+  }
+}

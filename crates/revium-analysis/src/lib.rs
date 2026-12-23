@@ -3,6 +3,7 @@ pub mod functions;
 mod pe;
 pub mod semantics;
 pub mod structure;
+pub mod symbols;
 use anyhow::{Context, Result, bail, ensure};
 use iced_x86::{Decoder, DecoderOptions, Formatter, IntelFormatter};
 use object::read::elf::{Dyn, FileHeader, ProgramHeader, SectionHeader, Sym};

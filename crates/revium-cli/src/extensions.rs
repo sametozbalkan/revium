@@ -28,11 +28,17 @@ pub enum Command {
         #[arg(long, conflicts_with = "c_like")]
         types: bool,
         /// Include interprocedural call summaries, caller↔callee provenance and LLIL opaque barriers
-        #[arg(long, conflicts_with_all = ["c_like", "types", "functions"])]
+        #[arg(long, conflicts_with_all = ["c_like", "types", "functions", "symbols"])]
         calls: bool,
         /// Project a bounded page of the discovered function catalog instead of a single root region
-        #[arg(long, conflicts_with_all = ["c_like", "types", "calls"])]
+        #[arg(long, conflicts_with_all = ["c_like", "types", "calls", "symbols"])]
         functions: bool,
+        /// Project symbols, imports, relocations, conflicts, debug identity and bidirectional xrefs
+        #[arg(long, conflicts_with_all = ["c_like", "types", "calls", "functions"])]
+        symbols: bool,
+        /// Optional external debug file verified by Build-ID/CRC32 or PDB GUID+Age (with `--symbols`)
+        #[arg(long, requires = "symbols")]
+        debug: Option<PathBuf>,
         /// Page size when preparing a `--functions` catalog projection (1..=2048)
         #[arg(long, requires = "functions", value_parser = clap::value_parser!(usize))]
         limit: Option<usize>,
@@ -78,6 +84,8 @@ pub fn run(path: &Path, command: Command, stats: bool, out: &mut impl Write) -> 
             types,
             calls,
             functions,
+            symbols,
+            debug,
             limit,
             after,
             start,
@@ -88,7 +96,30 @@ pub fn run(path: &Path, command: Command, stats: bool, out: &mut impl Write) -> 
             let snapshot = db.load(None)?;
             let journal = db.journal(&snapshot)?;
             let revision = journal.revision;
-            let mut view = if functions {
+            let mut view = if symbols {
+                let debug_bytes = match &debug {
+                    Some(dbg_path) => {
+                        Some(input::read_bounded(dbg_path, revium_analysis::MAX_BYTES)?)
+                    }
+                    None => None,
+                };
+                let raw = worker::run_with_debug(
+                    &snapshot.bytes,
+                    debug_bytes.as_deref(),
+                    Some(Query::Xrefs {
+                        start,
+                        local: false,
+                        va: None,
+                        debug: None,
+                        json: true,
+                    }),
+                    stats,
+                )?;
+                let mut bundle: revium_analysis::symbols::ReferencesBundle =
+                    serde_json::from_slice(&raw)?;
+                bundle.apply_analyst_labels(&journal.labels);
+                View::project_symbols(&bundle, snapshot.id, revision)
+            } else if functions {
                 let cap = limit.unwrap_or(revium_view::MAX_CATALOG_VIEW_RECORDS);
                 ensure!(
                     (1..=revium_view::MAX_CATALOG_VIEW_RECORDS).contains(&cap),

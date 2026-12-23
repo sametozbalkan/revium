@@ -361,6 +361,7 @@ impl Workbench {
         }
         self.call_rows.take();
         self.interprocedural_report.take();
+        self.symbols.clear();
         self.graph = report.graph;
         self.traces = report.traces;
         self.flow = report.flow;

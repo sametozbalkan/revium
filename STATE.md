@@ -2,7 +2,30 @@
 
 **Last updated — 23 December 2026, Europe/Istanbul.**
 **Implementation authorized on 13 December 2026 following R0.**
-**Phase — R1 complete on Windows and Ubuntu/WSL2. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.18.1 published (`r4.18.1` and `prod`; R4.17–R4.18.1 verified on macOS arm64, cross-host Windows/WSL2 rerun remains open). The external SDK author trial is pending. R5 has not started.**
+**Phase — R1 complete on Windows and Ubuntu/WSL2. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.18.1 published (`r4.18.1` and `prod`). R4.18.2 is locally verified on branch `r4.18.2` (macOS arm64; awaiting merge/publication authorization; cross-host Windows/WSL2 rerun remains open). The external SDK author trial is pending. R5 has not started.**
+
+## R4.18.2 local verification
+
+On 23 December 2026 the user authorized merging/publishing R4.18.1 (`8823a63`) to `prod` and implementing [R4.18.2 — Symbols and references](ROADMAP.md#foundation-work) on branch `r4.18.2` with four independent **Gemini Helium (High)** agents on macOS arm64 (`rustc 1.100.1`), adding zero new Cargo dependencies (`unsafe_code = "forbid"`).
+
+The [6-question reuse review, 7 synthetic ELF64/PE32+/DWARF v5/MSF v7 PDB control groups (14 files), withheld reference, blind scorer, and pre-R4.18.2 baseline](evaluation/r4182/README.md) were frozen in `16331d3` before editing any Rust code. Four independent **Gemini Helium (High)** agents contributed:
+1. **Helium #1:** R4.18.2 OSS reuse review (`object 0.41.0` + `iced-x86 1.22.0`, zero new deps) and real-binary byte audit confirming GCC 13 `.plt.sec` thunks emit `endbr64; jmp [rip+disp32]` (without `bnd`) and `lua.debug`/`minigzip.debug` use DWARF v5 + 20-byte GNU Build-IDs.
+2. **Helium #2:** Deterministic 7-group fixture generator (`evaluation/r4182/fixtures.py`), withheld `reference.json`, 6-detector blind `score.py`, and baseline (`baseline_results.json`).
+3. **Helium #3:** Desktop **Symbols & Xrefs** panel (`desktop/symbols.rs`, **S** hotkey, Evidence provenance lines, 3 GUI tests) and end-to-end CLI/project/MCP tests (`tests/symbols_r4182.rs`, 4 integration tests).
+4. **Helium #4:** Skeptical adversarial review uncovering 5 must-fix issues (DWARF abbrev attribute budget + CU cache, LEB128 10th-byte overflow rejection, updating `bundle.xrefs` on analyst labels in CLI/MCP, preventing double edge / double `unresolved_count` on unrelocated indirect slots, and cumulative byte budget in `View::project_symbols`) plus should-fix hardenings — all resolved and covered by regression unit tests.
+
+**Verification on macOS arm64 (`rustc 1.100.1`):**
+- `cargo fmt --all -- --check` and strict Clippy (default and `--all-features`) passed with zero warnings.
+- **355** all-feature debug tests passed (0 failed, 1 ignored) and **261** default release tests passed (0 failed), including live stdio MCP `prepare --symbols` pagination and analyst-label conflict preservation in `tests/symbols_r4182.rs`.
+- **R4.18.2 blind scorer** ([results.json](evaluation/r4182/results.json), [record](docs/41-r4182.md)): `6/6` `--self-test` detectors passed, **7/7** synthetic groups passed (ELF PLT/GOT, Build-ID + DWARF v5 conflict + mismatch rejection, debuglink CRC32, corrupt reloc isolation, PE IAT + basereloc + export, PE CodeView RSDS + MSF v7 PDB GUID/Age match/mismatch + conflict, corrupt import isolation).
+- **Real-world stripped + debug binaries (`target/r410`):**
+  - **Lua 5.4.7:** `81` relocations (`76` `.rela.plt`/`.plt.sec` thunks + `5` `.rela.dyn`), `78` imports, `libm.so.6` + `libc.so.6`, `_start` → `__libc_start_main` import xref (`10.67 ms`, `5.09 MiB` RSS); `--debug lua.debug` `matched_build_id` (`765` symtab + `577` DWARF v5 subprograms, `3` conflicts, `14.81 ms`, `7.81 MiB` RSS); `--debug minigzip.debug` `rejected_mismatch` (0 debug symbols).
+  - **minigzip:** `35` relocations (`30` `.rela.plt`/`.plt.sec` thunks + `5` `.rela.dyn`), `32` imports, `libc.so.6`, `_start` → `__libc_start_main` import xref (`10.71 ms`, `4.81 MiB` RSS); `--debug minigzip.debug` `matched_build_id` (`192` symtab + `116` DWARF v5 subprograms, `3` conflicts, `9.15 ms`, `5.70 MiB` RSS); `--debug lua.debug` `rejected_mismatch` (0 debug symbols).
+- **Regressions:** R4.18.1 (**10/10**, Lua `698/698`, minigzip `142/142`) and R4.18 (**24/24** Ready, `148/148` semantic equivalence) passed with zero regressions.
+
+**Open / unverified for R4.18.2:** Cross-host re-verification on Windows x86-64 and Ubuntu/WSL2 x86-64, Node MCP client check, and unseen R4.19 binaries.
+
+**Next task when authorized.** Merge and publish `r4.18.2` to `prod`, then decide between (a) continuing the foundation block with [R4.18.3 — Large files and projects](ROADMAP.md#foundation-work) (through R4.18.6) or (b) bridging R4.18.2's resolved PLT/IAT imports + broader memory/stack modeling into the decompiler to push Lua/minigzip linked output from `12/64` toward `≥39/64`.
 
 ## R4.18.1 publication
 

@@ -12,6 +12,7 @@ mod memory;
 mod program;
 #[cfg(feature = "extensions")]
 mod review;
+mod symbols;
 mod types;
 #[cfg(feature = "extensions")]
 pub use review::review;
@@ -201,6 +202,7 @@ enum Mode {
     Memory,
     Types,
     Functions,
+    Symbols,
     Listing,
     Graph,
     Behavior,
@@ -218,6 +220,7 @@ struct Workbench {
     call_rows: std::sync::OnceLock<Vec<revium_analysis::semantics::CallSite>>,
     interprocedural_report:
         std::sync::OnceLock<Option<revium_analysis::semantics::InterproceduralReport>>,
+    symbols: symbols::Panel,
     decompiler: decompiler::Panel,
     traces: BTreeMap<u64, Trace>,
     covered: usize,
@@ -270,6 +273,7 @@ impl Workbench {
             type_spec: String::new(),
             call_rows: Default::default(),
             interprocedural_report: Default::default(),
+            symbols: Default::default(),
             decompiler: Default::default(),
             routes: routes(&graph),
             unresolved: graph.edges.iter().filter(|e| graph.unresolved(e)).count(),
@@ -431,6 +435,14 @@ impl Workbench {
             } else {
                 Mode::Functions
             };
+        }
+        if hit(Key::S) && !ctx.input(|i| i.modifiers.any()) {
+            self.mode = if self.mode == Mode::Symbols {
+                Mode::Listing
+            } else {
+                Mode::Symbols
+            };
+            return;
         }
         if self.mode == Mode::Functions
             && (hit(Key::ArrowDown) || hit(Key::ArrowUp) || hit(Key::Enter))
@@ -601,6 +613,9 @@ impl Workbench {
                 for s in labels {
                     ui.label(format!("Symbol   {s}"));
                 }
+            }
+            for (text, color) in self.symbol_provenance_lines(va) {
+                ui.label(mono(text, color));
             }
             let mut jump = None;
             if !line.owners.is_empty() {
@@ -934,10 +949,10 @@ impl Workbench {
             ui.horizontal(|ui|{
                 ui.label(mono(format!("{}   rev {}",&self.view.id[..12],self.log.revision),TEAL));
                 if self.error.is_empty(){
-                    ui.label(if self.mode==Mode::Types { "T  Listing     M  Memory     F  Functions     P  Pseudocode     Ctrl+Z  Undo" } else if self.mode==Mode::Memory { "M  Listing     T  Types     F  Functions     K  Calls     P  Pseudocode     Left / Right  History" } else if self.mode==Mode::Calls { "K  Listing     F  Functions     P  Pseudocode     Left / Right  History" } else if self.mode == Mode::Functions {
+                    ui.label(if self.mode==Mode::Symbols { "S  Listing     F  Functions     K  Calls     P  Pseudocode     Ctrl+Z  Undo" } else if self.mode==Mode::Types { "T  Listing     M  Memory     F  Functions     P  Pseudocode     Ctrl+Z  Undo" } else if self.mode==Mode::Memory { "M  Listing     T  Types     F  Functions     K  Calls     P  Pseudocode     Left / Right  History" } else if self.mode==Mode::Calls { "K  Listing     F  Functions     P  Pseudocode     Left / Right  History" } else if self.mode == Mode::Functions {
                         "Up / Down  Select candidate      Enter  Analyze      F  Listing      P  Pseudocode"
                     } else {
-                        "Up / Down  Move    Left / Right  History    Enter  Follow    X  Incoming    F  Functions    K  Calls    M  Memory    T  Types    G  Graph    B  Behavior    P  Pseudocode    C  C-like    D  Data flow"
+                        "Up / Down  Move    Left / Right  History    Enter  Follow    X  Incoming    F  Functions    S  Symbols    K  Calls    M  Memory    T  Types    G  Graph    B  Behavior    P  Pseudocode    C  C-like    D  Data flow"
                     });
                 }else{ui.colored_label(GOLD,&self.error);}
             });
@@ -961,6 +976,7 @@ impl Workbench {
                     (Mode::Behavior, "Behavior"),
                     (Mode::Program, "Pseudocode"),
                     (Mode::Functions, "Functions"),
+                    (Mode::Symbols, "Symbols"),
                     (Mode::Calls, "Calls"),
                     (Mode::Memory, "Memory"),
                     (Mode::Types, "Types"),
@@ -1001,6 +1017,7 @@ impl Workbench {
                     Mode::Behavior => self.behavior(ui),
                     Mode::Program => self.program(ui),
                     Mode::Functions => self.functions(ui),
+                    Mode::Symbols => self.symbols_panel(ui),
                     Mode::Calls => self.calls_panel(ui),
                     Mode::Memory => self.memory_panel(ui),
                     Mode::Types => self.types_panel(ui),

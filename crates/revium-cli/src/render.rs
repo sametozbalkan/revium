@@ -4,7 +4,7 @@ use clap::Subcommand;
 use revium_analysis::Image;
 use revium_core::{Backing, FileOffset, Resolution, Va};
 use revium_project::{Load, Manifest};
-use std::io::Write;
+use std::{io::Write, path::PathBuf};
 
 #[derive(Subcommand, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Query {
@@ -20,6 +20,25 @@ pub(crate) enum Query {
     },
     /// Find named object and function definitions by raw or leaf name
     Symbols { name: String },
+    /// Inspect imports, relocations, symbol provenance, debug identity, and bidirectional cross-references
+    Xrefs {
+        #[arg(long, value_parser = parse_number)]
+        start: Option<u64>,
+        /// Restrict traversal to the selected function and its call continuations
+        #[arg(long)]
+        #[serde(default)]
+        local: bool,
+        /// Show incoming and outgoing cross-references for a specific VA
+        #[arg(long, value_parser = parse_number)]
+        #[serde(default)]
+        va: Option<u64>,
+        /// Explicit external debug twin (ELF .debug or PE .pdb); verified by Build-ID/CRC32 or GUID+Age
+        #[arg(long)]
+        #[serde(skip)]
+        debug: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
     /// Discover function candidates from entry, calls, ELF definitions and PE runtime ranges
     Functions {
         #[arg(long,value_parser=parse_number)]
@@ -136,7 +155,16 @@ pub(crate) enum Query {
     },
 }
 
-pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<()> {
+pub fn render(query: Option<Query>, data: &[u8], out: impl Write) -> Result<()> {
+    render_with_debug(query, data, None, out)
+}
+
+pub fn render_with_debug(
+    query: Option<Query>,
+    data: &[u8],
+    debug_bytes: Option<&[u8]>,
+    mut out: impl Write,
+) -> Result<()> {
     let Some(query) = query else {
         let image = Image::parse(data)?;
         let loads = image
@@ -223,6 +251,21 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
                     symbol.va.0,
                     symbol.name.escape_ascii()
                 )?;
+            }
+        }
+        Query::Xrefs {
+            start,
+            local,
+            va,
+            debug: _,
+            json,
+        } => {
+            let bundle = image.references_report(start.map(Va), local, va, debug_bytes)?;
+            if json {
+                serde_json::to_writer(&mut out, &bundle)?;
+                writeln!(out)?;
+            } else {
+                write_xrefs_bundle(&bundle, &mut out)?;
             }
         }
         Query::Strings { limit } => {
@@ -971,6 +1014,111 @@ pub fn write_pseudocode_with_overlay(
                 report.graph.lines.len()
             )?;
         }
+    }
+    Ok(())
+}
+
+pub(crate) fn write_xrefs_bundle(
+    bundle: &revium_analysis::symbols::ReferencesBundle,
+    mut out: impl Write,
+) -> Result<()> {
+    let syms = &bundle.symbols;
+    let xrefs = &bundle.xrefs;
+    writeln!(
+        out,
+        "References at {:#x}  format {}  scope {}  debug {}",
+        bundle.root,
+        syms.format,
+        if bundle.local { "local" } else { "expanded" },
+        syms.debug_status
+    )?;
+    if let Some(bid) = &syms.debug_identity.elf_build_id {
+        writeln!(out, "Build-ID          {bid}")?;
+    }
+    if let Some(link) = &syms.debug_identity.elf_debuglink {
+        let crc = syms
+            .debug_identity
+            .elf_debuglink_crc32
+            .map_or_else(|| "none".into(), |c| format!("{c:#010x}"));
+        writeln!(out, "Debuglink         {link}  crc32 {crc}")?;
+    }
+    if let Some(guid) = &syms.debug_identity.pe_pdb_guid {
+        writeln!(
+            out,
+            "CodeView PDB      {guid}  age {}  path {}",
+            syms.debug_identity.pe_pdb_age.unwrap_or(0),
+            syms.debug_identity.pe_pdb_path.as_deref().unwrap_or("-")
+        )?;
+    }
+    writeln!(
+        out,
+        "Summary           symbols {}  conflicts {}  imports {}  relocations {}  xrefs {} (imports {}  relocs {}  unresolved {})",
+        syms.symbols.len(),
+        syms.conflicts.len(),
+        syms.imports.len(),
+        syms.relocations.len(),
+        xrefs.edges.len(),
+        xrefs.resolved_imports,
+        xrefs.resolved_relocs,
+        xrefs.unresolved_count
+    )?;
+    for lib in &syms.needed_libraries {
+        writeln!(out, "Library           {lib}")?;
+    }
+    for imp in &syms.imports {
+        let lib = imp.library.as_deref().unwrap_or("-");
+        let thunk = imp
+            .thunk_va
+            .map_or_else(|| "-".into(), |v| format!("{v:#x}"));
+        writeln!(
+            out,
+            "Import            slot {:#x}  thunk {thunk}  {}  lib {lib}  {}",
+            imp.slot_va,
+            imp.display_name(),
+            imp.reloc_kind
+        )?;
+    }
+    for conflict in &syms.conflicts {
+        let names = conflict
+            .names
+            .iter()
+            .map(|n| format!("{} [{}]", n.name, n.source))
+            .collect::<Vec<_>>()
+            .join("  |  ");
+        writeln!(out, "Conflict          {:#x}  {names}", conflict.va)?;
+    }
+    if let Some(va) = xrefs.filter_va {
+        writeln!(
+            out,
+            "Filter VA         {va:#x}  incoming {}  outgoing {}",
+            xrefs.incoming.len(),
+            xrefs.outgoing.len()
+        )?;
+        for e in &xrefs.incoming {
+            writeln!(
+                out,
+                "  IN   {:#x} -> {}  {}  {}  [{}]",
+                e.from,
+                e.to.map_or_else(|| "?".into(), |v| format!("{v:#x}")),
+                e.kind,
+                e.target_name.as_deref().unwrap_or("-"),
+                e.provenance
+            )?;
+        }
+        for e in &xrefs.outgoing {
+            writeln!(
+                out,
+                "  OUT  {:#x} -> {}  {}  {}  [{}]",
+                e.from,
+                e.to.map_or_else(|| "?".into(), |v| format!("{v:#x}")),
+                e.kind,
+                e.target_name.as_deref().unwrap_or("-"),
+                e.provenance
+            )?;
+        }
+    }
+    for diag in &syms.diagnostics {
+        writeln!(out, "Diagnostic        {diag}")?;
     }
     Ok(())
 }

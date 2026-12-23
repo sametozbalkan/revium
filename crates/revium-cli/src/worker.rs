@@ -12,6 +12,7 @@ use std::{
 };
 
 const CHILD: &str = "--revium-reader-v1";
+const CHILD_DEBUG: &str = "--revium-reader-debug-v1";
 const MAX_QUERY: usize = 32 * 1024;
 const MAX_REPLY: usize = 12 * 1024 * 1024;
 const DEADLINE: Duration = Duration::from_secs(30);
@@ -24,7 +25,10 @@ fn read_capped(input: impl Read, limit: usize) -> Result<Vec<u8>> {
 }
 
 pub fn child() -> Result<bool> {
-    if std::env::args_os().nth(1).as_deref() != Some(std::ffi::OsStr::new(CHILD)) {
+    let arg1 = std::env::args_os().nth(1);
+    let is_plain = arg1.as_deref() == Some(std::ffi::OsStr::new(CHILD));
+    let is_debug = arg1.as_deref() == Some(std::ffi::OsStr::new(CHILD_DEBUG));
+    if !is_plain && !is_debug {
         return Ok(false);
     }
     let mut input = io::stdin().lock();
@@ -35,8 +39,19 @@ pub fn child() -> Result<bool> {
     let mut body = vec![0; size];
     input.read_exact(&mut body)?;
     let query = serde_json::from_slice(&body)?;
-    let bytes = read_capped(input, MAX_BYTES)?;
-    render::render(query, &bytes, io::stdout().lock())?;
+    if is_debug {
+        let mut main_hdr = [0; 4];
+        input.read_exact(&mut main_hdr)?;
+        let main_len = u32::from_le_bytes(main_hdr) as usize;
+        ensure!(main_len <= MAX_BYTES, "main input budget exceeded");
+        let mut main_bytes = vec![0; main_len];
+        input.read_exact(&mut main_bytes)?;
+        let debug_bytes = read_capped(input, MAX_BYTES)?;
+        render::render_with_debug(query, &main_bytes, Some(&debug_bytes), io::stdout().lock())?;
+    } else {
+        let bytes = read_capped(input, MAX_BYTES)?;
+        render::render(query, &bytes, io::stdout().lock())?;
+    }
     Ok(true)
 }
 
@@ -77,6 +92,34 @@ pub fn run_cancellable(
 
 pub fn run(bytes: &[u8], query: Option<Query>, stats: bool) -> Result<Vec<u8>> {
     run_inner(bytes, query, stats, None)
+}
+
+pub fn run_with_debug(
+    bytes: &[u8],
+    debug_bytes: Option<&[u8]>,
+    query: Option<Query>,
+    stats: bool,
+) -> Result<Vec<u8>> {
+    let Some(dbg) = debug_bytes else {
+        return run(bytes, query, stats);
+    };
+    ensure!(bytes.len() <= MAX_BYTES, "input budget exceeded");
+    ensure!(dbg.len() <= MAX_BYTES, "debug input budget exceeded");
+    let args = serde_json::to_vec(&query)?;
+    ensure!(args.len() <= MAX_QUERY, "query too large");
+    let mut payload = Vec::with_capacity(4 + bytes.len() + dbg.len());
+    payload.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
+    payload.extend_from_slice(bytes);
+    payload.extend_from_slice(dbg);
+    invoke_cancellable(
+        CHILD_DEBUG,
+        &args,
+        &payload,
+        stats,
+        DEADLINE,
+        MAX_REPLY,
+        None,
+    )
 }
 
 fn run_inner(

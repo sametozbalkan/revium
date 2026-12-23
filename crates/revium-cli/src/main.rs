@@ -181,7 +181,19 @@ fn run(cli: Cli, mut out: impl Write) -> Result<()> {
         }
         Action::Raw(query) => {
             let data = input::read_bounded(path, MAX_BYTES)?;
-            out.write_all(&worker::run(&data, Some(query), stats)?)?;
+            let debug_bytes = match &query {
+                Query::Xrefs {
+                    debug: Some(dbg_path),
+                    ..
+                } => Some(input::read_bounded(dbg_path, MAX_BYTES)?),
+                _ => None,
+            };
+            out.write_all(&worker::run_with_debug(
+                &data,
+                debug_bytes.as_deref(),
+                Some(query),
+                stats,
+            )?)?;
         }
         Action::Inspect { snapshot, query } => {
             let db = Project::open(path)?;
@@ -228,6 +240,40 @@ fn run(cli: Cli, mut out: impl Write) -> Result<()> {
                     &overlay,
                     &mut out,
                 )?;
+            } else if let Query::Xrefs {
+                start,
+                local,
+                va,
+                debug,
+                json,
+            } = query
+            {
+                let debug_bytes = match &debug {
+                    Some(dbg_path) => Some(input::read_bounded(dbg_path, MAX_BYTES)?),
+                    None => None,
+                };
+                let raw = worker::run_with_debug(
+                    &view.bytes,
+                    debug_bytes.as_deref(),
+                    Some(Query::Xrefs {
+                        start,
+                        local,
+                        va,
+                        debug: None,
+                        json: true,
+                    }),
+                    stats,
+                )?;
+                let mut bundle: revium_analysis::symbols::ReferencesBundle =
+                    serde_json::from_slice(&raw)?;
+                let journal = db.journal(&view)?;
+                bundle.apply_analyst_labels(&journal.labels);
+                if json {
+                    serde_json::to_writer(&mut out, &bundle)?;
+                    writeln!(out)?;
+                } else {
+                    render::write_xrefs_bundle(&bundle, &mut out)?;
+                }
             } else if let Query::Types { start, local, json } = query {
                 let raw = worker::run(
                     &view.bytes,

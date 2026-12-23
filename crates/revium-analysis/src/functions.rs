@@ -267,7 +267,7 @@ impl Image<'_> {
     }
 
     // Require a single unambiguous contiguous file interval, including its interior.
-    fn region(&self, va: u64, len: usize) -> Result<&[u8]> {
+    pub(crate) fn region(&self, va: u64, len: usize) -> Result<&[u8]> {
         Ok(self.region_with_owner(va, len)?.1)
     }
     fn region_with_owner(&self, va: u64, len: usize) -> Result<(&Segment, &[u8])> {

@@ -1,6 +1,7 @@
 //! Read-only projection. No project handles, paths, raw bytes, edits or plugin execution.
 mod catalog;
 mod query;
+mod symbols;
 use anyhow::{Result, ensure};
 pub use catalog::MAX_CATALOG_VIEW_RECORDS;
 pub use query::{Session, TOOLS, input_schema};
@@ -8,6 +9,7 @@ use revium_analysis::semantics::{Flow, InterproceduralReport, Op, Report, Stop};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
+pub use symbols::MAX_SYMBOL_VIEW_RECORDS;
 
 pub const MAX_VIEW: usize = 8 * 1024 * 1024;
 pub fn digest(data: &[u8]) -> String {
