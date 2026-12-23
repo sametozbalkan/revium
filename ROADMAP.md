@@ -4,7 +4,7 @@
 
 ## Where we are
 
-**Published through [R4.18](docs/39-r418.md); [R4.18.1](docs/40-r4181.md) locally verified on macOS arm64. [R4.18.2 · Symbols and references](#foundation-work) comes next.** The workbench opens one file offline, traces instructions to bytes, saves projects and exposes reviewed data through MCP. On the [development inputs](evaluation/r415/results.json), 48/48 controlled compiler cases passed SSA checks and 12/64 program selections produced complete source-linked output (with R4.18 raising modeled instructions +17.1% to 2,484/6,305 in Linux x86-64 Docker replay, and R4.18.1 raising stripped Lua discovery recall to 698/698). Those measures answer different questions.
+**Published through [R4.18.1](docs/40-r4181.md). [R4.18.2 · Symbols and references](#foundation-work) comes next.** The workbench opens one file offline, traces instructions to bytes, saves projects and exposes reviewed data through MCP. On the [development inputs](evaluation/r415/results.json), 48/48 controlled compiler cases passed SSA checks and 12/64 program selections produced complete source-linked output (with R4.18 raising modeled instructions +17.1% to 2,484/6,305 in Linux x86-64 Docker replay, and R4.18.1 raising stripped Lua discovery recall to 698/698). Those measures answer different questions.
 
 | Order | Work | Decision at the end |
 |---|---|---|

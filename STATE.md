@@ -2,11 +2,11 @@
 
 **Last updated — 23 December 2026, Europe/Istanbul.**
 **Implementation authorized on 13 December 2026 following R0.**
-**Phase — R1 complete on Windows and Ubuntu/WSL2. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.18 published (`r4.18` and `prod`). R4.18.1 is locally verified on branch `r4.18.1` (macOS arm64; awaiting merge/publication authorization; cross-host Windows/WSL2 rerun remains open). The external SDK author trial is pending. R5 has not started.**
+**Phase — R1 complete on Windows and Ubuntu/WSL2. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.18.1 published (`r4.18.1` and `prod`; R4.17–R4.18.1 verified on macOS arm64, cross-host Windows/WSL2 rerun remains open). The external SDK author trial is pending. R5 has not started.**
 
-## R4.18.1 local verification
+## R4.18.1 publication
 
-On 23 December 2026 the user authorized Option A — starting [R4.18.1 — Function discovery](ROADMAP.md#foundation-work) on branch `r4.18.1` off `prod` (`ec86c99`) with four independent **Gemini Helium (High)** agents on macOS arm64 (`rustc 1.100.1`), keeping all new modules small and single-responsibility (46–529 lines per file) and adding zero new Cargo dependencies (`unsafe_code = "forbid"`).
+On 23 December 2026 the user authorized Option A — implementing [R4.18.1 — Function discovery](ROADMAP.md#foundation-work) on branch `r4.18.1` off `prod` (`ec86c99`) with four independent **Gemini Helium (High)** agents on macOS arm64 (`rustc 1.100.1`), keeping all new modules small and single-responsibility (46–529 lines per file) and adding zero new Cargo dependencies (`unsafe_code = "forbid"`), and subsequently authorized merging and publishing `r4.18.1` to `prod` and proceeding to R4.18.2.
 
 The [6-question reuse review, 10 deterministic ELF64/PE32+ fixtures, withheld reference, blind scorer, and pre-R4.18.1 baseline](evaluation/r4181/README.md) were frozen in `5229dd0` before editing any Rust code. Four independent **Gemini Helium (High)** agents contributed:
 1. **Helium #1:** R4.18.1 OSS reuse refresh (`gimli 0.33.0` CFI, Rizin `block.c` LGPL-3.0-only design-only reference) and architecture audit (spotting the second 512 cap in `visit_symbols`, `MAX_EXPORTS = 512`, dropped FDE lengths, and `block.last` end-byte semantics).
@@ -25,7 +25,7 @@ The [6-question reuse review, 10 deterministic ELF64/PE32+ fixtures, withheld re
 
 **Open / unverified for R4.18.1:** Cross-host re-verification on Windows x86-64 and Ubuntu/WSL2 x86-64, Node MCP client check, and unseen R4.19 binaries.
 
-**Next task when authorized.** Merge and publish `r4.18.1` to `prod`, then proceed to [R4.18.2 — Symbols and references](ROADMAP.md#foundation-work) (Option A).
+**Next task (authorized).** Branch `r4.18.2` from `prod` and implement [R4.18.2 — Symbols and references](ROADMAP.md#foundation-work) (ELF PLT/GOT & PE IAT imports, relocations, bidirectional cross-references, symbol provenance with conflict preservation, and identity-checked ELF Build-ID / PE CodeView debug matching).
 
 ## R4.18 publication
 
