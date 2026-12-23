@@ -28,8 +28,17 @@ pub enum Command {
         #[arg(long, conflicts_with = "c_like")]
         types: bool,
         /// Include interprocedural call summaries, caller↔callee provenance and LLIL opaque barriers
-        #[arg(long, conflicts_with_all = ["c_like", "types"])]
+        #[arg(long, conflicts_with_all = ["c_like", "types", "functions"])]
         calls: bool,
+        /// Project a bounded page of the discovered function catalog instead of a single root region
+        #[arg(long, conflicts_with_all = ["c_like", "types", "calls"])]
+        functions: bool,
+        /// Page size when preparing a `--functions` catalog projection (1..=2048)
+        #[arg(long, requires = "functions", value_parser = clap::value_parser!(usize))]
+        limit: Option<usize>,
+        /// Exclusive VA cursor when preparing a `--functions` catalog projection
+        #[arg(long, requires = "functions", value_parser = super::parse_number)]
+        after: Option<u64>,
         /// Reviewed manifest. Repeat to enable more providers for this projection only.
         #[arg(long)]
         provider: Vec<PathBuf>,
@@ -68,6 +77,9 @@ pub fn run(path: &Path, command: Command, stats: bool, out: &mut impl Write) -> 
             c_like,
             types,
             calls,
+            functions,
+            limit,
+            after,
             start,
             provider,
         } => {
@@ -76,45 +88,67 @@ pub fn run(path: &Path, command: Command, stats: bool, out: &mut impl Write) -> 
             let snapshot = db.load(None)?;
             let journal = db.journal(&snapshot)?;
             let revision = journal.revision;
-            let raw = worker::run(
-                &snapshot.bytes,
-                Some(Query::Explain {
-                    local: false,
-                    start,
-                    json: true,
-                    effects: false,
-                }),
-                stats,
-            )?;
-            let report: Report = serde_json::from_slice(&raw)?;
-            report.verify_sources(&snapshot.bytes)?;
-            let pe = snapshot.bytes.starts_with(b"MZ");
-            let mut view = if types {
-                let decisions = journal.decisions_for_root(report.graph.root);
-                View::project_types(&report, snapshot.id, revision, pe, &decisions)
-            } else if calls {
-                let ip = revium_analysis::Image::parse(&snapshot.bytes)?.analyze_interprocedural(
-                    Some(revium_core::Va(report.graph.root)),
-                    revium_analysis::semantics::SummaryBudget::default(),
+            let mut view = if functions {
+                let cap = limit.unwrap_or(revium_view::MAX_CATALOG_VIEW_RECORDS);
+                ensure!(
+                    (1..=revium_view::MAX_CATALOG_VIEW_RECORDS).contains(&cap),
+                    "catalog projection limit must be between 1 and {}",
+                    revium_view::MAX_CATALOG_VIEW_RECORDS
+                );
+                let raw = worker::run(
+                    &snapshot.bytes,
+                    Some(Query::Functions {
+                        start,
+                        limit: Some(cap),
+                        after,
+                        evidence: None,
+                        no_calls: false,
+                        json: true,
+                    }),
+                    stats,
                 )?;
-                View::project_calls(&report, &ip, snapshot.id, revision)
-            } else if c_like {
-                let overlay = revium_analysis::semantics::AnalystOverlay {
-                    labels: journal.labels.clone(),
-                    type_decisions: journal
-                        .decisions_for_root(report.graph.root)
-                        .into_iter()
-                        .map(
-                            |(target, spec)| revium_analysis::semantics::AnalystTypeDecision {
-                                target,
-                                spec,
-                            },
-                        )
-                        .collect(),
-                };
-                View::project_c_like_with_overlay(&report, snapshot.id, revision, pe, &overlay)?
+                let catalog: revium_analysis::functions::Catalog = serde_json::from_slice(&raw)?;
+                View::project_catalog(&catalog, snapshot.id, revision)
             } else {
-                View::project(&report, snapshot.id, revision)
+                let raw = worker::run(
+                    &snapshot.bytes,
+                    Some(Query::Explain {
+                        local: false,
+                        start,
+                        json: true,
+                        effects: false,
+                    }),
+                    stats,
+                )?;
+                let report: Report = serde_json::from_slice(&raw)?;
+                report.verify_sources(&snapshot.bytes)?;
+                let pe = snapshot.bytes.starts_with(b"MZ");
+                if types {
+                    let decisions = journal.decisions_for_root(report.graph.root);
+                    View::project_types(&report, snapshot.id, revision, pe, &decisions)
+                } else if calls {
+                    let ip = revium_analysis::Image::parse(&snapshot.bytes)?
+                        .analyze_interprocedural(
+                            Some(revium_core::Va(report.graph.root)),
+                            revium_analysis::semantics::SummaryBudget::default(),
+                        )?;
+                    View::project_calls(&report, &ip, snapshot.id, revision)
+                } else if c_like {
+                    let overlay =
+                        revium_analysis::semantics::AnalystOverlay {
+                            labels: journal.labels.clone(),
+                            type_decisions: journal
+                                .decisions_for_root(report.graph.root)
+                                .into_iter()
+                                .map(|(target, spec)| {
+                                    revium_analysis::semantics::AnalystTypeDecision { target, spec }
+                                })
+                                .collect(),
+                        };
+                    View::project_c_like_with_overlay(&report, snapshot.id, revision, pe, &overlay)?
+                } else {
+                    View::project(&report, snapshot.id, revision)
+                }
             };
             for manifest in provider {
                 plugin::Provider::load(&manifest)?.apply(&mut view)?;

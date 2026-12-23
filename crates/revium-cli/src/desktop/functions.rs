@@ -2,9 +2,17 @@
 use super::*;
 mod cache;
 mod navigation;
+mod paging;
 use cache::{Cache, Key as CacheKey};
 use revium_analysis::functions::Catalog;
-use std::{thread, time::Duration};
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread,
+    time::Duration,
+};
 
 #[derive(Default)]
 pub(super) struct Browser {
@@ -13,14 +21,24 @@ pub(super) struct Browser {
     pub(super) local: bool,
     filter: String,
     evidence_filter: Option<String>,
+    /// Evidence filter that produced the currently loaded `catalog` page.
+    catalog_evidence: Option<String>,
     pub cursor: Option<u64>,
-    pending: Option<thread::JoinHandle<Result<Reply>>>,
+    paging: paging::PageState,
+    cancel: Option<Arc<AtomicBool>>,
+    request_id: u64,
+    pending_id: u64,
+    pending: Option<thread::JoinHandle<Result<(u64, Reply)>>>,
     failed: bool,
     cache: Cache,
     initial_region: Option<CacheKey>,
 }
 enum Reply {
-    Index(Catalog),
+    Index {
+        snapshot: String,
+        evidence: Option<String>,
+        catalog: Catalog,
+    },
     Region(Box<Region>),
 }
 
@@ -65,6 +83,9 @@ fn row_hover_text(row: &navigation::Row<'_>, is_current: bool, is_initial: bool)
     if !row.evidence.is_empty() {
         lines.push(format!("Evidence: {}", row.evidence));
     }
+    if let Some(end) = row.candidate.unwind_end {
+        lines.push(format!("ELF unwind range to {end:#x}"));
+    }
     if is_initial {
         lines.push("Initial function for this snapshot.".into());
     }
@@ -76,9 +97,39 @@ fn row_hover_text(row: &navigation::Row<'_>, is_current: bool, is_initial: bool)
     lines.join("\n")
 }
 
-pub(super) fn discover(bytes: &[u8], start: Option<u64>) -> Result<Catalog> {
-    let raw = worker::run(bytes, Some(Query::Functions { start, json: true }), false)?;
+pub(super) fn discover_page(
+    bytes: &[u8],
+    start: Option<u64>,
+    limit: Option<usize>,
+    after: Option<u64>,
+    evidence: Option<String>,
+    cancel: Option<&AtomicBool>,
+) -> Result<Catalog> {
+    let raw = worker::run_cancellable(
+        bytes,
+        Some(Query::Functions {
+            start,
+            limit,
+            after,
+            evidence,
+            no_calls: false,
+            json: true,
+        }),
+        false,
+        cancel,
+    )?;
     Ok(serde_json::from_slice(&raw)?)
+}
+
+pub(super) fn discover(bytes: &[u8], start: Option<u64>) -> Result<Catalog> {
+    discover_page(
+        bytes,
+        start,
+        Some(paging::DEFAULT_PAGE_SIZE),
+        None,
+        None,
+        None,
+    )
 }
 
 fn read_region(
@@ -130,12 +181,28 @@ impl Workbench {
         format!("sub_{root:x}")
     }
 
+    pub(super) fn cancel_pending(&mut self) {
+        if let Some(flag) = self.browser.cancel.take() {
+            flag.store(true, Ordering::Release);
+        }
+        self.browser.request_id = self.browser.request_id.wrapping_add(1);
+        self.browser.pending_id = 0;
+        self.browser.pending = None;
+    }
+
     pub(super) fn function_tabs(&mut self, ui: &mut Ui) {
         if self.browser.pending.is_some() {
+            let mut cancel = false;
             ui.horizontal(|ui| {
                 ui.spinner();
                 ui.label("Reading region…");
+                if ui.button("Cancel").clicked() {
+                    cancel = true;
+                }
             });
+            if cancel {
+                self.cancel_pending();
+            }
             return;
         }
         let initial = self.browser.initial_root(&self.view.id);
@@ -201,6 +268,15 @@ impl Workbench {
         self.error.clear();
         self.browser.failed = false;
         let local = self.browser.local;
+        let page_size = self.browser.paging.page_size;
+        let after = self.browser.paging.current_after();
+        let evidence = self.browser.evidence_filter.clone();
+        let snapshot_id = self.view.id.clone();
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.browser.request_id = self.browser.request_id.wrapping_add(1);
+        let req_id = self.browser.request_id;
+        self.browser.pending_id = req_id;
+        self.browser.cancel = Some(cancel.clone());
         let lookup = va.map(|va| {
             let key = CacheKey::with_mode(&self.view.id, va, local);
             let cached = self.browser.cache.take(&key);
@@ -208,11 +284,26 @@ impl Workbench {
         });
         self.browser.pending = Some(thread::spawn(move || {
             let Some((key, cached)) = lookup else {
-                return Ok(Reply::Index(discover(&data, Some(root))?));
+                let catalog = discover_page(
+                    &data,
+                    Some(root),
+                    Some(page_size),
+                    after,
+                    evidence.clone(),
+                    Some(cancel.as_ref()),
+                )?;
+                return Ok((
+                    req_id,
+                    Reply::Index {
+                        snapshot: snapshot_id,
+                        evidence,
+                        catalog,
+                    },
+                ));
             };
             let start = Some(key.root);
             let region = read_region(key, &data, cached, || {
-                worker::run(
+                worker::run_cancellable(
                     &data,
                     Some(Query::Explain {
                         local,
@@ -221,9 +312,10 @@ impl Workbench {
                         effects: false,
                     }),
                     false,
+                    Some(cancel.as_ref()),
                 )
             })?;
-            Ok(Reply::Region(Box::new(region)))
+            Ok((req_id, Reply::Region(Box::new(region))))
         }));
     }
     pub(super) fn apply_region(&mut self, report: Report) -> Result<()> {
@@ -292,30 +384,64 @@ impl Workbench {
             ctx.request_repaint_after(Duration::from_millis(20));
             return;
         }
-        let result = self
+        let expected_id = self.browser.pending_id;
+        let cancel = self.browser.cancel.take();
+        let cancelled = cancel
+            .as_ref()
+            .is_some_and(|flag| flag.load(Ordering::Acquire));
+        let outcome = self
             .browser
             .pending
             .take()
             .unwrap()
             .join()
             .map_err(|_| anyhow::anyhow!("Function worker stopped"))
-            .and_then(|r| r)
-            .and_then(|reply| match reply {
-                Reply::Index(c) => {
-                    self.browser.catalog = Some(c);
+            .and_then(|r| r);
+        let reply = match outcome {
+            Ok((req_id, reply)) => {
+                if req_id != expected_id || cancelled {
+                    return;
+                }
+                reply
+            }
+            Err(e) => {
+                if cancelled {
+                    return;
+                }
+                self.browser.failed = true;
+                self.error = e.to_string();
+                return;
+            }
+        };
+        let result = match reply {
+            Reply::Index {
+                snapshot,
+                evidence,
+                catalog,
+            } => {
+                if snapshot != self.view.id {
+                    Err(anyhow::anyhow!(
+                        "The snapshot changed while discovering functions"
+                    ))
+                } else {
+                    self.browser.catalog = Some(catalog);
+                    self.browser.catalog_evidence = evidence;
                     self.browser.cursor = Some(self.graph.root);
                     Ok(())
                 }
-                Reply::Region(region) => {
-                    let Region { key, raw, report } = *region;
-                    anyhow::ensure!(
-                        key.is_current(&self.view.id),
+            }
+            Reply::Region(region) => {
+                let Region { key, raw, report } = *region;
+                if !key.is_current(&self.view.id) {
+                    Err(anyhow::anyhow!(
                         "The snapshot changed while reading the selected region"
-                    );
+                    ))
+                } else {
                     self.browser.cache.insert(key, raw);
                     self.apply_region(report)
                 }
-            });
+            }
+        };
         if let Err(e) = result {
             self.browser.failed = true;
             self.error = e.to_string()
@@ -323,10 +449,17 @@ impl Workbench {
     }
     pub(super) fn functions(&mut self, ui: &mut Ui) {
         if self.browser.pending.is_some() {
+            let mut cancel = false;
             ui.horizontal(|ui| {
                 ui.spinner();
                 ui.label("Reading the selected snapshot…");
+                if ui.button("Cancel").clicked() {
+                    cancel = true;
+                }
             });
+            if cancel {
+                self.cancel_pending();
+            }
             return;
         }
         if self.browser.catalog.is_none() {
@@ -336,6 +469,11 @@ impl Workbench {
             }
             return;
         }
+        let needs_backend_filter = self.browser.catalog_evidence.is_some()
+            || self.browser.catalog.as_ref().is_some_and(|c| {
+                c.total > c.rows.len() || c.next_after.is_some() || self.browser.paging.can_prev()
+            });
+        let mut requery = false;
         let initial_root = self.browser.initial_root(&self.view.id);
         let current_root = self.graph.root;
         let initial_outside = initial_root.filter(|va| {
@@ -367,14 +505,19 @@ impl Workbench {
                         .on_hover_text("Clear text and evidence filters (Esc)")
                         .clicked()
                 {
+                    let evidence_changed = self.browser.evidence_filter.take().is_some();
                     self.browser.filter.clear();
-                    self.browser.evidence_filter = None;
+                    if evidence_changed {
+                        self.browser.paging.reset();
+                        requery |= needs_backend_filter;
+                    }
                 }
                 let refresh = ui.button("Refresh from current root").clicked();
                 if refresh {
                     self.browser.failed = false;
                     self.browser.filter.clear();
                     self.browser.evidence_filter = None;
+                    self.browser.paging.reset();
                 }
                 (filter, refresh)
             })
@@ -414,8 +557,12 @@ impl Workbench {
             && ui.input(|i| i.key_pressed(Key::Escape))
             && (!self.browser.filter.is_empty() || self.browser.evidence_filter.is_some())
         {
+            let evidence_changed = self.browser.evidence_filter.take().is_some();
             self.browser.filter.clear();
-            self.browser.evidence_filter = None;
+            if evidence_changed {
+                self.browser.paging.reset();
+                requery |= needs_backend_filter;
+            }
         }
 
         let go = {
@@ -425,18 +572,22 @@ impl Workbench {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(mono("EVIDENCE", MUTED));
                     let all_active = self.browser.evidence_filter.is_none();
+                    let all_count = catalog.total.max(catalog.rows.len());
                     if ui
                         .selectable_label(
                             all_active,
                             mono(
-                                format!("All ({})", catalog.rows.len()),
+                                format!("All ({all_count})"),
                                 if all_active { TEAL } else { PAPER },
                             ),
                         )
                         .on_hover_text("Show candidates with any evidence type")
                         .clicked()
+                        && !all_active
                     {
                         self.browser.evidence_filter = None;
+                        self.browser.paging.reset();
+                        requery |= needs_backend_filter;
                     }
                     for item in &evidence_counts {
                         let selected =
@@ -449,7 +600,10 @@ impl Workbench {
                                     if selected { TEAL } else { PAPER },
                                 ),
                             )
-                            .on_hover_text(format!("Filter by {} evidence", item.kind))
+                            .on_hover_text(format!(
+                                "Filter by {} evidence (count on current page)",
+                                item.kind
+                            ))
                             .clicked()
                         {
                             self.browser.evidence_filter = if selected {
@@ -457,6 +611,8 @@ impl Workbench {
                             } else {
                                 Some(item.kind.clone())
                             };
+                            self.browser.paging.reset();
+                            requery |= needs_backend_filter;
                         }
                     }
                     let active_missing = self
@@ -471,6 +627,8 @@ impl Workbench {
                             .clicked()
                     {
                         self.browser.evidence_filter = None;
+                        self.browser.paging.reset();
+                        requery |= needs_backend_filter;
                     }
                 });
             }
@@ -481,8 +639,13 @@ impl Workbench {
                 self.browser.evidence_filter.as_deref(),
             );
             let summary = navigation::summarize(catalog, rows.len());
+            let counts_label = if catalog.total > 0 && catalog.total != summary.total {
+                format!("Showing {} / {} candidates", summary.visible, catalog.total)
+            } else {
+                summary.counts_label()
+            };
             ui.horizontal_wrapped(|ui| {
-                ui.label(mono(summary.counts_label(), TEAL));
+                ui.label(mono(counts_label, TEAL));
                 ui.separator();
                 if summary.truncated {
                     ui.colored_label(GOLD, "Truncated").on_hover_text(
@@ -492,10 +655,54 @@ impl Workbench {
                     ui.colored_label(MUTED, "Complete")
                         .on_hover_text("All discovered candidates fit within the catalog limit.");
                 }
+                if catalog.duplicate_starts > 0 {
+                    ui.separator();
+                    ui.colored_label(MUTED, format!("Duplicates {}", catalog.duplicate_starts))
+                        .on_hover_text(
+                            "Duplicate start addresses observed across discovery sources and merged.",
+                        );
+                }
                 if summary.rejected > 0 {
                     ui.separator();
                     ui.colored_label(GOLD, format!("Rejected {}", summary.rejected))
                         .on_hover_text("Candidate addresses that did not decode as valid code.");
+                }
+            });
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .add_enabled(self.browser.paging.can_prev(), Button::new("Prev"))
+                    .on_hover_text("Load the previous candidate page")
+                    .clicked()
+                    && self.browser.paging.go_prev()
+                {
+                    requery = true;
+                }
+                ui.label(mono(
+                    format!("Page {}", self.browser.paging.page_number()),
+                    PAPER,
+                ));
+                if ui
+                    .add_enabled(catalog.next_after.is_some(), Button::new("Next"))
+                    .on_hover_text("Load the next candidate page")
+                    .clicked()
+                    && self.browser.paging.go_next(catalog.next_after)
+                {
+                    requery = true;
+                }
+                ui.separator();
+                for size in paging::PAGE_SIZES {
+                    let active = self.browser.paging.page_size == size;
+                    if ui
+                        .selectable_label(
+                            active,
+                            mono(format!("{size}"), if active { TEAL } else { PAPER }),
+                        )
+                        .on_hover_text(format!("Show up to {size} candidates per page"))
+                        .clicked()
+                        && self.browser.paging.set_page_size(size)
+                    {
+                        requery = true;
+                    }
                 }
             });
             ui.colored_label(
@@ -513,8 +720,12 @@ impl Workbench {
                     if (!self.browser.filter.is_empty() || self.browser.evidence_filter.is_some())
                         && ui.button("Clear filters").clicked()
                     {
+                        let evidence_changed = self.browser.evidence_filter.take().is_some();
                         self.browser.filter.clear();
-                        self.browser.evidence_filter = None;
+                        if evidence_changed {
+                            self.browser.paging.reset();
+                            requery |= needs_backend_filter;
+                        }
                     }
                 });
                 self.browser.cursor = None;
@@ -603,7 +814,10 @@ impl Workbench {
                 go
             }
         };
-        if let Some(va) = go {
+        if requery {
+            self.request_region(None);
+            ui.ctx().request_repaint();
+        } else if let Some(va) = go {
             self.request_region(Some(va));
             ui.ctx().request_repaint();
         }
@@ -809,6 +1023,306 @@ mod tests {
         finish(&mut app);
         assert_eq!(app.graph.root, root);
         assert!(app.error.contains("snapshot changed"));
+        Ok(())
+    }
+
+    #[test]
+    fn paged_discovery_advances_and_returns_beyond_512_candidates() -> Result<()> {
+        let mut catalog = Catalog::default();
+        for i in 0..560usize {
+            let va = 0x401000 + (i as u64) * 16;
+            catalog.rows.insert(
+                va,
+                Candidate {
+                    entry: i == 0,
+                    elf_unwind: true,
+                    unwind_end: Some(va + 12),
+                    ..Default::default()
+                },
+            );
+        }
+        catalog.total = 560;
+        catalog.duplicate_starts = 2;
+
+        let mut paging = paging::PageState::default();
+        let p1 = catalog.paginate(&revium_analysis::functions::PageQuery {
+            after: paging.current_after(),
+            limit: Some(paging.page_size),
+            evidence: None,
+        })?;
+        assert_eq!(p1.rows.len(), 250);
+        assert_eq!(p1.total, 560);
+        assert!(p1.next_after.is_some());
+        assert_eq!(paging.page_number(), 1);
+
+        assert!(paging.go_next(p1.next_after));
+        let p2 = catalog.paginate(&revium_analysis::functions::PageQuery {
+            after: paging.current_after(),
+            limit: Some(paging.page_size),
+            evidence: None,
+        })?;
+        assert_eq!(p2.rows.len(), 250);
+        assert_eq!(paging.page_number(), 2);
+        assert!(p2.rows.keys().all(|va| *va > p1.next_after.unwrap()));
+
+        assert!(paging.go_next(p2.next_after));
+        let p3 = catalog.paginate(&revium_analysis::functions::PageQuery {
+            after: paging.current_after(),
+            limit: Some(paging.page_size),
+            evidence: None,
+        })?;
+        assert_eq!(p3.rows.len(), 60);
+        assert_eq!(p3.next_after, None);
+        assert_eq!(paging.page_number(), 3);
+
+        assert!(paging.go_prev());
+        assert!(paging.go_prev());
+        let p1_again = catalog.paginate(&revium_analysis::functions::PageQuery {
+            after: paging.current_after(),
+            limit: Some(paging.page_size),
+            evidence: None,
+        })?;
+        assert_eq!(
+            p1_again.rows.keys().copied().collect::<Vec<_>>(),
+            p1.rows.keys().copied().collect::<Vec<_>>()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn cancel_pending_and_stale_reply_preserve_state_and_draft() -> Result<()> {
+        let bytes = preview::leaf(false);
+        let image = Image::parse(&bytes)?;
+        let root = image.entry().unwrap().0;
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("cancel.revium");
+        let mut wire = Vec::new();
+        render(None, &bytes, &mut wire)?;
+        Project::import(&path, &bytes, &Manifest::decode(&wire, &bytes)?)?;
+        let db = Project::open(&path)?;
+        let view = db.load(None)?;
+        let log = db.journal(&view)?;
+        let mut app = Workbench::new("Cancel".into(), db, view, log, image.explain(None)?);
+
+        let initial_catalog = image.functions(None)?;
+        app.browser.catalog = Some(initial_catalog.clone());
+        app.selected = root;
+        app.editor = "unsaved_name".into();
+        app.field = "unsaved_note".into();
+        app.back = vec![root];
+        app.forward = vec![root + 12];
+
+        let cancel_flag = Arc::new(AtomicBool::new(false));
+        app.browser.request_id = 1;
+        app.browser.pending_id = 1;
+        app.browser.cancel = Some(cancel_flag.clone());
+        let snap = app.view.id.clone();
+        app.browser.pending = Some(thread::spawn(move || {
+            Ok((
+                1,
+                Reply::Index {
+                    snapshot: snap,
+                    evidence: None,
+                    catalog: Catalog::default(),
+                },
+            ))
+        }));
+
+        app.cancel_pending();
+        assert!(cancel_flag.load(Ordering::Acquire));
+        assert!(app.browser.pending.is_none());
+        assert_eq!(app.selected, root);
+        assert_eq!(app.editor, "unsaved_name");
+        assert_eq!(app.field, "unsaved_note");
+        assert_eq!(app.back, vec![root]);
+        assert_eq!(app.forward, vec![root + 12]);
+        assert_eq!(
+            app.browser.catalog.as_ref().unwrap().rows.len(),
+            initial_catalog.rows.len()
+        );
+
+        // Simulate a stale reply arriving after a newer request ID was issued.
+        let mut stale = Catalog::default();
+        stale.rows.insert(0xdeadbeef, Candidate::default());
+        app.browser.request_id = 2;
+        app.browser.pending_id = 2;
+        let snap2 = app.view.id.clone();
+        app.browser.pending = Some(thread::spawn(move || {
+            Ok((
+                1,
+                Reply::Index {
+                    snapshot: snap2,
+                    evidence: None,
+                    catalog: stale,
+                },
+            ))
+        }));
+        let ctx = Context::default();
+        let start = Instant::now();
+        while app.browser.pending.is_some() {
+            assert!(start.elapsed() < Duration::from_secs(5));
+            app.poll_browser(&ctx);
+            thread::sleep(Duration::from_millis(1));
+        }
+        assert!(
+            !app.browser
+                .catalog
+                .as_ref()
+                .unwrap()
+                .rows
+                .contains_key(&0xdeadbeef)
+        );
+        assert_eq!(app.selected, root);
+        assert_eq!(app.editor, "unsaved_name");
+        assert_eq!(app.field, "unsaved_note");
+        assert_eq!(app.back, vec![root]);
+        assert_eq!(app.forward, vec![root + 12]);
+        assert!(app.error.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn hover_text_includes_unwind_end_and_narrow_panel_renders_cleanly() -> Result<()> {
+        let candidate = Candidate {
+            elf_unwind: true,
+            unwind_end: Some(0x401040),
+            ..Default::default()
+        };
+        let row = navigation::Row {
+            va: 0x401000,
+            candidate: &candidate,
+            name: "sub_401000".into(),
+            evidence: candidate.evidence(),
+        };
+        let hover = row_hover_text(&row, false, false);
+        assert!(
+            hover.contains("ELF unwind range to 0x401040"),
+            "missing unwind_end in hover: {hover}"
+        );
+
+        let bytes = preview::leaf(false);
+        let image = Image::parse(&bytes)?;
+        let root = image.entry().unwrap().0;
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("narrow.revium");
+        let mut wire = Vec::new();
+        render(None, &bytes, &mut wire)?;
+        Project::import(&path, &bytes, &Manifest::decode(&wire, &bytes)?)?;
+        let db = Project::open(&path)?;
+        let view = db.load(None)?;
+        let log = db.journal(&view)?;
+        let mut app = Workbench::new("Narrow".into(), db, view, log, image.explain(None)?);
+        let mut catalog = Catalog::default();
+        catalog.rows.insert(root, candidate);
+        catalog.total = 600;
+        catalog.duplicate_starts = 3;
+        catalog.next_after = Some(root);
+        app.browser.catalog = Some(catalog);
+        app.mode = Mode::Functions;
+
+        let ctx = Context::default();
+        theme(&ctx);
+        let narrow = |app: &mut Workbench| {
+            let input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(260., 480.))),
+                ..Default::default()
+            };
+            ctx.run(input, |ctx| {
+                CentralPanel::default().show(ctx, |ui| app.functions(ui));
+            })
+        };
+        let out = narrow(&mut app);
+        let text: Vec<_> = out
+            .shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                Shape::Text(t) => Some(t.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect();
+        assert!(text.iter().any(|t| t == "Prev"));
+        assert!(text.iter().any(|t| t == "Next"));
+        assert!(text.iter().any(|t| t == "Duplicates 3"));
+
+        // Narrow render while pending shows Cancel button without panicking.
+        let flag = Arc::new(AtomicBool::new(false));
+        app.browser.cancel = Some(flag);
+        let snap3 = app.view.id.clone();
+        app.browser.pending = Some(thread::spawn(move || {
+            thread::sleep(Duration::from_millis(50));
+            Ok((
+                99,
+                Reply::Index {
+                    snapshot: snap3,
+                    evidence: None,
+                    catalog: Catalog::default(),
+                },
+            ))
+        }));
+        let pending_out = narrow(&mut app);
+        assert!(pending_out.shapes.iter().any(|s| match &s.shape {
+            Shape::Text(t) => t.galley.text() == "Cancel",
+            _ => false,
+        }));
+        app.cancel_pending();
+        Ok(())
+    }
+
+    #[test]
+    fn clearing_single_row_server_filtered_evidence_triggers_backend_requery() -> Result<()> {
+        let bytes = preview::leaf(false);
+        let image = Image::parse(&bytes)?;
+        let root = image.entry().unwrap().0;
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("filter_clear.revium");
+        let mut wire = Vec::new();
+        render(None, &bytes, &mut wire)?;
+        Project::import(&path, &bytes, &Manifest::decode(&wire, &bytes)?)?;
+        let db = Project::open(&path)?;
+        let view = db.load(None)?;
+        let log = db.journal(&view)?;
+        let mut app = Workbench::new("FilterClear".into(), db, view, log, image.explain(None)?);
+
+        // Simulate a 1-row server-filtered catalog (e.g. `entry (1)` from a 700-function binary).
+        let mut filtered = Catalog::default();
+        filtered.rows.insert(
+            root,
+            Candidate {
+                entry: true,
+                ..Default::default()
+            },
+        );
+        filtered.total = 1;
+        filtered.next_after = None;
+        app.browser.catalog = Some(filtered);
+        app.browser.evidence_filter = Some("entry".into());
+        app.browser.catalog_evidence = Some("entry".into());
+        app.mode = Mode::Functions;
+
+        let ctx = Context::default();
+        theme(&ctx);
+        // Pressing Escape clears the evidence filter; because catalog_evidence was Some("entry"),
+        // this MUST trigger a backend requery even though rows.len() == total == 1 and next_after == None.
+        let mut input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(640., 480.))),
+            ..Default::default()
+        };
+        input.events.push(Event::Key {
+            key: Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        });
+        let _ = ctx.run(input, |ctx| {
+            CentralPanel::default().show(ctx, |ui| app.functions(ui));
+        });
+        assert!(app.browser.evidence_filter.is_none());
+        assert!(
+            app.browser.pending.is_some(),
+            "clearing a server-filtered 1-row catalog must requery the backend"
+        );
+        app.cancel_pending();
         Ok(())
     }
 

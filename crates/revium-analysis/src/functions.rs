@@ -4,78 +4,59 @@ use object::{
     pe,
     read::pe::{ImageNtHeaders, ImageOptionalHeader},
 };
-use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
+mod catalog;
 mod elf_unwind;
+mod intervals;
 
-const MAX_CANDIDATES: usize = 512;
-const MAX_EXPORTS: usize = 512;
+pub use catalog::{Candidate, Catalog, DiscoveryBudget, MAX_CANDIDATES, MAX_EXPORTS, PageQuery};
+pub use intervals::{RangeEntry, RangeIndex};
+
 const MAX_EXPORT_NAME_BYTES: usize = 4096;
-#[derive(Default, Debug, Serialize, Deserialize)]
-pub struct Catalog {
-    pub rows: BTreeMap<u64, Candidate>,
-    pub rejected: usize,
-    pub truncated: bool,
-    pub diagnostics: Vec<String>,
-}
-#[derive(Default, Debug, Serialize, Deserialize)]
-pub struct Candidate {
-    pub entry: bool,
-    pub selected: bool,
-    pub calls: Vec<u64>,
-    pub names: Vec<String>,
-    pub elf: bool,
-    #[serde(default)]
-    pub elf_unwind: bool,
-    #[serde(default)]
-    pub export: bool,
-    pub runtime_end: Option<u64>,
-}
-impl Candidate {
-    pub fn label(&self, va: u64) -> String {
-        self.names
-            .first()
-            .cloned()
-            .unwrap_or_else(|| format!("sub_{va:x}"))
+const MAX_ESCAPED_NAME_BYTES: usize = 96;
+
+pub(crate) fn escape_name(raw: &[u8]) -> String {
+    let mut out = raw[..raw.len().min(MAX_ESCAPED_NAME_BYTES)]
+        .escape_ascii()
+        .to_string();
+    if out.len() > MAX_ESCAPED_NAME_BYTES {
+        out.truncate(MAX_ESCAPED_NAME_BYTES);
     }
-    pub fn evidence(&self) -> String {
-        let mut v = vec![];
-        if self.entry {
-            v.push("entry".into())
-        }
-        if self.selected {
-            v.push("selected".into())
-        }
-        if !self.calls.is_empty() {
-            v.push(format!("direct calls {}", self.calls.len()))
-        }
-        if self.elf {
-            v.push("ELF function".into())
-        }
-        if self.elf_unwind {
-            v.push("ELF unwind start".into())
-        }
-        if self.export {
-            v.push("PE export".into())
-        }
-        if let Some(end) = self.runtime_end {
-            v.push(format!("PE range to {end:#x}"))
-        }
-        v.join("  /  ")
-    }
+    out
 }
+
 impl Catalog {
-    fn add(&mut self, image: &Image<'_>, va: u64) -> Option<&mut Candidate> {
-        if !self.rows.contains_key(&va) {
-            if self.rows.len() >= MAX_CANDIDATES {
+    fn add(
+        &mut self,
+        image: &Image<'_>,
+        va: u64,
+        limit: usize,
+        count_dup: bool,
+    ) -> Option<&mut Candidate> {
+        if self.rows.contains_key(&va) {
+            if count_dup {
+                self.duplicate_starts += 1;
+            }
+        } else {
+            if self.rows.len() >= limit {
                 self.truncated = true;
                 return None;
             }
-            if image.listing(Va(va), 1).is_err() {
+            if !image.is_code_start(va) {
                 self.rejected += 1;
                 return None;
             }
+        }
+        Some(self.rows.entry(va).or_default())
+    }
+
+    fn add_verified(&mut self, va: u64, limit: usize) -> Option<&mut Candidate> {
+        if self.rows.contains_key(&va) {
+            self.duplicate_starts += 1;
+        } else if self.rows.len() >= limit {
+            self.truncated = true;
+            return None;
         }
         Some(self.rows.entry(va).or_default())
     }
@@ -83,26 +64,64 @@ impl Catalog {
 
 impl Image<'_> {
     pub fn functions(&self, seed: Option<Va>) -> Result<Catalog> {
+        self.functions_with_budget(seed, DiscoveryBudget::default())
+    }
+
+    pub fn functions_with_budget(
+        &self,
+        seed: Option<Va>,
+        budget: DiscoveryBudget,
+    ) -> Result<Catalog> {
+        self.functions_with_budget_cancellable(seed, budget, &|| false)
+    }
+
+    pub fn functions_page(
+        &self,
+        seed: Option<Va>,
+        budget: DiscoveryBudget,
+        page: &PageQuery,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Catalog> {
+        page.validate()?;
+        let catalog = self.functions_with_budget_cancellable(seed, budget, cancelled)?;
+        catalog.paginate(page)
+    }
+
+    pub fn functions_with_budget_cancellable(
+        &self,
+        seed: Option<Va>,
+        budget: DiscoveryBudget,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Catalog> {
+        budget.validate()?;
+        ensure!(!cancelled(), "analysis cancelled");
+        let limit = budget.max_candidates;
         let mut out = Catalog::default();
         if let Some(addr) = self.entry()
-            && let Some(c) = out.add(self, addr.0)
+            && let Some(c) = out.add(self, addr.0, limit, false)
         {
-            c.entry = true
+            c.entry = true;
         }
         if let Some(addr) = seed {
-            out.add(self, addr.0)
+            out.add(self, addr.0, limit, false)
                 .context("invalid selected start")?
-                .selected = true
+                .selected = true;
         }
-        if self.entry().is_some() || seed.is_some() {
-            match self.structure(seed) {
+        if budget.include_calls && (self.entry().is_some() || seed.is_some()) {
+            match self.structure_with_budget(seed, structure::ExpansionBudget::default(), cancelled)
+            {
                 Ok(g) => {
+                    let mut seen_call_targets = BTreeSet::new();
                     for e in g.edges.iter() {
                         if e.kind == structure::Kind::Call
                             && let Some(dst) = e.to
-                            && let Some(c) = out.add(self, dst)
                         {
-                            c.calls.push(e.from);
+                            let first_call_to_dst = seen_call_targets.insert(dst);
+                            if let Some(c) = out.add(self, dst, limit, first_call_to_dst)
+                                && !c.calls.contains(&e.from)
+                            {
+                                c.calls.push(e.from);
+                            }
                         }
                     }
                     if g.local_only {
@@ -116,78 +135,115 @@ impl Image<'_> {
                             .push(format!("{} gaps in reachable code", g.gaps.len()))
                     }
                 }
-                Err(e) => out.diagnostics.push(e.to_string()),
+                Err(e) => {
+                    if cancelled() {
+                        return Err(e);
+                    }
+                    out.diagnostics.push(e.to_string());
+                }
             }
+        } else if !budget.include_calls {
+            out.diagnostics
+                .push("Metadata-only discovery (direct call walk skipped).".into());
         } else {
             out.diagnostics
                 .push("No entry point. Metadata only.".into())
         }
+        ensure!(!cancelled(), "analysis cancelled");
         // Collect before merging. A malformed table must never donate partial labels.
         if self.header.is_some() {
-            let mut definitions = BTreeMap::<u64, Vec<String>>::new();
+            let mut definitions = BTreeMap::<u64, (Vec<String>, usize)>::new();
             let mut truncated = false;
+            let mut sym_steps = 0usize;
             let result = self.visit_symbols(|sym, func| {
+                sym_steps += 1;
+                if sym_steps.is_multiple_of(128) && cancelled() {
+                    bail!("analysis cancelled");
+                }
                 if func {
-                    if definitions.len() >= MAX_CANDIDATES && !definitions.contains_key(&sym.va.0) {
+                    let existing = definitions.contains_key(&sym.va.0);
+                    if !existing && definitions.len() >= limit {
                         truncated = true;
                         return Ok(());
                     }
-                    let names = definitions.entry(sym.va.0).or_default();
+                    let (names, dups) = definitions.entry(sym.va.0).or_default();
+                    if existing {
+                        *dups += 1;
+                    }
                     if !sym.name.is_empty() && names.len() < 4 {
-                        let name = sym.name[..sym.name.len().min(96)]
-                            .escape_ascii()
-                            .to_string();
+                        let name = escape_name(sym.name);
                         if !names.contains(&name) {
-                            names.push(name)
+                            names.push(name);
                         }
                     }
                 }
                 Ok(())
             });
             match result {
-                Err(e) => out.diagnostics.push(e.to_string()),
+                Err(e) => {
+                    if cancelled() {
+                        return Err(e);
+                    }
+                    out.diagnostics.push(e.to_string());
+                }
                 Ok(()) => {
                     out.truncated |= truncated;
-                    for (va, names) in definitions {
-                        if let Some(c) = out.add(self, va) {
-                            c.names = names;
-                            c.elf = true
+                    for (va, (names, dups)) in definitions {
+                        if let Some(c) = out.add(self, va, limit, true) {
+                            for name in names {
+                                if c.names.len() < 4 && !c.names.contains(&name) {
+                                    c.names.push(name);
+                                }
+                            }
+                            c.elf = true;
+                            out.duplicate_starts += dups;
                         }
                     }
                 }
             }
-            match self.elf_unwind_starts() {
-                Ok((starts, rejected)) => {
-                    out.rejected += rejected;
-                    for va in starts {
-                        if let Some(c) = out.add(self, va) {
+            match self.elf_unwind_starts(cancelled) {
+                Ok(scan) => {
+                    out.rejected += scan.rejected;
+                    out.duplicate_starts += scan.duplicate_starts;
+                    for (va, end) in scan.ranges {
+                        if let Some(c) = out.add_verified(va, limit) {
                             c.elf_unwind = true;
+                            c.unwind_end = Some(c.unwind_end.map_or(end, |prev| prev.max(end)));
                         }
                     }
                 }
-                Err(e) => out
-                    .diagnostics
-                    .push(format!("ELF unwind starts unavailable: {e}")),
+                Err(e) => {
+                    if cancelled() {
+                        return Err(e);
+                    }
+                    out.diagnostics
+                        .push(format!("ELF unwind starts unavailable: {e}"));
+                }
             }
         } else {
-            match self.runtime_ranges() {
+            match self.runtime_ranges(cancelled) {
                 Ok(ranges) => {
                     for (start, end) in ranges {
-                        if let Some(c) = out.add(self, start) {
-                            c.runtime_end = Some(end)
+                        if let Some(c) = out.add_verified(start, limit) {
+                            c.runtime_end = Some(c.runtime_end.map_or(end, |prev| prev.max(end)));
                         }
                     }
                 }
-                Err(e) => out
-                    .diagnostics
-                    .push(format!("PE runtime ranges unavailable: {e}")),
+                Err(e) => {
+                    if cancelled() {
+                        return Err(e);
+                    }
+                    out.diagnostics
+                        .push(format!("PE runtime ranges unavailable: {e}"));
+                }
             }
             // Independent of the runtime table: a malformed export table is
             // discarded whole, never costing entry, call or runtime rows.
-            match self.pe_exports() {
-                Ok(definitions) => {
+            match self.pe_exports_cancellable(cancelled) {
+                Ok((definitions, export_dups)) => {
+                    out.duplicate_starts += export_dups;
                     for (va, names) in definitions {
-                        if let Some(c) = out.add(self, va) {
+                        if let Some(c) = out.add_verified(va, limit) {
                             c.export = true;
                             for name in names {
                                 if c.names.len() < 4 && !c.names.contains(&name) {
@@ -197,9 +253,16 @@ impl Image<'_> {
                         }
                     }
                 }
-                Err(e) => out.diagnostics.push(format!("PE exports unavailable: {e}")),
+                Err(e) => {
+                    if cancelled() {
+                        return Err(e);
+                    }
+                    out.diagnostics.push(format!("PE exports unavailable: {e}"));
+                }
             }
         }
+        out.total = out.rows.len();
+        out.next_after = None;
         Ok(out)
     }
 
@@ -229,7 +292,7 @@ impl Image<'_> {
             .context("truncated range")?;
         Ok((segment, data))
     }
-    fn runtime_ranges(&self) -> Result<Vec<(u64, u64)>> {
+    fn runtime_ranges(&self, cancelled: &dyn Fn() -> bool) -> Result<Vec<(u64, u64)>> {
         let dos = pe::ImageDosHeader::parse(self.bytes)?;
         let mut offset = u64::from(dos.nt_headers_offset());
         let (nt, dirs) = pe::ImageNtHeaders64::parse(self.bytes, &mut offset)?;
@@ -247,7 +310,10 @@ impl Image<'_> {
         let data = self.region(va, len)?;
         let mut ranges = Vec::new();
         let mut previous = 0;
-        for row in data.as_chunks::<12>().0 {
+        for (idx, row) in data.as_chunks::<12>().0.iter().enumerate() {
+            if idx.is_multiple_of(64) && cancelled() {
+                bail!("analysis cancelled");
+            }
             let (entry, _) = object::pod::from_bytes::<pe::ImageRuntimeFunctionEntry>(row)
                 .map_err(|_| anyhow::anyhow!("invalid runtime entry"))?;
             let start = address(entry.begin_address.get(Le))?;
@@ -275,18 +341,22 @@ impl Image<'_> {
     // the caller discards the whole table. Empty slots, forwarders (targets
     // inside the export directory range) and non-code targets are valid
     // table entries pointing elsewhere, so they are filtered per entry.
-    pub(super) fn pe_exports(&self) -> Result<BTreeMap<u64, Vec<String>>> {
+    pub(super) fn pe_exports_cancellable(
+        &self,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<(BTreeMap<u64, Vec<String>>, usize)> {
         let mut definitions = BTreeMap::new();
+        let mut duplicate_starts = 0usize;
         let dos = pe::ImageDosHeader::parse(self.bytes)?;
         let mut offset = u64::from(dos.nt_headers_offset());
         let (nt, dirs) = pe::ImageNtHeaders64::parse(self.bytes, &mut offset)?;
         let Some(dir) = dirs.get(pe::IMAGE_DIRECTORY_ENTRY_EXPORT) else {
-            return Ok(definitions);
+            return Ok((definitions, 0));
         };
         let export_rva = dir.virtual_address.get(Le);
         let export_size = dir.size.get(Le);
         if export_rva == 0 || export_size == 0 {
-            return Ok(definitions);
+            return Ok((definitions, 0));
         }
         let optional = nt.optional_header();
         let base = optional.image_base();
@@ -316,7 +386,7 @@ impl Image<'_> {
             "invalid export counts"
         );
         if num_names == 0 {
-            return Ok(definitions);
+            return Ok((definitions, 0));
         }
         let addr_functions = table.address_of_functions.get(Le);
         let addr_names = table.address_of_names.get(Le);
@@ -338,7 +408,10 @@ impl Image<'_> {
             .region(address(addr_ordinals)?, num_names as usize * 2)?
             .as_chunks::<2>()
             .0;
-        for (&name, &ordinal) in names.iter().zip(ordinals) {
+        for (idx, (&name, &ordinal)) in names.iter().zip(ordinals).enumerate() {
+            if idx.is_multiple_of(64) && cancelled() {
+                bail!("analysis cancelled");
+            }
             let name_rva = u32::from_le_bytes(name);
             let index = usize::from(u16::from_le_bytes(ordinal));
             let func_rva = u32::from_le_bytes(
@@ -348,9 +421,7 @@ impl Image<'_> {
             );
             ensure!(name_rva != 0, "missing export name");
             let raw_name = self.export_name(address(name_rva)?)?;
-            let name = raw_name[..raw_name.len().min(96)]
-                .escape_ascii()
-                .to_string();
+            let name = escape_name(raw_name);
             if func_rva == 0
                 || (u64::from(func_rva) >= u64::from(export_rva)
                     && u64::from(func_rva) < export_end)
@@ -363,12 +434,15 @@ impl Image<'_> {
             if !self.is_code_start(func_va) {
                 continue;
             }
+            if definitions.contains_key(&func_va) {
+                duplicate_starts += 1;
+            }
             let names = definitions.entry(func_va).or_default();
             if names.len() < 4 && !names.contains(&name) {
                 names.push(name);
             }
         }
-        Ok(definitions)
+        Ok((definitions, duplicate_starts))
     }
     fn export_name(&self, va: u64) -> Result<&[u8]> {
         let mut hits = self.segments.iter().map(|s| &s.mapping).filter(|m| {

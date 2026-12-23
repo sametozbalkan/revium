@@ -4,6 +4,11 @@ use iced_x86::{FlowControl, OpKind};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+mod budget;
+pub use budget::{
+    DEFAULT_MAX_LINES, DEFAULT_MAX_SEEN, ExpansionBudget, MAX_EXPANSION_LINES, MAX_EXPANSION_SEEN,
+};
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub enum Kind {
     Call,
@@ -113,6 +118,12 @@ impl Structure {
             _ => !self.lines.contains_key(&va),
         })
     }
+
+    /// Build an interval-containment index over all blocks in this structure,
+    /// using the true exclusive byte end of each block's final instruction.
+    pub fn range_index(&self) -> crate::functions::RangeIndex {
+        crate::functions::RangeIndex::from_structure(self)
+    }
     fn split_blocks(&mut self) {
         let mut leaders: BTreeSet<_> = self.functions.keys().copied().collect();
         for edge in self.edges.iter() {
@@ -148,28 +159,55 @@ impl Structure {
 
 impl Image<'_> {
     pub fn structure(&self, seed: Option<Va>) -> Result<Structure> {
-        let root = seed
-            .or_else(|| self.entry())
-            .context("no entry, supply --start")?
-            .0;
-        self.walk(root, true)
+        self.structure_with_budget(seed, ExpansionBudget::default(), &|| false)
     }
 
     /// Follow in-function branches and call continuations, never a call edge.
     /// Tail jumps remain branches. This does not infer a symbol extent.
     pub fn function_structure(&self, seed: Option<Va>) -> Result<Structure> {
+        self.function_structure_with_budget(seed, ExpansionBudget::local_default(), &|| false)
+    }
+
+    /// Expand a selected region on demand within an explicit instruction and
+    /// ownership budget, stopping cleanly if `cancelled()` returns true.
+    pub fn structure_with_budget(
+        &self,
+        seed: Option<Va>,
+        budget: ExpansionBudget,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Structure> {
+        budget.validate()?;
         let root = seed
             .or_else(|| self.entry())
-            .context("no entry, supply --start")?;
-        let mut graph = self.walk(root.0, false)?;
-        graph.local_only = graph.edges.iter().any(|e| e.kind == Kind::Call);
+            .context("no entry, supply --start")?
+            .0;
+        let mut graph = self.walk_with_budget(root, budget, cancelled)?;
+        if !budget.follow_calls {
+            graph.local_only = graph.edges.iter().any(|e| e.kind == Kind::Call);
+        }
         Ok(graph)
+    }
+
+    pub fn function_structure_with_budget(
+        &self,
+        seed: Option<Va>,
+        budget: ExpansionBudget,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Structure> {
+        let local_budget = ExpansionBudget {
+            follow_calls: false,
+            ..budget
+        };
+        self.structure_with_budget(seed, local_budget, cancelled)
     }
 
     // Check each supplied instruction against its actual virtual mapping and
     // decoder edges. Do not repeat an unbounded transitive walk in the client.
     pub(crate) fn verify_call_listing(&self, graph: &Structure) -> Result<()> {
-        ensure!(graph.lines.len() <= 2048, "oversized call listing");
+        ensure!(
+            graph.lines.len() <= MAX_EXPANSION_LINES,
+            "oversized call listing"
+        );
         let mut formatter = IntelFormatter::new();
         for (&va, line) in &graph.lines {
             let (actual, edges) = self.decode_line(va, &mut formatter)?;
@@ -191,8 +229,15 @@ impl Image<'_> {
         Ok(())
     }
 
-    fn walk(&self, root: u64, follow_calls: bool) -> Result<Structure> {
+    fn walk_with_budget(
+        &self,
+        root: u64,
+        budget: ExpansionBudget,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Structure> {
+        ensure!(!cancelled(), "analysis cancelled");
         self.executable_bytes(Va(root))?;
+        let follow_calls = budget.follow_calls;
         let mut result = Structure {
             root,
             functions: BTreeMap::from([(root, vec![])]),
@@ -207,7 +252,12 @@ impl Image<'_> {
         let mut work = VecDeque::from([(root, root)]);
         let mut seen = BTreeSet::new();
         let mut formatter = IntelFormatter::new();
+        let mut steps = 0usize;
         while let Some((owner, va)) = work.pop_front() {
+            steps += 1;
+            if steps.is_multiple_of(64) && cancelled() {
+                bail!("analysis cancelled");
+            }
             if !seen.insert((owner, va)) || result.gaps.contains_key(&va) {
                 continue;
             }
@@ -215,20 +265,27 @@ impl Image<'_> {
             // expose a prefix of a truncated callee as a complete function.
             if follow_calls
                 && result.functions.len() > 1
-                && (seen.len() > 8192
+                && (seen.len() > budget.max_seen
                     || (!result.lines.contains_key(&va)
-                        && result.lines.len() + result.gaps.len() >= 2048))
+                        && result.lines.len() + result.gaps.len() >= budget.max_lines))
             {
-                let mut local = self.walk(root, false)?;
+                let mut local = self.walk_with_budget(
+                    root,
+                    ExpansionBudget {
+                        follow_calls: false,
+                        ..budget
+                    },
+                    cancelled,
+                )?;
                 local
                     .symbols
                     .push_str(" · call expansion budget reached, local listing only");
                 return Ok(local);
             }
-            ensure!(seen.len() <= 8192, "ownership budget exceeded");
+            ensure!(seen.len() <= budget.max_seen, "ownership budget exceeded");
             if !result.lines.contains_key(&va) {
                 ensure!(
-                    result.lines.len() + result.gaps.len() < 2048,
+                    result.lines.len() + result.gaps.len() < budget.max_lines,
                     "structure budget exceeded, select a narrower start"
                 );
                 match self.decode_line(va, &mut formatter) {
@@ -264,8 +321,8 @@ impl Image<'_> {
         ensure!(!result.lines.is_empty(), "no valid instruction at start");
         // Names decorate candidates. Results stay navigable without a symbol table.
         if self.header.is_none() {
-            result.symbols = match self.pe_exports() {
-                Ok(names) => {
+            result.symbols = match self.pe_exports_cancellable(cancelled) {
+                Ok((names, _)) => {
                     let mut count = 0;
                     for (va, labels) in names {
                         if let Some(entry) = result.functions.get_mut(&va) {
@@ -275,20 +332,28 @@ impl Image<'_> {
                     }
                     format!("PE export names in graph  {count}")
                 }
-                Err(e) => format!("PE exports unavailable: {e}"),
+                Err(e) => {
+                    if cancelled() {
+                        return Err(e);
+                    }
+                    format!("PE exports unavailable: {e}")
+                }
             };
             result.split_blocks();
             return Ok(result);
         }
+        let mut sym_steps = 0usize;
         let names = self.visit_symbols(|sym, is_func| {
+            sym_steps += 1;
+            if sym_steps.is_multiple_of(128) && cancelled() {
+                bail!("analysis cancelled");
+            }
             if is_func
                 && let Some(labels) = result.functions.get_mut(&sym.va.0)
                 && labels.len() < 4
             {
                 // A public definition can appear in both symtab and dynsym.
-                let name = sym.name[..sym.name.len().min(96)]
-                    .escape_ascii()
-                    .to_string();
+                let name = crate::functions::escape_name(sym.name);
                 if !labels.contains(&name) {
                     labels.push(name);
                 }
@@ -298,6 +363,9 @@ impl Image<'_> {
         result.symbols = match names {
             Ok(()) => "ELF definitions".into(),
             Err(e) => {
+                if cancelled() {
+                    return Err(e);
+                }
                 for labels in result.functions.values_mut() {
                     labels.clear()
                 }

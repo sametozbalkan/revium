@@ -1,6 +1,8 @@
 //! Read-only projection. No project handles, paths, raw bytes, edits or plugin execution.
+mod catalog;
 mod query;
 use anyhow::{Result, ensure};
+pub use catalog::MAX_CATALOG_VIEW_RECORDS;
 pub use query::{Session, TOOLS, input_schema};
 use revium_analysis::semantics::{Flow, InterproceduralReport, Op, Report, Stop};
 use serde::{Deserialize, Serialize};

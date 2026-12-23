@@ -2,7 +2,30 @@
 
 **Last updated — 23 December 2026, Europe/Istanbul.**
 **Implementation authorized on 13 December 2026 following R0.**
-**Phase — R1 complete on Windows and Ubuntu/WSL2. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.18 published (`r4.18` and `prod`; R4.17–R4.18 verified on macOS arm64, cross-host Windows/WSL2 rerun and Linux x86-64 replay next). The external SDK author trial is pending. R5 has not started.**
+**Phase — R1 complete on Windows and Ubuntu/WSL2. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.18 published (`r4.18` and `prod`). R4.18.1 is locally verified on branch `r4.18.1` (macOS arm64; awaiting merge/publication authorization; cross-host Windows/WSL2 rerun remains open). The external SDK author trial is pending. R5 has not started.**
+
+## R4.18.1 local verification
+
+On 23 December 2026 the user authorized Option A — starting [R4.18.1 — Function discovery](ROADMAP.md#foundation-work) on branch `r4.18.1` off `prod` (`ec86c99`) with four independent **Gemini Helium (High)** agents on macOS arm64 (`rustc 1.100.1`), keeping all new modules small and single-responsibility (46–529 lines per file) and adding zero new Cargo dependencies (`unsafe_code = "forbid"`).
+
+The [6-question reuse review, 10 deterministic ELF64/PE32+ fixtures, withheld reference, blind scorer, and pre-R4.18.1 baseline](evaluation/r4181/README.md) were frozen in `5229dd0` before editing any Rust code. Four independent **Gemini Helium (High)** agents contributed:
+1. **Helium #1:** R4.18.1 OSS reuse refresh (`gimli 0.33.0` CFI, Rizin `block.c` LGPL-3.0-only design-only reference) and architecture audit (spotting the second 512 cap in `visit_symbols`, `MAX_EXPORTS = 512`, dropped FDE lengths, and `block.last` end-byte semantics).
+2. **Helium #2:** Deterministic 10-fixture ELF64/PE32+ control suite (`evaluation/r4181/fixtures.py`), withheld `reference.json`, 6-detector blind `score.py`, and pre-R4.18.1 baseline (`baseline_results.json`).
+3. **Helium #3:** Desktop paging state (`desktop/functions/paging.rs`), cancellation UI with request-ID stale-reply protection (`desktop/functions.rs`), and end-to-end CLI/project/MCP tests (`tests/discovery_r4181.rs`).
+4. **Helium #4:** Skeptical adversarial review uncovering 3 must-fix bugs (Desktop stuck on a 1-row server-filtered catalog after clearing `evidence_filter`, worst-case escaped-name/reply budget overflow on 16,384-candidate or 4,096-record catalog views, and multi-byte UTF-8 `.truncate()` panic risk in `View::project_catalog`) plus 5 should-fix hardenings (accurate `next_after` when view-capped, tighter `duplicate_starts` on repeated calls/rejected symbols, snapshot check on `Reply::Index`, post-walk cancellation, and prefix matching in `matches_evidence`) — all resolved and covered by regression tests.
+
+**Verification on macOS arm64 (`rustc 1.100.1`):**
+- `cargo fmt --all -- --check` and strict Clippy (default and `--all-features`) passed with zero warnings.
+- **344** all-feature debug tests passed (0 failed, 1 ignored) and **254** default release tests passed (0 failed), including worker `< 100 ms` cancellation reaping and live stdio MCP catalog pagination in `tests/discovery_r4181.rs`.
+- **R4.18.1 blind scorer** ([results.json](evaluation/r4181/results.json), [record](docs/40-r4181.md)): `6/6` `--self-test` detectors passed, **10/10** synthetic controls + all multi-page concatenations (`50`/`128`/`256`/`512`), `--after` edge cases, `--evidence`, `--no-calls`, duplicates, missing/corrupt metadata, and `structure` budget checks passed (**0 failing checks**).
+- **Real-world stripped binaries (`target/r410`):**
+  - **Lua 5.4.7:** `510/698` (`73.07%`, `truncated=true`) → **`698/698` (`100.0%` recall, `0` missed, `0` spurious, `2` unknown frame starts, `truncated=false`, `700/700` `unwind_end`, `8.58 ms`, `5.03 MiB` RSS)**; `--limit 100` (7 pages) and `--limit 256` (3 pages) concatenate identically to the full catalog.
+  - **minigzip:** **`142/142` (`100.0%` recall, `0` missed, `0` spurious, `2` unknown frame starts, `truncated=false`, `144/144` `unwind_end`, `8.08 ms`, `4.50 MiB` RSS)**; `--limit 100` (2 pages) and `--limit 256` (1 page) concatenate identically.
+- **Regressions:** R4.18 **24/24** Ready (**148/148** semantic equivalence) and R4.17 **24/24** (**62/62** checks) passed with zero regressions.
+
+**Open / unverified for R4.18.1:** Cross-host re-verification on Windows x86-64 and Ubuntu/WSL2 x86-64, Node MCP client check, and unseen R4.19 binaries.
+
+**Next task when authorized.** Merge and publish `r4.18.1` to `prod`, then proceed to [R4.18.2 — Symbols and references](ROADMAP.md#foundation-work) (Option A).
 
 ## R4.18 publication
 

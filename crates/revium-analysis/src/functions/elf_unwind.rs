@@ -13,15 +13,25 @@ const SDATA8: u8 = 0x0c;
 const PCREL: u8 = 0x10;
 const DATAREL: u8 = 0x30;
 
+pub(super) struct UnwindScan {
+    pub ranges: Vec<(u64, u64)>,
+    pub rejected: usize,
+    pub duplicate_starts: usize,
+}
+
 impl Image<'_> {
-    pub(super) fn elf_unwind_starts(&self) -> Result<(Vec<u64>, usize)> {
+    pub(super) fn elf_unwind_starts(&self, cancelled: &dyn Fn() -> bool) -> Result<UnwindScan> {
         let header = self.header.context("expected ELF64")?;
         let mut headers = header
             .program_headers(Le, self.bytes)?
             .iter()
             .filter(|ph| ph.p_type(Le) == elf::PT_GNU_EH_FRAME);
         let Some(ph) = headers.next() else {
-            return Ok((Vec::new(), 0));
+            return Ok(UnwindScan {
+                ranges: Vec::new(),
+                rejected: 0,
+                duplicate_starts: 0,
+            });
         };
         ensure!(
             headers.next().is_none(),
@@ -65,10 +75,14 @@ impl Image<'_> {
         }
 
         // Validate every row before returning any of this table's evidence.
-        let mut starts = Vec::new();
+        let mut ranges: Vec<(u64, u64)> = Vec::new();
         let mut previous = None;
         let mut rejected = 0;
-        for row in rows.chunks_exact(width * 2) {
+        let mut duplicate_starts = 0;
+        for (idx, row) in rows.chunks_exact(width * 2).enumerate() {
+            if idx % 64 == 0 && cancelled() {
+                bail!("analysis cancelled");
+            }
             let mut row = row;
             let start = relative_address(&mut row, table_format, va)?;
             let fde = relative_address(&mut row, table_format, va)?;
@@ -79,14 +93,24 @@ impl Image<'_> {
             previous = Some(start);
             let length = self.fde_length(frame, &range, fde, start)?;
             if self.valid_unwind_code(start, length) {
-                if starts.last() != Some(&start) {
-                    starts.push(start);
+                let end = start.checked_add(length).context("FDE range overflow")?;
+                if let Some(last) = ranges.last_mut()
+                    && last.0 == start
+                {
+                    duplicate_starts += 1;
+                    last.1 = last.1.max(end);
+                } else {
+                    ranges.push((start, end));
                 }
             } else {
                 rejected += 1;
             }
         }
-        Ok((starts, rejected))
+        Ok(UnwindScan {
+            ranges,
+            rejected,
+            duplicate_starts,
+        })
     }
 
     fn fde_length(&self, frame: u64, header: &Range<u64>, fde: u64, start: u64) -> Result<u64> {

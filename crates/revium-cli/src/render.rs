@@ -24,6 +24,22 @@ pub(crate) enum Query {
     Functions {
         #[arg(long,value_parser=parse_number)]
         start: Option<u64>,
+        /// Maximum number of candidates to return on this page (1..=16384)
+        #[arg(long,value_parser=clap::value_parser!(usize))]
+        #[serde(default)]
+        limit: Option<usize>,
+        /// Exclusive VA cursor from a previous page (`next_after`)
+        #[arg(long,value_parser=parse_number)]
+        #[serde(default)]
+        after: Option<u64>,
+        /// Filter candidates by evidence kind (e.g. "ELF unwind start", "ELF function", "PE export")
+        #[arg(long)]
+        #[serde(default)]
+        evidence: Option<String>,
+        /// Skip entry/seed direct-call graph traversal (metadata-only discovery)
+        #[arg(long)]
+        #[serde(default)]
+        no_calls: bool,
         #[arg(long)]
         json: bool,
     },
@@ -96,6 +112,18 @@ pub(crate) enum Query {
     Structure {
         #[arg(long,value_parser=parse_number)]
         start: Option<u64>,
+        /// Restrict traversal to the selected function and its call continuations
+        #[arg(long)]
+        #[serde(default)]
+        local: bool,
+        /// Explicit instruction/gap budget for on-demand region expansion (1..=16384)
+        #[arg(long,value_parser=clap::value_parser!(usize))]
+        #[serde(default)]
+        max_lines: Option<usize>,
+        /// Explicit ownership-visit budget for on-demand region expansion (1..=65536)
+        #[arg(long,value_parser=clap::value_parser!(usize))]
+        #[serde(default)]
+        max_seen: Option<usize>,
         #[arg(long)]
         json: bool,
     },
@@ -562,18 +590,39 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
                 }
             }
         }
-        Query::Functions { start, json } => {
-            let table = image.functions(start.map(Va))?;
+        Query::Functions {
+            start,
+            limit,
+            after,
+            evidence,
+            no_calls,
+            json,
+        } => {
+            let budget = revium_analysis::functions::DiscoveryBudget {
+                include_calls: !no_calls,
+                ..Default::default()
+            };
+            let page = revium_analysis::functions::PageQuery {
+                after,
+                limit,
+                evidence,
+            };
+            let table = image.functions_page(start.map(Va), budget, &page, &|| false)?;
             if json {
                 serde_json::to_writer(&mut out, &table)?;
                 writeln!(out)?;
             } else {
                 writeln!(
                     out,
-                    "{} candidates    {} rejected    truncated {}",
+                    "{} / {} candidates    {} rejected    {} duplicates    truncated {}{}",
                     table.rows.len(),
+                    table.total,
                     table.rejected,
-                    table.truncated
+                    table.duplicate_starts,
+                    table.truncated,
+                    table
+                        .next_after
+                        .map_or_else(String::new, |va| format!("    next_after {va:#x}"))
                 )?;
                 for (va, c) in table.rows {
                     writeln!(out, "{va:#x}    {}    {}", c.label(va), c.evidence())?;
@@ -583,8 +632,19 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
                 }
             }
         }
-        Query::Structure { start, json } => {
-            let view = image.structure(start.map(Va))?;
+        Query::Structure {
+            start,
+            local,
+            max_lines,
+            max_seen,
+            json,
+        } => {
+            let budget = revium_analysis::structure::ExpansionBudget {
+                max_lines: max_lines.unwrap_or(revium_analysis::structure::DEFAULT_MAX_LINES),
+                max_seen: max_seen.unwrap_or(revium_analysis::structure::DEFAULT_MAX_SEEN),
+                follow_calls: !local,
+            };
+            let view = image.structure_with_budget(start.map(Va), budget, &|| false)?;
             if json {
                 serde_json::to_writer(out, &view)?;
                 return Ok(());

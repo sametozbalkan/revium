@@ -278,7 +278,8 @@ Add `--c-like` to `prepare` to share the simplified pseudocode. Review the new f
 | **R4.16 · Development** | [Structure, array, pointer and signature recovery with reversible decisions](docs/37-r416.md) |
 | **R4.17 · Development** | [Interprocedural call summaries, provenance, and layered pure-Rust LLIL](docs/38-r417.md) |
 | **R4.18 · Development** | [Decompiler optimization, SESE structuring, analyst overlays, and LLIL/summary bridge](docs/39-r418.md) |
-| **R4.18.1–R4.18.6 · Planned** | [Function discovery, symbols, large projects, graph navigation, isolation and automated checks](ROADMAP.md#foundation-work) |
+| **R4.18.1 · Development** | [Paged function discovery beyond 512 candidates, interval containment, budgeted expansion, and cancellation](docs/40-r4181.md) |
+| **R4.18.2–R4.18.6 · Planned** | [Symbols/references, large projects, graph navigation, isolation and automated checks](ROADMAP.md#foundation-work) |
 | **R4.19 · Planned** | [Validation on unseen programs and R5 readiness review](ROADMAP.md#r419--real-world-validation) |
 | **R5 · Planned** | Packaged preview and host acceptance |
 | **R5.5 · Planned** | [Competitive benchmarking](ROADMAP.md#r55--competitive-benchmarking) of verified MCP-only task success alongside analysis quality, desktop usability and resource use |

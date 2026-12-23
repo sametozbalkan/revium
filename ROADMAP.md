@@ -4,7 +4,7 @@
 
 ## Where we are
 
-**Published through [R4.18](docs/39-r418.md). [Foundation work (R4.18.1–R4.18.6)](#foundation-work) comes next.** The workbench opens one file offline, traces instructions to bytes, saves projects and exposes reviewed data through MCP. On the [development inputs](evaluation/r415/results.json), 48/48 controlled compiler cases passed SSA checks and 12/64 program selections produced complete source-linked output (Linux x86-64 post-R4.18 replay running next). Those measures answer different questions.
+**Published through [R4.18](docs/39-r418.md); [R4.18.1](docs/40-r4181.md) locally verified on macOS arm64. [R4.18.2 · Symbols and references](#foundation-work) comes next.** The workbench opens one file offline, traces instructions to bytes, saves projects and exposes reviewed data through MCP. On the [development inputs](evaluation/r415/results.json), 48/48 controlled compiler cases passed SSA checks and 12/64 program selections produced complete source-linked output (with R4.18 raising modeled instructions +17.1% to 2,484/6,305 in Linux x86-64 Docker replay, and R4.18.1 raising stripped Lua discovery recall to 698/698). Those measures answer different questions.
 
 | Order | Work | Decision at the end |
 |---|---|---|
@@ -29,7 +29,7 @@ Each stage builds a usable capability and a falsifiable acceptance test. E0–E5
 | R4.16 · Type recovery | [Published](docs/37-r416.md) | Infer structures, arrays, pointers and function signatures | Compare with withheld types and preserve analyst edits |
 | R4.17 · Interprocedural analysis | [Published](docs/38-r417.md) | Propagate arguments, returns and side effects across functions alongside layered pure-Rust LLIL + non-fatal `OpaqueEffect` | Validate summaries, differential oracle vectors and stop propagation at unknown effects |
 | R4.18 · Decompiler optimization | [Published](docs/39-r418.md) | Simplify expressions, structure SESE paths, preserve analyst names/types, and bridge R4.17 summaries + verified x86-64 ops into `Flow`/`Program` | Check behavior, source links, contrary guards and temp counts before and after each pass |
-| R4.18.1–R4.18.6 · [Foundation work](#foundation-work) | Planned | Scale and verify the existing workbench | Test discovery, references, recovery, interaction, isolation and regressions |
+| R4.18.1–R4.18.6 · [Foundation work](#foundation-work) | In progress ([R4.18.1](docs/40-r4181.md) verified locally) | Scale and verify the existing workbench | Test discovery, references, recovery, interaction, isolation and regressions |
 | R4.19 · Real-world validation | Planned | Evaluate previously unseen programs and review readiness for R5 | Publish separate regression and first-run results with documented gaps |
 | R5 · Independent public preview | 7–12 weeks | Integrated desktop, packaged builds, recovery, accessible navigation and published coverage | E5. P10 plus all earlier gates, clean-machine trial and reviewed release controls |
 | R5.5 · Competitive benchmarking | Planned after R5 | Compare the packaged preview with established tools on matched analyst tasks | Reproducible results by task, independently checked claims and a ranked list of gaps for R6 |
@@ -255,7 +255,7 @@ Use the same permitted development inputs for before-and-after measurements. Kee
 
 | Task | What changes for the user | Evidence required to close it |
 |---|---|---|
-| **R4.18.1 · Function discovery** (R2) | Page through a stable catalog beyond 512 candidates. Expand selected regions on demand within explicit budgets. | Check every page against independent starts on stripped Lua and minigzip. Report recall, extras, truncation and peak memory. Test missing metadata, duplicate starts and cancellation. |
+| **R4.18.1 · Function discovery** (R2) — [Verified locally](docs/40-r4181.md) | Page through a stable catalog beyond 512 candidates. Expand selected regions on demand within explicit budgets. | Check every page against independent starts on stripped Lua and minigzip. Report recall, extras, truncation and peak memory. Test missing metadata, duplicate starts and cancellation. |
 | **R4.18.2 · Symbols and references** (R2) | Follow imports, relocations and cross-references in both directions. Show where a name came from. Begin with scoped ELF/DWARF and PE/PDB examples. | Compare stripped and symbol-rich pairs against independently labeled edges. Reject mismatched debug files, preserve conflicting names and retain unresolved destinations. |
 | **R4.18.3 · Large files and projects** (R1) | Read large inputs in bounded ranges and reuse validated analysis after reopening. | Measure cold open, warm reopen and peak memory. Compare incremental and clean results. Change the input, recipe and schema independently. Interrupt writes and verify that committed edits survive. |
 | **R4.18.4 · Graph and desktop** (R2.5) | Index visible routes, keep navigation usable during background work and allow cancellation and resumption. | Compare visible edges with a full scan, including routes crossing the viewport. Measure frame time, navigation and cancellation under load. Preserve selection, history and unsaved edits. |
