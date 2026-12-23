@@ -4,7 +4,7 @@
 
 ## Where we are
 
-**Published through [R4.17](docs/38-r417.md); [R4.18](docs/39-r418.md) development checks complete locally on `r4.18`. [Foundation work (R4.18.1–R4.18.6)](#foundation-work) comes next.** The workbench opens one file offline, traces instructions to bytes, saves projects and exposes reviewed data through MCP. On the [development inputs](evaluation/r415/results.json), 48/48 controlled compiler cases passed SSA checks and 12/64 program selections produced complete source-linked output (Linux x86-64 post-R4.18 replay pending). Those measures answer different questions.
+**Published through [R4.18](docs/39-r418.md). [Foundation work (R4.18.1–R4.18.6)](#foundation-work) comes next.** The workbench opens one file offline, traces instructions to bytes, saves projects and exposes reviewed data through MCP. On the [development inputs](evaluation/r415/results.json), 48/48 controlled compiler cases passed SSA checks and 12/64 program selections produced complete source-linked output (Linux x86-64 post-R4.18 replay running next). Those measures answer different questions.
 
 | Order | Work | Decision at the end |
 |---|---|---|
@@ -28,7 +28,7 @@ Each stage builds a usable capability and a falsifiable acceptance test. E0–E5
 | R4.15.6 · SLEIGH semantic evaluation | [Published (deferred)](docs/36-r4156.md) | Check Wazabin effects, cost and integration options | Compare independent answers and source links before an adoption decision |
 | R4.16 · Type recovery | [Published](docs/37-r416.md) | Infer structures, arrays, pointers and function signatures | Compare with withheld types and preserve analyst edits |
 | R4.17 · Interprocedural analysis | [Published](docs/38-r417.md) | Propagate arguments, returns and side effects across functions alongside layered pure-Rust LLIL + non-fatal `OpaqueEffect` | Validate summaries, differential oracle vectors and stop propagation at unknown effects |
-| R4.18 · Decompiler optimization | [Local checks complete](docs/39-r418.md) | Simplify expressions, structure SESE paths, preserve analyst names/types, and bridge R4.17 summaries + verified x86-64 ops into `Flow`/`Program` | Check behavior, source links, contrary guards and temp counts before and after each pass |
+| R4.18 · Decompiler optimization | [Published](docs/39-r418.md) | Simplify expressions, structure SESE paths, preserve analyst names/types, and bridge R4.17 summaries + verified x86-64 ops into `Flow`/`Program` | Check behavior, source links, contrary guards and temp counts before and after each pass |
 | R4.18.1–R4.18.6 · [Foundation work](#foundation-work) | Planned | Scale and verify the existing workbench | Test discovery, references, recovery, interaction, isolation and regressions |
 | R4.19 · Real-world validation | Planned | Evaluate previously unseen programs and review readiness for R5 | Publish separate regression and first-run results with documented gaps |
 | R5 · Independent public preview | 7–12 weeks | Integrated desktop, packaged builds, recovery, accessible navigation and published coverage | E5. P10 plus all earlier gates, clean-machine trial and reviewed release controls |

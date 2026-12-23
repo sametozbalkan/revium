@@ -2,11 +2,11 @@
 
 **Last updated — 23 December 2026, Europe/Istanbul.**
 **Implementation authorized on 13 December 2026 following R0.**
-**Phase — R1 complete on Windows and Ubuntu/WSL2. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.17 published (`prod`). R4.18 local development complete on branch `r4.18` (verified on macOS arm64; cross-host Windows/WSL2 rerun, Linux x86-64 64-selection / 48-compiler replay, and explicit publication authorization pending). The external SDK author trial is pending. R5 has not started.**
+**Phase — R1 complete on Windows and Ubuntu/WSL2. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.18 published (`r4.18` and `prod`; R4.17–R4.18 verified on macOS arm64, cross-host Windows/WSL2 rerun and Linux x86-64 replay next). The external SDK author trial is pending. R5 has not started.**
 
-## R4.18 local development (branch `r4.18`, awaiting publication authorization)
+## R4.18 publication
 
-On 23 December 2026 the user authorized executing [R4.18 — Decompiler optimization](ROADMAP.md#r418--decompiler-optimization) on branch `r4.18` off `prod` (`09b30c5`) with four independent **Gemini Helium (High)** agents on macOS arm64 (`rustc 1.100.1`), keeping all new modules small and single-responsibility (87–560 lines per file) and bridging R4.17 `CallSummary` + verified real-world x86-64 ops into `Flow`/`Program`.
+On 23 December 2026 the user authorized executing [R4.18 — Decompiler optimization](ROADMAP.md#r418--decompiler-optimization) on branch `r4.18` off `prod` (`09b30c5`) with four independent **Gemini Helium (High)** agents on macOS arm64 (`rustc 1.100.1`), keeping all new modules small and single-responsibility (87–560 lines per file) and bridging R4.17 `CallSummary` + verified real-world x86-64 ops into `Flow`/`Program`, and subsequently authorized merging and publishing `r4.18` to `prod` before running a Linux x86-64 Docker replay on the 64 Lua 5.4.7 / minigzip selections and 48 compiler controls.
 
 The [24 stripped ELF64/PE32+ controls, withheld reference, blind scorer, and R4.17 baseline](evaluation/r418/README.md) were frozen in `295bb6b` before editing any Rust engine code. Four independent **Gemini Helium (High)** agents contributed:
 1. **Helium #1:** R4.18 compatibility and architecture audit (`r48`/`r49` `check_c.py` grammars, `paths413.rs`/`decompiler.rs`/`leaves.rs` invariants, modular layout, 8 soundness traps).
@@ -22,7 +22,7 @@ Zero new external crate dependencies were added (`Cargo.toml` and `Cargo.lock` u
 - **24/24** stripped R4.18 blind controls ([results.json](evaluation/r418/results.json), [record](docs/39-r418.md)) scored **24/24 Ready** (0 partial, up from 20/24 baseline), **148/148** semantic equivalence vectors, **24/24** 100% instruction span coverage, **6/6** expression simplifications, **4/4** contrary guards, **14/14** structured control-flow checks, **8/8** analyst overlay checks, **2/2** call-summary bridge checks, and **2/2** real-world op lifts with zero wrong, extra, or missed items (matched 20 baseline-ready temp declarations `44 → 42`; render time `164.0 ms → 159.3 ms`).
 - **24/24** R4.17 blind controls (**62/62** checks), **20/20** R4.16 blind controls, and **18/18** R4.9 Python unit tests passed with zero regressions.
 
-**Open / unverified for R4.18:** Explicit user authorization to publish `r4.18` / merge to `prod`, cross-host re-verification on Windows x86-64 and Ubuntu/WSL2 x86-64, Linux x86-64 replay of the 64 Lua 5.4.7 / minigzip selections and 48 compiler controls, Node MCP client check, MCP-only agent grading, and unseen R4.19 binaries.
+**Open / unverified for R4.18:** Cross-host re-verification on Windows x86-64 and Ubuntu/WSL2 x86-64, Linux x86-64 replay of the 64 Lua 5.4.7 / minigzip selections and 48 compiler controls (running next via Docker), Node MCP client check, MCP-only agent grading, and unseen R4.19 binaries.
 
 **Next task when authorized.** Either (a) run the Linux x86-64 Docker/WSL2 replay on the 64 Lua/minigzip selections + 48 compiler controls (and optionally a development-corpus pilot comparison with Ghidra/Rizin while keeping R4.19/R5.5 sealed), (b) publish `r4.18` to `prod`, and/or (c) proceed to [R4.18.1 — Function discovery](ROADMAP.md#foundation-work).
 
