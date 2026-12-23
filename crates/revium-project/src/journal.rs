@@ -1,5 +1,5 @@
 //! A display-only log. Each undo pops one active change, never a selection or R1 note.
-use super::{Project, SCHEMA, Snapshot, current, snapshot, version};
+use super::{Manifest, Project, Snapshot, SnapshotMeta, current, snapshot_meta, version};
 use anyhow::{Context, Result, ensure};
 use revium_core::Va;
 use rusqlite::{Connection, TransactionBehavior, params};
@@ -101,7 +101,7 @@ pub struct Journal {
 }
 
 impl Journal {
-    fn push(&mut self, view: &Snapshot, r: Record) -> Result<()> {
+    fn push(&mut self, view: &SnapshotMeta, r: Record) -> Result<()> {
         ensure!(self.records.len() < MAX_EDITS, "edit budget exceeded");
         ensure!(
             view.manifest.accepts(Va(r.va)),
@@ -235,7 +235,7 @@ impl Journal {
     }
 }
 
-fn read(db: &Connection, view: &Snapshot) -> Result<Journal> {
+fn read(db: &Connection, view: &SnapshotMeta) -> Result<Journal> {
     let mut log = Journal {
         snapshot_id: view.id.clone(),
         ..Default::default()
@@ -258,7 +258,7 @@ fn read(db: &Connection, view: &Snapshot) -> Result<Journal> {
             "type history in legacy project"
         );
         ensure!(
-            schema >= SCHEMA || !record.action.is_type_decision(),
+            schema >= 4 || !record.action.is_type_decision(),
             "type decision in legacy project"
         );
         log.push(view, record)
@@ -272,11 +272,11 @@ fn append(db: &Connection, id: &str, revision: i64, r: &Record) -> Result<()> {
     let schema = version(db)?;
     ensure!(
         !r.action.is_type() || schema >= 3,
-        "use upgrade to create a v4 copy for type edits"
+        "use upgrade to create a v5 copy for type edits"
     );
     ensure!(
-        !r.action.is_type_decision() || schema >= SCHEMA,
-        "use upgrade to create a v4 copy for type decisions"
+        !r.action.is_type_decision() || schema >= 4,
+        "use upgrade to create a v5 copy for type decisions"
     );
     db.execute(
         "INSERT INTO edit(snapshot,revision,record) VALUES(?,?,?)",
@@ -335,6 +335,14 @@ pub struct ExchangeReport {
 
 impl Project {
     pub fn journal(&self, view: &Snapshot) -> Result<Journal> {
+        let meta = SnapshotMeta {
+            id: view.id.clone(),
+            manifest: Manifest::decode_meta(&serde_json::to_vec(&view.manifest)?)?,
+        };
+        read(&self.0, &meta)
+    }
+
+    pub fn journal_meta(&self, view: &SnapshotMeta) -> Result<Journal> {
         read(&self.0, view)
     }
 
@@ -342,14 +350,14 @@ impl Project {
         &mut self,
         id: &str,
         expected: i64,
-        apply: impl FnOnce(&Connection, &Snapshot, Journal) -> Result<T>,
+        apply: impl FnOnce(&Connection, &SnapshotMeta, Journal) -> Result<T>,
     ) -> Result<T> {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        ensure!(version(&tx)? >= 2, "use upgrade to create a v4 copy first");
+        ensure!(version(&tx)? >= 2, "use upgrade to create a v5 copy first");
         ensure!(current(&tx)? == id, "stale snapshot. Reopen before editing");
-        let view = snapshot(&tx, id.to_owned())?;
+        let view = snapshot_meta(&tx, id.to_owned())?;
         let log = read(&tx, &view)?;
         ensure!(
             expected == log.revision,

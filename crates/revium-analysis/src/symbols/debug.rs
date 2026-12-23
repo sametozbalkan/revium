@@ -38,7 +38,7 @@ fn verify_elf_debug(identity: &DebugIdentity, debug_bytes: &[u8]) -> DebugOutcom
             "ELF64 debug twin must be little-endian x86-64".into(),
         );
     }
-    let debug_id = elf::extract_elf_debug_identity(header, debug_bytes);
+    let debug_id = elf::extract_elf_debug_identity(header, crate::BackingRef::Slice(debug_bytes));
 
     let status = if let Some(expected_bid) = &identity.elf_build_id {
         match &debug_id.elf_build_id {
@@ -72,8 +72,12 @@ fn verify_elf_debug(identity: &DebugIdentity, debug_bytes: &[u8]) -> DebugOutcom
     let mut symbols = Vec::new();
     let mut diagnostics = Vec::new();
 
-    match elf::read_elf_table_symbols(header, debug_bytes, obj_elf::SHT_SYMTAB, "elf_debug_symtab")
-    {
+    match elf::read_elf_table_symbols(
+        header,
+        crate::BackingRef::Slice(debug_bytes),
+        obj_elf::SHT_SYMTAB,
+        "elf_debug_symtab",
+    ) {
         Ok((syms, trunc)) => {
             symbols.extend(syms);
             if trunc {

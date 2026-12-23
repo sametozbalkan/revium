@@ -167,7 +167,7 @@ fn over_budget_input_preserves_published_snapshot() {
         .write(true)
         .open(&path)
         .unwrap()
-        .set_len(200 * 1024 * 1024)
+        .set_len(513 * 1024 * 1024)
         .unwrap();
     let result = run(&[arg(&path), "import", arg(&db)]);
     assert!(!result.status.success());

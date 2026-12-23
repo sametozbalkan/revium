@@ -185,9 +185,7 @@ pub fn run(path: &Path, command: Command, stats: bool, out: &mut impl Write) -> 
                 plugin::Provider::load(&manifest)?.apply(&mut view)?;
             }
             let data = view.encode()?;
-            let mut file = std::fs::File::create_new(&destination)?;
-            file.write_all(&data)?;
-            file.sync_all()?;
+            crate::atomic::write_atomic_noclobber(&destination, &data)?;
             writeln!(
                 out,
                 "Prepared {} records. Review with preview before sharing.",

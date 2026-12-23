@@ -1,0 +1,510 @@
+{
+  "suite": "r4.18.3",
+  "revium": "target/release/revium",
+  "platform": "darwin",
+  "summary": {
+    "passed_groups": 8,
+    "total_groups": 8,
+    "all_passed": true
+  },
+  "groups": {
+    "large_elf_sparse": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "info": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 440.704,
+          "peak_rss_mib": 3.234,
+          "cache_state": null
+        },
+        "functions": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 151.185,
+          "peak_rss_mib": 4.422,
+          "cache_state": null
+        },
+        "explain": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 152.43,
+          "peak_rss_mib": 5.109,
+          "cache_state": null
+        },
+        "pseudocode": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 157.152,
+          "peak_rss_mib": 5.359,
+          "cache_state": null
+        },
+        "import": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 789.637,
+          "peak_rss_mib": 10.953,
+          "cache_state": null
+        },
+        "schema": {
+          "user_version": 5,
+          "tables": [
+            "analysis_cache",
+            "artifact",
+            "artifact_chunk",
+            "edit",
+            "event",
+            "large_artifact",
+            "snapshot"
+          ],
+          "analysis_cache_columns": [
+            "input_sha256",
+            "debug_sha256",
+            "recipe_hash",
+            "analysis_version",
+            "schema_version",
+            "query_kind",
+            "scope",
+            "flags_hash",
+            "payload",
+            "payload_sha256",
+            "last_used"
+          ],
+          "analysis_cache_rows": 0,
+          "large_artifact_rows": 1,
+          "artifact_chunk_rows": 72
+        },
+        "import_modified": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 683.303,
+          "peak_rss_mib": 9.75,
+          "cache_state": null
+        },
+        "modified_pseudocode": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 13.512,
+          "peak_rss_mib": 9.25,
+          "cache_state": "miss"
+        }
+      }
+    },
+    "large_pe_sparse": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "info": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 150.798,
+          "peak_rss_mib": 3.266,
+          "cache_state": null
+        },
+        "functions": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 154.822,
+          "peak_rss_mib": 4.594,
+          "cache_state": null
+        },
+        "explain": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 164.133,
+          "peak_rss_mib": 5.125,
+          "cache_state": null
+        },
+        "pseudocode": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 163.439,
+          "peak_rss_mib": 5.328,
+          "cache_state": null
+        },
+        "import": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 705.862,
+          "peak_rss_mib": 11.062,
+          "cache_state": null
+        },
+        "schema": {
+          "user_version": 5,
+          "tables": [
+            "analysis_cache",
+            "artifact",
+            "artifact_chunk",
+            "edit",
+            "event",
+            "large_artifact",
+            "snapshot"
+          ],
+          "analysis_cache_columns": [
+            "input_sha256",
+            "debug_sha256",
+            "recipe_hash",
+            "analysis_version",
+            "schema_version",
+            "query_kind",
+            "scope",
+            "flags_hash",
+            "payload",
+            "payload_sha256",
+            "last_used"
+          ],
+          "analysis_cache_rows": 0,
+          "large_artifact_rows": 1,
+          "artifact_chunk_rows": 72
+        }
+      }
+    },
+    "compact_elf_cache": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "import": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 15.055,
+          "peak_rss_mib": 4.969,
+          "cache_state": null
+        },
+        "schema_after_import": {
+          "user_version": 5,
+          "tables": [
+            "analysis_cache",
+            "artifact",
+            "artifact_chunk",
+            "edit",
+            "event",
+            "large_artifact",
+            "snapshot"
+          ],
+          "analysis_cache_columns": [
+            "input_sha256",
+            "debug_sha256",
+            "recipe_hash",
+            "analysis_version",
+            "schema_version",
+            "query_kind",
+            "scope",
+            "flags_hash",
+            "payload",
+            "payload_sha256",
+            "last_used"
+          ],
+          "analysis_cache_rows": 0,
+          "large_artifact_rows": 0,
+          "artifact_chunk_rows": 0
+        },
+        "cold_explain": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 9.951,
+          "peak_rss_mib": 5.891,
+          "cache_state": "miss"
+        },
+        "warm_explain": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 5.095,
+          "peak_rss_mib": 4.781,
+          "cache_state": "hit"
+        },
+        "nocache_explain": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 10.147,
+          "peak_rss_mib": 5.906,
+          "cache_state": "bypass"
+        },
+        "overlay_ops": {
+          "note": {
+            "ok": true,
+            "rc": 0,
+            "elapsed_ms": 5.648,
+            "peak_rss_mib": 4.344,
+            "cache_state": null
+          },
+          "rename": {
+            "ok": true,
+            "rc": 0,
+            "elapsed_ms": 5.825,
+            "peak_rss_mib": 4.438,
+            "cache_state": null
+          },
+          "set_type": {
+            "ok": true,
+            "rc": 0,
+            "elapsed_ms": 5.43,
+            "peak_rss_mib": 4.484,
+            "cache_state": null
+          }
+        },
+        "overlay_pseudocode": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 5.844,
+          "peak_rss_mib": 5.875,
+          "cache_state": "hit"
+        }
+      }
+    },
+    "corrupt_large_bounds": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "truncated_segment": {
+          "ok": false,
+          "rc": 1,
+          "elapsed_ms": 9.28,
+          "peak_rss_mib": 2.969,
+          "cache_state": null
+        },
+        "huge_shnum": {
+          "ok": false,
+          "rc": 1,
+          "elapsed_ms": 9.371,
+          "peak_rss_mib": 2.938,
+          "cache_state": null
+        },
+        "over_512mib": {
+          "ok": false,
+          "rc": 1,
+          "elapsed_ms": 5.53,
+          "peak_rss_mib": 2.781,
+          "cache_state": null
+        }
+      }
+    },
+    "legacy_v4_upgrade": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "upgrade": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 19.442,
+          "peak_rss_mib": 5.453,
+          "cache_state": null
+        },
+        "upgraded_schema": {
+          "user_version": 5,
+          "tables": [
+            "analysis_cache",
+            "artifact",
+            "artifact_chunk",
+            "edit",
+            "event",
+            "large_artifact",
+            "snapshot"
+          ],
+          "analysis_cache_columns": [
+            "input_sha256",
+            "debug_sha256",
+            "recipe_hash",
+            "analysis_version",
+            "schema_version",
+            "query_kind",
+            "scope",
+            "flags_hash",
+            "payload",
+            "payload_sha256",
+            "last_used"
+          ],
+          "analysis_cache_rows": 0,
+          "large_artifact_rows": 0,
+          "artifact_chunk_rows": 0
+        },
+        "future_v99_verify": {
+          "ok": false,
+          "rc": 1,
+          "elapsed_ms": 7.224,
+          "peak_rss_mib": 4.109,
+          "cache_state": null
+        }
+      }
+    },
+    "invalidation_matrix": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "recipe_hash": {
+          "seed": {
+            "ok": true,
+            "rc": 0,
+            "elapsed_ms": 10.426,
+            "peak_rss_mib": 6.047,
+            "cache_state": "miss"
+          },
+          "after": {
+            "ok": true,
+            "rc": 0,
+            "elapsed_ms": 10.564,
+            "peak_rss_mib": 5.938,
+            "cache_state": "miss"
+          },
+          "mutated_rows": 1
+        },
+        "analysis_version": {
+          "seed": {
+            "ok": true,
+            "rc": 0,
+            "elapsed_ms": 10.13,
+            "peak_rss_mib": 5.906,
+            "cache_state": "miss"
+          },
+          "after": {
+            "ok": true,
+            "rc": 0,
+            "elapsed_ms": 10.047,
+            "peak_rss_mib": 6.047,
+            "cache_state": "miss"
+          },
+          "mutated_rows": 1
+        },
+        "schema_version": {
+          "seed": {
+            "ok": true,
+            "rc": 0,
+            "elapsed_ms": 9.672,
+            "peak_rss_mib": 5.906,
+            "cache_state": "miss"
+          },
+          "after": {
+            "ok": true,
+            "rc": 0,
+            "elapsed_ms": 9.964,
+            "peak_rss_mib": 5.922,
+            "cache_state": "miss"
+          },
+          "mutated_rows": 1
+        },
+        "corrupt_payload": {
+          "seed": {
+            "ok": true,
+            "rc": 0,
+            "elapsed_ms": 10.618,
+            "peak_rss_mib": 5.922,
+            "cache_state": "miss"
+          },
+          "after": {
+            "ok": true,
+            "rc": 0,
+            "elapsed_ms": 11.431,
+            "peak_rss_mib": 5.953,
+            "cache_state": "corrupt"
+          }
+        },
+        "input_change": {
+          "after": {
+            "ok": true,
+            "rc": 0,
+            "elapsed_ms": 9.921,
+            "peak_rss_mib": 5.906,
+            "cache_state": "miss"
+          }
+        }
+      }
+    },
+    "crash_safe_edits": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "after_crash": {
+          "verify": {
+            "ok": true,
+            "rc": 0,
+            "elapsed_ms": 5.526,
+            "peak_rss_mib": 4.625,
+            "cache_state": null
+          },
+          "export": {
+            "ok": true,
+            "rc": 0,
+            "elapsed_ms": 12.909,
+            "peak_rss_mib": 4.328,
+            "cache_state": null
+          }
+        },
+        "noclobber": {
+          "export": {
+            "ok": false,
+            "rc": 1,
+            "elapsed_ms": 5.053,
+            "peak_rss_mib": 4.297,
+            "cache_state": null
+          },
+          "backup": {
+            "ok": false,
+            "rc": 1,
+            "elapsed_ms": 5.184,
+            "peak_rss_mib": 4.188,
+            "cache_state": null
+          }
+        }
+      }
+    },
+    "real_world_warm_reopen": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "lua_import": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 17.201,
+          "peak_rss_mib": 5.938,
+          "cache_state": null
+        },
+        "lua_functions": {
+          "cold": {
+            "ok": true,
+            "rc": 0,
+            "elapsed_ms": 10.821,
+            "peak_rss_mib": 6.672,
+            "cache_state": "miss"
+          },
+          "warm": {
+            "ok": true,
+            "rc": 0,
+            "elapsed_ms": 6.029,
+            "peak_rss_mib": 5.359,
+            "cache_state": "hit"
+          },
+          "no_cache": {
+            "ok": true,
+            "rc": 0,
+            "elapsed_ms": 9.661,
+            "peak_rss_mib": 6.484,
+            "cache_state": "bypass"
+          }
+        },
+        "lua_explain": {
+          "cold": {
+            "ok": true,
+            "rc": 0,
+            "elapsed_ms": 17.196,
+            "peak_rss_mib": 10.0,
+            "cache_state": "miss"
+          },
+          "warm": {
+            "ok": true,
+            "rc": 0,
+            "elapsed_ms": 5.189,
+            "peak_rss_mib": 4.969,
+            "cache_state": "hit"
+          },
+          "no_cache": {
+            "ok": true,
+            "rc": 0,
+            "elapsed_ms": 16.49,
+            "peak_rss_mib": 9.844,
+            "cache_state": "bypass"
+          }
+        }
+      }
+    }
+  }
+}

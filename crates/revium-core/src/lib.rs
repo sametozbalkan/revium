@@ -1,5 +1,8 @@
 //! Link-time virtual addresses are distinct from positions in the input file.
 
+pub mod source;
+pub use source::{ByteSource, MAX_BOUNDED_READ, MAX_LARGE_FILE, OwnedSource, SliceSource};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FileOffset(pub u64);
 

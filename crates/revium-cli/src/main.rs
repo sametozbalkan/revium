@@ -1,7 +1,10 @@
+mod atomic;
+mod cache_exec;
 #[cfg(feature = "desktop")]
 mod desktop;
 #[cfg(feature = "extensions")]
 mod extensions;
+mod file_source;
 mod input;
 mod render;
 mod worker;
@@ -48,6 +51,9 @@ enum Action {
     Inspect {
         #[arg(long)]
         snapshot: Option<String>,
+        /// Bypass persistent analysis cache and recompute fresh via worker
+        #[arg(long)]
+        no_cache: bool,
         #[command(subcommand)]
         query: Query,
     },
@@ -67,7 +73,7 @@ enum Action {
         #[arg(long)]
         snapshot: Option<String>,
     },
-    /// Create a verified v4 copy of a v1, v2 or v3 project
+    /// Create a verified v5 copy of a v1, v2, v3 or v4 project
     Upgrade { destination: PathBuf },
     /// Record a display edit against the expected snapshot and edit revision
     Edit {
@@ -173,14 +179,16 @@ fn run(cli: Cli, mut out: impl Write) -> Result<()> {
         #[cfg(feature = "extensions")]
         Action::Extension(command) => extensions::run(path, command, stats, &mut out)?,
         Action::Import { project } => {
-            let data = input::read_bounded(path, MAX_BYTES)?;
-            let encoded = worker::run(&data, None, stats)?;
-            let manifest = Manifest::decode(&encoded, &data)?;
-            let id = Project::import(&project, &data, &manifest)?;
+            let file = file_source::BoundedFile::open(path)?;
+            let encoded = worker::run_source(&file, None, stats)?;
+            let manifest = Manifest::decode_source(&encoded, &file)?;
+            file.verify_unchanged()?;
+            let id = Project::import_source(&project, &file, &manifest)?;
+            file.verify_unchanged()?;
             writeln!(out, "Snapshot {id}")?;
         }
         Action::Raw(query) => {
-            let data = input::read_bounded(path, MAX_BYTES)?;
+            let file = file_source::BoundedFile::open(path)?;
             let debug_bytes = match &query {
                 Query::Xrefs {
                     debug: Some(dbg_path),
@@ -188,124 +196,17 @@ fn run(cli: Cli, mut out: impl Write) -> Result<()> {
                 } => Some(input::read_bounded(dbg_path, MAX_BYTES)?),
                 _ => None,
             };
-            out.write_all(&worker::run_with_debug(
-                &data,
-                debug_bytes.as_deref(),
-                Some(query),
-                stats,
-            )?)?;
+            let reply =
+                worker::run_source_with_debug(&file, debug_bytes.as_deref(), Some(query), stats)?;
+            file.verify_unchanged()?;
+            out.write_all(&reply)?;
         }
-        Action::Inspect { snapshot, query } => {
-            let db = Project::open(path)?;
-            let view = db.load(snapshot.as_deref())?;
-            if let Query::Pseudocode {
-                start,
-                ssa,
-                c_like,
-                dependencies,
-            } = query
-            {
-                let raw = worker::run(
-                    &view.bytes,
-                    Some(Query::Explain {
-                        start,
-                        local: false,
-                        effects: false,
-                        json: true,
-                    }),
-                    stats,
-                )?;
-                let report: revium_analysis::semantics::Report = serde_json::from_slice(&raw)?;
-                report.verify_sources(&view.bytes)?;
-                let journal = db.journal(&view)?;
-                let overlay = revium_analysis::semantics::AnalystOverlay {
-                    labels: journal.labels.clone(),
-                    type_decisions: journal
-                        .decisions_for_root(report.graph.root)
-                        .into_iter()
-                        .map(
-                            |(target, spec)| revium_analysis::semantics::AnalystTypeDecision {
-                                target,
-                                spec,
-                            },
-                        )
-                        .collect(),
-                };
-                render::write_pseudocode_with_overlay(
-                    &report,
-                    view.bytes.starts_with(b"MZ"),
-                    ssa,
-                    c_like,
-                    dependencies,
-                    &overlay,
-                    &mut out,
-                )?;
-            } else if let Query::Xrefs {
-                start,
-                local,
-                va,
-                debug,
-                json,
-            } = query
-            {
-                let debug_bytes = match &debug {
-                    Some(dbg_path) => Some(input::read_bounded(dbg_path, MAX_BYTES)?),
-                    None => None,
-                };
-                let raw = worker::run_with_debug(
-                    &view.bytes,
-                    debug_bytes.as_deref(),
-                    Some(Query::Xrefs {
-                        start,
-                        local,
-                        va,
-                        debug: None,
-                        json: true,
-                    }),
-                    stats,
-                )?;
-                let mut bundle: revium_analysis::symbols::ReferencesBundle =
-                    serde_json::from_slice(&raw)?;
-                let journal = db.journal(&view)?;
-                bundle.apply_analyst_labels(&journal.labels);
-                if json {
-                    serde_json::to_writer(&mut out, &bundle)?;
-                    writeln!(out)?;
-                } else {
-                    render::write_xrefs_bundle(&bundle, &mut out)?;
-                }
-            } else if let Query::Types { start, local, json } = query {
-                let raw = worker::run(
-                    &view.bytes,
-                    Some(Query::Types {
-                        start,
-                        local,
-                        json: true,
-                    }),
-                    stats,
-                )?;
-                let mut report: revium_analysis::semantics::TypeReport =
-                    serde_json::from_slice(&raw)?;
-                let journal = db.journal(&view)?;
-                report.analyst_decisions = journal
-                    .decisions_for_root(report.root)
-                    .into_iter()
-                    .map(
-                        |(target, spec)| revium_analysis::semantics::AnalystTypeDecision {
-                            target,
-                            spec,
-                        },
-                    )
-                    .collect();
-                if json {
-                    serde_json::to_writer(&mut out, &report)?;
-                    writeln!(out)?;
-                } else {
-                    render::write_type_report(&report, &mut out)?;
-                }
-            } else {
-                out.write_all(&worker::run(&view.bytes, Some(query), stats)?)?;
-            }
+        Action::Inspect {
+            snapshot,
+            no_cache,
+            query,
+        } => {
+            cache_exec::run_inspect(path, snapshot.as_deref(), no_cache, query, stats, &mut out)?;
         }
         Action::Note { snapshot, va, text } => {
             let revision = Project::open(path)?.note(&snapshot, Va(va), &text)?;
@@ -313,20 +214,20 @@ fn run(cli: Cli, mut out: impl Write) -> Result<()> {
         }
         Action::Show { snapshot } => {
             let db = Project::open(path)?;
-            let view = db.load(snapshot.as_deref())?;
+            let view = db.load_meta(snapshot.as_deref())?;
             writeln!(out, "Snapshot {}", view.id)?;
             writeln!(
                 out,
                 "Artifact {}  {} bytes",
                 view.manifest.artifact,
-                view.bytes.len()
+                view.manifest.size()
             )?;
             writeln!(
                 out,
                 "Coverage  load map complete ({} segments). Symbols, strings and listing pending (on demand).",
                 view.manifest.loads.len()
             )?;
-            let journal = db.journal(&view)?;
+            let journal = db.journal_meta(&view)?;
             writeln!(out, "Edit revision {}", journal.revision)?;
             if let Some(va) = journal.selection {
                 writeln!(out, "Selection {va:#x}")?;
@@ -351,7 +252,7 @@ fn run(cli: Cli, mut out: impl Write) -> Result<()> {
             for ((va, target), spec) in journal.type_decisions {
                 writeln!(out, "Type decision {va:#x}  {target} = {spec}")?;
             }
-            db.notes(&view, |n| {
+            db.notes_meta(&view, |n| {
                 writeln!(
                     out,
                     "Note {} VA {:#x}  {}",
@@ -364,7 +265,7 @@ fn run(cli: Cli, mut out: impl Write) -> Result<()> {
         }
         Action::Upgrade { destination } => {
             Project::open(path)?.upgrade(&destination)?;
-            writeln!(out, "Verified v4 copy created")?;
+            writeln!(out, "Verified v5 copy created")?;
         }
         Action::Edit {
             snapshot,
@@ -389,11 +290,9 @@ fn run(cli: Cli, mut out: impl Write) -> Result<()> {
         }
         Action::Export { destination } => {
             let db = Project::open(path)?;
-            let log = db.journal(&db.load(None)?)?;
+            let log = db.journal_meta(&db.load_meta(None)?)?;
             let bytes = log.export()?;
-            let mut file = std::fs::File::create_new(destination)?;
-            file.write_all(&bytes)?;
-            file.sync_all()?;
+            atomic::write_atomic_noclobber(&destination, &bytes)?;
             writeln!(out, "Exported {} edits", log.revision)?;
         }
         Action::Apply {
@@ -438,9 +337,11 @@ fn run(cli: Cli, mut out: impl Write) -> Result<()> {
             writeln!(out, "Verified {count} snapshot(s)")?;
         }
         Action::Replay { snapshot } => {
-            let view = Project::open(path)?.load(snapshot.as_deref())?;
-            let encoded = worker::run(&view.bytes, None, stats)?;
-            let replay = Manifest::decode(&encoded, &view.bytes)?;
+            let db = Project::open(path)?;
+            let view = db.load_meta(snapshot.as_deref())?;
+            let source = db.open_source(&view)?;
+            let encoded = worker::run_source(&source, None, stats)?;
+            let replay = Manifest::decode_source(&encoded, &source)?;
             ensure!(
                 replay.id()? == view.id,
                 "replay differs from recorded load map"

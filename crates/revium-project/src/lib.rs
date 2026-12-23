@@ -1,26 +1,42 @@
 //! Local, versioned SQLite projects. All writes are serialized transactions.
+mod cache;
+mod chunks;
 mod journal;
 mod manifest;
+pub use cache::{
+    CACHE_SCHEMA_MIN, CacheKey, CacheOutcome, MAX_CACHE_ENTRIES, MAX_CACHE_ENTRY,
+    MAX_CACHE_TOTAL_BYTES, hash_hex,
+};
+pub use chunks::{CHUNK_SIZE, DbArtifactSource, stream_digest};
 pub use journal::{Action, ExchangeReport, Journal, MAX_EXCHANGE, TypeHistory, WordType};
+#[cfg(test)]
+mod cache_tests;
 #[cfg(test)]
 mod tests;
 use anyhow::{Context, Result, ensure};
 pub use manifest::{Load, MAX_ARTIFACT, Manifest};
-use revium_core::Va;
-use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior, limits::Limit, params};
-use std::{path::Path, time::Duration};
+use revium_core::{ByteSource, SliceSource, Va};
+use rusqlite::{Connection, OpenFlags, TransactionBehavior, limits::Limit, params};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 const APPLICATION_ID: i64 = 0x52564d31;
-const SCHEMA: i64 = 4;
+pub const SCHEMA: i64 = 5;
 fn version(db: &Connection) -> Result<i64> {
     Ok(db.query_row("PRAGMA user_version", [], |r| r.get(0))?)
 }
 
-pub struct Project(Connection);
+pub struct Project(Connection, PathBuf);
 pub struct Snapshot {
     pub id: String,
     pub manifest: Manifest,
     pub bytes: Vec<u8>,
+}
+pub struct SnapshotMeta {
+    pub id: String,
+    pub manifest: Manifest,
 }
 pub struct Note {
     pub revision: i64,
@@ -44,6 +60,28 @@ fn connect(path: &Path) -> Result<Connection> {
         "PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON; PRAGMA synchronous=EXTRA;",
     )?;
     Ok(db)
+}
+
+/// Stage `bytes` into a sibling temporary file, fsync it, and publish via
+/// `persist_noclobber` followed by a Unix parent-directory fsync.
+pub fn write_atomic_noclobber(destination: &Path, bytes: &[u8]) -> Result<()> {
+    use std::io::Write;
+    ensure!(!destination.try_exists()?, "destination already exists");
+    let dir = destination
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let mut temp = tempfile::Builder::new()
+        .prefix(".revium-stage-")
+        .tempfile_in(dir)?;
+    temp.as_file_mut().write_all(bytes)?;
+    temp.as_file().sync_all()?;
+    temp.into_temp_path()
+        .persist_noclobber(destination)
+        .map_err(|e| e.error)?;
+    #[cfg(unix)]
+    std::fs::File::open(dir)?.sync_all()?;
+    Ok(())
 }
 
 /// Construct a new file beside its final destination, then publish without replacing anything.
@@ -75,8 +113,24 @@ fn current(db: &Connection) -> Result<String> {
     )?)
 }
 
+fn snapshot_meta(db: &Connection, id: String) -> Result<SnapshotMeta> {
+    let (artifact, encoded): (String, Vec<u8>) = db
+        .query_row(
+            "SELECT artifact, manifest FROM snapshot WHERE id = ?",
+            [&id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .context("snapshot is missing")?;
+    let manifest = Manifest::decode_meta(&encoded)?;
+    ensure!(
+        manifest.artifact == artifact && manifest.id()? == id,
+        "snapshot identity mismatch"
+    );
+    Ok(SnapshotMeta { id, manifest })
+}
+
 fn snapshot(db: &Connection, id: String) -> Result<Snapshot> {
-    let (artifact, encoded, bytes): (String, Vec<u8>, Vec<u8>) = db
+    let (artifact, encoded, bytes): (String, Vec<u8>, Option<Vec<u8>>) = db
         .query_row(
             "SELECT s.artifact, s.manifest, a.bytes
          FROM snapshot s JOIN artifact a ON s.artifact = a.digest WHERE s.id = ?",
@@ -84,6 +138,7 @@ fn snapshot(db: &Connection, id: String) -> Result<Snapshot> {
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .context("snapshot or its artifact is missing")?;
+    let bytes = bytes.context("large chunked artifact requires load_meta + open_source")?;
     let manifest = Manifest::decode(&encoded, &bytes)?;
     ensure!(
         manifest.artifact == artifact && manifest.id()? == id,
@@ -96,20 +151,14 @@ fn snapshot(db: &Connection, id: String) -> Result<Snapshot> {
     })
 }
 
-// Deliberately no update or replace of existing data. A digest collision or
-// corrupted blob must abort before publishing a new revision.
-fn stage(tx: &Transaction<'_>, bytes: &[u8], manifest: &Manifest, id: &str) -> Result<()> {
-    tx.execute(
-        "INSERT INTO artifact VALUES (?,?) ON CONFLICT(digest) DO NOTHING",
-        params![manifest.artifact, bytes],
-    )?;
-    tx.execute(
-        "INSERT INTO snapshot VALUES (?,?,?) ON CONFLICT(id) DO NOTHING",
-        params![id, manifest.artifact, serde_json::to_vec(manifest)?],
-    )?;
-    snapshot(tx, id.to_owned())?;
-    tx.execute("INSERT INTO event(snapshot) VALUES (?)", [id])?;
-    Ok(())
+#[cfg(test)]
+fn stage(
+    tx: &rusqlite::Transaction<'_>,
+    bytes: &[u8],
+    manifest: &Manifest,
+    id: &str,
+) -> Result<()> {
+    chunks::stage_source(tx, &SliceSource(bytes), manifest, id)
 }
 
 impl Project {
@@ -125,30 +174,49 @@ impl Project {
         );
         let journal: String = db.query_row("PRAGMA journal_mode", [], |r| r.get(0))?;
         ensure!(journal == "delete", "unsupported journal mode");
-        Ok(Self(db))
+        Ok(Self(db, path.to_path_buf()))
+    }
+
+    pub fn schema_version(&self) -> Result<i64> {
+        version(&self.0)
     }
 
     pub fn import(path: &Path, bytes: &[u8], manifest: &Manifest) -> Result<String> {
         manifest.validate(bytes)?;
+        Self::import_source(path, &SliceSource(bytes), manifest)
+    }
+
+    pub fn import_source(
+        path: &Path,
+        source: &dyn ByteSource,
+        manifest: &Manifest,
+    ) -> Result<String> {
+        manifest.validate_source(source)?;
         let id = manifest.id()?;
         if path.try_exists()? {
             let mut db = Self::open(path)?;
             let tx =
                 db.0.transaction_with_behavior(TransactionBehavior::Immediate)?;
             ensure!(
-                version(&tx)? >= 2 || !bytes.starts_with(b"MZ"),
+                version(&tx)? >= 2 || !manifest.is_pe(),
                 "PE imports need a v2 or newer project. Use upgrade to create a copy"
             );
             // Never silently move on from a damaged visible revision.
-            snapshot(&tx, current(&tx)?)?;
-            stage(&tx, bytes, manifest, &id)?;
+            let head_meta = snapshot_meta(&tx, current(&tx)?)?;
+            chunks::verify_artifact_in_tx(
+                &tx,
+                &head_meta.manifest.artifact,
+                head_meta.manifest.size(),
+            )?;
+            chunks::stage_source(&tx, source, manifest, &id)?;
             tx.commit()?;
         } else {
             publish(path, |db| {
                 let tx = db.transaction()?;
                 tx.execute_batch(include_str!("schema.sql"))?;
                 tx.execute_batch(include_str!("journal.sql"))?;
-                stage(&tx, bytes, manifest, &id)?;
+                tx.execute_batch(include_str!("cache.sql"))?;
+                chunks::stage_source(&tx, source, manifest, &id)?;
                 tx.commit()?;
                 Ok(())
             })?;
@@ -164,6 +232,18 @@ impl Project {
         snapshot(&self.0, id)
     }
 
+    pub fn load_meta(&self, selected: Option<&str>) -> Result<SnapshotMeta> {
+        let id = match selected {
+            Some(id) => id.to_owned(),
+            None => current(&self.0)?,
+        };
+        snapshot_meta(&self.0, id)
+    }
+
+    pub fn open_source(&self, meta: &SnapshotMeta) -> Result<DbArtifactSource> {
+        DbArtifactSource::open(&self.1, meta)
+    }
+
     pub fn note(&mut self, id: &str, va: Va, text: &str) -> Result<i64> {
         ensure!(
             text.len() <= 4096 && !text.trim().is_empty() && !text.chars().any(char::is_control),
@@ -175,7 +255,7 @@ impl Project {
         let head = current(&tx)?;
         ensure!(head == id, "stale snapshot. Reopen before annotating");
         ensure!(
-            snapshot(&tx, head)?.manifest.accepts(va),
+            snapshot_meta(&tx, head)?.manifest.accepts(va),
             "address is ambiguous or unmapped"
         );
         tx.execute(
@@ -187,7 +267,19 @@ impl Project {
         Ok(revision)
     }
 
-    pub fn notes(&self, view: &Snapshot, mut accept: impl FnMut(Note) -> Result<()>) -> Result<()> {
+    pub fn notes(&self, view: &Snapshot, accept: impl FnMut(Note) -> Result<()>) -> Result<()> {
+        let meta = SnapshotMeta {
+            id: view.id.clone(),
+            manifest: Manifest::decode_meta(&serde_json::to_vec(&view.manifest)?)?,
+        };
+        self.notes_meta(&meta, accept)
+    }
+
+    pub fn notes_meta(
+        &self,
+        view: &SnapshotMeta,
+        mut accept: impl FnMut(Note) -> Result<()>,
+    ) -> Result<()> {
         let mut stmt = self.0.prepare(
             "SELECT revision, va, note FROM event
              WHERE snapshot = ? AND note IS NOT NULL ORDER BY revision",
@@ -242,9 +334,10 @@ impl Project {
             let mut stmt = tx.prepare("SELECT id FROM snapshot")?;
             let mut rows = stmt.query([])?;
             while let Some(row) = rows.next()? {
-                let view = snapshot(&tx, row.get(0)?)?;
-                self.notes(&view, |_| Ok(()))?;
-                self.journal(&view)?;
+                let meta = snapshot_meta(&tx, row.get(0)?)?;
+                chunks::verify_artifact_in_tx(&tx, &meta.manifest.artifact, meta.manifest.size())?;
+                self.notes_meta(&meta, |_| Ok(()))?;
+                self.journal_meta(&meta)?;
                 count += 1;
             }
         }
@@ -259,7 +352,7 @@ impl Project {
     pub fn upgrade(&self, path: &Path) -> Result<()> {
         ensure!(
             version(&self.0)? < SCHEMA,
-            "upgrade requires a v1, v2, or v3 project"
+            "upgrade requires a v1, v2, v3, or v4 project"
         );
         self.verify()?;
         self.copy_to(path, true)
@@ -285,12 +378,31 @@ impl Project {
             }
             drop(backup);
             if upgrade {
+                let current_ver = version(dest)?;
+                // Allow recreating `artifact` with nullable `bytes` for v5 chunked storage.
+                dest.execute_batch("PRAGMA foreign_keys=OFF;")?;
                 let tx = dest.transaction()?;
-                if version(&tx)? == 1 {
+                if current_ver == 1 {
                     tx.execute_batch(include_str!("journal.sql"))?;
+                }
+                if current_ver < SCHEMA {
+                    tx.execute_batch(
+                        "DROP TABLE IF EXISTS analysis_cache;
+                         DROP TABLE IF EXISTS artifact_chunk;
+                         DROP TABLE IF EXISTS large_artifact;
+                         CREATE TABLE artifact_v5 (
+                           digest TEXT PRIMARY KEY CHECK (length(digest) = 64),
+                           bytes BLOB CHECK (bytes IS NULL OR length(bytes) BETWEEN 1 AND 67108864)
+                         ) STRICT;
+                         INSERT INTO artifact_v5(digest, bytes) SELECT digest, bytes FROM artifact;
+                         DROP TABLE artifact;
+                         ALTER TABLE artifact_v5 RENAME TO artifact;",
+                    )?;
+                    tx.execute_batch(include_str!("cache.sql"))?;
                 }
                 tx.pragma_update(None, "user_version", SCHEMA)?;
                 tx.commit()?;
+                dest.execute_batch("PRAGMA foreign_keys=ON;")?;
             }
             Ok(())
         })

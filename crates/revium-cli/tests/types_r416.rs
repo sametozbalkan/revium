@@ -388,7 +388,7 @@ fn v3_project_upgrades_to_v4_preserving_original_for_type_decisions() {
 
     // In SQLite's database header, PRAGMA user_version is a big-endian u32 at offset 60..64.
     let mut raw_db = fs::read(&v3_db).unwrap();
-    assert_eq!(&raw_db[60..64], &4u32.to_be_bytes());
+    assert_eq!(&raw_db[60..64], &5u32.to_be_bytes());
     raw_db[60..64].copy_from_slice(&3u32.to_be_bytes());
     fs::write(&v3_db, &raw_db).unwrap();
 

@@ -3,7 +3,7 @@ PRAGMA user_version = 1;
 
 CREATE TABLE artifact (
   digest TEXT PRIMARY KEY CHECK (length(digest) = 64),
-  bytes BLOB NOT NULL CHECK (length(bytes) BETWEEN 1 AND 67108864)
+  bytes BLOB CHECK (bytes IS NULL OR length(bytes) BETWEEN 1 AND 67108864)
 ) STRICT;
 
 CREATE TABLE snapshot (

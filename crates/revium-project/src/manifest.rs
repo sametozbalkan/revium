@@ -1,5 +1,5 @@
 use anyhow::{Context, Result, ensure};
-use revium_core::{FileOffset, Mapping, Resolution, Va, resolve};
+use revium_core::{ByteSource, FileOffset, MAX_LARGE_FILE, Mapping, Resolution, Va, resolve};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -12,6 +12,9 @@ fn recipe(bytes: &[u8]) -> &'static str {
     } else {
         RECIPE
     }
+}
+fn recipe_for_pe(is_pe: bool) -> &'static str {
+    if is_pe { PE_RECIPE } else { RECIPE }
 }
 const MAX_MANIFEST: usize = 256 * 1024;
 
@@ -60,11 +63,93 @@ impl Manifest {
         }
     }
 
+    pub fn from_parts(
+        is_pe: bool,
+        artifact: String,
+        size: u64,
+        entry: Option<u64>,
+        loads: Vec<Load>,
+    ) -> Self {
+        Self {
+            recipe: recipe_for_pe(is_pe).into(),
+            artifact,
+            size,
+            entry,
+            loads,
+        }
+    }
+
+    pub fn recipe_str(&self) -> &str {
+        &self.recipe
+    }
+
+    pub fn is_pe(&self) -> bool {
+        self.recipe == PE_RECIPE
+    }
+
+    pub fn size(&self) -> u64 {
+        self.size
+    }
+
+    pub fn decode_meta(data: &[u8]) -> Result<Self> {
+        ensure!(data.len() <= MAX_MANIFEST, "manifest limit exceeded");
+        let m: Self = serde_json::from_slice(data)?;
+        m.validate_structure()?;
+        Ok(m)
+    }
+
     pub fn decode(data: &[u8], bytes: &[u8]) -> Result<Self> {
         ensure!(data.len() <= MAX_MANIFEST, "manifest limit exceeded");
         let m: Self = serde_json::from_slice(data)?;
         m.validate(bytes)?;
         Ok(m)
+    }
+
+    pub fn decode_source(data: &[u8], source: &dyn ByteSource) -> Result<Self> {
+        ensure!(data.len() <= MAX_MANIFEST, "manifest limit exceeded");
+        let m: Self = serde_json::from_slice(data)?;
+        m.validate_source(source)?;
+        Ok(m)
+    }
+
+    pub(crate) fn validate_structure(&self) -> Result<()> {
+        ensure!(
+            self.recipe == RECIPE || self.recipe == PE_RECIPE,
+            "unsupported analysis recipe"
+        );
+        ensure!(
+            self.artifact.len() == 64 && self.artifact.bytes().all(|b| b.is_ascii_hexdigit()),
+            "invalid artifact digest"
+        );
+        ensure!(
+            (1..=MAX_LARGE_FILE).contains(&self.size),
+            "artifact length out of bounds"
+        );
+        ensure!(
+            (1..=1024).contains(&self.loads.len()),
+            "invalid number of mappings"
+        );
+        for s in &self.loads {
+            s.checked(self.size)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn validate_source(&self, source: &dyn ByteSource) -> Result<()> {
+        self.validate_structure()?;
+        let len = source.len();
+        ensure!(
+            (1..=MAX_LARGE_FILE).contains(&len) && self.size == len,
+            "artifact length mismatch"
+        );
+        let head = source.read_range(0, (len as usize).min(2), 2)?;
+        ensure!(self.recipe == recipe(&head), "unsupported analysis recipe");
+        let digest = match source.precomputed_sha256()? {
+            Some(d) => d,
+            None => crate::chunks::stream_digest(source)?,
+        };
+        ensure!(self.artifact == digest, "artifact digest mismatch");
+        Ok(())
     }
 
     pub(crate) fn validate(&self, bytes: &[u8]) -> Result<()> {

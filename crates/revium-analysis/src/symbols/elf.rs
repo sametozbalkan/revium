@@ -3,7 +3,7 @@ use super::{
     DebugIdentity, ImportEntry, MAX_IMPORTS, MAX_RELOCATIONS, MAX_SYMBOLS, RelocationEntry,
     SymbolRecord, SymbolsReport, escape_symbol_name, format_hex_lower, sanitize_metadata_path,
 };
-use crate::{Image, Le};
+use crate::{BackingRef, Image, Le};
 use anyhow::{Context, Result, ensure};
 use iced_x86::{Decoder, DecoderOptions, FlowControl, Mnemonic, OpKind};
 use object::{
@@ -109,7 +109,7 @@ impl Image<'_> {
 
 pub(super) fn extract_elf_debug_identity(
     header: &elf::FileHeader64<Le>,
-    bytes: &[u8],
+    bytes: BackingRef<'_>,
 ) -> DebugIdentity {
     let mut identity = DebugIdentity::default();
 
@@ -143,13 +143,11 @@ pub(super) fn extract_elf_debug_identity(
             if ph.p_type(Le) != elf::PT_NOTE {
                 continue;
             }
-            let Ok(off) = usize::try_from(ph.p_offset(Le)) else {
-                continue;
-            };
+            let off = ph.p_offset(Le);
             let Ok(len) = usize::try_from(ph.p_filesz(Le)) else {
                 continue;
             };
-            if let Some(data) = bytes.get(off..).and_then(|s| s.get(..len))
+            if let Some(data) = bytes.get_slice(off, len)
                 && let Some(id) = parse_gnu_build_id_note(data)
             {
                 identity.elf_build_id = Some(id);
@@ -202,7 +200,7 @@ fn parse_gnu_debuglink(data: &[u8]) -> Option<(String, u32)> {
     Some((link, u32::from_le_bytes(crc_bytes)))
 }
 
-fn read_elf_needed(header: &elf::FileHeader64<Le>, bytes: &[u8]) -> Result<Vec<String>> {
+fn read_elf_needed(header: &elf::FileHeader64<Le>, bytes: BackingRef<'_>) -> Result<Vec<String>> {
     let sections = header.sections(Le, bytes)?;
     let mut libs = Vec::new();
     for section in sections.iter() {
@@ -249,7 +247,7 @@ fn elf_binding_name(bind: elf::SymbolBind) -> &'static str {
 
 pub(super) fn read_elf_table_symbols(
     header: &elf::FileHeader64<Le>,
-    bytes: &[u8],
+    bytes: BackingRef<'_>,
     kind: elf::SectionType,
     source_label: &str,
 ) -> Result<(Vec<SymbolRecord>, bool)> {
@@ -312,7 +310,7 @@ pub(super) fn read_elf_table_symbols(
 
 fn read_elf_defined_symbols(
     header: &elf::FileHeader64<Le>,
-    bytes: &[u8],
+    bytes: BackingRef<'_>,
 ) -> Result<(Vec<SymbolRecord>, bool)> {
     let mut out = Vec::new();
     let mut truncated = false;
@@ -350,7 +348,7 @@ fn rela_type_name(r_type: elf::RelocationType) -> String {
 
 fn read_elf_relocations(
     header: &elf::FileHeader64<Le>,
-    bytes: &[u8],
+    bytes: BackingRef<'_>,
 ) -> (Vec<RelocationEntry>, bool, Vec<String>) {
     let Ok(sections) = header.sections(Le, bytes) else {
         return (Vec::new(), false, Vec::new());
@@ -386,11 +384,11 @@ fn read_elf_relocations(
     (all, truncated, diagnostics)
 }
 
-fn parse_rela_section(
-    sections: &object::read::elf::SectionTable<'_, elf::FileHeader64<Le>>,
+fn parse_rela_section<'a>(
+    sections: &object::read::elf::SectionTable<'a, elf::FileHeader64<Le>, BackingRef<'a>>,
     section: &elf::SectionHeader64<Le>,
     sec_name: &str,
-    bytes: &[u8],
+    bytes: BackingRef<'a>,
 ) -> Result<(Vec<RelocationEntry>, bool)> {
     ensure!(
         section.sh_entsize(Le) == 24 && section.sh_size(Le).is_multiple_of(24),
@@ -446,7 +444,10 @@ fn parse_rela_section(
 
 /// Decode `.plt.sec` and `.plt` thunks via `iced-x86` to map `GOT slot VA -> thunk VA`.
 /// Handles Intel CET (`endbr64; jmp [rip+disp32]`), `bnd jmp [rip+disp32]`, and classic `.plt`.
-fn scan_elf_plt_thunks(header: &elf::FileHeader64<Le>, bytes: &[u8]) -> Result<BTreeMap<u64, u64>> {
+fn scan_elf_plt_thunks(
+    header: &elf::FileHeader64<Le>,
+    bytes: BackingRef<'_>,
+) -> Result<BTreeMap<u64, u64>> {
     let sections = header.sections(Le, bytes)?;
     let mut slot_to_thunk = BTreeMap::new();
     // Prefer `.plt.sec` first, then `.plt` (without overwriting a `.plt.sec` match).

@@ -1,4 +1,4 @@
-use super::{Image, Le, Segment};
+use super::{BackingRef, Image, Le, Segment};
 use anyhow::{Context, Result, ensure};
 use object::{
     pe,
@@ -8,7 +8,7 @@ use revium_core::{FileOffset, Mapping, Va};
 
 impl<'a> Image<'a> {
     // Preferred-base projection only. Preserve overlaps for the resolver.
-    pub(super) fn parse_pe(bytes: &'a [u8]) -> Result<Self> {
+    pub(super) fn parse_pe(bytes: BackingRef<'a>) -> Result<Self> {
         let dos = pe::ImageDosHeader::parse(bytes)?;
         let mut offset = u64::from(dos.nt_headers_offset());
         ensure!(offset >= 64, "invalid PE header offset");
@@ -36,7 +36,7 @@ impl<'a> Image<'a> {
                 && (offset + 40 * u64::from(count)..=size).contains(&headers),
             "invalid PE extent"
         );
-        let file_len = bytes.len() as u64;
+        let file_len = bytes.len();
         let mut segments = vec![Segment {
             mapping: Mapping::new(FileOffset(0), Va(base), headers, headers, file_len)
                 .context("invalid PE headers")?,

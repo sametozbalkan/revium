@@ -2,6 +2,7 @@
 pub mod functions;
 mod pe;
 pub mod semantics;
+pub mod source;
 pub mod structure;
 pub mod symbols;
 use anyhow::{Context, Result, bail, ensure};
@@ -9,9 +10,10 @@ use iced_x86::{Decoder, DecoderOptions, Formatter, IntelFormatter};
 use object::read::elf::{Dyn, FileHeader, ProgramHeader, SectionHeader, Sym};
 use object::{LittleEndian as Le, elf};
 use revium_core::{Backing, FileOffset, Mapping, Resolution, Va, resolve};
-use sha2::{Digest, Sha256};
+pub use source::{BackingRef, SparseBytes, stream_sha256, strings_from_source};
 
 pub const MAX_BYTES: usize = 64 * 1024 * 1024;
+pub const MAX_LARGE_BYTES: u64 = revium_core::MAX_LARGE_FILE;
 type Header = elf::FileHeader64<Le>;
 
 #[derive(Debug)]
@@ -22,7 +24,7 @@ pub struct Segment {
 }
 
 pub struct Image<'a> {
-    bytes: &'a [u8],
+    bytes: BackingRef<'a>,
     header: Option<&'a Header>,
     entry: Option<Va>,
     segments: Vec<Segment>,
@@ -47,6 +49,15 @@ pub struct Row<'a> {
 impl<'a> Image<'a> {
     pub fn parse(bytes: &'a [u8]) -> Result<Self> {
         ensure!(bytes.len() <= MAX_BYTES, "input exceeds 64 MiB");
+        Self::parse_backing(BackingRef::Slice(bytes))
+    }
+
+    pub fn parse_sparse(sparse: &'a SparseBytes) -> Result<Self> {
+        ensure!(sparse.len() <= MAX_LARGE_BYTES, "input exceeds 512 MiB");
+        Self::parse_backing(BackingRef::Sparse(sparse))
+    }
+
+    fn parse_backing(bytes: BackingRef<'a>) -> Result<Self> {
         if bytes.starts_with(b"MZ") {
             return Self::parse_pe(bytes);
         }
@@ -118,7 +129,7 @@ impl<'a> Image<'a> {
                 Va(va),
                 p.p_filesz(le),
                 p.p_memsz(le),
-                bytes.len() as u64,
+                bytes.len(),
             )
             .with_context(|| format!("invalid extent in segment {index}"))?;
             segments.push(Segment {
@@ -138,7 +149,13 @@ impl<'a> Image<'a> {
     }
 
     pub fn sha256(&self) -> String {
-        format!("{:x}", Sha256::digest(self.bytes))
+        self.bytes.sha256()
+    }
+    pub fn len(&self) -> u64 {
+        self.bytes.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.bytes.is_empty()
     }
     pub fn segments(&self) -> &[Segment] {
         &self.segments
@@ -261,6 +278,8 @@ impl<'a> Image<'a> {
     pub fn strings(&self) -> impl Iterator<Item = (FileOffset, &'a [u8])> {
         let mut offset = 0usize;
         self.bytes
+            .as_contiguous()
+            .unwrap_or(&[])
             .split(|b| !(32..=126).contains(b))
             .filter_map(move |run| {
                 let start = offset;
@@ -313,7 +332,11 @@ impl<'a> Image<'a> {
                 end = end.min(va);
             }
         }
-        let bytes = &self.bytes[file.0 as usize..][..(end - start.0) as usize];
+        let len = usize::try_from(end - start.0).context("executable range overflow")?;
+        let bytes = self
+            .bytes
+            .get_slice(file.0, len)
+            .context("executable range outside loaded window")?;
         Ok((file, bytes))
     }
 }

@@ -56,8 +56,16 @@ pub struct Report {
 }
 
 impl Report {
-    /// Check the result against the immutable bytes after the worker round trip.
+    /// Check the result against immutable bytes after the worker round trip.
     pub fn verify_sources(&self, bytes: &[u8]) -> Result<()> {
+        self.verify_sources_with(&revium_core::SliceSource(bytes))
+    }
+
+    /// Check the result against a bounded [`revium_core::ByteSource`] without
+    /// loading the full file into memory.
+    pub fn verify_sources_with(&self, source: &dyn revium_core::ByteSource) -> Result<()> {
+        let read_span =
+            |file: u64, len: usize| -> Option<Vec<u8>> { source.read_range(file, len, 4096).ok() };
         ensure!(
             self.traces.len() == self.graph.blocks.len(),
             "block count mismatch"
@@ -67,14 +75,12 @@ impl Report {
             "missing entry"
         );
         for (&va, line) in self.graph.lines.iter().chain(self.graph.data.iter()) {
-            let start = usize::try_from(line.file)?;
             ensure!(
                 line.va == va
                     && !line.bytes.is_empty()
                     && line.bytes.len() <= 16
-                    && bytes
-                        .get(start..)
-                        .is_some_and(|tail| tail.starts_with(&line.bytes)),
+                    && read_span(line.file, line.bytes.len()).as_deref()
+                        == Some(line.bytes.as_slice()),
                 "invalid listing span"
             );
         }
@@ -104,7 +110,9 @@ impl Report {
                 ensure!(
                     step.source.va == va
                         && step.source.file == line.file
-                        && step.source.slice(bytes) == Some(line.bytes.as_slice()),
+                        && usize::from(step.source.len) == line.bytes.len()
+                        && read_span(step.source.file, usize::from(step.source.len)).as_deref()
+                            == Some(line.bytes.as_slice()),
                     "instruction evidence mismatch"
                 );
                 if let Op::TableByte {
@@ -112,7 +120,8 @@ impl Report {
                 } = step.raw
                 {
                     ensure!(
-                        span.slice(bytes) == Some(data.as_slice())
+                        read_span(span.file, usize::from(span.len)).as_deref()
+                            == Some(data.as_slice())
                             && self.graph.data.get(&span.va).is_some_and(|line| line.file
                                 == span.file
                                 && line.bytes.starts_with(&data)),
@@ -121,7 +130,7 @@ impl Report {
                 }
                 if let Op::TableWord { span, words, .. } = step.raw {
                     ensure!(
-                        span.slice(bytes).is_some_and(|b| b
+                        read_span(span.file, usize::from(span.len)).is_some_and(|b| b
                             .as_chunks::<4>()
                             .0
                             .iter()
@@ -138,7 +147,8 @@ impl Report {
                 }
                 if let Op::ReadLe32 { span, bytes: word } = step.raw {
                     ensure!(
-                        span.slice(bytes) == Some(word.as_slice())
+                        read_span(span.file, usize::from(span.len)).as_deref()
+                            == Some(word.as_slice())
                             && self
                                 .graph
                                 .data
@@ -166,8 +176,17 @@ impl Report {
                 .values()
                 .flat_map(|t| &t.steps)
                 .any(|s| matches!(s.raw, Op::DirectCall(_)));
+        let owned_sparse = match source.as_slice() {
+            Some(_) => None,
+            None => Some(crate::SparseBytes::from_source(source)?),
+        };
+        let image = match (source.as_slice(), owned_sparse.as_ref()) {
+            (Some(slice), _) => Image::parse(slice)?,
+            (None, Some(sparse)) => Image::parse_sparse(sparse)?,
+            (None, None) => unreachable!(),
+        };
         if has_calls {
-            Image::parse(bytes)?.verify_call_listing(&self.graph)?;
+            image.verify_call_listing(&self.graph)?;
         }
         // Replay context-sensitive lifts from the checked bytes. A consistent
         // pair of serialized traces and SSA cannot establish these proofs.
@@ -254,11 +273,10 @@ impl Report {
             })
         {
             ensure!(
-                Image::parse(bytes)?.lift_graph(&self.graph)? == self.traces,
+                image.lift_graph(&self.graph)? == self.traces,
                 "contextual instruction evidence mismatch"
             );
         }
-        let image = Image::parse(bytes)?;
         ensure!(
             self.flow == Flow::derive_with_image(&image, &self.graph, &self.traces),
             "derived flow disagrees with source traces"
@@ -795,7 +813,8 @@ impl Image<'_> {
                 return None;
             }
         }
-        let bytes = *self.bytes.get(file.0 as usize..)?.first_chunk()?;
+        let raw = self.bytes.get_slice(file.0, 4)?;
+        let bytes: [u8; 4] = raw.try_into().ok()?;
         Some((
             Span {
                 va,

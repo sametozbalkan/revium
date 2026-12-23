@@ -386,7 +386,10 @@ impl Image<'_> {
             if self.backing(Va(at)) != Resolution::Unique(Backing::File(FileOffset(file.0 + i))) {
                 break;
             }
-            bytes.push(self.bytes[(file.0 + i) as usize]);
+            let Some(byte) = self.bytes.byte_at(file.0 + i) else {
+                break;
+            };
+            bytes.push(byte);
         }
         let ascii: Vec<_> = bytes
             .iter()

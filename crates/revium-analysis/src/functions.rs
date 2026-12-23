@@ -284,12 +284,8 @@ impl Image<'_> {
             hits.next().is_none() && va >= base && end <= base + m.file_size(),
             "ambiguous or incomplete range"
         );
-        let file = usize::try_from(m.file_start().0 + (va - base))?;
-        let data = self
-            .bytes
-            .get(file..)
-            .and_then(|s| s.get(..len))
-            .context("truncated range")?;
+        let file = m.file_start().0 + (va - base);
+        let data = self.bytes.get_slice(file, len).context("truncated range")?;
         Ok((segment, data))
     }
     fn runtime_ranges(&self, cancelled: &dyn Fn() -> bool) -> Result<Vec<(u64, u64)>> {
@@ -458,8 +454,7 @@ impl Image<'_> {
             .0
             .checked_add(va - m.va_start().0)
             .context("export name overflow")?;
-        let file = usize::try_from(file)?;
-        let available = self.bytes.get(file..).context("truncated export name")?;
+        let available = self.bytes.get_from(file).context("truncated export name")?;
         let end = available
             .iter()
             .take(MAX_EXPORT_NAME_BYTES + 1)

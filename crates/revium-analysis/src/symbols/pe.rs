@@ -149,14 +149,9 @@ impl Image<'_> {
                 let cv_rva = u64::from(entry.address_of_raw_data.get(Le));
                 self.region(base.checked_add(cv_rva).context("CodeView RVA")?, data_len)?
             } else {
-                let file_off = entry.pointer_to_raw_data.get(Le) as usize;
+                let file_off = u64::from(entry.pointer_to_raw_data.get(Le));
                 self.bytes
-                    .get(
-                        file_off
-                            ..file_off
-                                .checked_add(data_len)
-                                .context("CodeView overflow")?,
-                    )
+                    .get_slice(file_off, data_len)
                     .context("truncated CodeView record")?
             };
             if &cv_data[..4] != b"RSDS" {
@@ -391,8 +386,7 @@ impl Image<'_> {
             .0
             .checked_add(va - m.va_start().0)
             .context("PE string overflow")?;
-        let file = usize::try_from(file)?;
-        let available = self.bytes.get(file..).context("truncated PE string")?;
+        let available = self.bytes.get_from(file).context("truncated PE string")?;
         let end = available
             .iter()
             .take(MAX_IMPORT_NAME_BYTES + 1)

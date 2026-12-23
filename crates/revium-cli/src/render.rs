@@ -159,14 +159,62 @@ pub fn render(query: Option<Query>, data: &[u8], out: impl Write) -> Result<()> 
     render_with_debug(query, data, None, out)
 }
 
+pub fn render_source(
+    query: Option<Query>,
+    source: &dyn revium_core::ByteSource,
+    debug_bytes: Option<&[u8]>,
+    mut out: impl Write,
+) -> Result<()> {
+    if let Some(slice) = source.as_slice()
+        && slice.len() <= revium_analysis::MAX_BYTES
+    {
+        return render_with_debug(query, slice, debug_bytes, out);
+    }
+    if let Some(Query::Strings { limit }) = query {
+        let runs = revium_analysis::strings_from_source(source, usize::from(limit) + 1)?;
+        let more = runs.len() > usize::from(limit);
+        for (file, run) in runs.into_iter().take(usize::from(limit)) {
+            let snippet = &run[..run.len().min(120)];
+            writeln!(
+                out,
+                "file {:#x}  {}{}",
+                file.0,
+                snippet.escape_ascii(),
+                if snippet.len() < run.len() {
+                    "... [shortened]"
+                } else {
+                    ""
+                }
+            )?;
+        }
+        if more {
+            writeln!(out, "[partial: more runs omitted]")?;
+        }
+        return Ok(());
+    }
+    let sparse = revium_analysis::SparseBytes::from_source(source)?;
+    let image = Image::parse_sparse(&sparse)?;
+    render_image(query, &image, debug_bytes, out)
+}
+
 pub fn render_with_debug(
     query: Option<Query>,
     data: &[u8],
     debug_bytes: Option<&[u8]>,
+    out: impl Write,
+) -> Result<()> {
+    let image = Image::parse(data)?;
+    render_image(query, &image, debug_bytes, out)
+}
+
+fn render_image(
+    query: Option<Query>,
+    image: &Image<'_>,
+    debug_bytes: Option<&[u8]>,
     mut out: impl Write,
 ) -> Result<()> {
+    let is_pe = image.format() == "PE32+";
     let Some(query) = query else {
-        let image = Image::parse(data)?;
         let loads = image
             .segments()
             .iter()
@@ -181,18 +229,23 @@ pub fn render_with_debug(
                 }
             })
             .collect();
-        let manifest = Manifest::new(data, image.entry().map(|va| va.0), loads);
+        let manifest = Manifest::from_parts(
+            is_pe,
+            image.sha256(),
+            image.len(),
+            image.entry().map(|va| va.0),
+            loads,
+        );
         serde_json::to_writer(out, &manifest)?;
         return Ok(());
     };
-    let image = Image::parse(data)?;
     match query {
         Query::Info => {
             writeln!(
                 out,
                 "{}  x86-64  little-endian  {} bytes",
                 image.format(),
-                data.len()
+                image.len()
             )?;
             writeln!(out, "SHA-256  {}", image.sha256())?;
             match image.entry() {
@@ -297,7 +350,7 @@ pub fn render_with_debug(
             let report = image.explain(start.map(Va))?;
             write_pseudocode_with_overlay(
                 &report,
-                data.starts_with(b"MZ"),
+                is_pe,
                 ssa,
                 c_like,
                 dependencies,
@@ -311,7 +364,7 @@ pub fn render_with_debug(
             } else {
                 image.explain(start.map(Va))?
             };
-            let types = report.type_recovery(data.starts_with(b"MZ"));
+            let types = report.type_recovery(is_pe);
             if json {
                 serde_json::to_writer(&mut out, &types)?;
                 writeln!(out)?;
@@ -325,7 +378,7 @@ pub fn render_with_debug(
             } else {
                 image.explain(start.map(Va))?
             };
-            let frame = report.frame_analysis(data.starts_with(b"MZ"));
+            let frame = report.frame_analysis(is_pe);
             let accesses = report.memory_accesses();
             let base_flow = report.base_flow(&accesses);
             let partial = match &report.flow {
@@ -518,7 +571,7 @@ pub fn render_with_debug(
                 image.explain(start.map(Va))?
             };
             let graph = &report.graph;
-            let pe = data.starts_with(b"MZ");
+            let pe = is_pe;
             let sites =
                 revium_analysis::semantics::call_sites(graph, &report.traces, &report.flow, pe);
             let abi = if pe { "Windows x64" } else { "System V AMD64" };

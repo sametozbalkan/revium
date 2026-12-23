@@ -240,10 +240,12 @@ impl Image<'_> {
             len: LEN,
         };
         let mut words = [0; 16];
-        for (word, bytes) in words
-            .iter_mut()
-            .zip(span.slice(self.bytes)?.as_chunks::<4>().0)
-        {
+        for (word, bytes) in words.iter_mut().zip(
+            self.bytes
+                .get_slice(span.file, span.len as usize)?
+                .as_chunks::<4>()
+                .0,
+        ) {
             *word = u32::from_le_bytes(*bytes);
         }
         Some((span, words))
