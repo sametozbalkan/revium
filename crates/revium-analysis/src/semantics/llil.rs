@@ -9,8 +9,8 @@ use super::{Span, Stop, display, frames};
 use crate::structure::Structure;
 use anyhow::{Result, ensure};
 use iced_x86::{
-    Code, ConditionCode, Decoder, DecoderOptions, FlowControl, Instruction,
-    InstructionInfoFactory, Mnemonic, OpKind, Register,
+    Code, ConditionCode, Decoder, DecoderOptions, FlowControl, Instruction, InstructionInfoFactory,
+    Mnemonic, OpKind, Register,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -382,10 +382,8 @@ fn opaque_barrier(
             Mnemonic::Ud0 | Mnemonic::Ud1 | Mnemonic::Ud2 | Mnemonic::Hlt
         );
     let mut mask: u16 = 0;
-    let mut memory_barrier = fatal_control
-        || ins.has_lock_prefix()
-        || ins.has_rep_prefix()
-        || ins.has_repne_prefix();
+    let mut memory_barrier =
+        fatal_control || ins.has_lock_prefix() || ins.has_rep_prefix() || ins.has_repne_prefix();
 
     if fatal_control
         || matches!(
@@ -403,7 +401,11 @@ fn opaque_barrier(
                 mask |= 1u16 << (reg.full_register().number() as u8);
             }
         }
-        if info.used_memory().iter().any(|m| frames::writes(m.access())) {
+        if info
+            .used_memory()
+            .iter()
+            .any(|m| frames::writes(m.access()))
+        {
             memory_barrier = true;
         }
         if matches!(
@@ -449,12 +451,7 @@ pub fn lift_decoded(
     if ambiguous {
         return LlilOp {
             source,
-            kind: LlilKind::OpaqueEffect(opaque_barrier(
-                ins,
-                source,
-                Stop::AmbiguousCode,
-                factory,
-            )),
+            kind: LlilKind::OpaqueEffect(opaque_barrier(ins, source, Stop::AmbiguousCode, factory)),
         };
     }
     if ins.is_invalid() {
@@ -828,7 +825,7 @@ pub mod eval {
         pub of: Option<bool>,
     }
 
-    #[derive(Debug, Clone, PartialEq, Eq)]
+    #[derive(Debug, Clone, Default, PartialEq, Eq)]
     pub struct EvalState {
         pub regs: [u64; 16],
         pub flags: Flags,
@@ -838,21 +835,6 @@ pub mod eval {
         pub mem_reads: Vec<(u64, u8, u64)>,
         pub mem_writes: Vec<(u64, u8, u64)>,
         pub next_ip: Option<u64>,
-    }
-
-    impl Default for EvalState {
-        fn default() -> Self {
-            Self {
-                regs: [0; 16],
-                flags: Flags::default(),
-                fs_base: 0,
-                gs_base: 0,
-                mem: BTreeMap::new(),
-                mem_reads: Vec::new(),
-                mem_writes: Vec::new(),
-                next_ip: None,
-            }
-        }
     }
 
     impl EvalState {
@@ -1382,7 +1364,7 @@ mod tests {
 
     /// Differential check of Revium's native pure-Rust `iced-x86` -> LLIL lifter
     /// against all 40 frozen R4.15.6 controls (32 positive / 54 concrete vectors
-    /// + 8 negative/truncated/illegal/opaque controls) that were cross-checked
+    /// and 8 negative/truncated/illegal/opaque controls) that were cross-checked
     /// against the out-of-tree Wazabin + `icicle_ghidra` SLEIGH oracle.
     #[test]
     fn llil_matches_all_40_r4156_sleigh_oracle_controls() {
@@ -1422,7 +1404,10 @@ mod tests {
                         .unwrap_or_else(|e| panic!("opaque control {id} should decode: {e}"));
                     assert_eq!(op.source.len as usize, bytes.len(), "span len for {id}");
                     let LlilKind::OpaqueEffect(barrier) = op.kind else {
-                        panic!("opaque control {id} must lift to OpaqueEffect, got {:?}", op.kind);
+                        panic!(
+                            "opaque control {id} must lift to OpaqueEffect, got {:?}",
+                            op.kind
+                        );
                     };
                     assert!(barrier.clobbers_flags, "{id} must clobber flags");
                     assert!(barrier.memory_barrier, "{id} must be memory barrier");
@@ -1457,14 +1442,17 @@ mod tests {
                         }
                         for (addr_s, hex_b) in v["mem_in"].as_object().unwrap() {
                             let base = parse_hex_u64(addr_s);
-                            for (i, b) in parse_hex_bytes(hex_b.as_str().unwrap()).into_iter().enumerate() {
+                            for (i, b) in parse_hex_bytes(hex_b.as_str().unwrap())
+                                .into_iter()
+                                .enumerate()
+                            {
                                 st.mem.insert(base + i as u64, b);
                             }
                         }
 
-                        let modeled = st.step(&op).unwrap_or_else(|e| {
-                            panic!("eval failed for {id}/{label}: {e}")
-                        });
+                        let modeled = st
+                            .step(&op)
+                            .unwrap_or_else(|e| panic!("eval failed for {id}/{label}: {e}"));
                         assert!(modeled, "{id}/{label} must step as modeled");
 
                         let exp = &v["expected"];
@@ -1540,9 +1528,15 @@ mod tests {
             }
         }
 
-        assert_eq!(positive_passed, 32, "all 32 positive R4.15.6 cases must pass");
+        assert_eq!(
+            positive_passed, 32,
+            "all 32 positive R4.15.6 cases must pass"
+        );
         assert_eq!(vectors_passed, 54, "all 54 concrete vectors must pass");
-        assert_eq!(negative_passed, 8, "all 8 negative/opaque controls must pass");
+        assert_eq!(
+            negative_passed, 8,
+            "all 8 negative/opaque controls must pass"
+        );
         let _ = BTreeMap::<u64, u8>::new();
     }
 }

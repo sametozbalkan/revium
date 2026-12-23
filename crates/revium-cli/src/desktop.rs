@@ -216,6 +216,8 @@ struct Workbench {
     type_target: String,
     type_spec: String,
     call_rows: std::sync::OnceLock<Vec<revium_analysis::semantics::CallSite>>,
+    interprocedural_report:
+        std::sync::OnceLock<Option<revium_analysis::semantics::InterproceduralReport>>,
     decompiler: decompiler::Panel,
     traces: BTreeMap<u64, Trace>,
     covered: usize,
@@ -267,6 +269,7 @@ impl Workbench {
             type_target: String::new(),
             type_spec: String::new(),
             call_rows: Default::default(),
+            interprocedural_report: Default::default(),
             decompiler: Default::default(),
             routes: routes(&graph),
             unresolved: graph.edges.iter().filter(|e| graph.unresolved(e)).count(),

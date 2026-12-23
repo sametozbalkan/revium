@@ -162,6 +162,7 @@ pub struct CallSummary {
 }
 
 impl CallSummary {
+    #[allow(clippy::too_many_arguments)]
     fn conservative(
         callee: u64,
         abi: &str,
@@ -424,6 +425,7 @@ impl CalleeFlowState {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn summarize_callee(
     image: &Image<'_>,
     callee_va: u64,
@@ -986,7 +988,9 @@ fn summarize_callee(
                     clobbers_flags = true;
                 }
                 LlilKind::Push { src, width_bits } => {
-                    st.rsp_delta = st.rsp_delta.and_then(|d| d.checked_sub((*width_bits / 8) as i64));
+                    st.rsp_delta = st
+                        .rsp_delta
+                        .and_then(|d| d.checked_sub((*width_bits / 8) as i64));
                     if let LlilOperand::Reg(r) = src {
                         if r.width_bits == 64
                             && r.slot < 16
@@ -1001,7 +1005,9 @@ fn summarize_callee(
                     }
                 }
                 LlilKind::Pop { dst, width_bits } => {
-                    st.rsp_delta = st.rsp_delta.and_then(|d| d.checked_add((*width_bits / 8) as i64));
+                    st.rsp_delta = st
+                        .rsp_delta
+                        .and_then(|d| d.checked_add((*width_bits / 8) as i64));
                     if dst.width_bits == 64 && st.save_stack.last() == Some(&dst.slot) {
                         st.save_stack.pop();
                         // Register has been restored to its exact entry value!
@@ -1427,7 +1433,8 @@ impl Image<'_> {
                 continue;
             };
 
-            let already_cached = store.get(callee_va).is_some() || seen_in_caller.contains(&callee_va);
+            let already_cached =
+                store.get(callee_va).is_some() || seen_in_caller.contains(&callee_va);
             let mut visiting = vec![graph.root];
             let mut recursive_nodes = BTreeSet::new();
             let summary = summarize_callee(
@@ -1705,11 +1712,8 @@ mod tests {
         let ip = image
             .analyze_interprocedural(None, SummaryBudget::default())
             .unwrap();
-        let table: BTreeMap<u64, CallSummary> = ip
-            .summaries
-            .iter()
-            .map(|s| (s.callee, s.clone()))
-            .collect();
+        let table: BTreeMap<u64, CallSummary> =
+            ip.summaries.iter().map(|s| (s.callee, s.clone())).collect();
         let accesses = report.memory_accesses();
         let bf = report.base_flow_with_summaries(&accesses, &table);
         let load_va = report.graph.root + 8;

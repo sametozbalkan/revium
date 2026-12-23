@@ -13,6 +13,7 @@ pub(super) struct Key {
 }
 
 impl Key {
+    #[cfg(test)]
     pub(super) fn new(snapshot: &str, root: u64) -> Self {
         Self::with_mode(snapshot, root, false)
     }

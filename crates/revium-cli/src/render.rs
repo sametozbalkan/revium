@@ -525,11 +525,7 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
                         c.memory_barrier
                     )?;
                     for hop in &c.provenance {
-                        writeln!(
-                            out,
-                            "    [{}] {:#x}    {}",
-                            hop.role, hop.va, hop.detail
-                        )?;
+                        writeln!(out, "    [{}] {:#x}    {}", hop.role, hop.va, hop.detail)?;
                     }
                 }
                 return Ok(());

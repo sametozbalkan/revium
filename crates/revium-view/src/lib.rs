@@ -401,10 +401,10 @@ impl View {
                     .collect::<Vec<_>>()
                     .join(",")
             };
-            let ret = s
-                .return_value
-                .as_ref()
-                .map_or_else(|| "none".to_owned(), |r| format!("{}:{}b", r.register, r.width_bits));
+            let ret = s.return_value.as_ref().map_or_else(
+                || "none".to_owned(),
+                |r| format!("{}:{}b", r.register, r.width_bits),
+            );
             view.records.push(native(
                 summary_id.clone(),
                 "call_summary",
