@@ -1,0 +1,207 @@
+{
+  "schema": "revium-r418-withheld-reference-v1",
+  "note": "Withheld ground truth for the 24 stripped R4.18 fixtures. Never read by Revium crates or MCP views.",
+  "cases": [
+    {
+      "archetype": "redundant_copies_and_constants",
+      "abi_variants": ["sysv_amd64", "win64"],
+      "category": "expression_simplification",
+      "require_ready": true,
+      "max_temps": 0,
+      "forbid_substrings": ["+ 0u", "* 1u", "10u + 5u"],
+      "vectors": [
+        {"args": [0], "expected": 15},
+        {"args": [1], "expected": 16},
+        {"args": [42], "expected": 57},
+        {"args": [4294967281], "expected": 0},
+        {"args": [4294967295], "expected": 14},
+        {"args": [2147483647], "expected": 2147483662},
+        {"args": [2147483648], "expected": 2147483663}
+      ]
+    },
+    {
+      "archetype": "zero_ext_proven_zero_high",
+      "abi_variants": ["sysv_amd64", "win64"],
+      "category": "expression_simplification",
+      "require_ready": true,
+      "max_temps": 0,
+      "require_no_redundant_mask": true,
+      "redundant_mask_token": "& 0xffu",
+      "vectors": [
+        {"args": [0], "expected": 3},
+        {"args": [1], "expected": 4},
+        {"args": [255], "expected": 258},
+        {"args": [256], "expected": 3},
+        {"args": [4660], "expected": 55},
+        {"args": [4294967295], "expected": 258}
+      ]
+    },
+    {
+      "archetype": "zero_ext_nonzero_high_contrary",
+      "abi_variants": ["sysv_amd64", "win64"],
+      "category": "contrary_guards",
+      "require_ready": true,
+      "require_zero_ext_mask": true,
+      "required_mask_token": "& 0xffu",
+      "vectors": [
+        {"args": [0], "expected": 0},
+        {"args": [1], "expected": 1},
+        {"args": [255], "expected": 255},
+        {"args": [256], "expected": 0},
+        {"args": [4660], "expected": 52},
+        {"args": [4608], "expected": 0},
+        {"args": [4294967295], "expected": 255}
+      ]
+    },
+    {
+      "archetype": "bitmask_and_shift_combines",
+      "abi_variants": ["sysv_amd64", "win64"],
+      "category": "expression_simplification",
+      "require_ready": true,
+      "max_temps": 0,
+      "expect_combined_mask": "0x3fu",
+      "forbid_substrings": ["0xffu", "~(~", "<< 2u", "<< 3u"],
+      "expect_combined_shift": "<< 5u",
+      "vectors": [
+        {"args": [0], "expected": 0},
+        {"args": [1], "expected": 32},
+        {"args": [63], "expected": 2016},
+        {"args": [64], "expected": 0},
+        {"args": [255], "expected": 2016},
+        {"args": [305419896], "expected": 1792},
+        {"args": [4294967295], "expected": 2016}
+      ]
+    },
+    {
+      "archetype": "shift_overflow_contrary",
+      "abi_variants": ["sysv_amd64", "win64"],
+      "category": "contrary_guards",
+      "require_ready": true,
+      "forbid_substrings": ["<< 4u"],
+      "vectors": [
+        {"args": [0, 0], "expected": 0},
+        {"args": [1, 7], "expected": 7},
+        {"args": [305419896, 9], "expected": 9},
+        {"args": [4294967295, 0], "expected": 0},
+        {"args": [4294967295, 4294967295], "expected": 4294967295},
+        {"args": [2147483649, 5], "expected": 5}
+      ]
+    },
+    {
+      "archetype": "side_effect_trap_guard_contrary",
+      "abi_variants": ["sysv_amd64", "win64"],
+      "category": "contrary_guards",
+      "require_ready": true,
+      "require_guarded_div": true,
+      "vectors": [
+        {"args": [19, 0], "expected": 0},
+        {"args": [0, 0], "expected": 0},
+        {"args": [19, 3], "expected": 6},
+        {"args": [100, 1], "expected": 100},
+        {"args": [4294967295, 2], "expected": 2147483647},
+        {"args": [2147483648, 2], "expected": 1073741824}
+      ]
+    },
+    {
+      "archetype": "negated_branch_conditions",
+      "abi_variants": ["sysv_amd64", "win64"],
+      "category": "structured_control_flow",
+      "require_ready": true,
+      "forbid_goto": true,
+      "forbid_phi": true,
+      "forbid_substrings": ["if (!("],
+      "require_any_substring": [">=", "<"],
+      "vectors": [
+        {"args": [0, 0], "expected": 10},
+        {"args": [1, 0], "expected": 11},
+        {"args": [0, 1], "expected": 0},
+        {"args": [4294967295, 0], "expected": 4294967295},
+        {"args": [0, 4294967295], "expected": 10},
+        {"args": [2147483648, 2147483647], "expected": 2147483648},
+        {"args": [2147483647, 2147483648], "expected": 2147483657},
+        {"args": [4294967295, 4294967295], "expected": 9}
+      ]
+    },
+    {
+      "archetype": "sequential_diamonds",
+      "abi_variants": ["sysv_amd64", "win64"],
+      "category": "structured_control_flow",
+      "require_ready": true,
+      "forbid_goto": true,
+      "forbid_phi": true,
+      "vectors": [
+        {"args": [0, 0], "expected": 27},
+        {"args": [1, 0], "expected": 18},
+        {"args": [0, 1], "expected": 24},
+        {"args": [1, 1], "expected": 15},
+        {"args": [100, 200], "expected": 313},
+        {"args": [4294967295, 4294967295], "expected": 11}
+      ]
+    },
+    {
+      "archetype": "branch_inside_loop",
+      "abi_variants": ["sysv_amd64", "win64"],
+      "category": "structured_control_flow",
+      "require_ready": true,
+      "forbid_goto": true,
+      "forbid_phi": true,
+      "vectors": [
+        {"args": [0], "expected": 0},
+        {"args": [1], "expected": 1},
+        {"args": [2], "expected": 3},
+        {"args": [4], "expected": 8},
+        {"args": [5], "expected": 13},
+        {"args": [10], "expected": 35}
+      ]
+    },
+    {
+      "archetype": "analyst_names_and_types_overlay",
+      "abi_variants": ["sysv_amd64", "win64"],
+      "category": "analyst_overlay",
+      "require_ready": true,
+      "overlay_test": {
+        "rename": "sum_pair",
+        "field_offset_hex": "0x4",
+        "type_spec": "uint32_t count",
+        "expect_in_pseudocode": ["sum_pair", "count"]
+      },
+      "vectors": [
+        {"args": [4096], "mem": {"4096": 10, "4100": 20}, "expected": 30},
+        {"args": [4096], "mem": {"4096": 0, "4100": 0}, "expected": 0},
+        {"args": [4096], "mem": {"4096": 4294967295, "4100": 5}, "expected": 4},
+        {"args": [4096], "mem": {"4096": 2147483647, "4100": 2147483648}, "expected": 4294967295}
+      ]
+    },
+    {
+      "archetype": "summarized_call_in_pseudocode",
+      "abi_variants": ["sysv_amd64", "win64"],
+      "category": "call_summary_bridge",
+      "require_ready": true,
+      "require_call_render": true,
+      "min_call_count": 2,
+      "callee_semantics": "add5",
+      "vectors": [
+        {"args": [0, 0], "expected": 10},
+        {"args": [1, 2], "expected": 13},
+        {"args": [100, 200], "expected": 310},
+        {"args": [4294967295, 0], "expected": 9},
+        {"args": [4294967295, 4294967295], "expected": 8}
+      ]
+    },
+    {
+      "archetype": "real_world_ops_lifted",
+      "abi_variants": ["sysv_amd64", "win64"],
+      "category": "real_world_ops",
+      "require_ready": true,
+      "return_width_bits": 64,
+      "vectors": [
+        {"args": [4096], "mem": {"4120": 7247}, "expected": 1},
+        {"args": [4096], "mem": {"4120": 0}, "expected": 0},
+        {"args": [4096], "mem": {"4120": 10}, "expected": 5},
+        {"args": [4096], "mem": {"4120": 4294967294}, "expected": 18446744073709551615},
+        {"args": [4096], "mem": {"4120": 2147483648}, "expected": 18446744072635809792},
+        {"args": [4096], "mem": {"4120": 2147483647}, "expected": 1073741823}
+      ]
+    }
+  ]
+}
