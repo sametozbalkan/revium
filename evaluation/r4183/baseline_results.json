@@ -1,0 +1,362 @@
+{
+  "suite": "r4.18.3",
+  "revium": "target/release/revium",
+  "platform": "darwin",
+  "summary": {
+    "passed_groups": 2,
+    "total_groups": 8,
+    "all_passed": false
+  },
+  "groups": {
+    "large_elf_sparse": {
+      "passed": false,
+      "errors": [
+        "info: command failed (non-zero exit)",
+        "functions: command failed (non-zero exit)",
+        "explain: command failed (non-zero exit)",
+        "pseudocode: command failed (non-zero exit)",
+        "import: command failed (non-zero exit)"
+      ],
+      "metrics": {
+        "info": {
+          "ok": false,
+          "rc": 1,
+          "elapsed_ms": 5.469,
+          "peak_rss_mib": 2.797,
+          "cache_state": null
+        },
+        "functions": {
+          "ok": false,
+          "rc": 1,
+          "elapsed_ms": 3.863,
+          "peak_rss_mib": 2.828,
+          "cache_state": null
+        },
+        "explain": {
+          "ok": false,
+          "rc": 1,
+          "elapsed_ms": 3.779,
+          "peak_rss_mib": 2.812,
+          "cache_state": null
+        },
+        "pseudocode": {
+          "ok": false,
+          "rc": 1,
+          "elapsed_ms": 3.806,
+          "peak_rss_mib": 2.828,
+          "cache_state": null
+        },
+        "import": {
+          "ok": false,
+          "rc": 1,
+          "elapsed_ms": 3.693,
+          "peak_rss_mib": 2.844,
+          "cache_state": null
+        }
+      }
+    },
+    "large_pe_sparse": {
+      "passed": false,
+      "errors": [
+        "info: command failed (non-zero exit)",
+        "functions: command failed (non-zero exit)",
+        "explain: command failed (non-zero exit)",
+        "pseudocode: command failed (non-zero exit)",
+        "import: command failed (non-zero exit)"
+      ],
+      "metrics": {
+        "info": {
+          "ok": false,
+          "rc": 1,
+          "elapsed_ms": 3.617,
+          "peak_rss_mib": 2.812,
+          "cache_state": null
+        },
+        "functions": {
+          "ok": false,
+          "rc": 1,
+          "elapsed_ms": 4.26,
+          "peak_rss_mib": 2.859,
+          "cache_state": null
+        },
+        "explain": {
+          "ok": false,
+          "rc": 1,
+          "elapsed_ms": 4.041,
+          "peak_rss_mib": 2.859,
+          "cache_state": null
+        },
+        "pseudocode": {
+          "ok": false,
+          "rc": 1,
+          "elapsed_ms": 3.961,
+          "peak_rss_mib": 2.844,
+          "cache_state": null
+        },
+        "import": {
+          "ok": false,
+          "rc": 1,
+          "elapsed_ms": 3.648,
+          "peak_rss_mib": 2.797,
+          "cache_state": null
+        }
+      }
+    },
+    "compact_elf_cache": {
+      "passed": false,
+      "errors": [
+        "user_version=4, expected 5",
+        "missing analysis_cache table",
+        "cold inspect explain expected cache=miss, got cache=None",
+        "--no-cache inspect unsupported or failed: error: unexpected argument '--no-cache' found\n\nUsage: revium <FILE> inspect [OPTIONS] <COMMAND>\n\nFor more information, try '--help'.\n        0.00 real         0.00 user         0.00 sys\n             2"
+      ],
+      "metrics": {
+        "import": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 17.115,
+          "peak_rss_mib": 4.859,
+          "cache_state": null
+        },
+        "schema_after_import": {
+          "user_version": 4,
+          "tables": [
+            "artifact",
+            "edit",
+            "event",
+            "snapshot"
+          ],
+          "analysis_cache_columns": [],
+          "analysis_cache_rows": 0,
+          "large_artifact_rows": 0,
+          "artifact_chunk_rows": 0
+        },
+        "cold_explain": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 8.027,
+          "peak_rss_mib": 5.078,
+          "cache_state": null
+        },
+        "warm_explain": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 8.637,
+          "peak_rss_mib": 5.141,
+          "cache_state": null
+        },
+        "nocache_explain": {
+          "ok": false,
+          "rc": 2,
+          "elapsed_ms": 3.857,
+          "peak_rss_mib": 2.812,
+          "cache_state": null
+        },
+        "overlay_ops": {
+          "note": {
+            "ok": true,
+            "rc": 0,
+            "elapsed_ms": 4.289,
+            "peak_rss_mib": 4.406,
+            "cache_state": null
+          },
+          "rename": {
+            "ok": true,
+            "rc": 0,
+            "elapsed_ms": 4.463,
+            "peak_rss_mib": 4.438,
+            "cache_state": null
+          },
+          "set_type": {
+            "ok": true,
+            "rc": 0,
+            "elapsed_ms": 4.518,
+            "peak_rss_mib": 4.484,
+            "cache_state": null
+          }
+        },
+        "overlay_pseudocode": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 7.748,
+          "peak_rss_mib": 5.891,
+          "cache_state": null
+        }
+      }
+    },
+    "corrupt_large_bounds": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "truncated_segment": {
+          "ok": false,
+          "rc": 1,
+          "elapsed_ms": 7.667,
+          "peak_rss_mib": 2.922,
+          "cache_state": null
+        },
+        "huge_shnum": {
+          "ok": false,
+          "rc": 1,
+          "elapsed_ms": 9.159,
+          "peak_rss_mib": 2.969,
+          "cache_state": null
+        },
+        "over_512mib": {
+          "ok": false,
+          "rc": 1,
+          "elapsed_ms": 3.88,
+          "peak_rss_mib": 2.828,
+          "cache_state": null
+        }
+      }
+    },
+    "legacy_v4_upgrade": {
+      "passed": false,
+      "errors": [
+        "upgrade v4 -> v5 failed",
+        "upgraded project user_version=None, expected 5",
+        "legacy v4 note lost during upgrade",
+        "legacy v4 rename label lost during upgrade"
+      ],
+      "metrics": {
+        "upgrade": {
+          "ok": false,
+          "rc": 1,
+          "elapsed_ms": 3.84,
+          "peak_rss_mib": 4.234,
+          "cache_state": null
+        },
+        "future_v99_verify": {
+          "ok": false,
+          "rc": 1,
+          "elapsed_ms": 4.112,
+          "peak_rss_mib": 4.219,
+          "cache_state": null
+        }
+      }
+    },
+    "invalidation_matrix": {
+      "passed": false,
+      "errors": [
+        "user_version=4, expected 5",
+        "missing analysis_cache table"
+      ],
+      "metrics": {
+        "schema": {
+          "user_version": 4,
+          "tables": [
+            "artifact",
+            "edit",
+            "event",
+            "snapshot"
+          ],
+          "analysis_cache_columns": [],
+          "analysis_cache_rows": 0,
+          "large_artifact_rows": 0,
+          "artifact_chunk_rows": 0
+        }
+      }
+    },
+    "crash_safe_edits": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "after_crash": {
+          "verify": {
+            "ok": true,
+            "rc": 0,
+            "elapsed_ms": 4.234,
+            "peak_rss_mib": 4.5,
+            "cache_state": null
+          },
+          "export": {
+            "ok": true,
+            "rc": 0,
+            "elapsed_ms": 10.144,
+            "peak_rss_mib": 4.406,
+            "cache_state": null
+          }
+        },
+        "noclobber": {
+          "export": {
+            "ok": false,
+            "rc": 1,
+            "elapsed_ms": 4.145,
+            "peak_rss_mib": 4.438,
+            "cache_state": null
+          },
+          "backup": {
+            "ok": false,
+            "rc": 1,
+            "elapsed_ms": 3.933,
+            "peak_rss_mib": 4.234,
+            "cache_state": null
+          }
+        }
+      }
+    },
+    "real_world_warm_reopen": {
+      "passed": false,
+      "errors": [
+        "lua functions: one of cold/warm/--no-cache failed",
+        "lua explain: one of cold/warm/--no-cache failed"
+      ],
+      "metrics": {
+        "lua_import": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 16.569,
+          "peak_rss_mib": 5.875,
+          "cache_state": null
+        },
+        "lua_functions": {
+          "cold": {
+            "ok": true,
+            "rc": 0,
+            "elapsed_ms": 8.609,
+            "peak_rss_mib": 5.078,
+            "cache_state": null
+          },
+          "warm": {
+            "ok": true,
+            "rc": 0,
+            "elapsed_ms": 8.715,
+            "peak_rss_mib": 5.047,
+            "cache_state": null
+          },
+          "no_cache": {
+            "ok": false,
+            "rc": 2,
+            "elapsed_ms": 3.711,
+            "peak_rss_mib": 2.812,
+            "cache_state": null
+          }
+        },
+        "lua_explain": {
+          "cold": {
+            "ok": true,
+            "rc": 0,
+            "elapsed_ms": 11.576,
+            "peak_rss_mib": 7.688,
+            "cache_state": null
+          },
+          "warm": {
+            "ok": true,
+            "rc": 0,
+            "elapsed_ms": 12.017,
+            "peak_rss_mib": 7.703,
+            "cache_state": null
+          },
+          "no_cache": {
+            "ok": false,
+            "rc": 2,
+            "elapsed_ms": 3.917,
+            "peak_rss_mib": 2.812,
+            "cache_state": null
+          }
+        }
+      }
+    }
+  }
+}

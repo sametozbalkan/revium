@@ -1,0 +1,300 @@
+{
+  "suite": "r4.18.3",
+  "large_size_bytes": 75497472,
+  "ceiling_over_size_bytes": 536875008,
+  "schema_v5_expected": {
+    "user_version": 5,
+    "analysis_cache_columns": [
+      "input_sha256",
+      "debug_sha256",
+      "recipe_hash",
+      "analysis_version",
+      "schema_version",
+      "query_kind",
+      "scope",
+      "flags_hash",
+      "payload",
+      "payload_sha256",
+      "last_used"
+    ]
+  },
+  "budgets": {
+    "large_info_max_rss_mib": 256.0,
+    "large_query_max_rss_mib": 256.0,
+    "large_import_max_rss_mib": 512.0,
+    "corrupt_over_ceiling_max_rss_mib": 128.0
+  },
+  "groups": {
+    "large_elf_sparse": {
+      "base": {
+        "file": "large_elf_sparse",
+        "format": "ELF64",
+        "size": 75497472,
+        "sha256": "fa81b3bc862a0a1b7f0ab8a5e541583866af94c51b20b8890a444b63173b5604",
+        "entry": 4198400,
+        "add_imm": 42,
+        "functions": [
+          {
+            "name": "add_const",
+            "va": 4198400,
+            "size": 6
+          },
+          {
+            "name": "xor_mix",
+            "va": 4198432,
+            "size": 8
+          }
+        ],
+        "loads": [
+          {
+            "offset": 0,
+            "va": 4194304,
+            "stored": 4096,
+            "mapped": 4096,
+            "executable": false
+          },
+          {
+            "offset": 4096,
+            "va": 4198400,
+            "stored": 4096,
+            "mapped": 4096,
+            "executable": true
+          },
+          {
+            "offset": 8192,
+            "va": 4202496,
+            "stored": 75481088,
+            "mapped": 75481088,
+            "executable": false
+          },
+          {
+            "offset": 75489280,
+            "va": 79683584,
+            "stored": 4096,
+            "mapped": 4096,
+            "executable": false
+          }
+        ]
+      },
+      "modified": {
+        "file": "large_elf_sparse_modified",
+        "format": "ELF64",
+        "size": 75497472,
+        "sha256": "1088d4d8c7cef02f1c651d999fbc2ea7795834f84452ccbb865c3931c8c34c68",
+        "entry": 4198400,
+        "add_imm": 55,
+        "functions": [
+          {
+            "name": "add_const",
+            "va": 4198400,
+            "size": 6
+          },
+          {
+            "name": "xor_mix",
+            "va": 4198432,
+            "size": 8
+          }
+        ],
+        "loads": [
+          {
+            "offset": 0,
+            "va": 4194304,
+            "stored": 4096,
+            "mapped": 4096,
+            "executable": false
+          },
+          {
+            "offset": 4096,
+            "va": 4198400,
+            "stored": 4096,
+            "mapped": 4096,
+            "executable": true
+          },
+          {
+            "offset": 8192,
+            "va": 4202496,
+            "stored": 75481088,
+            "mapped": 75481088,
+            "executable": false
+          },
+          {
+            "offset": 75489280,
+            "va": 79683584,
+            "stored": 4096,
+            "mapped": 4096,
+            "executable": false
+          }
+        ]
+      }
+    },
+    "large_pe_sparse": {
+      "base": {
+        "file": "large_pe_sparse.exe",
+        "format": "PE32+",
+        "size": 75497472,
+        "sha256": "d2d4bbbf0e3d8cbd3932c5ed63374a3f45c6c72ac3b8b2e52099f7763093133f",
+        "entry": 5368713216,
+        "add_imm": 25,
+        "functions": [
+          {
+            "name": "win_add_const",
+            "va": 5368713216,
+            "size": 6
+          },
+          {
+            "name": "win_xor_mix",
+            "va": 5368713248,
+            "size": 8
+          }
+        ]
+      }
+    },
+    "compact_elf_cache": {
+      "base": {
+        "file": "compact_elf_cache",
+        "format": "ELF64",
+        "size": 20480,
+        "sha256": "5941d8d36dd7f30ac4e11e3a7caf19bafaf85e5d42929085cbbb090399da3d69",
+        "entry": 4198400,
+        "add_imm": 42,
+        "functions": [
+          {
+            "name": "add_const",
+            "va": 4198400,
+            "size": 6
+          },
+          {
+            "name": "xor_mix",
+            "va": 4198432,
+            "size": 8
+          }
+        ],
+        "loads": [
+          {
+            "offset": 0,
+            "va": 4194304,
+            "stored": 4096,
+            "mapped": 4096,
+            "executable": false
+          },
+          {
+            "offset": 4096,
+            "va": 4198400,
+            "stored": 4096,
+            "mapped": 4096,
+            "executable": true
+          },
+          {
+            "offset": 8192,
+            "va": 4202496,
+            "stored": 4096,
+            "mapped": 4096,
+            "executable": false
+          },
+          {
+            "offset": 12288,
+            "va": 4206592,
+            "stored": 4096,
+            "mapped": 4096,
+            "executable": false
+          }
+        ]
+      },
+      "modified": {
+        "file": "compact_elf_cache_modified",
+        "format": "ELF64",
+        "size": 20480,
+        "sha256": "1ff5f56da93b985b956a90a495c71fdbddeff36994096a38eb8c740e56cde1a2",
+        "entry": 4198400,
+        "add_imm": 85,
+        "functions": [
+          {
+            "name": "add_const",
+            "va": 4198400,
+            "size": 6
+          },
+          {
+            "name": "xor_mix",
+            "va": 4198432,
+            "size": 8
+          }
+        ],
+        "loads": [
+          {
+            "offset": 0,
+            "va": 4194304,
+            "stored": 4096,
+            "mapped": 4096,
+            "executable": false
+          },
+          {
+            "offset": 4096,
+            "va": 4198400,
+            "stored": 4096,
+            "mapped": 4096,
+            "executable": true
+          },
+          {
+            "offset": 8192,
+            "va": 4202496,
+            "stored": 4096,
+            "mapped": 4096,
+            "executable": false
+          },
+          {
+            "offset": 12288,
+            "va": 4206592,
+            "stored": 4096,
+            "mapped": 4096,
+            "executable": false
+          }
+        ]
+      }
+    },
+    "corrupt_large_bounds": {
+      "truncated_segment": {
+        "file": "corrupt_truncated_segment",
+        "size": 8192,
+        "sha256": "6ff934df8314268ad3a2635e0bc414b23e401a33395cce817d70db67b3c2c028",
+        "expect_error": true
+      },
+      "huge_shnum": {
+        "file": "corrupt_huge_shnum",
+        "size": 8192,
+        "sha256": "d8f89b09e73cfa5684b40ab11c278c8d4ccc3e95ed590b4d983ecd7bb7a0ee8a",
+        "expect_error": true
+      },
+      "over_512mib": {
+        "file": "corrupt_over_512mib",
+        "size": 536875008,
+        "sha256": null,
+        "expect_error": true
+      }
+    },
+    "legacy_v4_upgrade": {
+      "legacy_v4": {
+        "file": "legacy_v4.revium",
+        "schema_version": 4,
+        "snapshot_id": "40f4a917608d7ee4165eca53bb2a8946b34a2b7348ceca8a0c2dbb12be47b939",
+        "note_va": 4198400,
+        "note_text": "legacy-v4-note",
+        "rename_label": "legacy_v4_add",
+        "sha256": "573f0fd88245aa8d46230aa368b87a0cb97a95dd7ace4897a2c6f18bb8edfb76"
+      },
+      "future_v99": {
+        "file": "future_v99.revium",
+        "schema_version": 99,
+        "sha256": "ef6817d7a9191e9ff20e53d0e7d67cb27fc3b64fc3b97116f503aa0fb70cf665"
+      }
+    }
+  },
+  "real_world": {
+    "lua": {
+      "binary": "lua",
+      "explain_start": 4235984
+    },
+    "minigzip": {
+      "binary": "minigzip"
+    }
+  }
+}
