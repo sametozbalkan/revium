@@ -1,0 +1,138 @@
+{
+  "cli": "target/release/revium",
+  "synthetic": {
+    "elf_plt_got_imports": {
+      "call": {
+        "status": "unsupported_subcommand",
+        "rc": 2,
+        "elapsed_ms": 7.759,
+        "peak_rss_kb": 2720.0,
+        "stderr": "error: unexpected argument 'xrefs' found\n\nUsage: revium [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'.\n        0.00 real         0.00 user         0.00 sys\n             2785280  maximum resident set size\n                   0  average shared memory size\n                   0  average "
+      },
+      "main": {
+        "passed": false,
+        "status": "unsupported_subcommand"
+      }
+    },
+    "elf_buildid_pair": {
+      "base_call": {
+        "status": "unsupported_subcommand",
+        "rc": 2,
+        "elapsed_ms": 7.524,
+        "peak_rss_kb": 2736.0,
+        "stderr": "error: unexpected argument 'xrefs' found\n\nUsage: revium [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'.\n        0.00 real         0.00 user         0.00 sys\n             2801664  maximum resident set size\n                   0  average shared memory size\n                   0  average "
+      },
+      "match": {
+        "passed": false,
+        "status": "unsupported_subcommand"
+      },
+      "mismatch": {
+        "passed": false,
+        "status": "unsupported_subcommand"
+      }
+    },
+    "elf_debuglink_pair": {
+      "base_call": {
+        "status": "unsupported_subcommand",
+        "rc": 2,
+        "elapsed_ms": 8.245,
+        "peak_rss_kb": 2736.0,
+        "stderr": "error: unexpected argument 'xrefs' found\n\nUsage: revium [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'.\n        0.00 real         0.00 user         0.00 sys\n             2801664  maximum resident set size\n                   0  average shared memory size\n                   0  average "
+      },
+      "match": {
+        "passed": false,
+        "status": "unsupported_subcommand"
+      },
+      "mismatch": {
+        "passed": false,
+        "status": "unsupported_subcommand"
+      }
+    },
+    "elf_corrupt_reloc": {
+      "call": {
+        "status": "unsupported_subcommand",
+        "rc": 2,
+        "elapsed_ms": 9.025,
+        "peak_rss_kb": 2736.0,
+        "stderr": "error: unexpected argument 'xrefs' found\n\nUsage: revium [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'.\n        0.00 real         0.00 user         0.00 sys\n             2801664  maximum resident set size\n                   0  average shared memory size\n                   0  average "
+      },
+      "main": {
+        "passed": false,
+        "status": "unsupported_subcommand"
+      }
+    },
+    "pe_imports_relocs_exports": {
+      "call": {
+        "status": "unsupported_subcommand",
+        "rc": 2,
+        "elapsed_ms": 10.658,
+        "peak_rss_kb": 2736.0,
+        "stderr": "error: unexpected argument 'xrefs' found\n\nUsage: revium [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'.\n        0.00 real         0.00 user         0.00 sys\n             2801664  maximum resident set size\n                   0  average shared memory size\n                   0  average "
+      },
+      "main": {
+        "passed": false,
+        "status": "unsupported_subcommand"
+      }
+    },
+    "pe_codeview_pdb_pair": {
+      "base_call": {
+        "status": "unsupported_subcommand",
+        "rc": 2,
+        "elapsed_ms": 11.231,
+        "peak_rss_kb": 2720.0,
+        "stderr": "error: unexpected argument 'xrefs' found\n\nUsage: revium [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'.\n        0.00 real         0.00 user         0.00 sys\n             2785280  maximum resident set size\n                   0  average shared memory size\n                   0  average "
+      },
+      "match": {
+        "passed": false,
+        "status": "unsupported_subcommand"
+      },
+      "wrong_guid": {
+        "passed": false,
+        "status": "unsupported_subcommand"
+      },
+      "wrong_age": {
+        "passed": false,
+        "status": "unsupported_subcommand"
+      }
+    },
+    "pe_corrupt_imports": {
+      "call": {
+        "status": "unsupported_subcommand",
+        "rc": 2,
+        "elapsed_ms": 8.114,
+        "peak_rss_kb": 2736.0,
+        "stderr": "error: unexpected argument 'xrefs' found\n\nUsage: revium [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'.\n        0.00 real         0.00 user         0.00 sys\n             2801664  maximum resident set size\n                   0  average shared memory size\n                   0  average "
+      },
+      "main": {
+        "passed": false,
+        "status": "unsupported_subcommand"
+      }
+    }
+  },
+  "real_world": {
+    "lua": {
+      "status": "unsupported_subcommand",
+      "elapsed_ms": 5.168,
+      "peak_rss_kb": 2736.0,
+      "stderr": "error: unexpected argument 'xrefs' found\n\nUsage: revium [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'.\n        0.00 real         0.00 user         0.00 sys\n             2801664  maximum resident set size\n                   0  average shared memory size\n                   0  average "
+    },
+    "minigzip": {
+      "status": "unsupported_subcommand",
+      "elapsed_ms": 6.715,
+      "peak_rss_kb": 2736.0,
+      "stderr": "error: unexpected argument 'xrefs' found\n\nUsage: revium [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'.\n        0.00 real         0.00 user         0.00 sys\n             2801664  maximum resident set size\n                   0  average shared memory size\n                   0  average "
+    }
+  },
+  "summary": {
+    "synthetic_groups_passed": "0/7",
+    "unsupported_subcommand_groups": 7,
+    "real_world": {
+      "lua": {
+        "status": "unsupported_subcommand"
+      },
+      "minigzip": {
+        "status": "unsupported_subcommand"
+      }
+    }
+  }
+}

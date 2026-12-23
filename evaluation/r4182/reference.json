@@ -1,0 +1,418 @@
+{
+  "schema_version": 1,
+  "main_binaries": [
+    "elf_plt_got_imports",
+    "elf_pair_stripped",
+    "elf_crc_stripped",
+    "elf_corrupt_reloc",
+    "pe_imports_relocs_exports.exe",
+    "pe_pdb_main.exe",
+    "pe_corrupt_imports.exe"
+  ],
+  "groups": {
+    "elf_plt_got_imports": {
+      "kind": "elf_plt_got_imports",
+      "format": "ELF64",
+      "entry": 4202752,
+      "expected_needed_libraries": [
+        "libc.so.6",
+        "libm.so.6"
+      ],
+      "expected_debug_status": "none",
+      "expected_imports": [
+        {
+          "name": "free",
+          "slot_va": 4206904,
+          "thunk_va": 4202496,
+          "reloc_kind": "R_X86_64_JUMP_SLOT"
+        },
+        {
+          "name": "calloc",
+          "slot_va": 4206912,
+          "thunk_va": 4202512,
+          "reloc_kind": "R_X86_64_JUMP_SLOT"
+        },
+        {
+          "name": "sqrt",
+          "slot_va": 4206920,
+          "thunk_va": 4202528,
+          "reloc_kind": "R_X86_64_JUMP_SLOT"
+        }
+      ],
+      "expected_relocations_count": 5,
+      "expected_relocations": [
+        {
+          "va": 4206904,
+          "kind": "R_X86_64_JUMP_SLOT",
+          "symbol": "free",
+          "section": ".rela.plt"
+        },
+        {
+          "va": 4206912,
+          "kind": "R_X86_64_JUMP_SLOT",
+          "symbol": "calloc",
+          "section": ".rela.plt"
+        },
+        {
+          "va": 4206920,
+          "kind": "R_X86_64_JUMP_SLOT",
+          "symbol": "sqrt",
+          "section": ".rela.plt"
+        },
+        {
+          "va": 4206848,
+          "kind": "R_X86_64_GLOB_DAT",
+          "symbol": "__libc_start_main",
+          "section": ".rela.dyn"
+        },
+        {
+          "va": 4206944,
+          "kind": "R_X86_64_COPY",
+          "symbol": "stdout",
+          "section": ".rela.dyn"
+        }
+      ],
+      "expected_import_calls": [
+        {
+          "from": 4202752,
+          "via_slot": 4206848,
+          "via_thunk": null,
+          "target_name": "__libc_start_main",
+          "writable_slot": true
+        },
+        {
+          "from": 4202758,
+          "via_slot": 4206904,
+          "via_thunk": 4202496,
+          "target_name": "free",
+          "writable_slot": true
+        },
+        {
+          "from": 4202763,
+          "via_slot": 4206912,
+          "via_thunk": 4202512,
+          "target_name": "calloc",
+          "writable_slot": true
+        },
+        {
+          "from": 4202768,
+          "via_slot": 4206920,
+          "via_thunk": 4202528,
+          "target_name": "sqrt",
+          "writable_slot": true
+        }
+      ],
+      "expected_reloc_data_refs": [
+        {
+          "from": 4202773,
+          "via_slot": 4206944,
+          "target_name": "stdout",
+          "writable_slot": true
+        }
+      ],
+      "expected_unresolved_from": [
+        4202780
+      ],
+      "bidirectional_checks": [
+        {
+          "va": 4202496,
+          "min_incoming": 1,
+          "expected_incoming_from": [
+            4202758
+          ]
+        },
+        {
+          "va": 4206944,
+          "min_incoming": 1,
+          "expected_incoming_from": [
+            4202773
+          ]
+        }
+      ],
+      "file": "elf_plt_got_imports",
+      "sha256": "f135c6c91ca108822e53da50d874f1f86d35ed4b894622a77cc2ac06ba7fa459"
+    },
+    "elf_buildid_pair": {
+      "kind": "elf_buildid_pair",
+      "format": "ELF64",
+      "main_file": "elf_pair_stripped",
+      "debug_match_file": "elf_pair_rich",
+      "debug_mismatch_file": "elf_pair_wrong_buildid",
+      "expected_build_id": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4",
+      "expected_symtab_symbols": [
+        {
+          "va": 4198400,
+          "name": "entry_fn",
+          "source": "elf_debug_symtab"
+        },
+        {
+          "va": 4198416,
+          "name": "symtab_primary_fn",
+          "source": "elf_debug_symtab"
+        },
+        {
+          "va": 4198432,
+          "name": "helper_fn",
+          "source": "elf_debug_symtab"
+        }
+      ],
+      "expected_dwarf_symbols": [
+        {
+          "va": 4198416,
+          "name": "dwarf_alias_fn",
+          "source": "elf_dwarf_subprogram"
+        },
+        {
+          "va": 4198432,
+          "name": "helper_fn",
+          "source": "elf_dwarf_subprogram"
+        }
+      ],
+      "expected_conflicts": [
+        {
+          "va": 4198416,
+          "names": [
+            "symtab_primary_fn",
+            "dwarf_alias_fn"
+          ]
+        }
+      ],
+      "bidirectional_checks": [
+        {
+          "va": 4198416,
+          "min_incoming": 1,
+          "expected_incoming_from": [
+            4198400
+          ]
+        },
+        {
+          "va": 4198432,
+          "min_incoming": 1,
+          "expected_incoming_from": [
+            4198405
+          ]
+        }
+      ],
+      "sha256": {
+        "elf_pair_stripped": "3d792a9755f8fcebca0eeb9af586f2105df73278fa1feb2424f7ac1438142189",
+        "elf_pair_rich": "23d1125ba3e8b6886d026d5e7487b473e61be52c72006e14556acecc6dd0bdb4",
+        "elf_pair_wrong_buildid": "29eb9b3665f79d2d2db8d32e6948b97243a6bef059e87a92f4ebe2563653bd76"
+      }
+    },
+    "elf_debuglink_pair": {
+      "kind": "elf_debuglink_pair",
+      "format": "ELF64",
+      "main_file": "elf_crc_stripped",
+      "debug_match_file": "elf_crc_debug",
+      "debug_mismatch_file": "elf_crc_bad",
+      "expected_debuglink": "elf_crc_debug",
+      "expected_debuglink_crc32": 2002567866,
+      "expected_debug_symbols": [
+        {
+          "va": 4198400,
+          "name": "crc_entry",
+          "source": "elf_debug_symtab"
+        },
+        {
+          "va": 4198416,
+          "name": "crc_worker",
+          "source": "elf_debug_symtab"
+        }
+      ],
+      "sha256": {
+        "elf_crc_stripped": "76fcba89066c42d0a00a2adafa8b4aef6de98d618c079a67554d804495a3d47c",
+        "elf_crc_debug": "0ddb19364632d69d3bb026dc836efdbc8df0dbb9bc054b05fc00962b76b8a609",
+        "elf_crc_bad": "d477f1ed799cde16c27f4f9983530ad88dfafa1da52325c581d5a1f9c1f36728"
+      }
+    },
+    "elf_corrupt_reloc": {
+      "kind": "elf_corrupt_reloc",
+      "format": "ELF64",
+      "entry": 4198400,
+      "expected_surviving_symbols": [
+        {
+          "va": 4198400,
+          "name": "good_sym",
+          "source": "elf_symtab"
+        }
+      ],
+      "expected_imports_count": 0,
+      "expected_relocations_count": 0,
+      "expected_diagnostic_nonempty": true,
+      "file": "elf_corrupt_reloc",
+      "sha256": "5a633d2bcfe28887addae95e9425eb6a44c7577eac597b5cba7066171dd36ad6"
+    },
+    "pe_imports_relocs_exports": {
+      "kind": "pe_imports_relocs_exports",
+      "format": "PE32+",
+      "entry": 5368713216,
+      "expected_debug_status": "none",
+      "expected_needed_libraries": [
+        "KERNEL32.dll",
+        "ucrtbase.dll"
+      ],
+      "expected_exports": [
+        {
+          "va": 5368713216,
+          "name": "pe_entry_export",
+          "source": "pe_export"
+        },
+        {
+          "va": 5368713248,
+          "name": "pe_helper_export",
+          "source": "pe_export"
+        }
+      ],
+      "expected_imports": [
+        {
+          "library": "KERNEL32.dll",
+          "name": "HeapAlloc",
+          "ordinal": null,
+          "slot_va": 5368721408
+        },
+        {
+          "library": "KERNEL32.dll",
+          "name": "HeapFree",
+          "ordinal": null,
+          "slot_va": 5368721416
+        },
+        {
+          "library": "KERNEL32.dll",
+          "name": null,
+          "ordinal": 42,
+          "slot_va": 5368721424
+        },
+        {
+          "library": "ucrtbase.dll",
+          "name": "malloc",
+          "ordinal": null,
+          "slot_va": 5368721440
+        }
+      ],
+      "expected_relocations_count": 2,
+      "expected_relocations": [
+        {
+          "va": 5368721472,
+          "kind": "IMAGE_REL_BASED_DIR64"
+        },
+        {
+          "va": 5368721480,
+          "kind": "IMAGE_REL_BASED_DIR64"
+        }
+      ],
+      "expected_import_calls": [
+        {
+          "from": 5368713216,
+          "via_slot": 5368721408,
+          "target_name": "HeapAlloc",
+          "target_library": "KERNEL32.dll",
+          "writable_slot": true
+        },
+        {
+          "from": 5368713222,
+          "via_slot": 5368721440,
+          "target_name": "malloc",
+          "target_library": "ucrtbase.dll",
+          "writable_slot": true
+        }
+      ],
+      "expected_direct_calls": [
+        {
+          "from": 5368713228,
+          "to": 5368713248
+        }
+      ],
+      "expected_unresolved_from": [
+        5368713233
+      ],
+      "bidirectional_checks": [
+        {
+          "va": 5368713248,
+          "min_incoming": 1,
+          "expected_incoming_from": [
+            5368713228
+          ]
+        },
+        {
+          "va": 5368721408,
+          "min_incoming": 1,
+          "expected_incoming_from": [
+            5368713216
+          ]
+        }
+      ],
+      "file": "pe_imports_relocs_exports.exe",
+      "sha256": "d7995934b31f324dded231a49947eef6dcfd6ae949c100994e2792ec7f61a3c3"
+    },
+    "pe_codeview_pdb_pair": {
+      "kind": "pe_codeview_pdb_pair",
+      "format": "PE32+",
+      "main_file": "pe_pdb_main.exe",
+      "debug_match_file": "pe_pdb_match.pdb",
+      "debug_wrong_guid_file": "pe_pdb_wrong_guid.pdb",
+      "debug_wrong_age_file": "pe_pdb_wrong_age.pdb",
+      "expected_pdb_guid": "01020304-0506-0708-090a-0b0c0d0e0f10",
+      "expected_pdb_age": 2,
+      "expected_pdb_path": "C:\\never_auto_open\\secret.pdb",
+      "expected_exports": [
+        {
+          "va": 5368713232,
+          "name": "exported_alias",
+          "source": "pe_export"
+        }
+      ],
+      "expected_pdb_symbols": [
+        {
+          "va": 5368713216,
+          "name": "pdb_entry_fn",
+          "source": "pdb_public"
+        },
+        {
+          "va": 5368713232,
+          "name": "pdb_conflict_name",
+          "source": "pdb_public"
+        }
+      ],
+      "expected_conflicts": [
+        {
+          "va": 5368713232,
+          "names": [
+            "exported_alias",
+            "pdb_conflict_name"
+          ]
+        }
+      ],
+      "bidirectional_checks": [
+        {
+          "va": 5368713232,
+          "min_incoming": 1,
+          "expected_incoming_from": [
+            5368713216
+          ]
+        }
+      ],
+      "sha256": {
+        "pe_pdb_main.exe": "21f4e0aea49c4b0242274cd9f60a4eb60c62877d9e187c5261c833dff955f499",
+        "pe_pdb_match.pdb": "1cb8605f8113ab8393b3159b0b32f4798e8f1b856e533920682a0a4edf8c3ca1",
+        "pe_pdb_wrong_guid.pdb": "d2791ca83cab7a6ebc30f2ce2b067d7e693dbcbae5cd3a75405f2c8bc5b4230b",
+        "pe_pdb_wrong_age.pdb": "88daff5b3debca920282d79fac7ea1d97476450acb9c6346d4993c093112bec5"
+      }
+    },
+    "pe_corrupt_imports": {
+      "kind": "pe_corrupt_imports",
+      "format": "PE32+",
+      "entry": 5368713216,
+      "expected_surviving_symbols": [
+        {
+          "va": 5368713216,
+          "name": "surviving_export",
+          "source": "pe_export"
+        }
+      ],
+      "expected_imports_count": 0,
+      "expected_diagnostic_nonempty": true,
+      "file": "pe_corrupt_imports.exe",
+      "sha256": "021eeedc39a45b85b9fd00c297b0c818aeebb3cee3e51affa75f6364a8df9096"
+    }
+  }
+}
