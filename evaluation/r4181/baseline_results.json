@@ -1,0 +1,478 @@
+{
+  "cli": "target/release/revium",
+  "synthetic": {
+    "elf_large_600_unwind": {
+      "kind": "elf_large_600_unwind",
+      "elapsed_ms": 11.192,
+      "peak_rss_kb": 4560.0,
+      "catalog": {
+        "passed": false,
+        "errors": [
+          "starts mismatch: found=512 expected=600 missing=[4206592, 4206608, 4206624, 4206640, 4206656] extra=[]",
+          "truncated=True != expected False",
+          "unwind_end mismatch at 4198400: got None, expected 4198416"
+        ],
+        "found": 512,
+        "expected": 600
+      },
+      "found": 512,
+      "truncated": true,
+      "total": null,
+      "duplicate_starts": null,
+      "pages": {
+        "50": {
+          "passed": false,
+          "errors": [
+            "unsupported_flag"
+          ],
+          "elapsed_ms": 4.04,
+          "peak_rss_kb": 2688.0
+        },
+        "128": {
+          "passed": false,
+          "errors": [
+            "unsupported_flag"
+          ],
+          "elapsed_ms": 3.366,
+          "peak_rss_kb": 2688.0
+        },
+        "256": {
+          "passed": false,
+          "errors": [
+            "unsupported_flag"
+          ],
+          "elapsed_ms": 3.517,
+          "peak_rss_kb": 2688.0
+        },
+        "512": {
+          "passed": false,
+          "errors": [
+            "unsupported_flag"
+          ],
+          "elapsed_ms": 3.549,
+          "peak_rss_kb": 2672.0
+        }
+      },
+      "after_edges": {
+        "midpoint": {
+          "passed": false,
+          "error": "unsupported_flag"
+        },
+        "past_end": {
+          "passed": false,
+          "error": "unsupported_flag"
+        }
+      },
+      "evidence_checks": {
+        "unwind": {
+          "passed": false,
+          "error": "unsupported_flag"
+        },
+        "entry": {
+          "passed": false,
+          "error": "unsupported_flag"
+        }
+      }
+    },
+    "elf_large_600_symtab": {
+      "kind": "elf_large_600_symtab",
+      "elapsed_ms": 7.647,
+      "peak_rss_kb": 4672.0,
+      "catalog": {
+        "passed": false,
+        "errors": [
+          "starts mismatch: found=512 expected=600 missing=[4206592, 4206608, 4206624, 4206640, 4206656] extra=[]",
+          "truncated=True != expected False"
+        ],
+        "found": 512,
+        "expected": 600
+      },
+      "found": 512,
+      "truncated": true,
+      "total": null,
+      "duplicate_starts": null,
+      "pages": {
+        "50": {
+          "passed": false,
+          "errors": [
+            "unsupported_flag"
+          ],
+          "elapsed_ms": 4.28,
+          "peak_rss_kb": 2688.0
+        },
+        "128": {
+          "passed": false,
+          "errors": [
+            "unsupported_flag"
+          ],
+          "elapsed_ms": 3.725,
+          "peak_rss_kb": 2688.0
+        },
+        "256": {
+          "passed": false,
+          "errors": [
+            "unsupported_flag"
+          ],
+          "elapsed_ms": 3.561,
+          "peak_rss_kb": 2688.0
+        },
+        "512": {
+          "passed": false,
+          "errors": [
+            "unsupported_flag"
+          ],
+          "elapsed_ms": 3.448,
+          "peak_rss_kb": 2672.0
+        }
+      },
+      "after_edges": {
+        "midpoint": {
+          "passed": false,
+          "error": "unsupported_flag"
+        },
+        "past_end": {
+          "passed": false,
+          "error": "unsupported_flag"
+        }
+      },
+      "evidence_checks": {
+        "elf": {
+          "passed": false,
+          "error": "unsupported_flag"
+        }
+      }
+    },
+    "pe_large_600_pdata_exports.exe": {
+      "kind": "pe_large_600_pdata_exports",
+      "elapsed_ms": 7.525,
+      "peak_rss_kb": 4640.0,
+      "catalog": {
+        "passed": false,
+        "errors": [
+          "starts mismatch: found=512 expected=600 missing=[5368721408, 5368721424, 5368721440, 5368721456, 5368721472] extra=[]",
+          "name mismatch at 5368713216: got [], expected ['exp_0000']",
+          "truncated=True != expected False"
+        ],
+        "found": 512,
+        "expected": 600
+      },
+      "found": 512,
+      "truncated": true,
+      "total": null,
+      "duplicate_starts": null,
+      "pages": {
+        "50": {
+          "passed": false,
+          "errors": [
+            "unsupported_flag"
+          ],
+          "elapsed_ms": 3.73,
+          "peak_rss_kb": 2688.0
+        },
+        "128": {
+          "passed": false,
+          "errors": [
+            "unsupported_flag"
+          ],
+          "elapsed_ms": 3.818,
+          "peak_rss_kb": 2704.0
+        },
+        "256": {
+          "passed": false,
+          "errors": [
+            "unsupported_flag"
+          ],
+          "elapsed_ms": 3.59,
+          "peak_rss_kb": 2688.0
+        },
+        "512": {
+          "passed": false,
+          "errors": [
+            "unsupported_flag"
+          ],
+          "elapsed_ms": 3.604,
+          "peak_rss_kb": 2688.0
+        }
+      },
+      "after_edges": {
+        "midpoint": {
+          "passed": false,
+          "error": "unsupported_flag"
+        },
+        "past_end": {
+          "passed": false,
+          "error": "unsupported_flag"
+        }
+      },
+      "evidence_checks": {
+        "export": {
+          "passed": false,
+          "error": "unsupported_flag"
+        },
+        "runtime": {
+          "passed": false,
+          "error": "unsupported_flag"
+        }
+      }
+    },
+    "elf_duplicate_and_multi_source": {
+      "kind": "elf_duplicate_and_multi_source",
+      "elapsed_ms": 8.073,
+      "peak_rss_kb": 4448.0,
+      "catalog": {
+        "passed": false,
+        "errors": [
+          "unwind_end mismatch at 4198400: got None, expected 4198416",
+          "missing additive field 'duplicate_starts'"
+        ],
+        "found": 5,
+        "expected": 5
+      },
+      "found": 5,
+      "truncated": false,
+      "total": null,
+      "duplicate_starts": null,
+      "no_calls_check": {
+        "passed": false,
+        "error": "unsupported_flag"
+      }
+    },
+    "elf_missing_metadata": {
+      "kind": "elf_missing_metadata",
+      "elapsed_ms": 7.612,
+      "peak_rss_kb": 4496.0,
+      "catalog": {
+        "passed": true,
+        "errors": [],
+        "found": 4,
+        "expected": 4
+      },
+      "found": 4,
+      "truncated": false,
+      "total": null,
+      "duplicate_starts": null
+    },
+    "elf_corrupt_unwind": {
+      "kind": "elf_corrupt_unwind",
+      "elapsed_ms": 7.551,
+      "peak_rss_kb": 4512.0,
+      "catalog": {
+        "passed": true,
+        "errors": [],
+        "found": 4,
+        "expected": 4
+      },
+      "found": 4,
+      "truncated": false,
+      "total": null,
+      "duplicate_starts": null
+    },
+    "pe_missing_metadata.exe": {
+      "kind": "pe_missing_metadata",
+      "elapsed_ms": 7.974,
+      "peak_rss_kb": 4512.0,
+      "catalog": {
+        "passed": true,
+        "errors": [],
+        "found": 4,
+        "expected": 4
+      },
+      "found": 4,
+      "truncated": false,
+      "total": null,
+      "duplicate_starts": null
+    },
+    "pe_corrupt_exports.exe": {
+      "kind": "pe_corrupt_exports",
+      "elapsed_ms": 7.688,
+      "peak_rss_kb": 4512.0,
+      "catalog": {
+        "passed": true,
+        "errors": [],
+        "found": 5,
+        "expected": 5
+      },
+      "found": 5,
+      "truncated": false,
+      "total": null,
+      "duplicate_starts": null
+    },
+    "elf_budget_expansion": {
+      "kind": "elf_budget_expansion",
+      "elapsed_ms": 7.639,
+      "peak_rss_kb": 4560.0,
+      "catalog": {
+        "passed": true,
+        "errors": [],
+        "found": 4,
+        "expected": 4
+      },
+      "found": 4,
+      "truncated": false,
+      "total": null,
+      "duplicate_starts": null,
+      "budget_checks": {
+        "fallback": {
+          "passed": false,
+          "errors": [
+            "unsupported_flag"
+          ]
+        },
+        "fail": {
+          "passed": false,
+          "errors": [
+            "unsupported_flag"
+          ]
+        },
+        "local": {
+          "passed": false,
+          "errors": [
+            "unsupported_flag"
+          ]
+        },
+        "full": {
+          "passed": false,
+          "errors": [
+            "unsupported_flag"
+          ]
+        }
+      }
+    },
+    "pe_budget_expansion.exe": {
+      "kind": "pe_budget_expansion",
+      "elapsed_ms": 8.001,
+      "peak_rss_kb": 4528.0,
+      "catalog": {
+        "passed": true,
+        "errors": [],
+        "found": 4,
+        "expected": 4
+      },
+      "found": 4,
+      "truncated": false,
+      "total": null,
+      "duplicate_starts": null,
+      "budget_checks": {
+        "fallback": {
+          "passed": false,
+          "errors": [
+            "unsupported_flag"
+          ]
+        },
+        "fail": {
+          "passed": false,
+          "errors": [
+            "unsupported_flag"
+          ]
+        },
+        "local": {
+          "passed": false,
+          "errors": [
+            "unsupported_flag"
+          ]
+        },
+        "full": {
+          "passed": false,
+          "errors": [
+            "unsupported_flag"
+          ]
+        }
+      }
+    }
+  },
+  "real_world": {
+    "lua": {
+      "reference": 698,
+      "elapsed_ms": 7.45,
+      "peak_rss_kb": 4848.0,
+      "found": 512,
+      "total": null,
+      "truncated": true,
+      "duplicate_starts": null,
+      "unwind_end_count": 0,
+      "matches": 510,
+      "misses": 188,
+      "recall": 0.7307,
+      "spurious": 0,
+      "spurious_vas": [],
+      "unknown": 2,
+      "diagnostics": [],
+      "pages": {
+        "100": {
+          "passed": false,
+          "error": "unsupported_flag",
+          "elapsed_ms": 3.788,
+          "peak_rss_kb": 2688.0
+        },
+        "256": {
+          "passed": false,
+          "error": "unsupported_flag",
+          "elapsed_ms": 3.218,
+          "peak_rss_kb": 2672.0
+        }
+      }
+    },
+    "minigzip": {
+      "reference": 142,
+      "elapsed_ms": 8.049,
+      "peak_rss_kb": 4608.0,
+      "found": 144,
+      "total": null,
+      "truncated": false,
+      "duplicate_starts": null,
+      "unwind_end_count": 0,
+      "matches": 142,
+      "misses": 0,
+      "recall": 1.0,
+      "spurious": 0,
+      "spurious_vas": [],
+      "unknown": 2,
+      "diagnostics": [],
+      "pages": {
+        "100": {
+          "passed": false,
+          "error": "unsupported_flag",
+          "elapsed_ms": 4.372,
+          "peak_rss_kb": 2688.0
+        },
+        "256": {
+          "passed": false,
+          "error": "unsupported_flag",
+          "elapsed_ms": 3.494,
+          "peak_rss_kb": 2688.0
+        }
+      }
+    }
+  },
+  "summary": {
+    "synthetic_catalog_passed": "6/10",
+    "real_world": {
+      "lua": {
+        "found": 512,
+        "reference": 698,
+        "matches": 510,
+        "misses": 188,
+        "recall": 0.7307,
+        "spurious": 0,
+        "unknown": 2,
+        "truncated": true,
+        "unwind_end_count": 0,
+        "elapsed_ms": 7.45,
+        "peak_rss_kb": 4848.0
+      },
+      "minigzip": {
+        "found": 144,
+        "reference": 142,
+        "matches": 142,
+        "misses": 0,
+        "recall": 1.0,
+        "spurious": 0,
+        "unknown": 2,
+        "truncated": false,
+        "unwind_end_count": 0,
+        "elapsed_ms": 8.049,
+        "peak_rss_kb": 4608.0
+      }
+    }
+  }
+}
