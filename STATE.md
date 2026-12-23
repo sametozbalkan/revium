@@ -25,7 +25,7 @@ The [6-question reuse review, 7 synthetic ELF64/PE32+/DWARF v5/MSF v7 PDB contro
 
 **Open / unverified for R4.18.2:** Cross-host re-verification on Windows x86-64 and Ubuntu/WSL2 x86-64, Node MCP client check, and unseen R4.19 binaries.
 
-**Next task when authorized.** Merge and publish `r4.18.2` to `prod`, then decide between (a) continuing the foundation block with [R4.18.3 — Large files and projects](ROADMAP.md#foundation-work) (through R4.18.6) or (b) bridging R4.18.2's resolved PLT/IAT imports + broader memory/stack modeling into the decompiler to push Lua/minigzip linked output from `12/64` toward `≥39/64`.
+**Next task (authorized after `/compact`).** Optionally merge and push `r4.18.2` to `prod` once explicitly confirmed, then proceed with **Option 2 — Decompiler coverage bridge**: connect R4.18.2's resolved PLT/IAT external calls and broader pointer-chasing / 64-bit stack spill / general call-effect modeling into `Flow`/`Program` (keeping exact `Span` attribution, zero wrong results, and zero regressions on 48/48 compiler controls + R4.16–R4.18.2 suites) to lift real-world Lua/minigzip linked pseudocode from `12/64` toward the `≥39/64` R5 target, before returning to [R4.18.3–R4.18.6](ROADMAP.md#foundation-work).
 
 ## R4.18.1 publication
 
