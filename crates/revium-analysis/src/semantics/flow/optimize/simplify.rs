@@ -26,8 +26,29 @@ pub(super) fn is_pure(op: Op<Use>) -> bool {
             | Op::ReadLe32 { .. }
             | Op::FieldEqualImm32 { .. }
             | Op::FieldEqualImm64 { .. }
+            | Op::FieldEqualImmNarrow { .. }
+            | Op::FieldUnsignedLtImm32 { .. }
+            | Op::FieldEqualReg { .. }
+            | Op::FieldBinOpReg { .. }
+            | Op::SignedField32To64 { .. }
+            | Op::FieldLoadSignedOff { .. }
+            | Op::FieldWriteNarrow { .. }
+            | Op::FieldWriteImm { .. }
+            | Op::FieldRmw { .. }
+            | Op::IndexedLoad { .. }
+            | Op::IndexedStore { .. }
+            | Op::IndexedEqualImm { .. }
+            | Op::IndexedEqualReg { .. }
+            | Op::StaticTableWord { .. }
+            | Op::ReadRip64 { .. }
+            | Op::Store64 { .. }
+            | Op::StackRmw64 { .. }
+            | Op::StackBinOp64 { .. }
+            | Op::PushArg { .. }
             | Op::CallResult { .. }
+            | Op::AbiCall { .. }
             | Op::Quotient32(..)
+            | Op::Div64(..)
             | Op::ScaledRemainder32(..)
             | Op::Address64(_)
     )

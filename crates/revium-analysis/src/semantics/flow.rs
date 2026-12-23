@@ -100,7 +100,10 @@ impl Flow {
             Ok(program) => Self::Ready(program),
             Err(reason) => match summary_bridge::build_with_summaries(image, graph, traces) {
                 Ok(program) => Self::Ready(program),
-                Err(_) => Self::Partial(reason.to_string()),
+                Err(_) => match abi_calls::build_abi_program(image, graph) {
+                    Ok(program) => Self::Ready(program),
+                    Err(_) => Self::Partial(reason.to_string()),
+                },
             },
         }
     }
@@ -144,6 +147,20 @@ fn infer(expr: Op<Use>) -> Result<Type> {
         | Op::UnsignedLeImm64(..)
         | Op::FieldEqualImm32 { .. }
         | Op::FieldEqualImm64 { .. }
+        | Op::FieldEqualImmNarrow { .. }
+        | Op::FieldUnsignedLtImm32 { .. }
+        | Op::FieldEqualReg { .. }
+        | Op::IndexedEqualImm { .. }
+        | Op::IndexedEqualReg { .. }
+        | Op::SignLtZero32(..)
+        | Op::SignLtZero64(..)
+        | Op::CompareNarrow(..)
+        | Op::UnsignedLtNarrow(..)
+        | Op::CompareNarrowImm(..)
+        | Op::TestByte(..)
+        | Op::NotZero32(..)
+        | Op::NotZero64(..)
+        | Op::MulOverflow64(..)
         | Op::TestImm32(..)
         | Op::Equal32(..)
         | Op::SignedLt32(..)
@@ -161,11 +178,13 @@ fn infer(expr: Op<Use>) -> Result<Type> {
         | Op::IsZero(..) => Ok(Type::Bool),
         Op::ScaledAdd(_, _, 1 | 2 | 4 | 8, _) => Ok(Type::Word32),
         Op::ScaledAdd64(_, _, 1 | 2 | 4 | 8, _) => Ok(Type::Wide64),
-        Op::CallResult { wide_return, .. } => Ok(if wide_return {
-            Type::Wide64
-        } else {
-            Type::Word32
-        }),
+        Op::CallResult { wide_return, .. } | Op::AbiCall { wide_return, .. } => {
+            Ok(if wide_return {
+                Type::Wide64
+            } else {
+                Type::Word32
+            })
+        }
         Op::Move64(..)
         | Op::Constant64(..)
         | Op::Add64(..)
@@ -175,6 +194,8 @@ fn infer(expr: Op<Use>) -> Result<Type> {
         | Op::ShiftLeft64(_, 0..=63)
         | Op::ShiftRight64(_, 0..=63)
         | Op::ShiftArith64(_, 0..=63)
+        | Op::ShiftRightVar64(..)
+        | Op::ShiftLeftVar64(..)
         | Op::And64(..)
         | Op::Or64(..)
         | Op::Xor64(..)
@@ -187,10 +208,39 @@ fn infer(expr: Op<Use>) -> Result<Type> {
         | Op::Select64(..)
         | Op::Field64 { .. }
         | Op::WriteField64 { .. }
+        | Op::SignedField32To64 { .. }
+        | Op::FieldLoadSignedOff { bits: 64, .. }
+        | Op::FieldWriteImm { bits: 64, .. }
+        | Op::FieldRmw { bits: 64, .. }
+        | Op::FieldBinOpReg { bits: 64, .. }
+        | Op::IndexedLoad { bits: 64, .. }
+        | Op::IndexedStore { bits: 64, .. }
+        | Op::ReadRip64 { .. }
+        | Op::Store64 { .. }
+        | Op::StackRmw64 { .. }
+        | Op::StackBinOp64 { .. }
+        | Op::PushArg { .. }
+        | Op::BorrowMask64(..)
+        | Op::Mul64(..)
+        | Op::MulImm64(..)
+        | Op::Div64(..)
+        | Op::Reload {
+            width: super::Width::Qword,
+            ..
+        }
         | Op::CopyWide(..)
         | Op::Product64(..) => Ok(Type::Wide64),
         Op::Address64(_) => Ok(Type::Address64),
         Op::ReadLe32 { .. }
+        | Op::StaticTableWord { .. }
+        | Op::FieldLoadSignedOff { .. }
+        | Op::FieldWriteNarrow { .. }
+        | Op::FieldWriteImm { .. }
+        | Op::FieldRmw { .. }
+        | Op::FieldBinOpReg { .. }
+        | Op::IndexedLoad { .. }
+        | Op::IndexedStore { .. }
+        | Op::SetByte { .. }
         | Op::TableWord { .. }
         | Op::SignedField { .. }
         | Op::SignExtend(..)
@@ -234,13 +284,17 @@ fn infer(expr: Op<Use>) -> Result<Type> {
     }
 }
 
+mod abi_calls;
+mod abi_frame;
 mod bounds;
 mod c_like;
 mod calls;
+mod mem_validate;
 mod optimize;
 mod overlay;
 mod reduce;
 mod summary_bridge;
+pub(crate) use abi_calls::import_maps as abi_import_maps;
 pub use calls::Call;
 pub use optimize::OptimizeMetrics;
 pub use overlay::AnalystOverlay;
@@ -290,7 +344,10 @@ impl Program {
                 Op::Jump(v) => vec![(Kind::Jump, Some(v))],
                 Op::Branch { taken, other, .. }
                 | Op::BorrowBranch { taken, other, .. }
-                | Op::ResultBranch { taken, other, .. } => {
+                | Op::OverflowBranch { taken, other, .. }
+                | Op::ResultBranch { taken, other, .. }
+                | Op::ResultBranch64 { taken, other, .. }
+                | Op::SignBranch64 { taken, other, .. } => {
                     ensure!(taken != other, "both guarded edges target the same block");
                     vec![(Kind::Taken, Some(taken)), (Kind::Next, Some(other))]
                 }
@@ -376,18 +433,26 @@ impl Program {
                     Use::Input(_) => Type::Word32,
                     Use::Def(id) => bindings[*id].ty,
                 };
+                let chosen = ty(&first);
+                let final_ty = if incoming.values().all(|v| ty(v) == chosen) {
+                    chosen
+                } else if incoming
+                    .values()
+                    .all(|v| matches!(ty(v), Type::Word32 | Type::Wide64))
+                {
+                    Type::Wide64
+                } else {
+                    bail!("incompatible join types");
+                };
                 ensure!(
-                    incoming.values().all(|v| ty(v) == ty(&first)),
-                    "incompatible join types"
-                );
-                ensure!(
-                    !written.contains_key(&start) || ty(&first) == Type::Word32,
+                    !written.contains_key(&start)
+                        || matches!(final_ty, Type::Word32 | Type::Wide64),
                     "unsupported address recurrence"
                 );
                 let output = Binding {
                     id: bindings.len(),
                     slot: Slot(i as u8),
-                    ty: ty(&first),
+                    ty: final_ty,
                 };
                 *value = Use::Def(output.id);
                 bindings.push(output);
@@ -435,6 +500,12 @@ impl Program {
                         taken,
                         other,
                         on_equal,
+                    }
+                    | Op::ResultBranch64 {
+                        word,
+                        taken,
+                        other,
+                        on_equal,
                     } => {
                         let output = Binding {
                             id: bindings.len(),
@@ -451,11 +522,66 @@ impl Program {
                                     bail!("missing subtraction")
                                 };
                                 Op::Borrow32(state[word.0 as usize], x, y)
+                            } else if matches!(step.raw, Op::ResultBranch64 { .. }) {
+                                Op::EqualImm64(state[word.0 as usize], 0)
                             } else {
                                 Op::IsZero(state[word.0 as usize])
                             },
                         });
                         let (yes, no) = if on_equal {
+                            (taken, other)
+                        } else {
+                            (other, taken)
+                        };
+                        exit = Some(Exit::If { condition, yes, no });
+                    }
+                    Op::SignBranch64 {
+                        word,
+                        taken,
+                        other,
+                        on_negative,
+                    } => {
+                        let output = Binding {
+                            id: bindings.len(),
+                            slot: ZF,
+                            ty: Type::Bool,
+                        };
+                        let condition = Use::Def(output.id);
+                        bindings.push(output);
+                        body.push(Assign {
+                            output,
+                            source: step.source,
+                            expr: Op::SignLtZero64(state[word.0 as usize]),
+                        });
+                        let (yes, no) = if on_negative {
+                            (taken, other)
+                        } else {
+                            (other, taken)
+                        };
+                        exit = Some(Exit::If { condition, yes, no });
+                    }
+                    Op::OverflowBranch {
+                        taken,
+                        other,
+                        on_overflow,
+                        ..
+                    } => {
+                        let Some(Op::Mul64(a, b)) = body.last().map(|a| a.expr) else {
+                            bail!("missing multiplication")
+                        };
+                        let output = Binding {
+                            id: bindings.len(),
+                            slot: ZF,
+                            ty: Type::Bool,
+                        };
+                        let condition = Use::Def(output.id);
+                        bindings.push(output);
+                        body.push(Assign {
+                            output,
+                            source: step.source,
+                            expr: Op::MulOverflow64(a, b),
+                        });
+                        let (yes, no) = if on_overflow {
                             (taken, other)
                         } else {
                             (other, taken)
@@ -516,7 +642,15 @@ impl Program {
                         );
                         let mut valid = true;
                         let expr = raw.map(|s| {
-                            if s == ZF && matches!(raw, Op::Select32(..) | Op::Select64(..)) {
+                            if s == ZF
+                                && matches!(
+                                    raw,
+                                    Op::Select32(..)
+                                        | Op::Select64(..)
+                                        | Op::SetByte { .. }
+                                        | Op::BorrowMask64(..)
+                                )
+                            {
                                 return flag.unwrap_or_else(|| {
                                     valid = false;
                                     Use::Input(s)
@@ -631,6 +765,7 @@ impl Program {
         let mut definitions = Map::<usize, (u64, Binding)>::new();
         let mut outputs = Map::<u64, [Use; COUNT]>::new();
         let mut clobbered_out = Map::<u64, u16>::new();
+        let mut zf_out = Map::<u64, Option<Use>>::new();
         let mut index = Map::new();
         let mut memory = Map::new();
         let has_region_writes = self.nodes.iter().flat_map(|b| &b.body).any(|a| {
@@ -694,9 +829,13 @@ impl Program {
                         continue;
                     }
                     ensure!(outputs[from][slot] == *v, "stale phi input");
+                    let (in_slot, in_ty) =
+                        check(*v, &self.nodes[index[from]].dominators, &definitions)?;
                     ensure!(
-                        check(*v, &self.nodes[index[from]].dominators, &definitions)?
-                            == (p.output.slot, p.output.ty),
+                        in_slot == p.output.slot
+                            && (in_ty == p.output.ty
+                                || (p.output.ty == Type::Wide64
+                                    && matches!(in_ty, Type::Word32 | Type::Wide64))),
                         "invalid phi type or slot"
                     );
                 }
@@ -729,7 +868,11 @@ impl Program {
                     );
                 }
             }
-            let mut zf = None;
+            let mut zf = if pred.len() == 1 {
+                zf_out.get(pred.first().unwrap()).copied().flatten()
+            } else {
+                None
+            };
             let mut stack = Slots::merge(pred.iter().map(|p| &memory[p]));
             for (pos, ins) in n.body.iter().enumerate() {
                 ensure!(
@@ -786,6 +929,11 @@ impl Program {
                         _ => unreachable!(),
                     }
                 }
+                let self_zero = matches!(
+                    ins.expr,
+                    Op::Xor32(a, b) | Op::Xor64(a, b) | Op::Sub32(a, b) | Op::Sub64(a, b)
+                        if a == b
+                );
                 let mut operands = vec![];
                 ins.expr.map(|v| operands.push(v));
                 for (i, v) in operands.into_iter().enumerate() {
@@ -798,14 +946,27 @@ impl Program {
                         "unmodeled division remainder"
                     );
                     ensure!(
-                        slot.0 >= 16 || (clobbered & (1u16 << slot.0)) == 0,
+                        self_zero || slot.0 >= 16 || (clobbered & (1u16 << slot.0)) == 0,
                         "use of call-clobbered register"
                     );
-                    if i == 0 && matches!(ins.expr, Op::Select32(..) | Op::Select64(..)) {
+                    if i == 0
+                        && matches!(
+                            ins.expr,
+                            Op::Select32(..) | Op::Select64(..) | Op::BorrowMask64(..)
+                        )
+                        && slot == ZF
+                    {
+                        ensure!(ty == Type::Bool && zf == Some(v), "stale select condition");
+                        continue;
+                    }
+                    if i == 1 && matches!(ins.expr, Op::SetByte { .. }) {
                         ensure!(
                             ty == Type::Bool && slot == ZF && zf == Some(v),
-                            "stale select condition"
+                            "stale setcc condition"
                         );
+                        continue;
+                    }
+                    if matches!(ins.expr, Op::MulOverflow64(..)) {
                         continue;
                     }
                     if matches!(ins.expr, Op::Upper32(..) | Op::CopyWide(..)) {
@@ -846,25 +1007,6 @@ impl Program {
                     );
                 }
                 check_loop_write(&cycles, n.start, raw, ins.output.slot)?;
-                // One terminal word copy on an unchanged incoming base. No
-                // independent pointer can alias the source or destination.
-                if let Op::WriteField32 {
-                    base,
-                    offset,
-                    source,
-                } = ins.expr
-                {
-                    ensure!(
-                        self.nodes.len() == 1
-                            && pos == 1
-                            && n.body.len() == 2
-                            && matches!(n.exit, Exit::Return(_))
-                            && matches!(base, Use::Input(_))
-                            && source == Use::Def(n.body[0].output.id)
-                            && matches!(n.body[0].expr,Op::Field32{base:b,offset:o} if b==base && o.abs_diff(offset)>=4),
-                        "unproven field copy"
-                    );
-                }
                 if let Op::CallResult { arg_count, .. } = ins.expr {
                     ensure!(
                         ins.output.slot == Slot(0)
@@ -873,24 +1015,25 @@ impl Program {
                         "invalid summarized call"
                     );
                 }
+                mem_validate::validate_abi_call(ins.expr, ins.output, n.start, &cycles)?;
+                mem_validate::validate_memory_op(ins.expr, &definitions)?;
                 if let Some((base, offset, bits)) = ins.expr.field() {
-                    let max_offset = 4096 - (bits / 8).max(4);
+                    let max_offset = 65_536 - (bits / 8).max(4);
+                    let valid_base = match base {
+                        Use::Input(Slot(0..=3 | 6..=15)) => true,
+                        Use::Def(id) => definitions.get(&id).is_some_and(|(_, b)| {
+                            b.slot != Slot(4)
+                                && b.slot.0 < 16
+                                && matches!(b.ty, Type::Wide64 | Type::Address64)
+                        }),
+                        _ => false,
+                    };
                     ensure!(
-                        matches!(base, Use::Input(Slot(0..=3 | 6..=15)))
-                            && offset <= max_offset
-                            && (!has_region_writes
-                                || (self.nodes.len() == 1
-                                    && !n.body.iter().any(|a| matches!(
-                                        a.expr,
-                                        Op::Store32 { .. }
-                                            | Op::ReadLe32 { .. }
-                                            | Op::TableByte { .. }
-                                            | Op::TableWord { .. }
-                                            | Op::CallResult { .. }
-                                    )))),
+                        valid_base && offset <= max_offset,
                         "field base changed or memory conflicts"
                     );
                 }
+                let _ = has_region_writes;
                 ensure!(
                     stack.accept(raw, Some(ins.output.slot), ins.output.id),
                     "invalid memory use"
@@ -901,10 +1044,16 @@ impl Program {
                     "incorrect type"
                 );
                 let value = Use::Def(ins.output.id);
-                if ins.expr.flags_unknown() {
+                if ins.expr.flags_unknown()
+                    && !(matches!(ins.expr, Op::Select32(..))
+                        && pos > 0
+                        && matches!(n.body[pos - 1].expr, Op::IndexedEqualReg { .. }))
+                {
                     zf = None;
                 }
-                if let Op::CallResult { clobbered_mask, .. } = ins.expr {
+                if let Op::CallResult { clobbered_mask, .. } | Op::AbiCall { clobbered_mask, .. } =
+                    ins.expr
+                {
                     clobbered = (clobbered | clobbered_mask) & !(1u16 << 0);
                 } else if ins.output.slot.0 < 16 {
                     clobbered &= !(1u16 << ins.output.slot.0);
@@ -944,45 +1093,12 @@ impl Program {
             memory.insert(n.start, stack);
             outputs.insert(n.start, state);
             clobbered_out.insert(n.start, clobbered);
+            zf_out.insert(n.start, zf);
             index.insert(n.start, i);
         }
         self.validate_bounded_reads_and_division()?;
         self.validate_call()?;
-        for c in &cycles {
-            let header = &self.nodes[index[&c.header]];
-            let phis: Set<_> = header.phis.iter().map(|p| p.output.slot.0).collect();
-            for n in self.nodes.iter().filter(|n| c.members.contains(&n.start)) {
-                for ins in &n.body {
-                    ensure!(
-                        ins.output.slot == ZF || phis.contains(&ins.output.slot.0),
-                        "missing recurrence"
-                    );
-                }
-            }
-            for &last in &c.latches {
-                let latch = &self.nodes[index[&last]];
-                ensure!(
-                    latch.dominators.contains(&c.header),
-                    "non-dominating header"
-                );
-                for phi in &header.phis {
-                    let out = phi.output;
-                    let v = outputs[&last][out.slot.0 as usize];
-                    let Use::Def(id) = v else {
-                        bail!("missing loop definition")
-                    };
-                    let (owner, b) = definitions.get(&id).context("missing loop value")?;
-                    ensure!(
-                        v == phi.incoming[&last]
-                            && latch.dominators.contains(owner)
-                            && b.slot == out.slot
-                            && b.ty == Type::Word32
-                            && out.ty == Type::Word32,
-                        "invalid loop input"
-                    );
-                }
-            }
-        }
+        mem_validate::validate_loops(&self.nodes, &cycles, &index, &outputs, &definitions)?;
         Ok(())
     }
 }

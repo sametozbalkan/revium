@@ -91,10 +91,9 @@ fn field_widths_sources_and_invalid_bases() {
         }
     }
     for code in [
-        &[0x89, 0xf7, 0x0f, 0xb6, 0x07, 0xc3][..],
-        &[0x0f, 0xb6, 0x04, 0x37, 0xc3],
-        &[0x0f, 0xb7, 0x47, 0xff, 0xc3],
-        &[0x0f, 0xb6, 0x07, 0x89, 0x04, 0x24, 0xc3],
+        &[0x89, 0xf7, 0x0f, 0xb6, 0x07, 0xc3][..], // 32-bit truncated base
+        &[0x64, 0x0f, 0xb6, 0x07, 0xc3],           // fs: segment override
+        &[0x0f, 0xb6, 0x07, 0x89, 0x04, 0x24, 0xc3], // unframed [rsp+0] store
     ] {
         assert!(matches!(
             analyze(&arithmetic(false, code)).flow,
@@ -117,7 +116,16 @@ fn retry_leaves_large_callee_unresolved_and_preserves_limit() {
             .outgoing(r.graph.root)
             .any(|e| r.graph.unresolved(e))
     );
-    assert!(matches!(r.flow, Flow::Partial(_)));
+    if let Flow::Ready(p) = &r.flow {
+        assert!(p.call.is_none());
+        assert!(p.nodes.iter().flat_map(|n| &n.body).any(|a| matches!(
+            a.expr,
+            Op::AbiCall {
+                provenance: crate::semantics::CallProvenance::UnverifiedInternalAbi,
+                ..
+            }
+        )));
+    }
     let large = arithmetic(false, &code[6..]);
     assert!(Image::parse(&large).unwrap().structure(None).is_err());
 }

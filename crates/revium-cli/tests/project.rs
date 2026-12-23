@@ -284,7 +284,7 @@ fn base_flow_survives_project_replay_and_distinguishes_conflicting_joins() {
                 }
                 let root = view["root"].as_u64().unwrap();
                 let row = &view["base_flow"][(root + 12).to_string()];
-                assert_eq!(row["status"], "Deferred");
+                assert_eq!(row["status"], "Modeled");
                 if conflict {
                     assert_eq!(row["stop_site"], root + 12);
                     assert_eq!(row["stop"], "Conflicting incoming bases");

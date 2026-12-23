@@ -2,7 +2,31 @@
 
 **Last updated — 23 December 2026, Europe/Istanbul.**
 **Implementation authorized on 13 December 2026 following R0.**
-**Phase — R1 complete on Windows and Ubuntu/WSL2. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.18.1 published (`r4.18.1` and `prod`). R4.18.2 is locally verified on branch `r4.18.2` (macOS arm64; awaiting merge/publication authorization; cross-host Windows/WSL2 rerun remains open). The external SDK author trial is pending. R5 has not started.**
+**Phase — R1 complete on Windows and Ubuntu/WSL2. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.18.1 published (`r4.18.1` and `prod` on `origin`). R4.18.2 (`03c77ad`) is fast-forward merged into local `prod` (not yet pushed to `origin`). Option 2 (Decompiler Coverage Bridge) core implementation is locally verified on branch `r4.18-coverage-bridge` (`44/64` real-world Lua + minigzip linked pseudocode, up from `12/64`; `18/18` blind bridge controls; `355/355` all-feature tests; pending Helium #3 CLI/Desktop/MCP tests, Helium #4 skeptical adversarial review, and Linux x86-64 Docker replay after `/compact`). The external SDK author trial is pending. R5 has not started.**
+
+## R4.18 Option 2 — Decompiler Coverage Bridge (pre-Helium-#3 checkpoint on `r4.18-coverage-bridge`)
+
+On 23 December 2026 the user authorized fast-forwarding `r4.18.2` (`03c77ad`) into local `prod` and implementing **Option 2 — Decompiler Coverage Bridge** on branch `r4.18-coverage-bridge` (macOS arm64, `rustc 1.100.1`, zero new Cargo dependencies, `unsafe_code = "forbid"`, `ANALYSIS_VERSION` bumped `12 → 13`).
+
+- **Phase 0 frozen in `87b0164` (Helium #1 & #2):**
+  - **Helium #1** audited all 52 incomplete Lua 5.4.7 + minigzip functions from `target/r410/paired_r417_r418.json` and designed the modular architecture and soundness guardrails.
+  - **Helium #2** created and froze [evaluation/r418_bridge/README.md](evaluation/r418_bridge/README.md) (6-question reuse review + frozen JSON/provenance contract), 18 deterministic stripped ELF64/PE32+ fixtures (`fixtures.py`), withheld `reference.json`, 7-detector `--self-test` blind `score.py`, and pre-bridge `baseline_results.json` (`7/18`: `0/11` positive Ready, `7/7` negative Sound).
+- **Phase 1 core engine implementation (committed on `r4.18-coverage-bridge`):**
+  - `crates/revium-analysis/src/semantics/mem_ops.rs`: wide struct offsets (`≤ 65536`), negative signed offsets, pointer-chased/multi-write fields, indexed loads/stores/compares, field RMW (`add`/`sub`/`xor`/`shr`), RIP-relative 64-bit globals, static `.rodata` scaled table reads (`mov`/`xor`), 64-bit stack spills/reloads/RMW (`[-128, -8]`), and R4.18.2-verified indirect import call/tail slots (`ImportCallSlot`/`ImportTailSlot`).
+  - `crates/revium-analysis/src/semantics/int_bridge.rs`: `cdqe`, `setcc`, `sbb` borrow mask, 64-bit `cmovcc`, `js`/`jns`/`jg`/`jle`/`jo`, `sar`/`add` flag branches, general `shr r64, imm`/`cl`, `mul`/`imul`/`div` 64-bit, narrow comparisons, and `xchg ax, ax` padding.
+  - `crates/revium-analysis/src/semantics/flow/{abi_frame.rs,abi_calls.rs,mem_validate.rs}`: caller-only ABI frame tracker (callee-saved `push`/`pop`, `sub`/`add rsp`, `push` outgoing stack args, red-zone normalization, strict `lea [rsp+..]` / `mov reg, rsp` escape detection), caller-only ABI call bridge with explicit `CallProvenance` (`verified_summary`, `external_abi_import`, `unverified_internal_abi`), SysV/Win64 volatile clobber enforcement, `VerifiedSummary` clobbered-argument & `rsp`-read rejection, and `IndexedLoad` `Type::Address64` rejection.
+  - `crates/revium-analysis/src/semantics/{llil.rs,summaries.rs}`: added `MemCompare` (`reg_lhs`), `SetCond`, `BitTest`, and `summarize_single_callee` so small state-check callees (`deflateStateCheck*`, `inflateStateCheck`) machine-verify as `VerifiedSummary` (IPA-RA) without weakening R4.17 strictness.
+- **Checkpoint verification (macOS arm64, `rustc 1.100.1`):**
+  - `cargo fmt --all -- --check`: passed.
+  - `cargo clippy --locked --all-targets -- -D warnings` & `--all-features`: passed (0 warnings).
+  - `cargo test --locked --all-features --no-fail-fast`: **355 passed**, 0 failed, 1 ignored.
+  - `evaluation/r418_bridge/score.py`: `7/7` `--self-test` detectors passed; **`18/18`** controls passed (`11/11` positive Ready, `7/7` negative Sound; [results.json](evaluation/r418_bridge/results.json)).
+  - **Real-world stripped binaries (`target/r410`):** **`44/64` Ready** (up from `12/64`, `+32` functions, exceeding the `≥39/64` R5 target): **Lua 5.4.7 `20/32`** (was `7/32`) and **minigzip `24/32`** (was `5/32`).
+  - **Regressions:** R4.18 **`24/24`** (`148/148` semantic equivalence), R4.17 **`24/24`** (`62/62`), R4.18.1 **`10/10`**, R4.18.2 **`7/7`** — zero regressions.
+- **Next steps immediately after `/compact`:**
+  1. **Helium #3 (Integration, Desktop & MCP Test Author):** Add dedicated end-to-end tests (`crates/revium-cli/tests/bridge_r418.rs` + Desktop/project/MCP checks) covering `AbiCall` provenance, PLT/GOT & PE IAT rendering, IPA-RA `VerifiedSummary`, escaping stack slots, aliasing store preservation, and project reopen/reanalysis.
+  2. **Helium #4 (Skeptical Adversarial Reviewer):** Independent security & soundness audit of all new/modified files (`mem_ops.rs`, `int_bridge.rs`, `abi_calls.rs`, `abi_frame.rs`, `mem_validate.rs`, `flow.rs`, `ir.rs`, `stack.rs`, `llil.rs`, `summaries.rs`); fix all must-fix and should-fix findings with regression unit tests.
+  3. **Final Verification & Linux x86-64 Docker Replay:** Run `cargo fmt --check`, strict Clippy, full debug & release tests, R4.8/R4.9/R4.16/R4.17/R4.18/R4.18.1/R4.18.2/R4.18-bridge regression checks, AND Linux x86-64 Docker replay on the 64 Lua 5.4.7 + minigzip selections + 48 compiler controls (`evaluation/r410/build.py` with `-e TMPDIR=/work/target/tmp`), then write `docs/42-r418-bridge.md` and report results before merging/pushing (awaiting user authorization).
 
 ## R4.18.2 local verification
 

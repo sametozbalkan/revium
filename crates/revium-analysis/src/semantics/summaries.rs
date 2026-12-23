@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// Shared regional/interprocedural analysis contract version.
-pub const ANALYSIS_VERSION: u32 = 12;
+pub const ANALYSIS_VERSION: u32 = 13;
 
 /// Explicit bounds for interprocedural summarization.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -471,6 +471,31 @@ impl CalleeFlowState {
             (None, None) => None,
         };
     }
+}
+
+/// Summarize one specific callee target directly (used by `abi_calls` to query
+/// machine-verified IPA-RA summaries without spending budget on unrelated siblings).
+pub(crate) fn summarize_single_callee(
+    image: &Image<'_>,
+    callee_va: u64,
+    budget: SummaryBudget,
+) -> CallSummary {
+    let pe = image.header.is_none();
+    let mut store = SummaryStore::new("", pe);
+    let mut ephemeral = BTreeMap::new();
+    let mut visiting = Vec::new();
+    let mut recursive_nodes = BTreeSet::new();
+    summarize_callee(
+        image,
+        callee_va,
+        pe,
+        budget,
+        &mut store,
+        &mut ephemeral,
+        &mut visiting,
+        &mut recursive_nodes,
+        0,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1049,6 +1074,18 @@ fn summarize_callee(
                     }
                     if let Some((idx, _)) = addr.index {
                         record_read(RegLane::gpr64(idx), span, st.written_any, &mut first_reads);
+                    }
+                    clobbers_flags = true;
+                }
+                LlilKind::SetCond { dst, .. } => {
+                    st.mark_write(dst.slot, dst.width_bits, span.va, "computed");
+                }
+                LlilKind::BitTest { base, bit, .. } => {
+                    if let LlilOperand::Reg(r) = base {
+                        record_read(*r, span, st.written_any, &mut first_reads);
+                    }
+                    if let LlilOperand::Reg(r) = bit {
+                        record_read(*r, span, st.written_any, &mut first_reads);
                     }
                     clobbers_flags = true;
                 }

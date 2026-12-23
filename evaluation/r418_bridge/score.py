@@ -41,7 +41,17 @@ CALL_KEYS = frozenset({
     "DirectCall",
 })
 
-LOAD_KEY_HINTS = ("Load", "Read", "MovLoad")
+LOAD_KEY_HINTS = (
+    "Load",
+    "Read",
+    "MovLoad",
+    "Field32",
+    "Field64",
+    "NarrowField",
+    "SignedField",
+    "Reload",
+    "StaticTableWord",
+)
 STORE_KEY_HINTS = ("Store", "Write")
 ADD_KEYS = frozenset({"Add32", "Add64", "Add"})
 HEX_VA_RE = re.compile(r"0x([0-9a-fA-F]+)")
@@ -119,6 +129,12 @@ def extract_flow_status(explain_json: dict[str, Any] | None, pseudo_text: str) -
 
 def _collect_source_vas_recursive(obj: Any, out: set[int]) -> None:
     if isinstance(obj, dict):
+        if (
+            isinstance(obj.get("va"), int)
+            and isinstance(obj.get("file"), int)
+            and isinstance(obj.get("len"), int)
+        ):
+            out.add(obj["va"])
         src = obj.get("source")
         if isinstance(src, dict) and isinstance(src.get("va"), int):
             out.add(src["va"])

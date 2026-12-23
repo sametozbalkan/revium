@@ -316,6 +316,10 @@ pub(super) fn build_with_summaries(
                                 LlilKind::Compare { lhs, rhs, .. } => {
                                     reads_rsp_op(lhs) || reads_rsp_op(rhs)
                                 }
+                                LlilKind::BitTest { base, bit, .. } => {
+                                    reads_rsp_op(base) || reads_rsp_op(bit)
+                                }
+                                LlilKind::SetCond { .. } => false,
                                 LlilKind::EffectiveAddr { dst, addr } => {
                                     dst.slot != 4
                                         && (addr.base == Some(4)

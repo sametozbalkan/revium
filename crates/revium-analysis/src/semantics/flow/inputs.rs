@@ -53,6 +53,13 @@ impl Program {
             FieldEqualImm32 { .. } => "Little-endian 32-bit field comparison",
             FieldEqualImm64 { .. } => "Little-endian 64-bit field comparison",
             CallResult { .. } => "Verified interprocedural call",
+            AbiCall { provenance, .. } => match provenance {
+                super::super::CallProvenance::VerifiedSummary => "Verified interprocedural call",
+                super::super::CallProvenance::ExternalAbiImport => "External import ABI call",
+                super::super::CallProvenance::UnverifiedInternalAbi => {
+                    "Unverified internal ABI call"
+                }
+            },
             Borrow32(..) => "Unsigned 32-bit borrow",
             SignExtend(_, w) | SignedField { width: w, .. } => {
                 if w.bits() == 8 {
@@ -124,6 +131,20 @@ impl Program {
             } = a.expr
             {
                 for (i, arg) in args.iter().take(usize::from(arg_count).min(4)).enumerate() {
+                    if (wide_args & (1u8 << i)) != 0
+                        && let Some(Use::Input(r)) = arg
+                    {
+                        wide.insert(r.0);
+                    }
+                }
+            } else if let Op::AbiCall {
+                args,
+                arg_count,
+                wide_args,
+                ..
+            } = a.expr
+            {
+                for (i, arg) in args.iter().take(usize::from(arg_count).min(6)).enumerate() {
                     if (wide_args & (1u8 << i)) != 0
                         && let Some(Use::Input(r)) = arg
                     {

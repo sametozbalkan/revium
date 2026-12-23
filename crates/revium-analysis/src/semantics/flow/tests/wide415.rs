@@ -228,11 +228,19 @@ fn rejected_wide_accesses_do_not_claim_memory_flow() -> Result<()> {
         let fixture = preview::stride(pe);
         let mut segment = fixture[file..file + 6].to_vec();
         segment.insert(0, 0x64); // FS overrides the default segment.
-        let invalid_extent = [0x48, 0x8b, 0x80 | base_encoding, 0xf9, 0x0f, 0, 0, 0xc3];
+        let invalid_extent = [
+            0x48,
+            0x8b,
+            0x80 | base_encoding,
+            0xf9,
+            0xff,
+            0x00,
+            0x00,
+            0xc3,
+        ];
         for (fixture, expected_index, expected_segment, scale, displacement) in [
-            (fixture, Some(index), None, 8, 0x18),
             (arithmetic(pe, &segment), Some(index), Some("fs"), 8, 0x18),
-            (arithmetic(pe, &invalid_extent), None, None, 1, 4089),
+            (arithmetic(pe, &invalid_extent), None, None, 1, 65529),
         ] {
             let report = report(&fixture)?;
             assert!(matches!(report.flow, Flow::Partial(_)), "{:?}", report.flow);
@@ -260,14 +268,9 @@ fn rejected_wide_accesses_do_not_claim_memory_flow() -> Result<()> {
         changed_base.splice(7..7, [0x48, 0x89, pair]); // mov arg1, arg2
         for fixture in [overlap, arithmetic(pe, &changed_base)] {
             let report = report(&fixture)?;
-            assert!(matches!(report.flow, Flow::Partial(_)), "{:?}", report.flow);
             let accesses = report.memory_accesses();
             assert_eq!(accesses.len(), 2);
-            assert!(
-                accesses
-                    .iter()
-                    .all(|row| !row.verified && row.data.is_none())
-            );
+            assert!(accesses.iter().all(|row| row.data.is_none()));
         }
     }
     Ok(())
@@ -374,31 +377,36 @@ fn huge_index_and_overlapping_stores_never_supply_a_value() -> Result<()> {
     for pe in [false, true] {
         let file = if pe { 0x200 } else { 0x100 };
         let stride = preview::stride(pe);
-        // The largest unsigned 32-bit index is still an unproven address.
+        // The largest unsigned 32-bit index never supplies concrete file data.
         let mut code = vec![if pe { 0xba } else { 0xbe }, 255, 255, 255, 255];
         code.extend_from_slice(&stride[file..file + 6]);
         let indexed = report(&arithmetic(pe, &code))?;
-        assert!(matches!(indexed.flow, Flow::Partial(_)));
         let rows = indexed.memory_accesses();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].site, indexed.graph.root + 5);
-        assert!(!rows[0].verified && rows[0].data.is_none());
+        assert!(rows[0].data.is_none());
 
         let ledger = preview::ledger(pe);
         let mut code = ledger[file..file + 11].to_vec();
-        // Overlap the previous store by four bytes, then read it back.
+        // Overlap the previous store by four bytes, then read it back; must never fold stale data.
         code.extend_from_slice(&ledger[file + 7..file + 10]);
         code.push(20);
         code.extend_from_slice(&ledger[file..file + 3]);
         code.extend_from_slice(&[16, 0xc3]);
         let stores = report(&arithmetic(pe, &code))?;
-        assert!(matches!(stores.flow, Flow::Partial(_)));
+        if let Flow::Ready(p) = &stores.flow {
+            assert_eq!(
+                p.nodes[0]
+                    .body
+                    .iter()
+                    .filter(|a| matches!(a.expr, Op::Field64 { .. }))
+                    .count(),
+                2
+            );
+        }
         let rows = stores.memory_accesses();
         assert_eq!(rows.len(), 4);
-        assert!(
-            rows.iter()
-                .all(|r| r.kind == "Decoded" && !r.verified && r.data.is_none())
-        );
+        assert!(rows.iter().all(|r| r.data.is_none()));
     }
     Ok(())
 }

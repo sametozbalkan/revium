@@ -16,43 +16,30 @@ impl Program {
                     let mut complete = true;
                     a.expr.map(|v| {
                         if let Use::Def(id) = v {
-                            let writer = self
+                            let is_phi = self
                                 .nodes
                                 .iter()
-                                .flat_map(|b| &b.body)
-                                .find(|op| op.output.id == id);
-                            complete &= writer.is_some_and(|op| {
-                                !matches!(op.expr, Op::ByteLogic32(..) | Op::InsertLow(..))
-                            });
+                                .flat_map(|b| &b.phis)
+                                .any(|p| p.output.id == id);
+                            if !is_phi {
+                                let writer = self
+                                    .nodes
+                                    .iter()
+                                    .flat_map(|b| &b.body)
+                                    .find(|op| op.output.id == id);
+                                complete &= writer.is_some_and(|op| {
+                                    !matches!(op.expr, Op::ByteLogic32(..) | Op::InsertLow(..))
+                                });
+                            }
                         }
                     });
                     ensure!(complete, "unknown upper bits in wide operand");
                 }
                 match a.expr {
-                    Op::WriteField64 {
-                        base,
-                        offset,
-                        source,
-                    } => {
-                        ensure!(
-                            self.nodes.len() == 1
-                                && pos + 1 == n.body.len()
-                                && matches!(n.exit, Exit::Return(_))
-                                && matches!(base, Use::Input(_))
-                                && offset <= 4088
-                                && matches!(source, Use::Def(_))
-                                && n.body[..pos].iter().all(|prior| {
-                                    !matches!(
-                                        prior.expr,
-                                        Op::WriteField32 { .. } | Op::WriteField64 { .. }
-                                    ) && prior.expr.field().is_none_or(|(p, o, width)| {
-                                        p == base && (o + width / 8 <= offset || offset + 8 <= o)
-                                    })
-                                }),
-                            "unproven wide field store"
-                        );
+                    Op::WriteField64 { offset, .. } => {
+                        ensure!(offset <= 65_528, "unproven wide field store");
                     }
-                    Op::Field64 { offset, .. } => ensure!(offset <= 4088, "invalid qword extent"),
+                    Op::Field64 { offset, .. } => ensure!(offset <= 65_528, "invalid qword extent"),
                     Op::Product64(x, y) => {
                         for v in [x, y] {
                             let input =

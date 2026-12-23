@@ -1,0 +1,691 @@
+//! Extended x86-64 memory, indexed-load, static-table, RIP-global, 64-bit stack
+//! spill, and verified import-slot lifters for the closed `Flow`/`Program` bridge.
+//!
+//! Strictly fail-closed:
+//! - Rejects segment prefixes (`fs:[28h]` canaries), `lock`/`rep`, and null/absolute
+//!   pointer traps (`mov [0], rcx`, `mov [8], eax`).
+//! - Lifts indirect RIP-relative `call`/`jmp [rip+disp]` ONLY when R4.18.2
+//!   import metadata proves the target slot is a real ELF GOT / PE IAT import.
+use super::ir::{CallSymbol, MemRmwOp, Narrow, ZF};
+use super::*;
+use iced_x86::{Code, Instruction, Mnemonic, OpKind, Register};
+use std::collections::BTreeMap;
+
+const MAX_FIELD_OFFSET: i32 = 65_536;
+
+fn slot(r: Register) -> Slot {
+    Slot(r.full_register().number() as u8)
+}
+
+fn plain(i: &Instruction) -> bool {
+    !i.has_lock_prefix() && !i.has_segment_prefix() && !i.has_rep_prefix() && !i.has_repne_prefix()
+}
+
+fn signed_disp(i: &Instruction) -> Option<i32> {
+    let raw = i.memory_displacement64() as i64;
+    let d = i32::try_from(raw).ok()?;
+    ((-MAX_FIELD_OFFSET)..=MAX_FIELD_OFFSET)
+        .contains(&d)
+        .then_some(d)
+}
+
+fn non_stack_base(r: Register, allow_rbp: bool) -> bool {
+    r.is_gpr64() && r != Register::RSP && (allow_rbp || r != Register::RBP)
+}
+
+fn mem_width_bits(i: &Instruction) -> Option<u8> {
+    use iced_x86::MemorySize::*;
+    Some(match i.memory_size() {
+        UInt8 | Int8 => 8,
+        UInt16 | Int16 => 16,
+        UInt32 | Int32 => 32,
+        UInt64 | Int64 => 64,
+        _ => return None,
+    })
+}
+
+fn rmw_op(m: Mnemonic) -> Option<MemRmwOp> {
+    Some(match m {
+        Mnemonic::Add => MemRmwOp::Add,
+        Mnemonic::Sub => MemRmwOp::Sub,
+        Mnemonic::Xor => MemRmwOp::Xor,
+        Mnemonic::Shr => MemRmwOp::Shr,
+        _ => return None,
+    })
+}
+
+fn imm_for_op(i: &Instruction, op_idx: u32) -> Option<u64> {
+    Some(match i.op_kind(op_idx) {
+        OpKind::Immediate8 => u64::from(i.immediate8()),
+        OpKind::Immediate8_2nd => u64::from(i.immediate8_2nd()),
+        OpKind::Immediate16 => u64::from(i.immediate16()),
+        OpKind::Immediate32 => u64::from(i.immediate32()),
+        OpKind::Immediate64 => i.immediate64(),
+        OpKind::Immediate8to16 => i.immediate8to16() as u16 as u64,
+        OpKind::Immediate8to32 => i.immediate8to32() as u32 as u64,
+        OpKind::Immediate8to64 => i.immediate8to64() as u64,
+        OpKind::Immediate32to64 => i.immediate32to64() as u64,
+        _ => return None,
+    })
+}
+
+/// Lift extended memory operations, 64-bit stack spills, RIP-relative globals,
+/// static `.rodata` table loads, and R4.18.2-verified import call/tail slots.
+pub(super) fn lift(
+    image: &Image<'_>,
+    i: &Instruction,
+    slots: &stack::Slots,
+    external_stack: bool,
+    allow_rbp_base: bool,
+    import_slots: &BTreeMap<u64, String>,
+) -> Option<(Option<Slot>, Op<Slot>)> {
+    if !plain(i) {
+        return None;
+    }
+
+    // 1. Verified indirect import call / tail-jump through RIP-relative GOT/IAT slot.
+    if i.op0_kind() == OpKind::Memory
+        && i.memory_base() == Register::RIP
+        && i.memory_index() == Register::None
+    {
+        let target_slot = i.ip_rel_memory_address();
+        if let Some(name) = import_slots.get(&target_slot) {
+            if matches!(i.code(), Code::Call_rm64) {
+                return Some((
+                    None,
+                    Op::ImportCallSlot {
+                        slot_va: target_slot,
+                        import_name: CallSymbol::new(name),
+                    },
+                ));
+            }
+            if matches!(i.code(), Code::Jmp_rm64) {
+                return Some((
+                    None,
+                    Op::ImportTailSlot {
+                        slot_va: target_slot,
+                        import_name: CallSymbol::new(name),
+                    },
+                ));
+            }
+        }
+    }
+
+    // 2. 64-bit stack spills and stack RMW on normalized RSP offsets `[-128, -8]`.
+    if i.memory_base() == Register::RSP && i.memory_index() == Register::None {
+        return lift_stack64(i, slots, external_stack);
+    }
+
+    // 3. RIP-relative 64-bit global / GOT slot load (`mov r64, [rip+disp]`).
+    if i.memory_base() == Register::RIP && i.memory_index() == Register::None {
+        if i.code() == Code::Mov_r64_rm64
+            && i.op0_register().is_gpr64()
+            && i.op0_register() != Register::RSP
+        {
+            let va = i.ip_rel_memory_address();
+            let (span, value) = qword_or_mapped(image, va)?;
+            return Some((Some(slot(i.op0_register())), Op::ReadRip64 { span, value }));
+        }
+        return None;
+    }
+
+    // 4. Static `.rodata` scaled table read (`mov`/`xor r32, [idx*4 + va]`, base == None).
+    if i.memory_base() == Register::None && i.memory_index().is_gpr64() {
+        if matches!(i.code(), Code::Mov_r32_rm32 | Code::Xor_r32_rm32)
+            && i.op0_register().is_gpr32()
+            && i.op0_register() != Register::ESP
+            && i.memory_index() != Register::RSP
+            && i.memory_index_scale() == 4
+        {
+            let table_va = i.memory_displacement64();
+            if table_va != 0 && image.word_at(table_va).is_some() {
+                let dst = slot(i.op0_register());
+                return Some((
+                    Some(dst),
+                    Op::StaticTableWord {
+                        index: slot(i.memory_index()),
+                        table_va,
+                        scale: 4,
+                        xor_dst: (i.code() == Code::Xor_r32_rm32).then_some(dst),
+                    },
+                ));
+            }
+        }
+        return None;
+    }
+
+    // 5. Base-register memory operations (field or indexed).
+    let base_reg = i.memory_base();
+    if !non_stack_base(base_reg, allow_rbp_base) {
+        return None;
+    }
+    let base = slot(base_reg);
+    let disp = signed_disp(i)?;
+
+    if i.memory_index() != Register::None {
+        return lift_indexed(i, base, disp);
+    }
+    lift_field(i, base, disp)
+}
+
+fn qword_or_mapped(image: &Image<'_>, va: u64) -> Option<(Span, u64)> {
+    if va == 0 {
+        return None;
+    }
+    match image.backing(Va(va)) {
+        Resolution::Unique(Backing::File(file)) => {
+            let start = usize::try_from(file.0).ok()?;
+            let bytes: [u8; 8] = *image.bytes.get(start..)?.first_chunk()?;
+            Some((
+                Span {
+                    va,
+                    file: file.0,
+                    len: 8,
+                },
+                u64::from_le_bytes(bytes),
+            ))
+        }
+        Resolution::Unique(Backing::ZeroFill) => Some((
+            Span {
+                va,
+                file: 0,
+                len: 8,
+            },
+            0,
+        )),
+        _ => None,
+    }
+}
+
+fn lift_stack64(
+    i: &Instruction,
+    slots: &stack::Slots,
+    external_stack: bool,
+) -> Option<(Option<Slot>, Op<Slot>)> {
+    let offset = i32::try_from(i.memory_displacement64() as i64).ok()?;
+    if !(-128..=-8).contains(&offset) {
+        return None;
+    }
+    let out_slot = stack::slot(offset)?;
+    match i.code() {
+        Code::Mov_rm64_r64 if i.op1_register().is_gpr64() && i.op1_register() != Register::RSP => {
+            Some((
+                Some(out_slot),
+                Op::Store64 {
+                    offset,
+                    source: slot(i.op1_register()),
+                },
+            ))
+        }
+        Code::Mov_r64_rm64 if i.op0_register().is_gpr64() && i.op0_register() != Register::RSP => {
+            let dst = slot(i.op0_register());
+            if let Some((base, _)) = slots.load(offset, Width::Qword)
+                && let Some(source) = stack::slot(base)
+            {
+                return Some((
+                    Some(dst),
+                    Op::Reload {
+                        offset,
+                        base,
+                        source,
+                        width: Width::Qword,
+                    },
+                ));
+            }
+            if external_stack {
+                return Some((
+                    Some(dst),
+                    Op::StackInput {
+                        offset,
+                        width: Width::Qword,
+                    },
+                ));
+            }
+            None
+        }
+        Code::Sub_rm64_imm8 | Code::Sub_rm64_imm32 | Code::Add_rm64_imm8 | Code::Add_rm64_imm32
+            if i.op0_kind() == OpKind::Memory =>
+        {
+            let op = rmw_op(i.mnemonic())?;
+            let imm = imm_for_op(i, 1)?;
+            Some((
+                Some(out_slot),
+                Op::StackRmw64 {
+                    offset,
+                    op,
+                    rhs: None,
+                    imm,
+                },
+            ))
+        }
+        Code::Add_rm64_r64 | Code::Sub_rm64_r64
+            if i.op0_kind() == OpKind::Memory
+                && i.op1_register().is_gpr64()
+                && i.op1_register() != Register::RSP =>
+        {
+            let op = rmw_op(i.mnemonic())?;
+            Some((
+                Some(out_slot),
+                Op::StackRmw64 {
+                    offset,
+                    op,
+                    rhs: Some(slot(i.op1_register())),
+                    imm: 0,
+                },
+            ))
+        }
+        Code::Add_r64_rm64 | Code::Sub_r64_rm64 | Code::Xor_r64_rm64
+            if i.op0_register().is_gpr64() && i.op0_register() != Register::RSP =>
+        {
+            let op = rmw_op(i.mnemonic())?;
+            let dst = slot(i.op0_register());
+            let (base, _) = slots.load(offset, Width::Qword)?;
+            let source = stack::slot(base)?;
+            Some((
+                Some(dst),
+                Op::StackBinOp64 {
+                    dst,
+                    offset,
+                    base,
+                    source,
+                    op,
+                },
+            ))
+        }
+        _ => None,
+    }
+}
+
+fn lift_field(i: &Instruction, base: Slot, disp: i32) -> Option<(Option<Slot>, Op<Slot>)> {
+    use Code::*;
+    let dst = i.op0_register();
+    let src = i.op1_register();
+    let non_neg_u32 = u32::try_from(disp).ok();
+
+    // Loads from `[base + disp]` (widening offset cap up to 65536 and supporting negative disp).
+    if i.op1_kind() == OpKind::Memory && dst.is_gpr() && dst.full_register() != Register::RSP {
+        match i.code() {
+            Movsxd_r64_rm32 if dst.is_gpr64() => {
+                return Some((
+                    Some(slot(dst)),
+                    Op::SignedField32To64 { base, offset: disp },
+                ));
+            }
+            Mov_r64_rm64 if dst.is_gpr64() => {
+                if let Some(off) = non_neg_u32 {
+                    return (off <= 65_528)
+                        .then_some((Some(slot(dst)), Op::Field64 { base, offset: off }));
+                }
+                return Some((
+                    Some(slot(dst)),
+                    Op::FieldLoadSignedOff {
+                        base,
+                        offset: disp,
+                        bits: 64,
+                        signed: false,
+                    },
+                ));
+            }
+            Mov_r32_rm32 if dst.is_gpr32() => {
+                if let Some(off) = non_neg_u32 {
+                    return (off <= 65_532)
+                        .then_some((Some(slot(dst)), Op::Field32 { base, offset: off }));
+                }
+                return Some((
+                    Some(slot(dst)),
+                    Op::FieldLoadSignedOff {
+                        base,
+                        offset: disp,
+                        bits: 32,
+                        signed: false,
+                    },
+                ));
+            }
+            Movzx_r32_rm8 | Movzx_r32_rm16 | Movsx_r32_rm8 | Movsx_r32_rm16 if dst.is_gpr32() => {
+                let width = if matches!(i.code(), Movzx_r32_rm8 | Movsx_r32_rm8) {
+                    Narrow::Byte
+                } else {
+                    Narrow::Half
+                };
+                let signed = matches!(i.code(), Movsx_r32_rm8 | Movsx_r32_rm16);
+                if let Some(off) = non_neg_u32
+                    && off <= 65_532
+                {
+                    let op = if signed {
+                        Op::SignedField {
+                            base,
+                            offset: off,
+                            width,
+                        }
+                    } else {
+                        Op::NarrowField {
+                            base,
+                            offset: off,
+                            width,
+                        }
+                    };
+                    return Some((Some(slot(dst)), op));
+                }
+                return Some((
+                    Some(slot(dst)),
+                    Op::FieldLoadSignedOff {
+                        base,
+                        offset: disp,
+                        bits: width.bits() as u8,
+                        signed,
+                    },
+                ));
+            }
+            // Reg-mem ALU: `add/sub/xor reg, [base + disp]` (64b, 32b, or low 8b)
+            _ if matches!(i.mnemonic(), Mnemonic::Add | Mnemonic::Sub | Mnemonic::Xor)
+                && (dst.is_gpr32()
+                    || dst.is_gpr64()
+                    || (dst.is_gpr8()
+                        && !matches!(
+                            dst,
+                            Register::AH | Register::BH | Register::CH | Register::DH
+                        ))) =>
+            {
+                let op = rmw_op(i.mnemonic())?;
+                let bits = if dst.is_gpr64() {
+                    64
+                } else if dst.is_gpr32() {
+                    32
+                } else {
+                    8
+                };
+                return Some((
+                    Some(slot(dst)),
+                    Op::FieldBinOpReg {
+                        base,
+                        offset: disp,
+                        bits,
+                        op,
+                        dst: slot(dst),
+                    },
+                ));
+            }
+            // Reg-mem Compare: `cmp reg, [base + disp]`
+            _ if i.mnemonic() == Mnemonic::Cmp && (dst.is_gpr32() || dst.is_gpr64()) => {
+                let bits = if dst.is_gpr64() { 64 } else { 32 };
+                return Some((
+                    Some(ZF),
+                    Op::FieldEqualReg {
+                        base,
+                        offset: disp,
+                        bits,
+                        reg: slot(dst),
+                        mem_lhs: false,
+                    },
+                ));
+            }
+            _ => return None,
+        }
+    }
+
+    // Stores, memory-LHS compares, and memory RMW to `[base + disp]`.
+    if i.op0_kind() == OpKind::Memory {
+        match i.mnemonic() {
+            Mnemonic::Mov => {
+                if i.op1_kind() == OpKind::Register && src.full_register() != Register::RSP {
+                    if src.is_gpr64()
+                        && let Some(off) = non_neg_u32
+                        && off <= 65_528
+                    {
+                        return Some((
+                            Some(stack::FIELD_WRITE),
+                            Op::WriteField64 {
+                                base,
+                                offset: off,
+                                source: slot(src),
+                            },
+                        ));
+                    }
+                    if src.is_gpr32()
+                        && let Some(off) = non_neg_u32
+                        && off <= 65_532
+                    {
+                        return Some((
+                            Some(stack::FIELD_WRITE),
+                            Op::WriteField32 {
+                                base,
+                                offset: off,
+                                source: slot(src),
+                            },
+                        ));
+                    }
+                    if src.is_gpr8() || src.is_gpr16() {
+                        let width = if src.is_gpr8() {
+                            Narrow::Byte
+                        } else {
+                            Narrow::Half
+                        };
+                        return Some((
+                            Some(stack::FIELD_WRITE),
+                            Op::FieldWriteNarrow {
+                                base,
+                                offset: disp,
+                                width,
+                                source: slot(src),
+                            },
+                        ));
+                    }
+                } else if let Some(imm) = imm_for_op(i, 1)
+                    && let Some(bits) = mem_width_bits(i)
+                {
+                    return Some((
+                        Some(stack::FIELD_WRITE),
+                        Op::FieldWriteImm {
+                            base,
+                            offset: disp,
+                            bits,
+                            imm,
+                        },
+                    ));
+                }
+            }
+            Mnemonic::Cmp => {
+                if i.op1_kind() == OpKind::Register && (src.is_gpr32() || src.is_gpr64()) {
+                    let bits = if src.is_gpr64() { 64 } else { 32 };
+                    return Some((
+                        Some(ZF),
+                        Op::FieldEqualReg {
+                            base,
+                            offset: disp,
+                            bits,
+                            reg: slot(src),
+                            mem_lhs: true,
+                        },
+                    ));
+                }
+                if let Some(imm) = imm_for_op(i, 1)
+                    && let Some(bits) = mem_width_bits(i)
+                {
+                    match bits {
+                        8 => {
+                            return Some((
+                                Some(ZF),
+                                Op::FieldEqualImmNarrow {
+                                    base,
+                                    offset: disp,
+                                    width: Narrow::Byte,
+                                    imm: imm as u8 as u16,
+                                },
+                            ));
+                        }
+                        16 => {
+                            return Some((
+                                Some(ZF),
+                                Op::FieldEqualImmNarrow {
+                                    base,
+                                    offset: disp,
+                                    width: Narrow::Half,
+                                    imm: imm as u16,
+                                },
+                            ));
+                        }
+                        32 if non_neg_u32.is_some_and(|o| o <= 65_532) => {
+                            return Some((
+                                Some(ZF),
+                                Op::FieldEqualImm32 {
+                                    base,
+                                    offset: non_neg_u32.unwrap(),
+                                    imm: imm as u32,
+                                },
+                            ));
+                        }
+                        64 if non_neg_u32.is_some_and(|o| o <= 65_528) => {
+                            return Some((
+                                Some(ZF),
+                                Op::FieldEqualImm64 {
+                                    base,
+                                    offset: non_neg_u32.unwrap(),
+                                    imm,
+                                },
+                            ));
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            m if rmw_op(m).is_some() => {
+                let op = rmw_op(m)?;
+                let bits = mem_width_bits(i)?;
+                if i.op1_kind() == OpKind::Register
+                    && (src.is_gpr32() || src.is_gpr64() || src.is_gpr16() || src.is_gpr8())
+                {
+                    return Some((
+                        Some(stack::FIELD_WRITE),
+                        Op::FieldRmw {
+                            base,
+                            offset: disp,
+                            bits,
+                            op,
+                            rhs: Some(slot(src)),
+                            imm: 0,
+                        },
+                    ));
+                }
+                if let Some(imm) = imm_for_op(i, 1) {
+                    return Some((
+                        Some(stack::FIELD_WRITE),
+                        Op::FieldRmw {
+                            base,
+                            offset: disp,
+                            bits,
+                            op,
+                            rhs: None,
+                            imm,
+                        },
+                    ));
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn lift_indexed(i: &Instruction, base: Slot, disp: i32) -> Option<(Option<Slot>, Op<Slot>)> {
+    let idx_reg = i.memory_index();
+    if !idx_reg.is_gpr64() || idx_reg == Register::RSP {
+        return None;
+    }
+    let scale = i.memory_index_scale() as u8;
+    if !matches!(scale, 1 | 2 | 4 | 8) {
+        return None;
+    }
+    let index = slot(idx_reg);
+    let dst = i.op0_register();
+    let src = i.op1_register();
+
+    // Indexed loads (`mov/movzx/movsx/movsxd reg, [base + idx*scale + disp]`).
+    if i.op1_kind() == OpKind::Memory && dst.is_gpr() && dst.full_register() != Register::RSP {
+        let bits = match i.code() {
+            Code::Mov_r64_rm64 if dst.is_gpr64() => (64, false),
+            Code::Movsxd_r64_rm32 if dst.is_gpr64() => (64, true),
+            Code::Mov_r32_rm32 if dst.is_gpr32() => (32, false),
+            Code::Movzx_r32_rm8 if dst.is_gpr32() => (8, false),
+            Code::Movzx_r32_rm16 if dst.is_gpr32() => (16, false),
+            Code::Movsx_r32_rm8 if dst.is_gpr32() => (8, true),
+            Code::Movsx_r32_rm16 if dst.is_gpr32() => (16, true),
+            _ => return None,
+        };
+        return Some((
+            Some(slot(dst)),
+            Op::IndexedLoad {
+                base,
+                index,
+                scale,
+                disp,
+                bits: bits.0,
+                signed: bits.1,
+            },
+        ));
+    }
+
+    // Indexed stores & compares (`mov`/`cmp [base + idx*scale + disp], ...`).
+    if i.op0_kind() == OpKind::Memory {
+        let bits = mem_width_bits(i)?;
+        if i.mnemonic() == Mnemonic::Mov {
+            if i.op1_kind() == OpKind::Register && src.full_register() != Register::RSP {
+                return Some((
+                    Some(stack::FIELD_WRITE),
+                    Op::IndexedStore {
+                        base,
+                        index,
+                        scale,
+                        disp,
+                        bits,
+                        source: Some(slot(src)),
+                        imm: 0,
+                    },
+                ));
+            }
+            if let Some(imm) = imm_for_op(i, 1) {
+                return Some((
+                    Some(stack::FIELD_WRITE),
+                    Op::IndexedStore {
+                        base,
+                        index,
+                        scale,
+                        disp,
+                        bits,
+                        source: None,
+                        imm,
+                    },
+                ));
+            }
+        }
+        if i.mnemonic() == Mnemonic::Cmp {
+            if let Some(imm) = imm_for_op(i, 1) {
+                return Some((
+                    Some(ZF),
+                    Op::IndexedEqualImm {
+                        base,
+                        index,
+                        scale,
+                        disp,
+                        bits,
+                        imm,
+                    },
+                ));
+            }
+            if i.op1_kind() == OpKind::Register && src.full_register() != Register::RSP {
+                return Some((
+                    Some(ZF),
+                    Op::IndexedEqualReg {
+                        base,
+                        index,
+                        scale,
+                        disp,
+                        bits,
+                        reg: slot(src),
+                        mem_lhs: true,
+                    },
+                ));
+            }
+        }
+    }
+    None
+}

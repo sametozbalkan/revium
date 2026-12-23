@@ -1262,7 +1262,7 @@ mod tests {
                 for size in [vec2(900., 600.), vec2(260., 480.)] {
                     let texts = render_texts(&ctx, &mut app, size);
                     let shown = |wanted: &str| texts.iter().any(|t| t == wanted);
-                    assert!(shown("BASE FLOW") && shown("DEFERRED"), "{texts:?}");
+                    assert!(shown("BASE FLOW") && shown("MODELED"), "{texts:?}");
                     if conflict {
                         assert!(
                             shown("STOP") && shown("Conflicting incoming bases"),

@@ -198,6 +198,265 @@ pub(super) fn render(
             source,
         } => format!("store_le32({} + {offset:#x}u, {})", raw(base), word(source)),
         Store32 { offset, source } => format!("store_le32(rsp{offset:+}, {})", word(source)),
+        Store64 { offset, source } => format!("store_le64(rsp{offset:+}, {})", raw(source)),
+        StackRmw64 {
+            offset,
+            op,
+            rhs,
+            imm,
+        } => {
+            let sym = rmw_sym(op);
+            let val = rhs.map(&raw).unwrap_or_else(|| format!("{imm:#x}ull"));
+            format!("store_le64(rsp{offset:+}, read_le64(rsp{offset:+}) {sym} {val})")
+        }
+        StackBinOp64 {
+            dst, source, op, ..
+        } => format!("({} {} {})", raw(dst), rmw_sym(op), raw(source)),
+        PushArg { source, imm } => {
+            let v = source
+                .map(&raw)
+                .unwrap_or_else(|| format!("{:#x}ull", imm.unwrap_or(0)));
+            format!("push_arg({v})")
+        }
+        AbiCall {
+            target,
+            args,
+            arg_count,
+            wide_args,
+            import_name,
+            ..
+        } => {
+            let rendered = (0..usize::from(arg_count).min(6))
+                .filter_map(|i| {
+                    args[i].map(|v| {
+                        if (wide_args & (1u8 << i)) != 0 {
+                            raw(v)
+                        } else {
+                            word(v)
+                        }
+                    })
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            let callee = import_name
+                .as_ref()
+                .map(|s| s.as_str().to_owned())
+                .unwrap_or_else(|| format!("sub_{target:x}"));
+            format!("{callee}({rendered})")
+        }
+        SignedField32To64 { base, offset } => {
+            format!(
+                "sign_extend_i64(read_le32({}))",
+                fmt_addr(&raw(base), offset)
+            )
+        }
+        FieldLoadSignedOff {
+            base,
+            offset,
+            bits,
+            signed,
+        } => {
+            let addr = fmt_addr(&raw(base), offset);
+            if signed {
+                format!("sign_extend_i{bits}(read_le{bits}({addr}))")
+            } else {
+                format!("read_le{bits}({addr})")
+            }
+        }
+        FieldWriteNarrow {
+            base,
+            offset,
+            width,
+            source,
+        } => format!(
+            "store_le{}({}, {})",
+            width.bits(),
+            fmt_addr(&raw(base), offset),
+            word(source)
+        ),
+        FieldWriteImm {
+            base,
+            offset,
+            bits,
+            imm,
+        } => {
+            let sfx = if bits == 64 { "ull" } else { "u" };
+            format!(
+                "store_le{bits}({}, {imm:#x}{sfx})",
+                fmt_addr(&raw(base), offset)
+            )
+        }
+        FieldRmw {
+            base,
+            offset,
+            bits,
+            op,
+            rhs,
+            imm,
+        } => {
+            let addr = fmt_addr(&raw(base), offset);
+            let sym = rmw_sym(op);
+            let rhs_str = rhs
+                .map(|v| if bits == 64 { raw(v) } else { word(v) })
+                .unwrap_or_else(|| format!("{imm:#x}{}", if bits == 64 { "ull" } else { "u" }));
+            format!("store_le{bits}({addr}, read_le{bits}({addr}) {sym} {rhs_str})")
+        }
+        FieldEqualImmNarrow {
+            base,
+            offset,
+            width,
+            imm,
+        } => format!(
+            "(read_le{}({}) == {imm:#x}u)",
+            width.bits(),
+            fmt_addr(&raw(base), offset)
+        ),
+        FieldUnsignedLtImm32 { base, offset, imm } => {
+            format!("(read_le32({}) < {imm}u)", fmt_addr(&raw(base), offset))
+        }
+        FieldEqualReg {
+            base,
+            offset,
+            bits,
+            reg,
+            mem_lhs,
+        } => {
+            let mem = format!("read_le{bits}({})", fmt_addr(&raw(base), offset));
+            let r = if bits == 64 { raw(reg) } else { word(reg) };
+            if mem_lhs {
+                format!("({mem} == {r})")
+            } else {
+                format!("({r} == {mem})")
+            }
+        }
+        FieldBinOpReg {
+            base,
+            offset,
+            bits,
+            op,
+            dst,
+        } => {
+            let mem = format!("read_le{bits}({})", fmt_addr(&raw(base), offset));
+            let d = if bits == 64 { raw(dst) } else { word(dst) };
+            format!("({d} {} {mem})", rmw_sym(op))
+        }
+        IndexedLoad {
+            base,
+            index,
+            scale,
+            disp,
+            bits,
+            signed,
+        } => {
+            let addr = fmt_idx_addr(&raw(base), &raw(index), scale, disp);
+            if signed && bits == 64 {
+                format!("sign_extend_i64(read_le32({addr}))")
+            } else if signed {
+                format!("sign_extend_i{bits}(read_le{bits}({addr}))")
+            } else {
+                format!("read_le{bits}({addr})")
+            }
+        }
+        IndexedStore {
+            base,
+            index,
+            scale,
+            disp,
+            bits,
+            source,
+            imm,
+        } => {
+            let addr = fmt_idx_addr(&raw(base), &raw(index), scale, disp);
+            let s = source
+                .map(|v| if bits == 64 { raw(v) } else { word(v) })
+                .unwrap_or_else(|| format!("{imm:#x}{}", if bits == 64 { "ull" } else { "u" }));
+            format!("store_le{bits}({addr}, {s})")
+        }
+        IndexedEqualImm {
+            base,
+            index,
+            scale,
+            disp,
+            bits,
+            imm,
+        } => {
+            let addr = fmt_idx_addr(&raw(base), &raw(index), scale, disp);
+            format!("(read_le{bits}({addr}) == {imm:#x}u)")
+        }
+        IndexedEqualReg {
+            base,
+            index,
+            scale,
+            disp,
+            bits,
+            reg,
+            mem_lhs,
+        } => {
+            let addr = fmt_idx_addr(&raw(base), &raw(index), scale, disp);
+            let mem = format!("read_le{bits}({addr})");
+            let r = if bits == 64 { raw(reg) } else { word(reg) };
+            if mem_lhs {
+                format!("({mem} == {r})")
+            } else {
+                format!("({r} == {mem})")
+            }
+        }
+        StaticTableWord {
+            index,
+            table_va,
+            scale,
+            xor_dst,
+        } => {
+            let load = format!(
+                "read_le32({table_va:#x}ull + ({} * {scale}ull))",
+                raw(index)
+            );
+            if let Some(d) = xor_dst {
+                format!("({} ^ {load})", word(d))
+            } else {
+                load
+            }
+        }
+        ReadRip64 { span, .. } => format!("read_le64({:#x}ull)", span.va),
+        SetByte { dst, cond, invert } => {
+            let c = if invert {
+                format!("!{}", raw(cond))
+            } else {
+                raw(cond)
+            };
+            format!("(({} & 0xffffff00u) | ({c} ? 1u : 0u))", word(dst))
+        }
+        BorrowMask64(c) => format!("({} ? 0xffffffffffffffffull : 0ull)", raw(c)),
+        ShiftRightVar64(x, c) => format!("({} >> ({} & 63u))", raw(x), word(c)),
+        ShiftLeftVar64(x, c) => format!("({} << ({} & 63u))", raw(x), word(c)),
+        Mul64(a, b) => format!("({} * {})", raw(a), raw(b)),
+        MulImm64(a, k) => format!("({} * {k:#x}ull)", raw(a)),
+        MulOverflow64(a, b) => format!("mul_overflow64({}, {})", raw(a), raw(b)),
+        Div64(lo, hi, d) => format!("div64({}, {}, {})", raw(hi), raw(lo), raw(d)),
+        SignLtZero32(x) => format!("((int32_t){} < 0)", word(x)),
+        SignLtZero64(x) => format!("((int64_t){} < 0ll)", raw(x)),
+        CompareNarrow(a, b, w) => {
+            format!(
+                "(({} & {:#x}u) == ({} & {:#x}u))",
+                word(a),
+                w.mask(),
+                word(b),
+                w.mask()
+            )
+        }
+        UnsignedLtNarrow(a, b, w) => {
+            format!(
+                "(({} & {:#x}u) < ({} & {:#x}u))",
+                word(a),
+                w.mask(),
+                word(b),
+                w.mask()
+            )
+        }
+        CompareNarrowImm(a, k, w) => format!("(({} & {:#x}u) == {k:#x}u)", word(a), w.mask()),
+        TestByte(a, b) => format!("((({} & 0xffu) & ({} & 0xffu)) == 0u)", word(a), word(b)),
+        NotZero32(x) => format!("({} != 0u)", word(x)),
+        NotZero64(x) => format!("({} != 0ull)", raw(x)),
         Reload {
             source,
             base,
@@ -257,6 +516,49 @@ pub(super) fn render_negated(
         FieldEqualImm64 { base, offset, imm } if allow_equality => {
             format!("(read_le64({} + {offset:#x}u) != {imm}ull)", raw(base))
         }
+        SignLtZero32(x) => format!("((int32_t){} >= 0)", word(x)),
+        SignLtZero64(x) => format!("((int64_t){} >= 0ll)", raw(x)),
+        UnsignedLtNarrow(a, b, w) => {
+            format!(
+                "(({} & {:#x}u) >= ({} & {:#x}u))",
+                word(a),
+                w.mask(),
+                word(b),
+                w.mask()
+            )
+        }
         _ => return None,
     })
+}
+
+fn rmw_sym(op: crate::semantics::MemRmwOp) -> &'static str {
+    use crate::semantics::MemRmwOp::*;
+    match op {
+        Add => "+",
+        Sub => "-",
+        Xor => "^",
+        And => "&",
+        Or => "|",
+        Shr => ">>",
+    }
+}
+
+fn fmt_addr(base: &str, offset: i32) -> String {
+    if offset == 0 {
+        base.to_owned()
+    } else if offset > 0 {
+        format!("{base} + {offset:#x}u")
+    } else {
+        format!("{base} - {:#x}u", offset.unsigned_abs())
+    }
+}
+
+fn fmt_idx_addr(base: &str, index: &str, scale: u8, disp: i32) -> String {
+    let idx = if scale == 1 {
+        index.to_owned()
+    } else {
+        format!("{index} * {scale}ull")
+    };
+    let core = format!("{base} + {idx}");
+    fmt_addr(&core, disp)
 }

@@ -277,6 +277,32 @@ impl View {
                     .join(", ");
                 let callee_name = self.overlay.function_name(target);
                 format!("{callee_name}({rendered})")
+            } else if let Op::AbiCall {
+                target,
+                args,
+                arg_count,
+                wide_args,
+                import_name,
+                ..
+            } = op
+            {
+                let rendered = (0..usize::from(arg_count).min(6))
+                    .filter_map(|i| {
+                        args[i].map(|v| {
+                            if (wide_args & (1u8 << i)) != 0 {
+                                self.raw(v)
+                            } else {
+                                self.word(v)
+                            }
+                        })
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let callee_name = import_name
+                    .as_ref()
+                    .map(|s| s.as_str().to_owned())
+                    .unwrap_or_else(|| self.overlay.function_name(target));
+                format!("{callee_name}({rendered})")
             } else {
                 expr::render(
                     op,
@@ -325,7 +351,7 @@ impl View {
             }
             sites.sort_unstable_by_key(|s| s.va);
             sites.dedup();
-            if matches!(op, Op::WriteField32 { .. } | Op::WriteField64 { .. }) {
+            if op.is_memory_write() {
                 let comment = field_ov
                     .as_ref()
                     .map_or_else(String::new, |ov| format!(" /* {} */", ov.raw_spec));
@@ -340,16 +366,32 @@ impl View {
                 op,
                 Op::TableByte { .. }
                     | Op::TableWord { .. }
+                    | Op::StaticTableWord { .. }
                     | Op::SignedField { .. }
+                    | Op::SignedField32To64 { .. }
+                    | Op::FieldLoadSignedOff { .. }
+                    | Op::FieldBinOpReg { .. }
+                    | Op::IndexedLoad { .. }
+                    | Op::IndexedEqualImm { .. }
+                    | Op::IndexedEqualReg { .. }
                     | Op::Quotient32(..)
+                    | Op::Div64(..)
                     | Op::ReadLe32 { .. }
+                    | Op::ReadRip64 { .. }
                     | Op::Field32 { .. }
                     | Op::Field64 { .. }
                     | Op::NarrowField { .. }
                     | Op::FieldEqualImm32 { .. }
                     | Op::FieldEqualImm64 { .. }
+                    | Op::FieldEqualImmNarrow { .. }
+                    | Op::FieldUnsignedLtImm32 { .. }
+                    | Op::FieldEqualReg { .. }
                     | Op::CallResult { .. }
+                    | Op::AbiCall { .. }
                     | Op::Store32 { .. }
+                    | Op::Store64 { .. }
+                    | Op::StackRmw64 { .. }
+                    | Op::StackBinOp64 { .. }
                     | Op::Reload { .. }
             );
             // Move only a pure single-use tree within the defining block.
@@ -380,7 +422,22 @@ impl View {
                     };
                     (chosen_ty, chosen_name, c)
                 } else {
-                    (ty(b.ty).to_owned(), self.var_name(b), String::new())
+                    let c = if let Op::AbiCall { provenance, .. } = op {
+                        match provenance {
+                            crate::semantics::CallProvenance::VerifiedSummary => {
+                                " /* verified_summary */".into()
+                            }
+                            crate::semantics::CallProvenance::ExternalAbiImport => {
+                                " /* external_abi_import */".into()
+                            }
+                            crate::semantics::CallProvenance::UnverifiedInternalAbi => {
+                                " /* unverified_internal_abi */".into()
+                            }
+                        }
+                    } else {
+                        String::new()
+                    };
+                    (ty(b.ty).to_owned(), self.var_name(b), c)
                 };
                 self.rows.push(SourceRow {
                     depth,

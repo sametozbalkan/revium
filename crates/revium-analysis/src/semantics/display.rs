@@ -199,6 +199,290 @@ pub(super) fn expression_with<T: Copy>(
                 .join(", ");
             format!("call sub_{target:x}({rendered})")
         }
+        AbiCall {
+            target,
+            args,
+            arg_count,
+            provenance,
+            import_name,
+            tail,
+            ..
+        } => {
+            let rendered = (0..usize::from(arg_count).min(6))
+                .filter_map(|i| args[i].map(&read))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let callee = import_name
+                .as_ref()
+                .map(|s| s.as_str().to_owned())
+                .unwrap_or_else(|| format!("sub_{target:x}"));
+            let kw = if tail { "tail_call" } else { "call" };
+            format!("{kw} {callee}({rendered})  /* {provenance:?} */")
+        }
+        ImportCallSlot { import_name, .. } => {
+            format!("call {}()  /* ExternalAbiImport */", import_name.as_str())
+        }
+        ImportTailSlot { import_name, .. } => format!(
+            "tail_call {}()  /* ExternalAbiImport */",
+            import_name.as_str()
+        ),
+        SignedField32To64 { base, offset } => {
+            format!("sign_extend_i64(read_le32({} {offset:+#x}))", read(base))
+        }
+        FieldLoadSignedOff {
+            base,
+            offset,
+            bits,
+            signed,
+        } => {
+            let fn_name = if signed {
+                "sign_extend_read_le"
+            } else {
+                "read_le"
+            };
+            format!("{fn_name}{bits}({} {offset:+#x})", read(base))
+        }
+        FieldWriteNarrow {
+            base,
+            offset,
+            width,
+            source,
+        } => {
+            format!(
+                "store_le{}({} {offset:+#x}, {})",
+                width.bits(),
+                read(base),
+                word(source)
+            )
+        }
+        FieldWriteImm {
+            base,
+            offset,
+            bits,
+            imm,
+        } => {
+            format!("store_le{bits}({} {offset:+#x}, {imm:#x})", read(base))
+        }
+        FieldRmw {
+            base,
+            offset,
+            bits,
+            op,
+            rhs,
+            imm,
+        } => {
+            let val = rhs.map(&read).unwrap_or_else(|| format!("{imm:#x}"));
+            format!("rmw_{op:?}_le{bits}({} {offset:+#x}, {val})", read(base))
+        }
+        FieldEqualImmNarrow {
+            base,
+            offset,
+            width,
+            imm,
+        } => {
+            format!(
+                "(read_le{}({} {offset:+#x}) == {imm:#x})",
+                width.bits(),
+                read(base)
+            )
+        }
+        FieldUnsignedLtImm32 { base, offset, imm } => {
+            format!("(read_le32({} {offset:+#x}) < {imm}u32)", read(base))
+        }
+        FieldEqualReg {
+            base,
+            offset,
+            bits,
+            reg,
+            mem_lhs,
+        } => {
+            let mem = format!("read_le{bits}({} {offset:+#x})", read(base));
+            if mem_lhs {
+                format!("({mem} == {})", read(reg))
+            } else {
+                format!("({} == {mem})", read(reg))
+            }
+        }
+        FieldBinOpReg {
+            base,
+            offset,
+            bits,
+            op,
+            dst,
+        } => {
+            format!(
+                "binop_{op:?}_{bits}({}, read_le{bits}({} {offset:+#x}))",
+                read(dst),
+                read(base)
+            )
+        }
+        IndexedLoad {
+            base,
+            index,
+            scale,
+            disp,
+            bits,
+            signed,
+        } => {
+            let p = if signed {
+                "sign_extend_read_le"
+            } else {
+                "read_le"
+            };
+            format!(
+                "{p}{bits}({} + {} * {scale} {disp:+#x})",
+                read(base),
+                read(index)
+            )
+        }
+        IndexedStore {
+            base,
+            index,
+            scale,
+            disp,
+            bits,
+            source,
+            imm,
+        } => {
+            let val = source.map(&read).unwrap_or_else(|| format!("{imm:#x}"));
+            format!(
+                "store_le{bits}({} + {} * {scale} {disp:+#x}, {val})",
+                read(base),
+                read(index)
+            )
+        }
+        IndexedEqualImm {
+            base,
+            index,
+            scale,
+            disp,
+            bits,
+            imm,
+        } => {
+            format!(
+                "(read_le{bits}({} + {} * {scale} {disp:+#x}) == {imm:#x})",
+                read(base),
+                read(index)
+            )
+        }
+        IndexedEqualReg {
+            base,
+            index,
+            scale,
+            disp,
+            bits,
+            reg,
+            mem_lhs,
+        } => {
+            let mem = format!(
+                "read_le{bits}({} + {} * {scale} {disp:+#x})",
+                read(base),
+                read(index)
+            );
+            if mem_lhs {
+                format!("({mem} == {})", read(reg))
+            } else {
+                format!("({} == {mem})", read(reg))
+            }
+        }
+        StaticTableWord {
+            index,
+            table_va,
+            scale,
+            xor_dst,
+        } => {
+            let load = format!("read_le32({table_va:#x} + ({} * {scale}))", read(index));
+            if let Some(d) = xor_dst {
+                format!("({} ^ {load})", word(d))
+            } else {
+                load
+            }
+        }
+        ReadRip64 { span, .. } => format!("read_le64({:#x})", span.va),
+        Store64 { offset, source } => format!("store_le64(rsp{offset:+}, {})", read(source)),
+        StackRmw64 {
+            offset,
+            op,
+            rhs,
+            imm,
+        } => {
+            let val = rhs.map(&read).unwrap_or_else(|| format!("{imm:#x}"));
+            format!("rmw_{op:?}_le64(rsp{offset:+}, {val})")
+        }
+        StackBinOp64 {
+            dst, source, op, ..
+        } => format!("binop_{op:?}_64({}, {})", read(dst), read(source)),
+        PushArg { source, imm } => {
+            let v = source
+                .map(&read)
+                .unwrap_or_else(|| format!("{:#x}", imm.unwrap_or(0)));
+            format!("push_arg({v})")
+        }
+        SetByte { dst, cond, invert } => {
+            let c = if invert {
+                format!("!{}", read(cond))
+            } else {
+                read(cond)
+            };
+            format!("(({} & ~0xffu) | ({c} ? 1u : 0u))", word(dst))
+        }
+        BorrowMask64(c) => format!("({} ? ~0ull : 0ull)", read(c)),
+        ShiftRightVar64(x, c) => format!("({} >> ({} & 63))", read(x), word(c)),
+        ShiftLeftVar64(x, c) => format!("({} << ({} & 63))", read(x), word(c)),
+        Mul64(a, b) => format!("wrap_mul64({}, {})", read(a), read(b)),
+        MulImm64(a, k) => format!("wrap_mul64({}, {k:#x}ull)", read(a)),
+        MulOverflow64(a, b) => format!("mul_overflow64({}, {})", read(a), read(b)),
+        OverflowBranch {
+            word: v,
+            on_overflow,
+            taken,
+            other,
+        } => format!(
+            "if {}mul_overflow64({}) goto {taken:#x} else goto {other:#x}",
+            if on_overflow { "" } else { "!" },
+            read(v)
+        ),
+        Div64(lo, hi, d) => format!("div64({}:{}, {})", read(hi), read(lo), read(d)),
+        SignLtZero32(x) => format!("(i32({}) < 0)", word(x)),
+        SignLtZero64(x) => format!("(i64({}) < 0)", read(x)),
+        ResultBranch64 {
+            word: v,
+            on_equal,
+            taken,
+            other,
+        } => format!(
+            "if {} {} 0ull goto {taken:#x} else goto {other:#x}",
+            read(v),
+            if on_equal { "==" } else { "!=" }
+        ),
+        SignBranch64 {
+            word: v,
+            on_negative,
+            taken,
+            other,
+        } => format!(
+            "if i64({}) {} 0 goto {taken:#x} else goto {other:#x}",
+            read(v),
+            if on_negative { "<" } else { ">=" }
+        ),
+        CompareNarrow(a, b, w) => format!(
+            "(({} & {:#x}) == ({} & {:#x}))",
+            word(a),
+            w.mask(),
+            word(b),
+            w.mask()
+        ),
+        UnsignedLtNarrow(a, b, w) => format!(
+            "(({} & {:#x}) < ({} & {:#x}))",
+            word(a),
+            w.mask(),
+            word(b),
+            w.mask()
+        ),
+        CompareNarrowImm(a, k, w) => format!("(({} & {:#x}) == {k:#x})", word(a), w.mask()),
+        TestByte(a, b) => format!("((({} & 0xff) & ({} & 0xff)) == 0)", word(a), word(b)),
+        NotZero32(x) => format!("({} != 0)", word(x)),
+        NotZero64(x) => format!("({} != 0ull)", read(x)),
         AndImmediate(a, b) => format!("{} & {b:#x}", word(a)),
         Add32(a, b) => format!("wrap_add32({}, {})", word(a), word(b)),
         AddImmediate(a, b) => format!("wrap_add32({}, {b}u32)", word(a)),

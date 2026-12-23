@@ -28,7 +28,9 @@ mod flow;
 pub use flow::{
     AnalystOverlay, Call, FieldHint, Flow, InputHint, OptimizeMetrics, Program, SourceRow,
 };
+mod int_bridge;
 mod ir;
+mod mem_ops;
 mod stack;
 mod wide;
 mod wide_ops;
@@ -38,7 +40,9 @@ use crate::{
 };
 use anyhow::{Result, ensure};
 use iced_x86::{Code, Decoder, DecoderOptions, Instruction, Register};
-pub use ir::{Narrow, Op, Slot, Span, Step, Stop, Trace, Value};
+pub use ir::{
+    CallProvenance, CallSymbol, MemRmwOp, Narrow, Op, Slot, Span, Step, Stop, Trace, Value,
+};
 use revium_core::{Backing, FileOffset, Resolution, Va};
 use serde::{Deserialize, Serialize};
 pub use stack::Width;
@@ -208,6 +212,43 @@ impl Report {
                             | Op::UnsignedLeImmediate(..)
                             | Op::FieldEqualImm32 { .. }
                             | Op::FieldEqualImm64 { .. }
+                            | Op::FieldEqualImmNarrow { .. }
+                            | Op::FieldUnsignedLtImm32 { .. }
+                            | Op::FieldEqualReg { .. }
+                            | Op::FieldBinOpReg { .. }
+                            | Op::SignedField32To64 { .. }
+                            | Op::FieldLoadSignedOff { .. }
+                            | Op::FieldWriteNarrow { .. }
+                            | Op::FieldWriteImm { .. }
+                            | Op::FieldRmw { .. }
+                            | Op::IndexedLoad { .. }
+                            | Op::IndexedStore { .. }
+                            | Op::IndexedEqualImm { .. }
+                            | Op::IndexedEqualReg { .. }
+                            | Op::StaticTableWord { .. }
+                            | Op::ReadRip64 { .. }
+                            | Op::Store64 { .. }
+                            | Op::StackRmw64 { .. }
+                            | Op::StackBinOp64 { .. }
+                            | Op::ImportCallSlot { .. }
+                            | Op::ImportTailSlot { .. }
+                            | Op::PushArg { .. }
+                            | Op::SetByte { .. }
+                            | Op::BorrowMask64(..)
+                            | Op::ShiftRightVar64(..)
+                            | Op::ShiftLeftVar64(..)
+                            | Op::Mul64(..)
+                            | Op::MulImm64(..)
+                            | Op::OverflowBranch { .. }
+                            | Op::Div64(..)
+                            | Op::SignLtZero32(..)
+                            | Op::SignLtZero64(..)
+                            | Op::ResultBranch64 { .. }
+                            | Op::SignBranch64 { .. }
+                            | Op::CompareNarrow(..)
+                            | Op::UnsignedLtNarrow(..)
+                            | Op::CompareNarrowImm(..)
+                            | Op::TestByte(..)
                             | Op::Padding
                     )
             })
@@ -258,6 +299,7 @@ impl Image<'_> {
         // Conflicting starts invalidate both interpretations, even across blocks.
         let ambiguous = frames::ambiguous_sites(graph);
         let frame = frames::Plan::new(graph, self.header.is_none());
+        let (_, import_slots) = flow::abi_import_maps(self);
         for b in &graph.blocks {
             let mut trace = Trace::default();
             let mut last = [None; stack::COUNT];
@@ -296,26 +338,16 @@ impl Image<'_> {
                 } else if !frame.normalize(&mut ins) {
                     (None, Op::Opaque(Stop::UnknownStack))
                 } else {
-                    self.table_read(&ins, &trace)
-                        .or_else(|| arithmetic::special(&ins, &mut trace, &words, last[16]))
-                        .or_else(|| wide::lift(&ins, &mut trace, last[16]))
-                        .or_else(|| wide_ops::lift(&ins, &mut trace, last[16]))
-                        .unwrap_or_else(|| {
-                            self.lift(
-                                &ins,
-                                last[16].is_some(),
-                                &slots,
-                                graph.blocks.len() > 1 && b.start != graph.root,
-                                trace.steps.last().and_then(|s| {
-                                    if matches!(s.raw, Op::SubImmediate(..) | Op::AndImmediate(..))
-                                    {
-                                        s.destination
-                                    } else {
-                                        None
-                                    }
-                                }),
-                            )
-                        })
+                    self.lift_step_extended(
+                        &ins,
+                        &mut trace,
+                        &words,
+                        last[16],
+                        &slots,
+                        graph.blocks.len() > 1 && b.start != graph.root,
+                        false,
+                        &import_slots,
+                    )
                 };
                 let mut reads_remainder = false;
                 raw.map(|s| reads_remainder |= s == Slot(2));
@@ -361,6 +393,50 @@ impl Image<'_> {
             traces.insert(b.start, trace);
         }
         Ok(traces)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(in crate::semantics) fn lift_step_extended(
+        &self,
+        ins: &Instruction,
+        trace: &mut Trace,
+        words: &[bool; 16],
+        flag: Option<Value>,
+        slots: &stack::Slots,
+        external_stack: bool,
+        allow_rbp_base: bool,
+        import_slots: &BTreeMap<u64, String>,
+    ) -> (Option<Slot>, Op<Slot>) {
+        self.table_read(ins, trace)
+            .or_else(|| arithmetic::special(ins, trace, words, flag))
+            .or_else(|| wide::lift(ins, trace, flag))
+            .or_else(|| wide_ops::lift(ins, trace, flag))
+            .or_else(|| {
+                mem_ops::lift(
+                    self,
+                    ins,
+                    slots,
+                    external_stack,
+                    allow_rbp_base,
+                    import_slots,
+                )
+            })
+            .or_else(|| int_bridge::lift(ins, trace, words, flag))
+            .unwrap_or_else(|| {
+                self.lift(
+                    ins,
+                    flag.is_some(),
+                    slots,
+                    external_stack,
+                    trace.steps.last().and_then(|s| {
+                        if matches!(s.raw, Op::SubImmediate(..) | Op::AndImmediate(..)) {
+                            s.destination
+                        } else {
+                            None
+                        }
+                    }),
+                )
+            })
     }
 
     fn lift(

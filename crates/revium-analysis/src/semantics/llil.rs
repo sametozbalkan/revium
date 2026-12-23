@@ -240,6 +240,17 @@ pub enum LlilKind {
         addr: MemExpr,
         rhs: LlilOperand,
         width_bits: u8,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        reg_lhs: bool,
+    },
+    SetCond {
+        cond: CondCode,
+        dst: RegLane,
+    },
+    BitTest {
+        base: LlilOperand,
+        bit: LlilOperand,
+        width_bits: u8,
     },
     Push {
         src: LlilOperand,
@@ -674,6 +685,16 @@ fn try_lift_kind(ins: &Instruction) -> Option<LlilKind> {
                     addr: mem_expr(ins)?,
                     rhs: read_operand(ins, 1)?,
                     width_bits: mem_width_bits(ins)?,
+                    reg_lhs: false,
+                });
+            }
+            if ins.op_kind(0) == OpKind::Register && ins.op_kind(1) == OpKind::Memory && !is_test {
+                let lhs_reg = RegLane::from_register(ins.op0_register())?;
+                return Some(LlilKind::MemCompare {
+                    addr: mem_expr(ins)?,
+                    rhs: LlilOperand::Reg(lhs_reg),
+                    width_bits: lhs_reg.width_bits,
+                    reg_lhs: true,
                 });
             }
             if ins.op_kind(0) == OpKind::Register && ins.op_kind(1) != OpKind::Memory {
@@ -687,6 +708,27 @@ fn try_lift_kind(ins: &Instruction) -> Option<LlilKind> {
                 });
             }
             None
+        }
+        Sete | Setne | Setb | Setbe | Seta | Setae | Setl | Setle | Setg | Setge | Sets | Setns
+        | Seto | Setno | Setp | Setnp => {
+            if ins.op_kind(0) != OpKind::Register {
+                return None;
+            }
+            let cond = CondCode::from_iced(ins.condition_code())?;
+            let dst = RegLane::from_register(ins.op0_register())?;
+            Some(LlilKind::SetCond { cond, dst })
+        }
+        Bt => {
+            if ins.op_kind(0) != OpKind::Register || ins.op_kind(1) == OpKind::Memory {
+                return None;
+            }
+            let base = RegLane::from_register(ins.op0_register())?;
+            let bit = read_operand(ins, 1)?;
+            Some(LlilKind::BitTest {
+                base: LlilOperand::Reg(base),
+                bit,
+                width_bits: base.width_bits,
+            })
         }
         Add | Sub | And | Or | Xor | Shl | Shr | Sar | Rol | Ror => {
             let op = match mnem {
@@ -1341,11 +1383,38 @@ pub mod eval {
                     addr,
                     rhs,
                     width_bits,
+                    reg_lhs,
                 } => {
                     let ea = self.eval_addr(addr);
                     let cur = self.read_mem(ea, *width_bits);
                     let b = self.eval_operand(*rhs);
-                    let _ = self.apply_binop(LlilBinOp::Sub, cur, b, *width_bits, true);
+                    if *reg_lhs {
+                        let _ = self.apply_binop(LlilBinOp::Sub, b, cur, *width_bits, true);
+                    } else {
+                        let _ = self.apply_binop(LlilBinOp::Sub, cur, b, *width_bits, true);
+                    }
+                    Ok(true)
+                }
+                LlilKind::SetCond { cond, dst } => {
+                    let taken = self
+                        .eval_cond(*cond)
+                        .ok_or_else(|| anyhow::anyhow!("undefined flag for setcc"))?;
+                    self.write_lane(*dst, u64::from(taken));
+                    Ok(true)
+                }
+                LlilKind::BitTest {
+                    base,
+                    bit,
+                    width_bits,
+                } => {
+                    let a = self.eval_operand(*base);
+                    let b = self.eval_operand(*bit);
+                    let idx = (b & u64::from(width_bits.saturating_sub(1))) as u32;
+                    let cf = ((a >> idx) & 1) != 0;
+                    self.flags.cf = Some(cf);
+                    self.flags.of = None;
+                    self.flags.sf = None;
+                    self.flags.zf = None;
                     Ok(true)
                 }
                 LlilKind::Push { src, width_bits } => {

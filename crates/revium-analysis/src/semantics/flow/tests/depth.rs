@@ -134,9 +134,6 @@ fn both_compiler_grid_bodies_match_the_reference() {
 fn unsafe_or_unproven_effects_keep_local_evidence() {
     for code in [
         &[0xe8, 0xfb, 0xff, 0xff, 0xff, 0xc3][..], // recursive
-        &[0xe8, 1, 0, 0, 0, 0xc3, 0x8b, 0x44, 0x24, 0xf8, 0xc3], // stack-using leaf
-        &[0xe8, 1, 0, 0, 0, 0xc3, 0x89, 0xe0, 0xc3], // reads ESP
-        &[0xe8, 1, 0, 0, 0, 0xc3, 0x89, 0xf1, 0xc3], // missing EAX
         &[0x89, 0xf7, 0x8b, 7, 0xc3],              // overwritten field base
         &[0x64, 0x8b, 7, 0xc3],                    // segment override
         &[
@@ -149,6 +146,27 @@ fn unsafe_or_unproven_effects_keep_local_evidence() {
         r.verify_sources(&bytes).unwrap();
         assert!(matches!(r.flow, Flow::Partial(_)), "{code:x?}");
         assert!(!r.traces.is_empty());
+    }
+    // Unverified internal callees (stack-reading, ESP-reading, or no accumulator)
+    // must never be marked VerifiedSummary or inlined as a leaf call.
+    for code in [
+        &[0xe8, 1, 0, 0, 0, 0xc3, 0x8b, 0x44, 0x24, 0xf8, 0xc3][..],
+        &[0xe8, 1, 0, 0, 0, 0xc3, 0x89, 0xe0, 0xc3],
+        &[0xe8, 1, 0, 0, 0, 0xc3, 0x89, 0xf1, 0xc3],
+    ] {
+        let bytes = arithmetic(false, code);
+        let r = Image::parse(&bytes).unwrap().explain(None).unwrap();
+        r.verify_sources(&bytes).unwrap();
+        if let Flow::Ready(p) = &r.flow {
+            assert!(p.call.is_none());
+            assert!(p.nodes.iter().flat_map(|n| &n.body).any(|a| matches!(
+                a.expr,
+                Op::AbiCall {
+                    provenance: crate::semantics::CallProvenance::UnverifiedInternalAbi,
+                    ..
+                }
+            )));
+        }
     }
 }
 

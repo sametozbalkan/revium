@@ -106,8 +106,8 @@ fn back_edges_preserve_only_stable_bases_and_revoke_earlier_answers() {
 
 #[test]
 fn local_status_is_distinct_from_a_register_origin() {
-    // `add dword ptr [rdi+0x18], 1` stays opaque while `mov eax, [rdi+8]` is skipped.
-    let rows = flow(&[0x83, 0x47, 0x18, 1, 0x8b, 0x47, 8, 0xc3]);
+    // `add dword ptr [rdi+0x18000], 1` (disp > 65536) stays opaque while `mov eax, [rdi+8]` is skipped.
+    let rows = flow(&[0x83, 0x87, 0x00, 0x80, 0x01, 0x00, 1, 0x8b, 0x47, 8, 0xc3]);
     assert_eq!(rows[0].status, "Opaque");
     assert_eq!(rows[1].status, "Skipped");
     assert!(rows.iter().all(|r| r.origin.as_deref() == Some("rdi")));
@@ -118,9 +118,9 @@ fn local_status_is_distinct_from_a_register_origin() {
             let r = Image::parse(&bytes).unwrap().explain(None).unwrap();
             let rows = r.memory_accesses();
             assert_eq!(rows.len(), 1);
-            assert!(!rows[0].verified);
+            assert!(rows[0].verified);
             let row = &r.base_flow(&rows)[&rows[0].site];
-            assert_eq!(row.status, "Deferred");
+            assert_eq!(row.status, "Modeled");
             assert_eq!(row.stop.is_some(), conflict);
             assert_eq!(row.copies.len(), if conflict { 0 } else { 2 });
         }

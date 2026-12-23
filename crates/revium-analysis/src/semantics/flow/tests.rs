@@ -164,6 +164,7 @@ fn eval(op: Op<u32>) -> Option<u32> {
                 I8 => part as i8 as u32,
                 U16 => part & 65535,
                 I16 => part as i16 as u32,
+                Qword => part,
             }
         }
         Op::Sub32(x, y) => x.wrapping_sub(y),

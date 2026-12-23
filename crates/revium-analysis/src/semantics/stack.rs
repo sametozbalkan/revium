@@ -13,6 +13,7 @@ pub(super) fn slot(offset: i32) -> Option<Slot> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Width {
     Word,
+    Qword,
     U8,
     I8,
     U16,
@@ -22,6 +23,7 @@ impl Width {
     pub(super) fn size(self) -> i32 {
         match self {
             Self::Word => 4,
+            Self::Qword => 8,
             Self::U8 | Self::I8 => 1,
             Self::U16 | Self::I16 => 2,
         }
@@ -29,6 +31,7 @@ impl Width {
     pub(super) fn operation(self) -> &'static str {
         match self {
             Self::Word => "read_u32",
+            Self::Qword => "read_u64",
             Self::U8 => "zero_extend_u8",
             Self::I8 => "sign_extend_i8",
             Self::U16 => "zero_extend_u16",
@@ -39,7 +42,7 @@ impl Width {
 
 #[derive(Clone, Default)]
 pub(super) struct Slots {
-    entries: Vec<(i32, usize)>,
+    entries: Vec<(i32, i32, usize)>,
     moved: bool,
     file: bool,
     wrote: bool,
@@ -60,17 +63,35 @@ impl Slots {
         }
         shared
     }
-    fn store(&mut self, offset: i32, definition: usize) {
-        self.entries
-            .retain(|&(start, _)| start.abs_diff(offset) >= 4);
+    fn store_sized(&mut self, offset: i32, width: i32, definition: usize) {
+        let end = i64::from(offset) + i64::from(width);
+        self.entries.retain(|&(start, sz, _)| {
+            let s_end = i64::from(start) + i64::from(sz);
+            s_end <= i64::from(offset) || i64::from(start) >= end
+        });
         self.wrote = true;
-        self.entries.push((offset, definition));
+        self.entries.push((offset, width, definition));
+    }
+    #[cfg(test)]
+    fn store(&mut self, offset: i32, definition: usize) {
+        self.store_sized(offset, 4, definition);
     }
     pub(super) fn load(&self, offset: i32, width: Width) -> Option<(i32, usize)> {
-        self.entries.iter().copied().find(|(base, _)| {
-            let lane = i64::from(offset) - i64::from(*base);
-            lane >= 0 && lane + i64::from(width.size()) <= 4
-        })
+        self.entries
+            .iter()
+            .copied()
+            .find(|&(base, sz, _)| {
+                let lane = i64::from(offset) - i64::from(base);
+                lane >= 0 && lane + i64::from(width.size()) <= i64::from(sz)
+            })
+            .map(|(base, _, def)| (base, def))
+    }
+    pub(super) fn invalidate_all(&mut self) {
+        self.entries.clear();
+    }
+    pub(super) fn invalidate_below(&mut self, limit: i64) {
+        self.entries
+            .retain(|&(start, _, _)| i64::from(start) >= limit);
     }
     // A write to ESP also changes RSP. No tracked slot may survive it.
     // Unknown memory aliasing between file-relative reads and stack stores stops propagation.
@@ -86,9 +107,9 @@ impl Slots {
         } = op
         {
             return dest == Some(FIELD_WRITE)
-                && matches!(base.0,0..=3|6..=15)
+                && matches!(base.0, 0..=3 | 5..=15)
                 && source.0 < 16
-                && offset <= 4088;
+                && offset <= 65528;
         }
         if let Op::WriteField32 {
             base,
@@ -97,11 +118,25 @@ impl Slots {
         } = op
         {
             return dest == Some(FIELD_WRITE)
-                && matches!(base.0,0..=3|6..=15)
+                && matches!(base.0, 0..=3 | 5..=15)
                 && source.0 < 16
-                && offset <= 4092;
+                && offset <= 65532;
         }
-        if !matches!(op, Op::Store32 { .. }) && dest.is_some_and(|s| s.0 > 16) {
+        if matches!(
+            op,
+            Op::FieldWriteNarrow { .. }
+                | Op::FieldWriteImm { .. }
+                | Op::FieldRmw { .. }
+                | Op::IndexedStore { .. }
+                | Op::PushArg { .. }
+        ) {
+            return dest == Some(FIELD_WRITE);
+        }
+        if !matches!(
+            op,
+            Op::Store32 { .. } | Op::Store64 { .. } | Op::StackRmw64 { .. }
+        ) && dest.is_some_and(|s| s.0 > 16)
+        {
             return false;
         }
         let mut valid = true;
@@ -109,7 +144,13 @@ impl Slots {
             valid &= s.0 < 16
                 || matches!(
                     op,
-                    Op::Branch { .. } | Op::Reload { .. } | Op::Select32(..) | Op::Select64(..)
+                    Op::Branch { .. }
+                        | Op::Reload { .. }
+                        | Op::StackBinOp64 { .. }
+                        | Op::Select32(..)
+                        | Op::Select64(..)
+                        | Op::SetByte { .. }
+                        | Op::BorrowMask64(..)
                 );
             s
         });
@@ -121,7 +162,29 @@ impl Slots {
                 if self.moved || self.file || slot(offset).is_none() || dest != slot(offset) {
                     return false;
                 }
-                self.store(offset, i);
+                self.store_sized(offset, 4, i);
+            }
+            Op::Store64 { offset, .. } => {
+                if self.moved
+                    || self.file
+                    || offset > -8
+                    || slot(offset).is_none()
+                    || dest != slot(offset)
+                {
+                    return false;
+                }
+                self.store_sized(offset, 8, i);
+            }
+            Op::StackRmw64 { offset, .. } => {
+                if self.moved
+                    || self.file
+                    || offset > -8
+                    || slot(offset).is_none()
+                    || dest != slot(offset)
+                {
+                    return false;
+                }
+                self.store_sized(offset, 8, i);
             }
             Op::Reload {
                 offset,
@@ -132,6 +195,17 @@ impl Slots {
                 return !self.moved
                     && self
                         .load(offset, width)
+                        .is_some_and(|(b, _)| b == base && slot(b) == Some(source));
+            }
+            Op::StackBinOp64 {
+                offset,
+                base,
+                source,
+                ..
+            } => {
+                return !self.moved
+                    && self
+                        .load(offset, Width::Qword)
                         .is_some_and(|(b, _)| b == base && slot(b) == Some(source));
             }
             Op::StackInput { offset, width } => {
