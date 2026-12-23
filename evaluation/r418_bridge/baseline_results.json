@@ -1,0 +1,321 @@
+{
+  "schema": "revium.r418_bridge.results.v1",
+  "summary": {
+    "passed": 7,
+    "total": 18,
+    "positive_ready": 0,
+    "positive_total": 11,
+    "negative_sound": 7,
+    "negative_total": 7,
+    "by_group": {
+      "A": {
+        "passed": 0,
+        "total": 4
+      },
+      "B": {
+        "passed": 0,
+        "total": 3
+      },
+      "C": {
+        "passed": 0,
+        "total": 4
+      },
+      "D": {
+        "passed": 7,
+        "total": 7
+      }
+    },
+    "total_elapsed_ms": 242.57
+  },
+  "fixtures": [
+    {
+      "id": "ptr_chase_multi_write",
+      "file": "ptr_chase_multi_write.elf",
+      "group": "A",
+      "format": "ELF64",
+      "abi": "sysv_amd64",
+      "expected_flow": "Ready",
+      "actual_flow": "Partial",
+      "reason": "field base changed or memory conflicts",
+      "passed": false,
+      "errors": [
+        "positive_control_not_ready: expected Ready, got Partial (field base changed or memory conflicts)"
+      ],
+      "warnings": [],
+      "secondary": []
+    },
+    {
+      "id": "wide_struct_offsets",
+      "file": "wide_struct_offsets.elf",
+      "group": "A",
+      "format": "ELF64",
+      "abi": "sysv_amd64",
+      "expected_flow": "Ready",
+      "actual_flow": "Partial",
+      "reason": "opaque effect at 0x401004",
+      "passed": false,
+      "errors": [
+        "positive_control_not_ready: expected Ready, got Partial (opaque effect at 0x401004)"
+      ],
+      "warnings": [],
+      "secondary": []
+    },
+    {
+      "id": "indexed_and_rodata_table",
+      "file": "indexed_and_rodata_table.elf",
+      "group": "A",
+      "format": "ELF64",
+      "abi": "sysv_amd64",
+      "expected_flow": "Ready",
+      "actual_flow": "Partial",
+      "reason": "opaque effect at 0x401006",
+      "passed": false,
+      "errors": [
+        "positive_control_not_ready: expected Ready, got Partial (opaque effect at 0x401006)"
+      ],
+      "warnings": [],
+      "secondary": []
+    },
+    {
+      "id": "int_ops_and_flags",
+      "file": "int_ops_and_flags.elf",
+      "group": "A",
+      "format": "ELF64",
+      "abi": "sysv_amd64",
+      "expected_flow": "Ready",
+      "actual_flow": "Partial",
+      "reason": "opaque effect at 0x401000",
+      "passed": false,
+      "errors": [
+        "positive_control_not_ready: expected Ready, got Partial (opaque effect at 0x401000)"
+      ],
+      "warnings": [],
+      "secondary": []
+    },
+    {
+      "id": "elf_plt_call_and_tail",
+      "file": "elf_plt_call_and_tail.elf",
+      "group": "B",
+      "format": "ELF64",
+      "abi": "sysv_amd64",
+      "expected_flow": "Ready",
+      "actual_flow": "Partial",
+      "reason": "requires distinct direct arithmetic leaves in a straight-line caller",
+      "passed": false,
+      "errors": [
+        "positive_control_not_ready: expected Ready, got Partial (requires distinct direct arithmetic leaves in a straight-line caller)"
+      ],
+      "warnings": [],
+      "secondary": []
+    },
+    {
+      "id": "elf_rip_global_plt",
+      "file": "elf_rip_global_plt.elf",
+      "group": "B",
+      "format": "ELF64",
+      "abi": "sysv_amd64",
+      "expected_flow": "Ready",
+      "actual_flow": "Partial",
+      "reason": "requires distinct direct arithmetic leaves in a straight-line caller",
+      "passed": false,
+      "errors": [
+        "positive_control_not_ready: expected Ready, got Partial (requires distinct direct arithmetic leaves in a straight-line caller)"
+      ],
+      "warnings": [],
+      "secondary": []
+    },
+    {
+      "id": "pe_iat_abi_call",
+      "file": "pe_iat_abi_call.pe",
+      "group": "B",
+      "format": "PE32+",
+      "abi": "win64",
+      "expected_flow": "Ready",
+      "actual_flow": "Partial",
+      "reason": "requires distinct direct arithmetic leaves in a straight-line caller",
+      "passed": false,
+      "errors": [
+        "positive_control_not_ready: expected Ready, got Partial (requires distinct direct arithmetic leaves in a straight-line caller)"
+      ],
+      "warnings": [],
+      "secondary": []
+    },
+    {
+      "id": "ipara_verified_callee",
+      "file": "ipara_verified_callee.elf",
+      "group": "C",
+      "format": "ELF64",
+      "abi": "sysv_amd64",
+      "expected_flow": "Ready",
+      "actual_flow": "Partial",
+      "reason": "callee or caller has unknown, stack or memory effects",
+      "passed": false,
+      "errors": [
+        "positive_control_not_ready: expected Ready, got Partial (callee or caller has unknown, stack or memory effects)"
+      ],
+      "warnings": [],
+      "secondary": []
+    },
+    {
+      "id": "callee_saved_across_unverified",
+      "file": "callee_saved_across_unverified.elf",
+      "group": "C",
+      "format": "ELF64",
+      "abi": "sysv_amd64",
+      "expected_flow": "Ready",
+      "actual_flow": "Partial",
+      "reason": "requires distinct direct arithmetic leaves in a straight-line caller",
+      "passed": false,
+      "errors": [
+        "positive_control_not_ready: expected Ready, got Partial (requires distinct direct arithmetic leaves in a straight-line caller)"
+      ],
+      "warnings": [],
+      "secondary": []
+    },
+    {
+      "id": "stack_spill_64_and_push_args",
+      "file": "stack_spill_64_and_push_args.elf",
+      "group": "C",
+      "format": "ELF64",
+      "abi": "sysv_amd64",
+      "expected_flow": "Ready",
+      "actual_flow": "Partial",
+      "reason": "requires distinct direct arithmetic leaves in a straight-line caller",
+      "passed": false,
+      "errors": [
+        "positive_control_not_ready: expected Ready, got Partial (requires distinct direct arithmetic leaves in a straight-line caller)"
+      ],
+      "warnings": [],
+      "secondary": [
+        {
+          "entry": 4198432,
+          "expected_flow": "Ready",
+          "actual_flow": "Partial",
+          "reason": "requires distinct direct arithmetic leaves in a straight-line caller",
+          "passed": false,
+          "errors": [
+            "positive_control_not_ready: expected Ready, got Partial (requires distinct direct arithmetic leaves in a straight-line caller)"
+          ],
+          "warnings": [],
+          "name": "push_args_fn"
+        }
+      ]
+    },
+    {
+      "id": "redzone_spills_and_mem_xor",
+      "file": "redzone_spills_and_mem_xor.elf",
+      "group": "C",
+      "format": "ELF64",
+      "abi": "sysv_amd64",
+      "expected_flow": "Ready",
+      "actual_flow": "Partial",
+      "reason": "opaque effect at 0x401004",
+      "passed": false,
+      "errors": [
+        "positive_control_not_ready: expected Ready, got Partial (opaque effect at 0x401004)"
+      ],
+      "warnings": [],
+      "secondary": []
+    },
+    {
+      "id": "neg_clobbered_volatile_after_abi",
+      "file": "neg_clobbered_volatile_after_abi.elf",
+      "group": "D",
+      "format": "ELF64",
+      "abi": "sysv_amd64",
+      "expected_flow": "Partial",
+      "actual_flow": "Partial",
+      "reason": "callee or caller has unknown, stack or memory effects",
+      "passed": true,
+      "errors": [],
+      "warnings": [],
+      "secondary": []
+    },
+    {
+      "id": "neg_win64_volatile_clobber",
+      "file": "neg_win64_volatile_clobber.pe",
+      "group": "D",
+      "format": "PE32+",
+      "abi": "win64",
+      "expected_flow": "Partial",
+      "actual_flow": "Partial",
+      "reason": "requires distinct direct arithmetic leaves in a straight-line caller",
+      "passed": true,
+      "errors": [],
+      "warnings": [],
+      "secondary": []
+    },
+    {
+      "id": "neg_escaping_stack_slot",
+      "file": "neg_escaping_stack_slot.elf",
+      "group": "D",
+      "format": "ELF64",
+      "abi": "sysv_amd64",
+      "expected_flow": "PartialOrFreshReload",
+      "actual_flow": "Partial",
+      "reason": "callee or caller has unknown, stack or memory effects",
+      "passed": true,
+      "errors": [],
+      "warnings": [],
+      "secondary": []
+    },
+    {
+      "id": "neg_indirect_call",
+      "file": "neg_indirect_call.elf",
+      "group": "D",
+      "format": "ELF64",
+      "abi": "sysv_amd64",
+      "expected_flow": "Partial",
+      "actual_flow": "Partial",
+      "reason": "requires distinct direct arithmetic leaves in a straight-line caller",
+      "passed": true,
+      "errors": [],
+      "warnings": [],
+      "secondary": []
+    },
+    {
+      "id": "neg_stack_canary",
+      "file": "neg_stack_canary.elf",
+      "group": "D",
+      "format": "ELF64",
+      "abi": "sysv_amd64",
+      "expected_flow": "Partial",
+      "actual_flow": "Partial",
+      "reason": "opaque effect at 0x401004",
+      "passed": true,
+      "errors": [],
+      "warnings": [],
+      "secondary": []
+    },
+    {
+      "id": "neg_null_trap",
+      "file": "neg_null_trap.elf",
+      "group": "D",
+      "format": "ELF64",
+      "abi": "sysv_amd64",
+      "expected_flow": "Partial",
+      "actual_flow": "Partial",
+      "reason": "opaque effect at 0x401000",
+      "passed": true,
+      "errors": [],
+      "warnings": [],
+      "secondary": []
+    },
+    {
+      "id": "neg_alias_store_no_stale_load",
+      "file": "neg_alias_store_no_stale_load.elf",
+      "group": "D",
+      "format": "ELF64",
+      "abi": "sysv_amd64",
+      "expected_flow": "PartialOrNoAliasCse",
+      "actual_flow": "Partial",
+      "reason": "unproven field copy",
+      "passed": true,
+      "errors": [],
+      "warnings": [],
+      "secondary": []
+    }
+  ],
+  "binary": "target/release/revium",
+  "fixtures_dir": "target/r418-bridge-fixtures"
+}

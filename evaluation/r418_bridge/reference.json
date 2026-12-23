@@ -1,0 +1,519 @@
+{
+  "schema": "revium.r418_bridge.reference.v1",
+  "fixture_count": 18,
+  "fixtures": [
+    {
+      "id": "ptr_chase_multi_write",
+      "file": "ptr_chase_multi_write.elf",
+      "group": "A",
+      "format": "ELF64",
+      "abi": "sysv_amd64",
+      "entry": 4198400,
+      "expected_flow": "Ready",
+      "required_spans": [
+        4198400,
+        4198404,
+        4198408,
+        4198412,
+        4198415
+      ],
+      "expected_write_order_vas": [
+        4198408,
+        4198412
+      ],
+      "expected_calls": [],
+      "description": "lua_setallocf-style pointer chase with two ordered stores",
+      "size": 8408,
+      "sha256": "f781d9f740694ebf07893098b6fc84788ab2b9a23ea8f014fcf7fe1764b3b88e"
+    },
+    {
+      "id": "wide_struct_offsets",
+      "file": "wide_struct_offsets.elf",
+      "group": "A",
+      "format": "ELF64",
+      "abi": "sysv_amd64",
+      "entry": 4198400,
+      "expected_flow": "Ready",
+      "required_spans": [
+        4198400,
+        4198404,
+        4198411,
+        4198414,
+        4198416,
+        4198423,
+        4198431,
+        4198438
+      ],
+      "expected_wide_offsets": [
+        "0x1730",
+        "0x1734",
+        "0x1bec",
+        "0x1bf0"
+      ],
+      "expected_calls": [],
+      "description": "Struct offsets >4096 with movsxd, cmp, sub dword, shr word",
+      "size": 8408,
+      "sha256": "0b7932bf3c7d059921cd50f706fefddfedd99fb0254df2408424d70c12dd8d07"
+    },
+    {
+      "id": "indexed_and_rodata_table",
+      "file": "indexed_and_rodata_table.elf",
+      "group": "A",
+      "format": "ELF64",
+      "abi": "sysv_amd64",
+      "entry": 4198400,
+      "expected_flow": "Ready",
+      "required_spans": [
+        4198400,
+        4198404,
+        4198406,
+        4198408,
+        4198413,
+        4198416,
+        4198423,
+        4198426,
+        4198429,
+        4198431,
+        4198434
+      ],
+      "expected_calls": [],
+      "description": "cdqe, scaled indexed load, masked .rodata table lookup, Wide64 sar loop",
+      "size": 12576,
+      "sha256": "3e410fbf1c85abf1aa79682686d9ebaf6bd51c43a708a8d73a334ffa7d2523cf"
+    },
+    {
+      "id": "int_ops_and_flags",
+      "file": "int_ops_and_flags.elf",
+      "group": "A",
+      "format": "ELF64",
+      "abi": "sysv_amd64",
+      "entry": 4198400,
+      "expected_flow": "Ready",
+      "required_spans": [
+        4198400,
+        4198402,
+        4198403,
+        4198406,
+        4198409,
+        4198413,
+        4198416,
+        4198419,
+        4198423,
+        4198426,
+        4198430,
+        4198432,
+        4198434,
+        4198436,
+        4198439,
+        4198442,
+        4198444,
+        4198447,
+        4198449,
+        4198451,
+        4198454,
+        4198458,
+        4198461,
+        4198462,
+        4198465,
+        4198466,
+        4198469,
+        4198470,
+        4198472
+      ],
+      "expected_calls": [],
+      "description": "setb/sete/sbb/cmovne/cmovle/jg/jle/js, shr 0x20, mul/jo/div, xchg ax,ax + nop",
+      "size": 8408,
+      "sha256": "754017732b3d63c6bc74bcf7bba63e540fde324cfc54e95912806cdd6044c5a6"
+    },
+    {
+      "id": "elf_plt_call_and_tail",
+      "file": "elf_plt_call_and_tail.elf",
+      "group": "B",
+      "format": "ELF64",
+      "abi": "sysv_amd64",
+      "entry": 4202752,
+      "expected_flow": "Ready",
+      "required_spans": [
+        4202752,
+        4202756,
+        4202759,
+        4202761,
+        4202766,
+        4202768,
+        4202769
+      ],
+      "expected_calls": [
+        {
+          "site_va": 4202761,
+          "target_va": 4202496,
+          "import_name": "free",
+          "provenance": "external_abi_import",
+          "is_tail": false
+        },
+        {
+          "site_va": 4202769,
+          "target_va": 4202512,
+          "import_name": "realloc",
+          "provenance": "external_abi_import",
+          "is_tail": true
+        }
+      ],
+      "expected_import_names": [
+        "free",
+        "realloc"
+      ],
+      "description": "l_alloc/zcfree pattern: branch calling free@plt and tail-jumping realloc@plt",
+      "size": 13240,
+      "sha256": "321be88153313b2c3453aad86aee6c241495f7f04de396073157f90e59821bbb"
+    },
+    {
+      "id": "elf_rip_global_plt",
+      "file": "elf_rip_global_plt.elf",
+      "group": "B",
+      "format": "ELF64",
+      "abi": "sysv_amd64",
+      "entry": 4202752,
+      "expected_flow": "Ready",
+      "required_spans": [
+        4202752,
+        4202756,
+        4202757,
+        4202760,
+        4202763,
+        4202765,
+        4202770,
+        4202772,
+        4202774,
+        4202781,
+        4202784,
+        4202787,
+        4202792,
+        4202793
+      ],
+      "expected_calls": [
+        {
+          "site_va": 4202765,
+          "target_va": 4202496,
+          "import_name": "strcmp",
+          "provenance": "external_abi_import",
+          "is_tail": false
+        },
+        {
+          "site_va": 4202787,
+          "target_va": 4202512,
+          "import_name": "fputs",
+          "provenance": "external_abi_import",
+          "is_tail": false
+        }
+      ],
+      "expected_import_names": [
+        "strcmp",
+        "fputs"
+      ],
+      "description": "warnfon pattern: RIP-rel global pointer, cmp byte [rdi], 0, strcmp@plt & fputs@plt",
+      "size": 13384,
+      "sha256": "8f61033f03c25f289dd06a8f6fa2db9c098c43d889a81f4ff53c97a1f1aa6dae"
+    },
+    {
+      "id": "pe_iat_abi_call",
+      "file": "pe_iat_abi_call.pe",
+      "group": "B",
+      "format": "PE32+",
+      "abi": "win64",
+      "entry": 5368713216,
+      "expected_flow": "Ready",
+      "required_spans": [
+        5368713216,
+        5368713217,
+        5368713218,
+        5368713219,
+        5368713223,
+        5368713226,
+        5368713229,
+        5368713232,
+        5368713238,
+        5368713240,
+        5368713244,
+        5368713248,
+        5368713252,
+        5368713253,
+        5368713254,
+        5368713255
+      ],
+      "expected_calls": [
+        {
+          "site_va": 5368713232,
+          "target_va": 5368721408,
+          "import_name": "GetTickCount",
+          "provenance": "external_abi_import",
+          "is_tail": false
+        }
+      ],
+      "expected_import_names": [
+        "GetTickCount"
+      ],
+      "description": "Win64 PE32+ IAT call preserving callee-saved rbx/rsi/rdi",
+      "size": 2560,
+      "sha256": "90c337a900ac5099833f0811fd5b9cc2a8c97f3727875afd7b9049455f505456"
+    },
+    {
+      "id": "ipara_verified_callee",
+      "file": "ipara_verified_callee.elf",
+      "group": "C",
+      "format": "ELF64",
+      "abi": "sysv_amd64",
+      "entry": 4198400,
+      "expected_flow": "Ready",
+      "required_spans": [
+        4198400,
+        4198404,
+        4198407,
+        4198410,
+        4198415,
+        4198422,
+        4198429,
+        4198432
+      ],
+      "expected_calls": [
+        {
+          "site_va": 4198410,
+          "target_va": 4198448,
+          "import_name": null,
+          "provenance": "verified_summary",
+          "is_tail": false
+        }
+      ],
+      "description": "deflateTune pattern: volatile r10d/r9d preserved via machine-verified CallSummary",
+      "size": 8408,
+      "sha256": "bea780da79a378ce964594ed4f16dcbae9bc09f85f6c9453a9c478a44d105387"
+    },
+    {
+      "id": "callee_saved_across_unverified",
+      "file": "callee_saved_across_unverified.elf",
+      "group": "C",
+      "format": "ELF64",
+      "abi": "sysv_amd64",
+      "entry": 4202752,
+      "expected_flow": "Ready",
+      "required_spans": [
+        4202752,
+        4202753,
+        4202754,
+        4202758,
+        4202761,
+        4202766,
+        4202769,
+        4202774,
+        4202778,
+        4202779,
+        4202780
+      ],
+      "expected_calls": [
+        {
+          "site_va": 4202761,
+          "target_va": 4202784,
+          "import_name": null,
+          "provenance": "unverified_internal_abi",
+          "is_tail": false
+        },
+        {
+          "site_va": 4202769,
+          "target_va": 4202496,
+          "import_name": "puts",
+          "provenance": "external_abi_import",
+          "is_tail": false
+        }
+      ],
+      "expected_import_names": [
+        "puts"
+      ],
+      "description": "math_exp/io_output pattern: callee-saved rbx across unverified internal + PLT call",
+      "size": 13232,
+      "sha256": "c6ed50554a72fea2f85ea2c4fbb99336d40dba2ad32a6975a54105d81cc18670"
+    },
+    {
+      "id": "stack_spill_64_and_push_args",
+      "file": "stack_spill_64_and_push_args.elf",
+      "group": "C",
+      "format": "ELF64",
+      "abi": "sysv_amd64",
+      "entry": 4198400,
+      "expected_flow": "Ready",
+      "required_spans": [
+        4198400,
+        4198404,
+        4198409,
+        4198414,
+        4198419,
+        4198422,
+        4198426
+      ],
+      "expected_calls": [
+        {
+          "site_va": 4198409,
+          "target_va": 4198448,
+          "import_name": null,
+          "provenance": "unverified_internal_abi",
+          "is_tail": false
+        }
+      ],
+      "secondary_entries": [
+        {
+          "name": "push_args_fn",
+          "entry": 4198432,
+          "expected_flow": "Ready",
+          "required_spans": [
+            4198432,
+            4198436,
+            4198437,
+            4198438,
+            4198443,
+            4198447
+          ],
+          "expected_calls": [
+            {
+              "site_va": 4198438,
+              "target_va": 4198448,
+              "import_name": null,
+              "provenance": "unverified_internal_abi",
+              "is_tail": false
+            }
+          ]
+        }
+      ],
+      "description": "gzdirect 64-bit stack spill + deflateInit_ pushed stack args across unverified call",
+      "size": 8408,
+      "sha256": "26b269aa667c4151ffe66a211ad10d942aa9c1259454fa69be5e150a2f32bda1"
+    },
+    {
+      "id": "redzone_spills_and_mem_xor",
+      "file": "redzone_spills_and_mem_xor.elf",
+      "group": "C",
+      "format": "ELF64",
+      "abi": "sysv_amd64",
+      "entry": 4198400,
+      "expected_flow": "Ready",
+      "required_spans": [
+        4198400,
+        4198404,
+        4198409,
+        4198414,
+        4198420,
+        4198425,
+        4198429,
+        4198431,
+        4198434,
+        4198437,
+        4198442
+      ],
+      "expected_calls": [],
+      "description": "adler32/crc32 pattern: SysV red-zone 64-bit spills, xor [mem], shr rdx, cl",
+      "size": 8408,
+      "sha256": "bc14b8fb549739e510573dac81529d2a59ac8be2f7048e22fc914e4e5343e84f"
+    },
+    {
+      "id": "neg_clobbered_volatile_after_abi",
+      "file": "neg_clobbered_volatile_after_abi.elf",
+      "group": "D",
+      "format": "ELF64",
+      "abi": "sysv_amd64",
+      "entry": 4202752,
+      "expected_flow": "Partial",
+      "negative_kind": "must_stay_partial",
+      "description": "Reads SysV volatile r10d after external PLT call; MUST stay Partial",
+      "size": 13232,
+      "sha256": "d5902c4c9ed95f4a8bfe06e4a3b557bd4d73654ef435e310d602ef2f6db96d60"
+    },
+    {
+      "id": "neg_win64_volatile_clobber",
+      "file": "neg_win64_volatile_clobber.pe",
+      "group": "D",
+      "format": "PE32+",
+      "abi": "win64",
+      "entry": 5368713216,
+      "expected_flow": "Partial",
+      "negative_kind": "must_stay_partial",
+      "description": "Reads Win64 volatile r8d after IAT call; MUST stay Partial",
+      "size": 2560,
+      "sha256": "5f509f2d1248d0d15b87d3f9f555540acdbe91f2e28571a6f315260dad51b3bd"
+    },
+    {
+      "id": "neg_escaping_stack_slot",
+      "file": "neg_escaping_stack_slot.elf",
+      "group": "D",
+      "format": "ELF64",
+      "abi": "sysv_amd64",
+      "entry": 4202752,
+      "expected_flow": "PartialOrFreshReload",
+      "negative_kind": "no_stale_stack_forward",
+      "store_va": 4202756,
+      "call_va": 4202766,
+      "reload_va": 4202771,
+      "description": "Address of [rsp+8] escapes to ext@plt; must stay Partial or reload fresh",
+      "size": 13232,
+      "sha256": "fe25b798800025ca5077b4dbb9f83237565608c775b2e58fe9773d1ceb23d8c4"
+    },
+    {
+      "id": "neg_indirect_call",
+      "file": "neg_indirect_call.elf",
+      "group": "D",
+      "format": "ELF64",
+      "abi": "sysv_amd64",
+      "entry": 4198400,
+      "expected_flow": "Partial",
+      "negative_kind": "must_stay_partial",
+      "description": "Unresolved indirect call [rbx+0x48] and jmp rax; MUST stay Partial",
+      "size": 8408,
+      "sha256": "c76634e64e57f8c0604fc8939eb7d0b22c23ab3f5e78911318b0a30e9a82925e"
+    },
+    {
+      "id": "neg_stack_canary",
+      "file": "neg_stack_canary.elf",
+      "group": "D",
+      "format": "ELF64",
+      "abi": "sysv_amd64",
+      "entry": 4198400,
+      "expected_flow": "Partial",
+      "negative_kind": "must_stay_partial",
+      "description": "Reads stack canary fs:[0x28]; MUST stay Partial",
+      "size": 8408,
+      "sha256": "4698a3d0828e6f3da638b6ee6b6c11f864e8268e2cf01233c1f560ec1a51a9f5"
+    },
+    {
+      "id": "neg_null_trap",
+      "file": "neg_null_trap.elf",
+      "group": "D",
+      "format": "ELF64",
+      "abi": "sysv_amd64",
+      "entry": 4198400,
+      "expected_flow": "Partial",
+      "negative_kind": "must_stay_partial",
+      "description": "Null pointer trap mov [0], rcx; ud2; MUST stay Partial",
+      "size": 8408,
+      "sha256": "7717e50a5d9e91b0015fd24807183e59ccede3c8af9c6881861e4376bb0dd338"
+    },
+    {
+      "id": "neg_alias_store_no_stale_load",
+      "file": "neg_alias_store_no_stale_load.elf",
+      "group": "D",
+      "format": "ELF64",
+      "abi": "sysv_amd64",
+      "entry": 4198400,
+      "expected_flow": "PartialOrNoAliasCse",
+      "negative_kind": "no_alias_cse",
+      "load1_va": 4198400,
+      "store_va": 4198402,
+      "load2_va": 4198404,
+      "required_spans_if_ready": [
+        4198400,
+        4198402,
+        4198404,
+        4198406,
+        4198408
+      ],
+      "description": "Potential rdi/rsi alias across store: must NOT fold second load [rdi] to first",
+      "size": 8408,
+      "sha256": "a3d3d1fdf40e4c56bd117739d77f9ce35a5a00ad12632b6bb9bb5f45f41d9b4d"
+    }
+  ]
+}
