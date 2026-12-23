@@ -1,7 +1,6 @@
+use revium_analysis::semantics::ANALYSIS_VERSION;
 use std::collections::VecDeque;
 
-// Bump when the worker's regional analysis or serialized report contract changes.
-const ANALYSIS_VERSION: u32 = 10;
 const MAX_ENTRIES: usize = 8;
 const MAX_REPORT_BYTES: usize = 16 * 1024 * 1024;
 
@@ -9,14 +8,20 @@ const MAX_REPORT_BYTES: usize = 16 * 1024 * 1024;
 pub(super) struct Key {
     snapshot: String,
     pub(super) root: u64,
+    local: bool,
     version: u32,
 }
 
 impl Key {
     pub(super) fn new(snapshot: &str, root: u64) -> Self {
+        Self::with_mode(snapshot, root, false)
+    }
+
+    pub(super) fn with_mode(snapshot: &str, root: u64, local: bool) -> Self {
         Self {
             snapshot: snapshot.into(),
             root,
+            local,
             version: ANALYSIS_VERSION,
         }
     }

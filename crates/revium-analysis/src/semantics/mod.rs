@@ -3,6 +3,14 @@
 mod arithmetic;
 mod base_flow;
 pub use base_flow::BaseFlow;
+pub mod llil;
+pub use llil::{LlilBlock, LlilKind, LlilOp, LlilReport, OpaqueBarrier};
+mod summaries;
+pub use summaries::{
+    ANALYSIS_VERSION, CallSummary, InterproceduralReport, ProvenanceHop, SummarizedCall,
+    SummaryBudget, SummaryInput, SummaryMemory, SummaryMemoryEffect, SummaryReturn, SummaryStatus,
+    SummaryStore,
+};
 mod types;
 pub use types::{
     AnalystTypeDecision, ExcludedSite, FieldProposal, LayoutKindProposal, LayoutProposal,

@@ -6,7 +6,7 @@ fn exhausted_work_and_copy_limits_never_publish_a_prefix_as_complete() {
     let bytes = preview::ledger(false);
     let report = Image::parse(&bytes).unwrap().explain(None).unwrap();
     let accesses = report.memory_accesses();
-    let limited = report.base_flow_with_budget(&accesses, 1);
+    let limited = report.base_flow_with_budget(&accesses, 1, None);
     assert_eq!(limited.len(), 2);
     assert!(
         limited

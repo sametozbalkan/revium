@@ -139,14 +139,46 @@ impl State {
         Ok(origin)
     }
 
-    fn transfer(&mut self, ins: &Instruction, factory: &mut InstructionInfoFactory) {
+    fn transfer(
+        &mut self,
+        ins: &Instruction,
+        factory: &mut InstructionInfoFactory,
+        summaries: Option<&BTreeMap<u64, CallSummary>>,
+    ) {
         let at = ins.ip();
         if matches!(
             ins.flow_control(),
             FlowControl::Call | FlowControl::IndirectCall
         ) {
+            if ins.code() == iced_x86::Code::Call_rel32_64
+                && let Some(table) = summaries
+                && let Some(summary) = table.get(&ins.near_branch_target())
+                && summary.status == SummaryStatus::Verified
+            {
+                for (slot, fact) in self.regs.iter_mut().enumerate() {
+                    if slot == 4 {
+                        if summary.rsp_delta != Some(0) && fact.is_ok() {
+                            *fact = Err(Barrier(at, "Call modified stack pointer"));
+                        }
+                        continue;
+                    }
+                    if (summary.preserved_mask & (1u16 << slot)) == 0 && fact.is_ok() {
+                        *fact = Err(Barrier(at, "Clobbered by call summary"));
+                    }
+                }
+                // Soundness barrier: any callee with unknown or write memory
+                // effects may alias a preserved caller pointer base.
+                if summary.has_memory_write_barrier() {
+                    self.store(at, None);
+                }
+                return;
+            }
             self.block(Barrier(at, "Call boundary"));
+            self.store(at, None);
             return;
+        }
+        if matches!(ins.mnemonic(), Mnemonic::Cpuid | Mnemonic::Syscall) {
+            self.store(at, None);
         }
         if ins.mnemonic() == Mnemonic::Mov
             && ins.op0_register().is_gpr64()
@@ -218,13 +250,24 @@ impl BaseFlow {
 impl Report {
     /// Derive only from the selected report, including after a verified cache hit.
     pub fn base_flow(&self, accesses: &[MemoryAccess]) -> BTreeMap<u64, BaseFlow> {
-        self.base_flow_with_budget(accesses, 16 * self.graph.lines.len())
+        self.base_flow_with_budget(accesses, 16 * self.graph.lines.len(), None)
+    }
+
+    /// Derive base flow using verified interprocedural call summaries while
+    /// preserving alias barriers for any callee that may write memory.
+    pub fn base_flow_with_summaries(
+        &self,
+        accesses: &[MemoryAccess],
+        summaries: &BTreeMap<u64, CallSummary>,
+    ) -> BTreeMap<u64, BaseFlow> {
+        self.base_flow_with_budget(accesses, 16 * self.graph.lines.len(), Some(summaries))
     }
 
     fn base_flow_with_budget(
         &self,
         accesses: &[MemoryAccess],
         mut budget: usize,
+        summaries: Option<&BTreeMap<u64, CallSummary>>,
     ) -> BTreeMap<u64, BaseFlow> {
         if accesses.is_empty() {
             return BTreeMap::new();
@@ -277,7 +320,7 @@ impl Report {
                 if sites.contains(&at) {
                     facts.insert(at, state.observe(&ins));
                 }
-                state.transfer(&ins, &mut factory);
+                state.transfer(&ins, &mut factory, summaries);
             }
             for target in graph
                 .outgoing(last)

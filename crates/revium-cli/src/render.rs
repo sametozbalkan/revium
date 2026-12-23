@@ -70,6 +70,10 @@ pub(crate) enum Query {
         /// Walk only the selected function, following call continuations
         #[arg(long)]
         local: bool,
+        /// Compute reusable interprocedural summaries and layered LLIL barriers
+        #[arg(long)]
+        #[serde(default)]
+        summaries: bool,
         #[arg(long)]
         json: bool,
     },
@@ -435,7 +439,101 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
                 }
             }
         }
-        Query::Calls { start, local, json } => {
+        Query::Calls {
+            start,
+            local,
+            summaries,
+            json,
+        } => {
+            if summaries {
+                let ip = image.analyze_interprocedural(
+                    start.map(Va),
+                    revium_analysis::semantics::SummaryBudget::default(),
+                )?;
+                if json {
+                    serde_json::to_writer(out, &ip)?;
+                    return Ok(());
+                }
+                writeln!(
+                    out,
+                    "Interprocedural calls from {:#x}    {} call site(s)    {} summary(ies)    ABI {}    v{}",
+                    ip.root,
+                    ip.calls.len(),
+                    ip.summaries.len(),
+                    ip.abi,
+                    ip.analysis_version
+                )?;
+                writeln!(
+                    out,
+                    "LLIL    {} total    {} lifted    {} opaque    {} continued after opaque",
+                    ip.llil.total_instructions,
+                    ip.llil.lifted_instructions,
+                    ip.llil.opaque_instructions,
+                    ip.llil.continued_after_opaque
+                )?;
+                for b in &ip.llil.barriers {
+                    writeln!(
+                        out,
+                        "    Opaque barrier {:#x} ({})    clobbers [{}]    flags={}    mem_barrier={}    fatal={}",
+                        b.va,
+                        b.mnemonic,
+                        b.clobbered_regs.join(", "),
+                        b.clobbers_flags,
+                        b.memory_barrier,
+                        b.fatal_control
+                    )?;
+                }
+                for s in &ip.summaries {
+                    writeln!(
+                        out,
+                        "Summary {:#x}    {}    preserved [{}]    clobbers [{}]    mem={}",
+                        s.callee,
+                        s.status.as_str(),
+                        s.preserved_regs.join(", "),
+                        s.clobbered_regs.join(", "),
+                        s.memory.kind
+                    )?;
+                    for eff in &s.memory.effects {
+                        writeln!(
+                            out,
+                            "    Memory {} [{} + {:#x}] ({}b) at {:#x}    verified={}",
+                            eff.direction,
+                            eff.base_register,
+                            eff.offset,
+                            eff.width_bits,
+                            eff.site,
+                            eff.verified
+                        )?;
+                    }
+                    if !s.nested_calls.is_empty() {
+                        let nested: Vec<String> =
+                            s.nested_calls.iter().map(|va| format!("{va:#x}")).collect();
+                        writeln!(out, "    Nested callees    {}", nested.join(", "))?;
+                    }
+                }
+                let address =
+                    |v: Option<u64>| v.map_or_else(|| "unknown".into(), |a| format!("{a:#x}"));
+                for c in &ip.calls {
+                    writeln!(
+                        out,
+                        "{:#x} -> {}    resume {}    {}    reused={}    mem_barrier={}",
+                        c.site,
+                        address(c.target),
+                        address(c.resume),
+                        c.status,
+                        c.summary_reused,
+                        c.memory_barrier
+                    )?;
+                    for hop in &c.provenance {
+                        writeln!(
+                            out,
+                            "    [{}] {:#x}    {}",
+                            hop.role, hop.va, hop.detail
+                        )?;
+                    }
+                }
+                return Ok(());
+            }
             let report = if local {
                 image.explain_local(start.map(Va))?
             } else {

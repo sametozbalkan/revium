@@ -103,7 +103,11 @@ impl CallSite {
             .rev()
             .find(|s| s.destination == Some(Slot(0)))
             .is_some_and(|s| {
-                s.raw.wide_effect() || matches!(s.raw, Op::Product64(..) | Op::CopyWide(..))
+                s.raw.wide_effect()
+                    || matches!(
+                        s.raw,
+                        Op::Product64(..) | Op::CopyWide(..) | Op::Address64(_)
+                    )
             }) {
             "rax"
         } else {

@@ -2,7 +2,7 @@
 mod query;
 use anyhow::{Result, ensure};
 pub use query::{Session, TOOLS, input_schema};
-use revium_analysis::semantics::{Flow, Op, Report, Stop};
+use revium_analysis::semantics::{Flow, InterproceduralReport, Op, Report, Stop};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
@@ -314,6 +314,171 @@ impl View {
                 format!("{target} = {spec} (analyst choice; inferred observations retained)"),
                 types.root,
                 insn_parents(&[types.root]),
+            ));
+        }
+
+        view
+    }
+
+    /// Project interprocedural call summaries, caller↔callee provenance,
+    /// proven memory effects, and layered LLIL non-fatal opaque barriers as
+    /// bounded, parent-cited native records without altering default R4 views.
+    pub fn project_calls(
+        report: &Report,
+        interprocedural: &InterproceduralReport,
+        snapshot: String,
+        revision: i64,
+    ) -> Self {
+        let mut view = Self::project_rows(report, snapshot, revision, None);
+        let has_line = |va: u64| report.graph.lines.contains_key(&va);
+        let insn_parents = |sites: &[u64]| -> Vec<String> {
+            let mut ids = BTreeSet::new();
+            for &va in sites {
+                if has_line(va) {
+                    ids.insert(instruction(va));
+                }
+            }
+            if ids.is_empty() && has_line(interprocedural.root) {
+                ids.insert(instruction(interprocedural.root));
+            }
+            ids.into_iter().collect()
+        };
+
+        // 1. Layered LLIL coverage summary and non-fatal opaque barriers
+        view.records.push(native(
+            format!("llil_summary:{:x}", interprocedural.root),
+            "llil_summary",
+            format!(
+                "abi={} version={} total={} lifted={} opaque={} continued_after_opaque={}",
+                interprocedural.abi,
+                interprocedural.analysis_version,
+                interprocedural.llil.total_instructions,
+                interprocedural.llil.lifted_instructions,
+                interprocedural.llil.opaque_instructions,
+                interprocedural.llil.continued_after_opaque
+            ),
+            interprocedural.root,
+            insn_parents(&[interprocedural.root]),
+        ));
+
+        for (idx, b) in interprocedural.llil.barriers.iter().enumerate() {
+            view.records.push(native(
+                format!("llil_barrier:{:x}:{idx}", b.va),
+                "llil_barrier",
+                format!(
+                    "{} ({:?}) clobbers=[{}] flags={} mem_barrier={} fatal={}",
+                    b.mnemonic,
+                    b.stop,
+                    b.clobbered_regs.join(","),
+                    b.clobbers_flags,
+                    b.memory_barrier,
+                    b.fatal_control
+                ),
+                b.va,
+                insn_parents(&[b.va]),
+            ));
+        }
+
+        // 2. Reusable callee summaries
+        let mut emitted_summaries = BTreeSet::new();
+        for s in &interprocedural.summaries {
+            let mut cite_sites: Vec<u64> = interprocedural
+                .calls
+                .iter()
+                .filter(|c| c.target == Some(s.callee))
+                .map(|c| c.site)
+                .collect();
+            if has_line(s.callee) {
+                cite_sites.push(s.callee);
+            }
+            let summary_id = format!("call_summary:{:x}", s.callee);
+            let nested = if s.nested_calls.is_empty() {
+                "none".to_owned()
+            } else {
+                s.nested_calls
+                    .iter()
+                    .map(|va| addr(*va))
+                    .collect::<Vec<_>>()
+                    .join(",")
+            };
+            let ret = s
+                .return_value
+                .as_ref()
+                .map_or_else(|| "none".to_owned(), |r| format!("{}:{}b", r.register, r.width_bits));
+            view.records.push(native(
+                summary_id.clone(),
+                "call_summary",
+                format!(
+                    "callee={} status={} ret={} preserved=[{}] clobbers=[{}] mem={} nested=[{}]",
+                    addr(s.callee),
+                    s.status.as_str(),
+                    ret,
+                    s.preserved_regs.join(","),
+                    s.clobbered_regs.join(","),
+                    s.memory.kind,
+                    nested
+                ),
+                s.callee,
+                insn_parents(&cite_sites),
+            ));
+            emitted_summaries.insert(s.callee);
+
+            for (midx, eff) in s.memory.effects.iter().enumerate() {
+                let mut mparents = insn_parents(&cite_sites);
+                mparents.push(summary_id.clone());
+                view.records.push(native(
+                    format!("call_memory:{:x}:{midx}", s.callee),
+                    "call_memory_effect",
+                    format!(
+                        "{} [{}+0x{:x}] ({}b) at {} verified={}",
+                        eff.direction,
+                        eff.base_register,
+                        eff.offset,
+                        eff.width_bits,
+                        addr(eff.site),
+                        eff.verified
+                    ),
+                    eff.site,
+                    mparents,
+                ));
+            }
+        }
+
+        // 3. Per-site caller↔callee provenance records
+        for c in &interprocedural.calls {
+            let mut sites = vec![c.site];
+            for hop in &c.provenance {
+                if has_line(hop.va) {
+                    sites.push(hop.va);
+                }
+            }
+            let mut parents = insn_parents(&sites);
+            if let Some(t) = c.target
+                && emitted_summaries.contains(&t)
+            {
+                parents.push(format!("call_summary:{t:x}"));
+            }
+            let hops: Vec<String> = c
+                .provenance
+                .iter()
+                .map(|h| format!("{}@{}", h.role, addr(h.va)))
+                .collect();
+            let target_str = c.target.map_or_else(|| "unknown".into(), addr);
+            view.records.push(native(
+                format!("call_provenance:{:x}", c.site),
+                "call_provenance",
+                format!(
+                    "site={} target={} status={} verified={} reused={} mem_barrier={} hops=[{}]",
+                    addr(c.site),
+                    target_str,
+                    c.status,
+                    c.verified,
+                    c.summary_reused,
+                    c.memory_barrier,
+                    hops.join(" -> ")
+                ),
+                c.site,
+                parents,
             ));
         }
 

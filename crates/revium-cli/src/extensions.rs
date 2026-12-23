@@ -27,6 +27,9 @@ pub enum Command {
         /// Include recovered types, conflicts and saved analyst type decisions for this root
         #[arg(long, conflicts_with = "c_like")]
         types: bool,
+        /// Include interprocedural call summaries, caller↔callee provenance and LLIL opaque barriers
+        #[arg(long, conflicts_with_all = ["c_like", "types"])]
+        calls: bool,
         /// Reviewed manifest. Repeat to enable more providers for this projection only.
         #[arg(long)]
         provider: Vec<PathBuf>,
@@ -64,6 +67,7 @@ pub fn run(path: &Path, command: Command, stats: bool, out: &mut impl Write) -> 
             destination,
             c_like,
             types,
+            calls,
             start,
             provider,
         } => {
@@ -88,6 +92,12 @@ pub fn run(path: &Path, command: Command, stats: bool, out: &mut impl Write) -> 
             let mut view = if types {
                 let decisions = journal.decisions_for_root(report.graph.root);
                 View::project_types(&report, snapshot.id, revision, pe, &decisions)
+            } else if calls {
+                let ip = revium_analysis::Image::parse(&snapshot.bytes)?.analyze_interprocedural(
+                    Some(revium_core::Va(report.graph.root)),
+                    revium_analysis::semantics::SummaryBudget::default(),
+                )?;
+                View::project_calls(&report, &ip, snapshot.id, revision)
             } else if c_like {
                 View::project_c_like(&report, snapshot.id, revision, pe)?
             } else {

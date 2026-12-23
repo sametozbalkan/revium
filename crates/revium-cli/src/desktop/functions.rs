@@ -32,7 +32,7 @@ struct Region {
 
 impl Browser {
     pub(super) fn remember_initial(&mut self, snapshot: &str, root: u64, raw: Vec<u8>) {
-        let key = CacheKey::new(snapshot, root);
+        let key = CacheKey::with_mode(snapshot, root, self.local);
         self.initial_region = Some(key.clone());
         self.cache.insert(key, raw.into_boxed_slice());
     }
@@ -43,7 +43,7 @@ impl Browser {
             .as_ref()
             .is_none_or(|key| !key.is_current(snapshot))
         {
-            self.initial_region = Some(CacheKey::new(snapshot, root));
+            self.initial_region = Some(CacheKey::with_mode(snapshot, root, self.local));
         }
     }
 
@@ -202,7 +202,7 @@ impl Workbench {
         self.browser.failed = false;
         let local = self.browser.local;
         let lookup = va.map(|va| {
-            let key = CacheKey::new(&self.view.id, va);
+            let key = CacheKey::with_mode(&self.view.id, va, local);
             let cached = self.browser.cache.take(&key);
             (key, cached)
         });
