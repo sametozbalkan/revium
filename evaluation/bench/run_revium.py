@@ -16,6 +16,7 @@ import time
 
 sys.dont_write_bytecode = True
 
+from full_corpus import sweep, validate_snapshot, verify_targets
 from corpus import (
     HISTORY_DIR,
     ROOT,
@@ -179,6 +180,20 @@ def analyze_revium_function(cli: Path, binary: Path, va_hex: str) -> dict:
     }
 
 
+def measure_reference(cli: Path, binary: Path, va_hex: str) -> dict:
+    start = time.perf_counter()
+    try:
+        result = analyze_revium_function(cli, binary, va_hex)
+        result.pop("_explain_doc", None)
+        return result
+    except (subprocess.TimeoutExpired, ValueError) as exc:
+        status = "timeout" if isinstance(exc, subprocess.TimeoutExpired) else "error"
+        elapsed = round((time.perf_counter() - start) * 1000, 2)
+        return dict(status=status, ready=False, error=str(exc)[:240], code="",
+                    decoded=0, modeled=0, all_spans_linked=False, call_provenances=[],
+                    latency_ms=elapsed, explain_ms=None, pseudocode_ms=None)
+
+
 def next_order_prefix() -> str:
     HISTORY_DIR.mkdir(parents=True, exist_ok=True)
     highest = 0
@@ -203,7 +218,11 @@ def main() -> int:
     parser.add_argument("--note", default="", help="Optional milestone summary note")
     parser.add_argument("--repeats", type=int, default=3, help="Repeats for whole-image timing")
     parser.add_argument("--no-render", action="store_true", help="Do not regenerate report.html")
+    parser.add_argument("--full-only", type=Path, metavar="FILE",
+                        help="Write just the 840 reference results outside snapshot history")
     args = parser.parse_args()
+    if args.repeats < 1 or (args.order and not args.order.isdigit()):
+        parser.error("Use a positive repeat count and numeric order")
 
     cli = args.bin.resolve(strict=True)
     order = args.order or next_order_prefix()
@@ -212,6 +231,31 @@ def main() -> int:
     print(f"Benchmarking Revium [{args.label}] ({cli}, sha256={cli_sha[:12]}..., commit={commit})")
 
     real_targets = load_real_targets()
+    verify_targets(real_targets)
+
+    def run_sweep(sampled=None):
+        print("Checking all 840 reference starts...", flush=True)
+        full = sweep(real_targets, lambda binary, va: measure_reference(cli, binary, va), sampled)
+        if sha256_file(cli) != cli_sha:
+            raise RuntimeError("CLI changed during measurement")
+        print("Full corpus:", full["summary"]["all"])
+        return full
+
+    if args.full_only:
+        if args.full_only.resolve().is_relative_to(HISTORY_DIR.resolve()):
+            parser.error("Standalone results must be outside history/")
+        standalone = dict(label=args.label, commit=commit, binary_sha256=cli_sha, host=host_metadata(),
+                          images={k: v["sha256"] for k, v in real_targets.items()},
+                          full_corpus=run_sweep(), captured_at=datetime.now(timezone.utc).isoformat())
+        with args.full_only.open("x", encoding="utf-8") as f:
+            json.dump(standalone, f, indent=2)
+            f.write("\n")
+        return 0
+
+    safe_label = re.sub(r"[^A-Za-z0-9._-]+", "_", args.label)
+    out_path = HISTORY_DIR / f"{order}_{safe_label}.json"
+    if out_path.exists():
+        parser.error(f"Snapshot already exists: {out_path}")
     control_targets = load_control_targets()
     oracles = load_control_oracles()
 
@@ -249,13 +293,13 @@ def main() -> int:
         modeled_total = 0
 
         for target in info["selected"]:
-            res = analyze_revium_function(cli, info["binary"], target["va_hex"])
-            res.pop("_explain_doc", None)
+            res = measure_reference(cli, info["binary"], target["va_hex"])
             if res["ready"]:
                 ready_count += 1
                 if res["all_spans_linked"]:
                     linked_count += 1
-            latencies.append(res["explain_ms"])
+            if res["explain_ms"] is not None:
+                latencies.append(res["explain_ms"])
             decoded_total += res["decoded"]
             modeled_total += res["modeled"]
             for k, v in res.get("call_provenance_counts", {}).items():
@@ -349,7 +393,8 @@ def main() -> int:
     total_disc_spurious = whole_image["lua"]["discovery"]["spurious"] + whole_image["minigzip"]["discovery"]["spurious"]
 
     payload = {
-        "schema_version": 1,
+        "schema_version": 2,
+        "full_corpus": run_sweep(functions),
         "tool": "revium",
         "order": order,
         "label": args.label,
@@ -395,9 +440,10 @@ def main() -> int:
     }
 
     HISTORY_DIR.mkdir(parents=True, exist_ok=True)
-    safe_label = re.sub(r"[^A-Za-z0-9._-]+", "_", args.label)
-    out_path = HISTORY_DIR / f"{order}_{safe_label}.json"
-    out_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    validate_snapshot(payload)
+    with out_path.open("x", encoding="utf-8") as f:
+        json.dump(payload, f, indent=2)
+        f.write("\n")
     print(f"\nSaved Revium snapshot -> {out_path}")
 
     if not args.no_render:

@@ -18,7 +18,7 @@
 
 Follow a string to the instruction that uses it, find its caller, and save what you learn. Revium reads owned x86-64 ELF64 and PE32+ files offline. The CLI and optional desktop share a Rust reader and a portable SQLite project. Neither requires an account, an external suite or a model provider.
 
-**R4.15.5 development checkout.** [Follow a register through two branches](docs/35-r4155.md) and see where conflicting inputs stop the analysis. [Inspect an in-place update](docs/34-r4154.md) or [trace a 64-bit result](docs/31-r415.md). Memory distinguishes reads, writes and instructions that do both. You can inspect how the processor forms an address even when the pointer target remains unknown. The experimental [component SDK](sdk/README.md) and [read-only MCP server](docs/20-r4.md) are optional.
+**R4.18.3 engine · R4.18.4 evaluation in progress.** [Compare Revium, Kuna and Ghidra on 840 reference starts](evaluation/bench/README.md) or [read the architecture review](docs/45-full-comparison.md). [Follow a register through two branches](docs/35-r4155.md) and see where conflicting inputs stop the analysis. [Inspect an in-place update](docs/34-r4154.md) or [trace a 64-bit result](docs/31-r415.md). Memory distinguishes reads, writes and instructions that do both. You can inspect how the processor forms an address even when the pointer target remains unknown. The experimental [component SDK](sdk/README.md) and [read-only MCP server](docs/20-r4.md) are optional.
 
 ![Memory shows an indexed 64-bit read. Its base, index, scale and displacement are known. The pointer target is unknown.](docs/assets/r415-stride.png)
 
@@ -280,7 +280,9 @@ Add `--c-like` to `prepare` to share the simplified pseudocode. Review the new f
 | **R4.18 · Development** | [Decompiler optimization, SESE structuring, analyst overlays, and LLIL/summary bridge](docs/39-r418.md) |
 | **R4.18.1 · Development** | [Paged function discovery beyond 512 candidates, interval containment, budgeted expansion, and cancellation](docs/40-r4181.md) |
 | **R4.18.2 · Development** | [ELF/PE imports, relocations, symbol provenance, identity-checked DWARF/PDB twins, and bidirectional xrefs](docs/41-r4182.md) |
-| **R4.18.3–R4.18.6 · Planned** | [Large projects, graph navigation, worker isolation and automated regression checks](ROADMAP.md#foundation-work) |
+| **R4.18.3 · Published** | [Bounded input, chunked projects and validated cache](docs/43-r4183.md) |
+| **R4.18.4 · In progress** | [Full reference sweep, diagnostics and regression checks](docs/44-r4184.md) |
+| **R4.18.5–R4.18.11 · Planned** | [Function boundaries, iterative analysis research, semantics, control flow, data, readability, batch analysis, desktop and isolation](ROADMAP.md#foundation-work) |
 | **R4.19 · Planned** | [Validation on unseen programs and R5 readiness review](ROADMAP.md#r419--real-world-validation) |
 | **R5 · Planned** | Packaged preview and host acceptance |
 | **R5.5 · Planned** | [Competitive benchmarking](ROADMAP.md#r55--competitive-benchmarking) of verified MCP-only task success alongside analysis quality, desktop usability and resource use |

@@ -11,11 +11,14 @@ import sys
 sys.dont_write_bytecode = True
 
 from corpus import BASELINES_DIR, HISTORY_DIR, REPORT_PATH
+from full_corpus import validate_snapshot
+from run_comparison import COMPARISON, SNAPSHOT, summary
 
 HTML_TEMPLATE = r"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Revium vs External Decompilers — Development-Corpus Benchmark</title>
 <style>
@@ -212,12 +215,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   /* Cards & Sections */
   .section-grid-2 {
     display: grid;
-    grid-template-columns: 1.15fr 1fr;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
     gap: 16px;
     margin-bottom: 20px;
   }
   @media (max-width: 1060px) {
-    .section-grid-2 { grid-template-columns: 1fr; }
+    .section-grid-2 { grid-template-columns: minmax(0, 1fr); }
   }
   .card {
     background: var(--surface);
@@ -590,11 +593,46 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     flex-wrap: wrap;
     gap: 8px;
   }
+  #comparison p { line-height:1.55; margin:8px 0; }
+  #comparison details { margin-top:8px; }
+  #comparison summary { cursor:pointer; font-weight:600; color:var(--revium-dark); }
+  #comparison button:disabled { opacity:.45; cursor:default; }
+  .brand-kuna { color:#08725e; }
+  .brand-ghidra { color:var(--ghidra-dark); }
+  .brand-revium { color:var(--revium-dark); }
+  .compare-facts, #compare-code { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .compare-facts { gap:14px; margin-bottom:10px; }
+  .compare-facts > div { padding:12px 15px; background:var(--bg); border-radius:8px; color:var(--ink-secondary); font-size:13px; }
+  .compare-facts b { display:block; font-size:22px; color:var(--ink); }
+  #comparison .toolbar-group, #compare-choice, #comparison select { max-width:100%; min-width:0; }
+  #compare-context { padding:10px 20px; background:var(--revium-soft); font-size:13px; }
+  #compare-code > div { border-right:1px solid var(--border); min-width:0; }
+  #compare-code .card-subtitle { padding:6px 12px; overflow-wrap:anywhere; }
+  #compare-code .pane-head { border-top:3px solid currentColor; min-height:48px; }
+  #compare-code pre { margin:0; padding:12px; min-height:152px; max-height:420px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font:12px/1.55 var(--font-mono); }
+  @media (max-width:920px) {
+    .compare-facts, #compare-code { grid-template-columns:minmax(0,1fr); }
+    .compare-facts { gap:5px; }
+    .compare-facts b { display:inline; margin-right:8px; font-size:17px; }
+    #compare-code pre { max-height:280px; }
+  }
 </style>
 </head>
 <body>
 <div class="container">
   <header class="header" id="header"></header>
+  <section class="card" id="comparison"></section>
+  <section class="card" id="full-corpus" hidden>
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Revium · All 840 reference starts</h2>
+        <div class="card-subtitle">Stripped Lua and minigzip · Known addresses supplied independently of discovery · Revium history</div>
+      </div>
+      <label>Snapshot <select id="full-select"></select></label>
+      <button class="copy-btn" id="full-download">Download CSV</button>
+    </div>
+    <div class="card-body" id="full-results"></div>
+  </section>
   <section class="kpi-grid" id="kpi-grid"></section>
 
   <section class="section-grid-2">
@@ -627,7 +665,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <section class="card" style="margin-top:20px;">
     <div class="card-header">
       <div>
-        <h2 class="card-title">Whole-Image Function Discovery &amp; Performance</h2>
+        <h2 class="card-title">Historical sample · Discovery &amp; performance</h2>
         <div class="card-subtitle">Stripped Linux x86-64 GCC 13.3.0 -O2 binaries (cold startup + whole-image analysis, no binary execution)</div>
       </div>
     </div>
@@ -639,7 +677,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <section class="card">
     <div class="card-header">
       <div>
-        <h2 class="card-title">Side-by-Side Decompiler Output Explorer</h2>
+        <h2 class="card-title">Historical explorer · 64 entries and 32 compiler controls</h2>
         <div class="card-subtitle">Select any function (or use ↑ / ↓ arrows) to inspect Revium C-like vs Ghidra C output</div>
       </div>
       <div class="toolbar-group">
@@ -689,21 +727,21 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     <div class="card-body">
       <div class="notes-grid">
         <div class="note-box">
-          <h4>Sound Fail-Closed vs Heuristic C</h4>
-          <p>Revium refuses to fabricate unverified semantics: if a function exceeds the verified subset it reports <strong>Partial</strong> with the exact blocking address. When <strong>Ready</strong>, every output line links back to exact decoded byte spans and tags every interprocedural call with explicit <code>CallProvenance</code>. Ghidra emits heuristic best-effort C broadly and marks uncertainties with inline <code>/* WARNING: */</code> comments.</p>
+          <h4>What the counts mean</h4>
+          <p>Revium Ready requires a flow and C-like output. Linked checks printed instruction addresses against the decoded listing. A partial reason can describe only the first attempt. Ghidra output includes on-demand creation and parent functions. Warnings and source links do not establish correctness.</p>
         </div>
         <div class="note-box">
           <h4>Development Corpus Scope</h4>
           <p>All numbers here measure the cached development corpus (<code>lua-5.4.7</code>, <code>zlib-1.3.1</code> <code>minigzip</code>, and 32 Linux x86-64 GCC/G++ R4.8/R4.9 compiler controls). The unseen R4.19 and R5.5 holdout corpora remain strictly sealed. Neither tool executes analyzed artifacts.</p>
         </div>
         <div class="note-box">
-          <h4>Extensible Multi-Baseline Schema</h4>
-          <p>Ghidra is measured once and pinned in <code>evaluation/bench/baselines/</code>. Adding another comparator (such as Rizin) only requires dropping another baseline JSON into <code>baselines/</code>. Updating Revium after a new milestone takes one command (~5 seconds).</p>
+          <h4>Different timing and memory scopes</h4>
+          <p>Revium sums median discovery times and 64 separate explain and pseudocode pairs. RSS covers discovery alone. Ghidra's pinned headless run includes import, auto-analysis and selected decompilation. These figures exclude the additional 776 probes and cannot establish a speed or memory advantage.</p>
         </div>
       </div>
 
       <pre class="cmd-box"># Record a new Revium snapshot and regenerate this report (without re-running Ghidra):
-cargo build --release -p revium-cli &amp;&amp; python3 evaluation/bench/run_revium.py --label r4.18.3 --bin target/release/revium</pre>
+cargo build --locked --release -p revium-cli &amp;&amp; python3 evaluation/bench/run_revium.py --label my-milestone --bin target/release/revium</pre>
 
       <div class="table-wrap" style="margin-top:14px;" id="digests-table"></div>
       <div class="footer-meta" id="footer-meta"></div>
@@ -775,6 +813,8 @@ const BENCH_DATA = __BENCH_DATA__;
     return html;
   }
 
+  __COMPARISON_JS__
+
   function renderHeader() {
     const rev = latestRevium();
     const base = baselines[0];
@@ -782,7 +822,7 @@ const BENCH_DATA = __BENCH_DATA__;
     document.getElementById("header").innerHTML = `
       <div class="header-left">
         <h1>
-          Revium vs ${base ? esc(base.display_name) : "Baseline"}
+          Revium · Kuna · Ghidra
           <span class="pill pill-revium">${esc(rev.label)} · ${esc(rev.commit)}</span>
         </h1>
         <p class="header-sub">
@@ -790,11 +830,54 @@ const BENCH_DATA = __BENCH_DATA__;
         </p>
       </div>
       <div class="header-badges">
-        ${base ? `<span class="pill pill-ghidra">Baseline: ${esc(base.display_name)}</span>` : ""}
+        ${base ? `<span class="pill pill-ghidra">Historical baseline · ${esc(base.display_name)}</span>` : ""}
         <span class="pill pill-slate">Development Corpus · R4.19 &amp; R5.5 Sealed</span>
         <span class="pill pill-slate pill-mono">${esc(host.os || "")} ${esc(host.arch || "")}</span>
       </div>
     `;
+  }
+
+  function renderFullCorpus() {
+    const runs = histories.filter(h => h.full_corpus);
+    if (!runs.length) return;
+    document.getElementById("full-corpus").hidden = false;
+    const select = document.getElementById("full-select");
+    runs.forEach((run, i) => select.add(new Option(run.label, i)));
+    select.selectedIndex = runs.length - 1;
+    const table = groups => `<div class="table-wrap"><table>
+      <thead><tr><th>Group</th><th class="num">Linked</th><th class="num">Rate</th><th class="num">Partial</th></tr></thead>
+      <tbody>${Object.entries(groups).map(([name, g]) => {
+        const rate = (100 * g.linked / g.total).toFixed(1);
+        return `<tr><td>${esc(name)}</td><td class="num mono">${g.linked}/${g.total}</td>
+          <td class="num"><strong>${rate}%</strong><div class="kpi-bar"><div class="kpi-bar-fill" style="width:${rate}%"></div></div></td>
+          <td class="num mono">${g.partial}</td></tr>`;
+      }).join("")}</tbody></table></div>`;
+    select.onchange = () => {
+      const run = runs[select.selectedIndex];
+      const {rows, summary: s} = run.full_corpus;
+      const a = s.all;
+      document.getElementById("full-results").innerHTML = `
+        <div class="section-grid-2">
+          ${table({"All reference starts": a, Lua: s.images.lua, minigzip: s.images.minigzip,
+                    "Historical sample": s.selected, "Outside sample": s.remaining, "Over 256 bytes": s.over_256})}
+          ${table(Object.fromEntries(Object.entries(s.sizes).map(([k, g]) => [k + " bytes", g])))}
+        </div>
+        <p>Linked output checks printed addresses against the listing. <strong>${a.linked_with_unverified_internal_abi} of ${a.linked}</strong> linked functions include an unverified internal ABI call. Semantic correctness requires separate checks.</p>
+        <details><summary>Reported partial reasons (${a.partial}) · Unlinked ${a.unlinked} · Errors ${a.error} · Timeouts ${a.timeout}</summary>
+        <p class="card-subtitle">First reported failure only. Later analysis attempts can stop for different reasons.</p>
+        <ul>${Object.entries(s.partial_reasons).map(([reason, count]) => `<li>${count} · ${esc(reason)}</li>`).join("")}</ul></details>`;
+      document.getElementById("full-download").onclick = () => {
+        const columns = Object.keys(rows[0]);
+        const quote = v => '"' + String(v ?? "").replace(/^([\s]*[=+@-])/, "'$1").replace(/"/g, '""') + '"';
+        const lines = [columns.join(","), ...rows.map(row => columns.map(k => quote(row[k])).join(","))];
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(new Blob([lines.join("\r\n")], {type: "text/csv;charset=utf-8"}));
+        link.download = "revium-" + run.label + "-840.csv";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      };
+    };
+    select.onchange();
   }
 
   function renderKpis() {
@@ -814,16 +897,9 @@ const BENCH_DATA = __BENCH_DATA__;
       .reduce((acc, f) => acc + (Number(f.latency_ms) || 0), 0);
     const revEndToEndMs = (Number(rs.real_cold_wall_ms_total) || 0) + revRealFnMs;
 
-    const speedup = (bs && revEndToEndMs > 0)
-      ? (bs.real_cold_wall_ms_total / revEndToEndMs)
-      : null;
-    const memRatio = (bs && rs.real_peak_rss_mib_max > 0)
-      ? (bs.real_peak_rss_mib_max / rs.real_peak_rss_mib_max)
-      : null;
-
     document.getElementById("kpi-grid").innerHTML = `
       <div class="kpi-card">
-        <div class="kpi-label">Real-World Coverage</div>
+        <div class="kpi-label">Historical sample · Ready</div>
         <div class="kpi-main">
           <span class="kpi-value revium">${rs.real_ready} / ${rs.real_total}</span>
           ${deltaBadge}
@@ -848,38 +924,33 @@ const BENCH_DATA = __BENCH_DATA__;
       </div>
 
       <div class="kpi-card">
-        <div class="kpi-label">End-to-End Analysis Time</div>
+        <div class="kpi-label">Discovery + 64 probes</div>
         <div class="kpi-main">
           <span class="kpi-value">${fmtMs(revEndToEndMs)}</span>
-          ${speedup ? `<span class="kpi-delta">${speedup.toFixed(1)}× faster</span>` : ""}
         </div>
         <div class="kpi-compare">
-          <span>Discovery <strong>${fmtMs(rs.real_cold_wall_ms_total)}</strong> + 64 fns</span>
-          ${bs ? `<span>Ghidra <strong>${fmtMs(bs.real_cold_wall_ms_total)}</strong></span>` : ""}
+          <span>Revium CLI · summed times</span>
         </div>
       </div>
 
       <div class="kpi-card">
-        <div class="kpi-label">Peak Memory (RSS)</div>
+        <div class="kpi-label">Discovery peak RSS</div>
         <div class="kpi-main">
           <span class="kpi-value">${fmtMib(rs.real_peak_rss_mib_max)}</span>
-          ${memRatio ? `<span class="kpi-delta">${memRatio.toFixed(0)}× leaner</span>` : ""}
         </div>
         <div class="kpi-compare">
-          <span>Native Rust binary</span>
-          ${bs ? `<span>Ghidra <strong>${fmtMib(bs.real_peak_rss_mib_max)}</strong></span>` : ""}
+          <span>Revium CLI · functions only</span>
         </div>
       </div>
 
       <div class="kpi-card">
-        <div class="kpi-label">Semantic Verification</div>
+        <div class="kpi-label">Compiler controls · SSA</div>
         <div class="kpi-main">
           <span class="kpi-value" style="color:var(--ok);">${rs.controls_ssa_correct} / ${rs.controls_total}</span>
           <span class="pill pill-ok" style="font-size:11px;padding:1px 6px;">${rs.controls_ssa_incorrect} wrong</span>
         </div>
         <div class="kpi-compare">
-          <span>Byte spans <strong>${rs.real_linked}/${rs.real_ready}</strong></span>
-          ${bs ? `<span>Ghidra warns: <strong>${bs.real_with_warnings}/${bs.real_total}</strong></span>` : ""}
+          <span>C-like <strong>${rs.controls_c_correct}/${rs.controls_total}</strong> · ${rs.controls_c_incorrect} wrong</span>
         </div>
       </div>
     `;
@@ -970,6 +1041,7 @@ const BENCH_DATA = __BENCH_DATA__;
           <td class="num mono">${s.lua_ready}/32</td>
           <td class="num mono">${s.minigzip_ready}/32</td>
           <td class="num"><strong>${s.real_ready}/64</strong> <span style="color:var(--ink-muted);">(${s.real_pct}%)</span></td>
+          <td class="num mono">${h.full_corpus ? h.full_corpus.summary.all.linked + "/840" : "—"}</td>
           <td class="num mono">${s.controls_ssa_correct}/${s.controls_total} <span style="color:var(--ok);">(${s.controls_ssa_incorrect}w)</span></td>
           <td class="num mono">${s.discovery_recall_pct.toFixed(1)}%</td>
           <td class="num mono">${fmtMs(s.real_cold_wall_ms_total)}</td>
@@ -984,7 +1056,8 @@ const BENCH_DATA = __BENCH_DATA__;
             <th>Milestone</th>
             <th class="num">Lua</th>
             <th class="num">minigzip</th>
-            <th class="num">Total Ready</th>
+            <th class="num">Sample Ready</th>
+            <th class="num">All linked</th>
             <th class="num">Controls SSA</th>
             <th class="num">Recall</th>
             <th class="num">Wall Time</th>
@@ -1150,7 +1223,7 @@ const BENCH_DATA = __BENCH_DATA__;
     if (!r.ready) {
       return `
         <div class="partial-callout">
-          <strong>Fail-Closed Partial Analysis</strong>
+          <strong>Analysis · ${esc(r.status)}</strong>
           <div>Reason: <code>${esc(r.partial_reason || r.error || "outside verified subset")}</code></div>
           <div style="margin-top:6px;color:var(--ink-secondary);">
             Modeled <strong>${r.modeled} / ${r.decoded}</strong> decoded instructions. Revium declines to emit unverified C pseudocode when any control-flow or memory effect is unmodeled.
@@ -1307,7 +1380,7 @@ const BENCH_DATA = __BENCH_DATA__;
     tbody.innerHTML = visible.map(({ id, r, b }) => {
       const rBadge = r.ready
         ? `<span class="pill pill-ok">Ready</span> <span style="color:var(--ink-muted);font-size:11.5px;">${r.modeled}/${r.decoded}</span>`
-        : `<span class="pill pill-slate">Partial</span> <span style="color:var(--ink-muted);font-size:11.5px;" title="${esc(r.partial_reason || "")}">${esc((r.partial_reason || "").slice(0, 34))}</span>`;
+        : `<span class="pill pill-slate">${esc(r.status)}</span> <span style="color:var(--ink-muted);font-size:11.5px;" title="${esc(r.partial_reason || "")}">${esc((r.partial_reason || "").slice(0, 34))}</span>`;
 
       const bBadge = !b ? "—" : (b.ready
         ? `<span class="pill pill-ghidra">Ready</span>${b.warning_count ? ` <span class="pill pill-danger" style="font-size:11px;padding:1px 5px;">${b.warning_count}w</span>` : ""}`
@@ -1396,6 +1469,8 @@ const BENCH_DATA = __BENCH_DATA__;
   });
 
   renderHeader();
+  renderComparison();
+  renderFullCorpus();
   renderKpis();
   renderProgressionChart();
   renderHistoryTable();
@@ -1419,16 +1494,25 @@ def generate(output_path: Path = REPORT_PATH) -> Path:
     history = []
     if HISTORY_DIR.exists():
         for p in sorted(HISTORY_DIR.glob("*.json")):
-            history.append(json.loads(p.read_text(encoding="utf-8")))
+            snapshot = json.loads(p.read_text(encoding="utf-8"))
+            validate_snapshot(snapshot)
+            history.append(snapshot)
 
+    comparison = json.loads(COMPARISON.read_text(encoding="utf-8"))
+    snapshot = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
+    if summary(comparison, snapshot) != comparison["summary"]:
+        raise ValueError("Comparison summary is stale")
     payload = {
+        "comparison": comparison,
+        "notices": COMPARISON.with_name("CORPUS-NOTICES.txt").read_text(encoding="utf-8"),
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "baselines": baselines,
         "history": history,
     }
     # Escape </ so embedded JSON can never close the inline <script> block.
     json_blob = json.dumps(payload, separators=(",", ":")).replace("</", "<\\/")
-    html = HTML_TEMPLATE.replace("__BENCH_DATA__", json_blob)
+    script = COMPARISON.with_suffix(".js").read_text(encoding="utf-8")
+    html = HTML_TEMPLATE.replace("__COMPARISON_JS__", script).replace("__BENCH_DATA__", json_blob)
     output_path.write_text(html, encoding="utf-8")
     print(
         f"Rendered offline HTML report -> {output_path} "
