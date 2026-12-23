@@ -223,110 +223,16 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
             c_like,
             dependencies,
         } => {
-            use revium_analysis::semantics::Flow;
             let report = image.explain(start.map(Va))?;
-            match &report.flow {
-                Flow::Ready(p) => {
-                    writeln!(
-                        out,
-                        "{}    Blocks {}    {} / {} modeled",
-                        if c_like {
-                            "C-like pseudocode"
-                        } else if ssa {
-                            "Cross-block SSA"
-                        } else {
-                            "Pseudocode"
-                        },
-                        p.nodes.len(),
-                        report.covered(),
-                        report.graph.lines.len()
-                    )?;
-                    if let Some(kind) = if c_like {
-                        p.c_like_loop_kind()
-                    } else {
-                        p.loop_kind()
-                    } {
-                        writeln!(out, "{kind}. Termination unknown.")?;
-                    }
-                    let pe = data.starts_with(b"MZ");
-                    writeln!(out, "Signature hint    {}", p.signature_hint(pe))?;
-                    for field in p.field_hints() {
-                        for site in field.sites {
-                            writeln!(
-                                out,
-                                "Possible field    {} + {:#x}    {}word{} {} at {:#x}",
-                                field.register,
-                                field.offset,
-                                if field.signed { "signed " } else { "" },
-                                field.bits,
-                                if field.write { "write" } else { "read" },
-                                site.va
-                            )?;
-                        }
-                    }
-                    let hints = p.input_hints(pe);
-                    if !hints.is_empty() {
-                        writeln!(
-                            out,
-                            "Possible integer inputs under {} (ABI assumption)",
-                            if pe { "Windows x64" } else { "System V AMD64" }
-                        )?;
-                        for h in hints {
-                            let sites = h
-                                .sites
-                                .iter()
-                                .map(|s| format!("{:#x}", s.va))
-                                .collect::<Vec<_>>()
-                                .join(", ");
-                            writeln!(
-                                out,
-                                "  #{}  {}    first use or merge edge  {sites}",
-                                h.position, h.register
-                            )?;
-                        }
-                    }
-                    if let Some(va) = dependencies {
-                        let sites = p.dependencies(va);
-                        anyhow::ensure!(
-                            !sites.is_empty(),
-                            "expected an instruction start in this region"
-                        );
-                        writeln!(out, "Data dependencies of {va:#x} (including selection)")?;
-                        for site in sites {
-                            writeln!(
-                                out,
-                                "{:#x}    {}",
-                                site.va, report.graph.lines[&site.va].text
-                            )?;
-                        }
-                    } else {
-                        let rows = if c_like { p.c_like(pe)? } else { p.rows(!ssa) };
-                        for row in rows {
-                            let sources = row
-                                .origins
-                                .iter()
-                                .map(|s| format!("{:#x}", s.va))
-                                .collect::<Vec<_>>()
-                                .join(", ");
-                            writeln!(
-                                out,
-                                "{sources:18}  {}{}",
-                                "    ".repeat(row.depth),
-                                row.text
-                            )?;
-                        }
-                    }
-                }
-                Flow::Partial(reason) => {
-                    writeln!(out, "Partial analysis    {reason}")?;
-                    writeln!(
-                        out,
-                        "Modeled {} / {} instructions. Use explain for local effects or structure for the complete bounded listing.",
-                        report.covered(),
-                        report.graph.lines.len()
-                    )?;
-                }
-            }
+            write_pseudocode_with_overlay(
+                &report,
+                data.starts_with(b"MZ"),
+                ssa,
+                c_like,
+                dependencies,
+                &revium_analysis::semantics::AnalystOverlay::default(),
+                &mut out,
+            )?;
         }
         Query::Types { start, local, json } => {
             let report = if local {
@@ -887,6 +793,124 @@ pub(crate) fn write_type_report(
             "Analyst decision  {} = {}  (inferred observations retained)",
             d.target, d.spec
         )?;
+    }
+    Ok(())
+}
+
+pub fn write_pseudocode_with_overlay(
+    report: &revium_analysis::semantics::Report,
+    pe: bool,
+    ssa: bool,
+    c_like: bool,
+    dependencies: Option<u64>,
+    overlay: &revium_analysis::semantics::AnalystOverlay,
+    mut out: impl Write,
+) -> Result<()> {
+    use revium_analysis::semantics::Flow;
+    match &report.flow {
+        Flow::Ready(p) => {
+            writeln!(
+                out,
+                "{}    Blocks {}    {} / {} modeled",
+                if c_like {
+                    "C-like pseudocode"
+                } else if ssa {
+                    "Cross-block SSA"
+                } else {
+                    "Pseudocode"
+                },
+                p.nodes.len(),
+                report.covered(),
+                report.graph.lines.len()
+            )?;
+            if let Some(kind) = if c_like {
+                p.c_like_loop_kind()
+            } else {
+                p.loop_kind()
+            } {
+                writeln!(out, "{kind}. Termination unknown.")?;
+            }
+            writeln!(out, "Signature hint    {}", p.signature_hint(pe))?;
+            for field in p.field_hints() {
+                for site in field.sites {
+                    writeln!(
+                        out,
+                        "Possible field    {} + {:#x}    {}word{} {} at {:#x}",
+                        field.register,
+                        field.offset,
+                        if field.signed { "signed " } else { "" },
+                        field.bits,
+                        if field.write { "write" } else { "read" },
+                        site.va
+                    )?;
+                }
+            }
+            let hints = p.input_hints(pe);
+            if !hints.is_empty() {
+                writeln!(
+                    out,
+                    "Possible integer inputs under {} (ABI assumption)",
+                    if pe { "Windows x64" } else { "System V AMD64" }
+                )?;
+                for h in hints {
+                    let sites = h
+                        .sites
+                        .iter()
+                        .map(|s| format!("{:#x}", s.va))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    writeln!(
+                        out,
+                        "  #{}  {}    first use or merge edge  {sites}",
+                        h.position, h.register
+                    )?;
+                }
+            }
+            if let Some(va) = dependencies {
+                let sites = p.dependencies(va);
+                anyhow::ensure!(
+                    !sites.is_empty(),
+                    "expected an instruction start in this region"
+                );
+                writeln!(out, "Data dependencies of {va:#x} (including selection)")?;
+                for site in sites {
+                    writeln!(
+                        out,
+                        "{:#x}    {}",
+                        site.va, report.graph.lines[&site.va].text
+                    )?;
+                }
+            } else {
+                let rows = if c_like {
+                    p.c_like_with_overlay(pe, overlay)?
+                } else {
+                    p.rows(!ssa)
+                };
+                for row in rows {
+                    let sources = row
+                        .origins
+                        .iter()
+                        .map(|s| format!("{:#x}", s.va))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    writeln!(
+                        out,
+                        "{sources:18}  {}{}",
+                        "    ".repeat(row.depth),
+                        row.text
+                    )?;
+                }
+            }
+        }
+        Flow::Partial(reason) => {
+            writeln!(out, "Partial analysis    {reason}")?;
+            writeln!(
+                out,
+                "Modeled {} / {} instructions. Use explain for local effects or structure for the complete bounded listing.",
+                report.covered(),
+                report.graph.lines.len()
+            )?;
+        }
     }
     Ok(())
 }

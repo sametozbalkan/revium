@@ -88,8 +88,26 @@ impl View {
         revision: i64,
         pe: bool,
     ) -> Result<Self> {
+        Self::project_c_like_with_overlay(
+            report,
+            snapshot,
+            revision,
+            pe,
+            &revium_analysis::semantics::AnalystOverlay::default(),
+        )
+    }
+
+    /// Choose a C-like rendering applying display-only analyst names and type
+    /// decisions from the project journal without altering SSA or default views.
+    pub fn project_c_like_with_overlay(
+        report: &Report,
+        snapshot: String,
+        revision: i64,
+        pe: bool,
+        overlay: &revium_analysis::semantics::AnalystOverlay,
+    ) -> Result<Self> {
         let rows = match &report.flow {
-            Flow::Ready(p) => Some(p.c_like(pe)?),
+            Flow::Ready(p) => Some(p.c_like_with_overlay(pe, overlay)?),
             Flow::Partial(_) => None,
         };
         Ok(Self::project_rows(report, snapshot, revision, rows))

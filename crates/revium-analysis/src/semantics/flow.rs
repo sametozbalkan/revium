@@ -83,10 +83,25 @@ pub struct SourceRow {
 }
 
 impl Flow {
+    #[allow(dead_code)]
     pub(super) fn derive(graph: &Structure, traces: &Map<u64, Trace>) -> Self {
         match Program::build(graph, traces) {
             Ok(program) => Self::Ready(program),
             Err(reason) => Self::Partial(reason.to_string()),
+        }
+    }
+
+    pub(super) fn derive_with_image(
+        image: &crate::Image<'_>,
+        graph: &Structure,
+        traces: &Map<u64, Trace>,
+    ) -> Self {
+        match Program::build(graph, traces) {
+            Ok(program) => Self::Ready(program),
+            Err(reason) => match summary_bridge::build_with_summaries(image, graph, traces) {
+                Ok(program) => Self::Ready(program),
+                Err(_) => Self::Partial(reason.to_string()),
+            },
         }
     }
 }
@@ -122,10 +137,21 @@ fn infer(expr: Op<Use>) -> Result<Type> {
         | Op::SignedLe64(..)
         | Op::UnsignedLt64(..)
         | Op::UnsignedLe64(..)
+        | Op::EqualImm64(..)
+        | Op::SignedLtImm64(..)
+        | Op::SignedLeImm64(..)
+        | Op::UnsignedLtImm64(..)
+        | Op::UnsignedLeImm64(..)
+        | Op::FieldEqualImm32 { .. }
+        | Op::FieldEqualImm64 { .. }
+        | Op::TestImm32(..)
         | Op::Equal32(..)
         | Op::SignedLt32(..)
         | Op::SignedLe32(..)
         | Op::UnsignedLtImmediate(..)
+        | Op::UnsignedLeImmediate(..)
+        | Op::SignedLtImmediate(..)
+        | Op::SignedLeImmediate(..)
         | Op::UnsignedLt32(..)
         | Op::UnsignedLe32(..)
         | Op::EqualImmediate(..)
@@ -134,12 +160,30 @@ fn infer(expr: Op<Use>) -> Result<Type> {
         | Op::Borrow32(..)
         | Op::IsZero(..) => Ok(Type::Bool),
         Op::ScaledAdd(_, _, 1 | 2 | 4 | 8, _) => Ok(Type::Word32),
+        Op::ScaledAdd64(_, _, 1 | 2 | 4 | 8, _) => Ok(Type::Wide64),
+        Op::CallResult { wide_return, .. } => Ok(if wide_return {
+            Type::Wide64
+        } else {
+            Type::Word32
+        }),
         Op::Move64(..)
         | Op::Constant64(..)
         | Op::Add64(..)
         | Op::Sub64(..)
         | Op::AddImm64(..)
         | Op::SubImm64(..)
+        | Op::ShiftLeft64(_, 0..=63)
+        | Op::ShiftRight64(_, 0..=63)
+        | Op::ShiftArith64(_, 0..=63)
+        | Op::And64(..)
+        | Op::Or64(..)
+        | Op::Xor64(..)
+        | Op::AndImm64(..)
+        | Op::OrImm64(..)
+        | Op::XorImm64(..)
+        | Op::Not64(..)
+        | Op::Neg64(..)
+        | Op::SignExtend32To64(..)
         | Op::Select64(..)
         | Op::Field64 { .. }
         | Op::WriteField64 { .. }
@@ -180,6 +224,7 @@ fn infer(expr: Op<Use>) -> Result<Type> {
         | Op::AndImmediate(..)
         | Op::ShiftLeft(_, 0..=31)
         | Op::ShiftRight(_, 0..=31)
+        | Op::ShiftArith32(_, 0..=31)
         | Op::WriteField32 { .. }
         | Op::Store32 { .. }
         | Op::Reload { .. }
@@ -192,8 +237,13 @@ fn infer(expr: Op<Use>) -> Result<Type> {
 mod bounds;
 mod c_like;
 mod calls;
+mod optimize;
+mod overlay;
 mod reduce;
+mod summary_bridge;
 pub use calls::Call;
+pub use optimize::OptimizeMetrics;
+pub use overlay::AnalystOverlay;
 mod cases;
 mod cycle;
 mod dependencies;
@@ -580,8 +630,21 @@ impl Program {
         let cycles = cycle::schedule(&mut parents, self.nodes[0].start)?;
         let mut definitions = Map::<usize, (u64, Binding)>::new();
         let mut outputs = Map::<u64, [Use; COUNT]>::new();
+        let mut clobbered_out = Map::<u64, u16>::new();
         let mut index = Map::new();
         let mut memory = Map::new();
+        let has_region_writes = self.nodes.iter().flat_map(|b| &b.body).any(|a| {
+            matches!(
+                a.expr,
+                Op::WriteField32 { .. }
+                    | Op::WriteField64 { .. }
+                    | Op::Store32 { .. }
+                    | Op::ReadLe32 { .. }
+                    | Op::TableByte { .. }
+                    | Op::TableWord { .. }
+                    | Op::CallResult { .. }
+            )
+        });
         for (i, n) in self.nodes.iter().enumerate() {
             let pred = &parents[&n.start];
             ensure!(pred.is_empty() == (i == 0), "bad entry");
@@ -605,6 +668,9 @@ impl Program {
                 }
             };
             let mut state: [Use; COUNT] = std::array::from_fn(|i| Use::Input(Slot(i as u8)));
+            let mut clobbered = pred.iter().fold(0u16, |acc, p| {
+                acc | clobbered_out.get(p).copied().unwrap_or(0)
+            });
             if let Some(first) = pred.first() {
                 state = outputs[first];
             }
@@ -656,6 +722,7 @@ impl Program {
                 for (i, item) in outputs[parent].iter().take(16).enumerate() {
                     ensure!(
                         (remainder_unknown && i == 2)
+                            || (clobbered & (1u16 << i)) != 0
                             || slots.contains(&(i as u8))
                             || *item == state[i],
                         "missing merge"
@@ -730,6 +797,10 @@ impl Program {
                         !remainder_unknown || slot != Slot(2),
                         "unmodeled division remainder"
                     );
+                    ensure!(
+                        slot.0 >= 16 || (clobbered & (1u16 << slot.0)) == 0,
+                        "use of call-clobbered register"
+                    );
                     if i == 0 && matches!(ins.expr, Op::Select32(..) | Op::Select64(..)) {
                         ensure!(
                             ty == Type::Bool && slot == ZF && zf == Some(v),
@@ -794,18 +865,27 @@ impl Program {
                         "unproven field copy"
                     );
                 }
-                if let Some((base, offset, _)) = ins.expr.field() {
+                if let Op::CallResult { arg_count, .. } = ins.expr {
+                    ensure!(
+                        ins.output.slot == Slot(0) && arg_count <= 4,
+                        "invalid summarized call"
+                    );
+                }
+                if let Some((base, offset, bits)) = ins.expr.field() {
+                    let max_offset = 4096 - (bits / 8).max(4);
                     ensure!(
                         matches!(base, Use::Input(Slot(0..=3 | 6..=15)))
-                            && offset <= 4092
-                            && self.nodes.len() == 1
-                            && !n.body.iter().any(|a| matches!(
-                                a.expr,
-                                Op::Store32 { .. }
-                                    | Op::ReadLe32 { .. }
-                                    | Op::TableByte { .. }
-                                    | Op::TableWord { .. }
-                            )),
+                            && offset <= max_offset
+                            && (!has_region_writes
+                                || (self.nodes.len() == 1
+                                    && !n.body.iter().any(|a| matches!(
+                                        a.expr,
+                                        Op::Store32 { .. }
+                                            | Op::ReadLe32 { .. }
+                                            | Op::TableByte { .. }
+                                            | Op::TableWord { .. }
+                                            | Op::CallResult { .. }
+                                    )))),
                         "field base changed or memory conflicts"
                     );
                 }
@@ -821,6 +901,11 @@ impl Program {
                 let value = Use::Def(ins.output.id);
                 if ins.expr.flags_unknown() {
                     zf = None;
+                }
+                if let Op::CallResult { clobbered_mask, .. } = ins.expr {
+                    clobbered = (clobbered | clobbered_mask) & !(1u16 << 0);
+                } else if ins.output.slot.0 < 16 {
+                    clobbered &= !(1u16 << ins.output.slot.0);
                 }
                 if ins.output.slot == ZF {
                     zf = Some(value);
@@ -856,6 +941,7 @@ impl Program {
             }
             memory.insert(n.start, stack);
             outputs.insert(n.start, state);
+            clobbered_out.insert(n.start, clobbered);
             index.insert(n.start, i);
         }
         self.validate_bounded_reads_and_division()?;

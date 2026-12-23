@@ -255,7 +255,7 @@ fn body(n: &Node, values: &mut [u32], a: u32, b: u32) -> Option<()> {
     Some(())
 }
 
-fn global(p: &Program, a: u32, b: u32) -> Option<u32> {
+pub(super) fn global(p: &Program, a: u32, b: u32) -> Option<u32> {
     let mut values = [0; 32];
     let mut pred = None;
     let mut pc = p.nodes.first()?.start;

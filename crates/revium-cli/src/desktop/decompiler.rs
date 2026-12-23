@@ -1,7 +1,7 @@
 //! Linked local projections. The session cache holds only the current text.
 use super::*;
 use highlight::{IdentHit, IdentRole};
-use revium_analysis::semantics::SourceRow;
+use revium_analysis::semantics::{AnalystOverlay, AnalystTypeDecision, OptimizeMetrics, SourceRow};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Occurrence {
@@ -147,7 +147,11 @@ struct SelectedVar {
 pub(super) struct Panel {
     pub active: bool,
     hidden: bool,
+    show_ssa: bool,
     rows: Option<Vec<SourceRow>>,
+    ssa_rows: Option<Vec<SourceRow>>,
+    metrics: OptimizeMetrics,
+    cached_revision: Option<i64>,
     index: VarIndex,
     selected_var: Option<SelectedVar>,
     scroll_to_row: Option<usize>,
@@ -156,6 +160,9 @@ pub(super) struct Panel {
 impl Panel {
     pub(super) fn clear(&mut self) {
         self.rows = None;
+        self.ssa_rows = None;
+        self.metrics = OptimizeMetrics::default();
+        self.cached_revision = None;
         self.index = VarIndex::default();
         self.selected_var = None;
         self.scroll_to_row = None;
@@ -575,14 +582,65 @@ fn code_rows(
     out
 }
 
+fn ssa_rows_view(
+    ui: &mut Ui,
+    rows: &[SourceRow],
+    selected_va: u64,
+    scroll_va: bool,
+) -> Option<u64> {
+    let mut jump = None;
+    caption(ui, "SSA   /   IMMUTABLE");
+    ScrollArea::both()
+        .id_salt("c-ssa")
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 2.;
+            let mut aligned = false;
+            for (i, row) in rows.iter().enumerate() {
+                let active = row.origins.iter().any(|s| s.va == selected_va);
+                let label = format!("{:>3}  {}", i + 1, row.text);
+                let hit = ui.add(
+                    Button::selectable(active, mono(label, if active { TEAL } else { PAPER }))
+                        .wrap_mode(TextWrapMode::Extend),
+                );
+                if active && scroll_va && !aligned {
+                    hit.scroll_to_me(Some(Align::Center));
+                    aligned = true;
+                }
+                if hit.clicked()
+                    && let Some(origin) = row.origins.first()
+                {
+                    jump = Some(origin.va);
+                }
+            }
+        });
+    jump
+}
+
 impl Workbench {
     pub(super) fn c_panel(&mut self, ui: &mut Ui) {
         let Flow::Ready(p) = &self.flow else {
             return;
         };
-        if self.decompiler.rows.is_none() {
-            match p.c_like(self.view.bytes.starts_with(b"MZ")) {
-                Ok(rows) => self.decompiler.load_rows(rows),
+        let pe = self.view.bytes.starts_with(b"MZ");
+        let overlay = AnalystOverlay {
+            labels: self.log.labels.clone(),
+            type_decisions: self
+                .log
+                .decisions_for_root(self.graph.root)
+                .into_iter()
+                .map(|(target, spec)| AnalystTypeDecision { target, spec })
+                .collect(),
+        };
+        let overlay_active = !overlay.is_empty();
+        let revision = self.log.revision;
+        if self.decompiler.rows.is_none() || self.decompiler.cached_revision != Some(revision) {
+            match p.c_like_with_metrics(pe, &overlay) {
+                Ok((rows, metrics)) => {
+                    self.decompiler.load_rows(rows);
+                    self.decompiler.metrics = metrics;
+                    self.decompiler.cached_revision = Some(revision);
+                }
                 Err(e) => {
                     ui.colored_label(GOLD, e.to_string());
                     return;
@@ -597,28 +655,47 @@ impl Workbench {
         }
         let mut jump = None;
         let mut assembly = !self.decompiler.hidden;
+        let mut show_ssa = self.decompiler.show_ssa;
+        let rewrites = self.decompiler.metrics.total_rewrites();
+        let dead = self.decompiler.metrics.dead_pure_temps;
+        let has_loop = p.has_loop();
         ui.horizontal_wrapped(|ui| {
             if ui.toggle_value(&mut assembly, "Assembly").changed() {
                 self.decompiler.hidden = !assembly;
                 self.scroll = true;
             }
-            ui.label(mono(
-                if self.view.bytes.starts_with(b"MZ") {
-                    "Windows x64"
-                } else {
-                    "System V"
-                },
-                TEAL,
-            ));
+            if ui
+                .toggle_value(&mut show_ssa, "SSA")
+                .on_hover_text("Inspect original immutable SSA beside C-like pseudocode")
+                .changed()
+            {
+                self.decompiler.show_ssa = show_ssa;
+                self.scroll = true;
+            }
+            ui.label(mono(if pe { "Windows x64" } else { "System V" }, TEAL));
+            if overlay_active {
+                ui.label(mono("Overlay", GOLD))
+                    .on_hover_text("Display-only analyst labels and type decisions applied");
+            }
+            if rewrites > 0 || dead > 0 {
+                ui.label(mono(
+                    format!("Opt: {rewrites} rewrites · {dead} temps elided"),
+                    TEAL,
+                ))
+                .on_hover_text("Read-only expression simplification over verified SSA");
+            }
             ui.colored_label(
                 MUTED,
-                if p.has_loop() {
+                if has_loop {
                     "Termination unknown. Merges update together."
                 } else {
                     "Select an expression or instruction to follow its source."
                 },
             );
         });
+        if show_ssa && self.decompiler.ssa_rows.is_none() {
+            self.decompiler.ssa_rows = Some(p.rows(false));
+        }
         ui.separator();
         let available = ui.available_width();
         let selected = self.selected;
@@ -628,11 +705,14 @@ impl Workbench {
             .filter(|r| r.origins.iter().any(|s| s.va == selected))
             .flat_map(|r| r.origins.iter().map(|s| s.va))
             .collect::<std::collections::BTreeSet<_>>();
+        let ssa_side = show_ssa && available >= 560.;
         if assembly && available >= 440. {
+            let max_w = (available * if ssa_side { 0.40 } else { 0.55 }).max(155.);
+            let default_w = (available * if ssa_side { 0.28 } else { 0.38 }).min(370.);
             SidePanel::left("assembly-split")
                 .resizable(true)
-                .default_width((available * 0.38).min(370.))
-                .width_range(155.0..=available * 0.55)
+                .default_width(default_w.min(max_w))
+                .width_range(155.0..=max_w)
                 .frame(Frame::new().inner_margin(Margin::same(4)))
                 .show_inside(ui, |ui| {
                     caption(ui, "ASSEMBLY");
@@ -658,16 +738,60 @@ impl Workbench {
                         });
                 });
         }
+        if ssa_side && let Some(ssa_rows) = self.decompiler.ssa_rows.as_deref() {
+            let max_w = (available * 0.45).max(160.);
+            let default_w = (available * 0.32).min(360.);
+            SidePanel::right("ssa-split")
+                .resizable(true)
+                .default_width(default_w.min(max_w))
+                .width_range(160.0..=max_w)
+                .frame(Frame::new().inner_margin(Margin::same(4)))
+                .show_inside(ui, |ui| {
+                    if let Some(va) = ssa_rows_view(ui, ssa_rows, selected, self.scroll) {
+                        jump = Some(va);
+                    }
+                });
+        }
         let scroll_to_row = self.decompiler.scroll_to_row.take();
-        let interaction = code_rows(
-            ui,
-            rows,
-            &self.decompiler.index,
-            selected,
-            self.decompiler.selected_var.as_ref(),
-            self.scroll,
-            scroll_to_row,
-        );
+        let interaction = if show_ssa && !ssa_side {
+            let total_h = ui.available_height().max(120.);
+            let code_h = (total_h * 0.55).max(60.);
+            let inter = ui
+                .allocate_ui(vec2(ui.available_width(), code_h), |ui| {
+                    ui.set_max_height(code_h);
+                    code_rows(
+                        ui,
+                        rows,
+                        &self.decompiler.index,
+                        selected,
+                        self.decompiler.selected_var.as_ref(),
+                        self.scroll,
+                        scroll_to_row,
+                    )
+                })
+                .inner;
+            ui.separator();
+            if let Some(ssa_rows) = self.decompiler.ssa_rows.as_deref() {
+                let ssa_h = ui.available_height().max(40.);
+                ui.allocate_ui(vec2(ui.available_width(), ssa_h), |ui| {
+                    ui.set_max_height(ssa_h);
+                    if let Some(va) = ssa_rows_view(ui, ssa_rows, selected, self.scroll) {
+                        jump = Some(va);
+                    }
+                });
+            }
+            inter
+        } else {
+            code_rows(
+                ui,
+                rows,
+                &self.decompiler.index,
+                selected,
+                self.decompiler.selected_var.as_ref(),
+                self.scroll,
+                scroll_to_row,
+            )
+        };
         if interaction.jump.is_some() {
             jump = interaction.jump;
         }
@@ -1037,6 +1161,170 @@ mod tests {
         let next_pos = exact_text_center(&frame, "Next").expect("missing Next button");
         let _ = click_pos(&ctx, &mut app, narrow, next_pos);
         assert_eq!(app.decompiler.selected_var.as_ref().unwrap().occurrence, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn overlay_refreshes_on_revision_change_and_undo_restores_default() -> Result<()> {
+        // mov eax, [rdi + 0x18]; ret
+        let bytes = support::preview::arithmetic(false, &[0x8b, 0x47, 0x18, 0xc3]);
+        let (_dir, mut app) = open_workbench(&bytes)?;
+        app.mode = Mode::Program;
+        app.decompiler.active = true;
+        let root = app.graph.root;
+        let default_name = format!("sub_{root:x}");
+        let size = vec2(1280., 760.);
+        let ctx = Context::default();
+        theme(&ctx);
+
+        let frame = run_frame(&ctx, &mut app, size, vec![]);
+        assert_eq!(app.decompiler.cached_revision, Some(0));
+        assert!(exact_text_center(&frame, "Overlay").is_none());
+        let initial_text: String = app
+            .decompiler
+            .rows
+            .as_ref()
+            .unwrap()
+            .iter()
+            .map(|r| r.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(initial_text.contains(&default_name), "{initial_text}");
+
+        app.save_at(root, Action::Rename("score_header".into()));
+        app.save_at(
+            root,
+            Action::SetTypeDecision {
+                target: "field:arg1:+0x18".into(),
+                spec: "uint32_t score".into(),
+            },
+        );
+        let frame = run_frame(&ctx, &mut app, size, vec![]);
+        assert_eq!(app.decompiler.cached_revision, Some(app.log.revision));
+        assert!(exact_text_center(&frame, "Overlay").is_some());
+        let overlaid_text: String = app
+            .decompiler
+            .rows
+            .as_ref()
+            .unwrap()
+            .iter()
+            .map(|r| r.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(overlaid_text.contains("score_header"), "{overlaid_text}");
+        assert!(overlaid_text.contains("score"), "{overlaid_text}");
+
+        if let Flow::Ready(p) = &app.flow {
+            let ssa_text: String = p
+                .rows(false)
+                .iter()
+                .map(|r| r.text.as_str())
+                .collect::<Vec<_>>()
+                .join("\n");
+            assert!(!ssa_text.contains("score_header"), "{ssa_text}");
+            assert!(!ssa_text.contains("score"), "{ssa_text}");
+        } else {
+            panic!("expected Flow::Ready");
+        }
+
+        // Undo both edits; overlay clears and default C-like projection returns.
+        app.save(Action::Undo);
+        app.save(Action::Undo);
+        let frame = run_frame(&ctx, &mut app, size, vec![]);
+        assert_eq!(app.decompiler.cached_revision, Some(app.log.revision));
+        assert!(exact_text_center(&frame, "Overlay").is_none());
+        let restored_text: String = app
+            .decompiler
+            .rows
+            .as_ref()
+            .unwrap()
+            .iter()
+            .map(|r| r.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(restored_text.contains(&default_name), "{restored_text}");
+        assert!(!restored_text.contains("score_header"), "{restored_text}");
+        assert!(!restored_text.contains("score"), "{restored_text}");
+        Ok(())
+    }
+
+    #[test]
+    fn ssa_toggle_renders_beside_and_stacked_without_panicking() -> Result<()> {
+        let (_dir, mut app) = open_workbench(&support::preview::range(false))?;
+        app.mode = Mode::Program;
+        app.decompiler.active = true;
+        let ctx = Context::default();
+        theme(&ctx);
+
+        // Wide viewport: click the SSA toggle button to open the side-by-side split.
+        let wide = vec2(960., 640.);
+        let frame = run_frame(&ctx, &mut app, wide, vec![]);
+        assert!(!app.decompiler.show_ssa);
+        assert!(app.decompiler.ssa_rows.is_none());
+        let ssa_btn = exact_text_center(&frame, "SSA").expect("missing SSA toggle button");
+        let frame = click_pos(&ctx, &mut app, wide, ssa_btn);
+        assert!(app.decompiler.show_ssa);
+        assert!(app.decompiler.ssa_rows.is_some());
+        if let Flow::Ready(p) = &app.flow {
+            assert_eq!(
+                app.decompiler.ssa_rows.as_deref(),
+                Some(p.rows(false).as_slice())
+            );
+        }
+        assert!(
+            prefix_text_center(&frame, "SSA   /   IMMUTABLE").is_some(),
+            "expected SSA caption on wide viewport"
+        );
+
+        // Narrow viewport (260x480): stacked C-like + SSA renders cleanly without panicking.
+        let narrow = vec2(260., 480.);
+        let _ = run_frame(&ctx, &mut app, narrow, vec![]);
+        let narrow_input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, narrow)),
+            ..Default::default()
+        };
+        let stacked = ctx.run(narrow_input, |ctx| {
+            CentralPanel::default().show(ctx, |ui| {
+                app.c_panel(ui);
+            });
+        });
+        assert!(
+            prefix_text_center(&stacked, "SSA   /   IMMUTABLE").is_some(),
+            "expected SSA caption in stacked narrow layout"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn optimize_metrics_update_on_simplified_arithmetic() -> Result<()> {
+        // mov eax, edi; and eax, 0xff; movzx eax, al; and eax, 0x3f;
+        // not eax; not eax; shl eax, 2; shl eax, 3; ret
+        let code = [
+            0x89, 0xf8, 0x25, 0xff, 0, 0, 0, 0x0f, 0xb6, 0xc0, 0x83, 0xe0, 0x3f, 0xf7, 0xd0, 0xf7,
+            0xd0, 0xc1, 0xe0, 2, 0xc1, 0xe0, 3, 0xc3,
+        ];
+        let (_dir, mut app) = open_workbench(&support::preview::arithmetic(false, &code))?;
+        app.mode = Mode::Program;
+        app.decompiler.active = true;
+        let ctx = Context::default();
+        theme(&ctx);
+
+        let frame = run_frame(&ctx, &mut app, vec2(1280., 760.), vec![]);
+        let m = app.decompiler.metrics;
+        assert!(m.eliminated_zero_ext >= 1, "{m:?}");
+        assert!(m.combined_bitmasks >= 1, "{m:?}");
+        assert!(m.eliminated_double_unary >= 1, "{m:?}");
+        assert!(m.combined_shifts >= 1, "{m:?}");
+        assert!(m.total_rewrites() > 0, "{m:?}");
+        assert!(
+            prefix_text_center(&frame, "Opt: ").is_some(),
+            "expected optimization summary label in toolbar"
+        );
+
+        app.decompiler.clear();
+        assert_eq!(app.decompiler.metrics, OptimizeMetrics::default());
+        assert_eq!(app.decompiler.cached_revision, None);
+        assert!(app.decompiler.ssa_rows.is_none());
         Ok(())
     }
 }

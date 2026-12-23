@@ -3,6 +3,7 @@ use super::*;
 use reduce::Plan;
 mod expr;
 mod paths;
+mod structure;
 
 fn ty(t: Type) -> &'static str {
     match t {
@@ -29,32 +30,44 @@ struct Inline {
     sites: Vec<Span>,
 }
 struct View {
+    pe: bool,
+    overlay: AnalystOverlay,
     plan: Plan,
     inputs: Map<u8, String>,
+    input_positions: Map<u8, usize>,
     pointers: Set<u8>,
     wide: Set<u8>,
     bindings: Map<usize, Binding>,
+    var_names: Map<usize, String>,
+    used_var_names: Set<String>,
     uses: Map<usize, Vec<Option<u64>>>,
     inline: Map<usize, Inline>,
     rows: Vec<SourceRow>,
 }
 impl View {
-    fn new(p: &Program, pe: bool) -> Self {
+    fn new(p: &Program, pe: bool, overlay: AnalystOverlay) -> Self {
         let plan = Plan::build(p);
         let mut bindings = Map::new();
         let mut uses = Map::<usize, Vec<Option<u64>>>::new();
         let mut inputs = Map::new();
+        let mut input_positions = Map::new();
         let mut pointers = Set::new();
         let hints = p.input_hints(pe);
         let live = p.live_inputs();
         let mut observe = |v, site| match v {
             Use::Input(r) => {
                 let reg = display::slot(r);
+                let pos = hints.iter().find(|h| h.register == reg).map(|h| h.position);
+                if let Some(p) = pos {
+                    input_positions.entry(r.0).or_insert(p);
+                }
                 inputs.entry(r.0).or_insert_with(|| {
-                    hints
-                        .iter()
-                        .find(|h| h.register == reg)
-                        .map_or_else(|| format!("in_{reg}"), |h| format!("arg{}", h.position))
+                    if let Some(ov) = overlay.param_override(r, pos, pe)
+                        && let Some(name) = ov.name
+                    {
+                        return name;
+                    }
+                    pos.map_or_else(|| format!("in_{reg}"), |p| format!("arg{p}"))
                 });
             }
             Use::Def(id) => uses.entry(id).or_default().push(site),
@@ -77,29 +90,69 @@ impl View {
                 if let Some((Use::Input(r), _, _)) = a.expr.field() {
                     pointers.insert(r.0);
                 }
+                if plan.dead_absorbed.contains(&id) {
+                    // Retain original ABI input observations even when an
+                    // argument is folded to a constant (e.g. `x << 20 << 16 -> 0`),
+                    // without inflating `Use::Def` counts for inlining.
+                    a.expr.map(|v| {
+                        if matches!(v, Use::Input(_)) {
+                            observe(v, Some(n.start));
+                        }
+                    });
+                    continue;
+                }
                 plan.exprs[&id].map(|v| observe(v, Some(n.start)));
             }
             if let Exit::If { condition: v, .. } | Exit::Return(Some(v)) = n.exit {
                 observe(v, Some(n.start));
             }
         }
+        let used_var_names: Set<String> = inputs.values().cloned().collect();
         Self {
+            pe,
+            overlay,
             plan,
             inputs,
+            input_positions,
             pointers,
             wide: p.wide_inputs(),
             bindings,
+            var_names: Map::new(),
+            used_var_names,
             uses,
             inline: Map::new(),
             rows: vec![],
         }
+    }
+    fn var_name(&self, b: Binding) -> String {
+        self.var_names
+            .get(&b.id)
+            .cloned()
+            .unwrap_or_else(|| variable(b))
+    }
+    fn allocate_var_name(&mut self, b: Binding, preferred: Option<&str>) -> String {
+        if let Some(existing) = self.var_names.get(&b.id) {
+            return existing.clone();
+        }
+        if let Some(pref) = preferred {
+            let mut candidate = pref.to_owned();
+            let mut suffix = 2usize;
+            while self.used_var_names.contains(&candidate) {
+                candidate = format!("{pref}_{suffix}");
+                suffix += 1;
+            }
+            self.used_var_names.insert(candidate.clone());
+            self.var_names.insert(b.id, candidate.clone());
+            return candidate;
+        }
+        variable(b)
     }
     fn raw(&self, v: Use) -> String {
         match v {
             Use::Def(id) => self
                 .inline
                 .get(&id)
-                .map_or_else(|| variable(self.bindings[&id]), |e| e.text.clone()),
+                .map_or_else(|| self.var_name(self.bindings[&id]), |e| e.text.clone()),
             Use::Input(s) => self.inputs[&s.0].clone(),
         }
     }
@@ -119,17 +172,23 @@ impl View {
             .inputs
             .iter()
             .map(|(slot, name)| {
-                let kind = if self.pointers.contains(slot) {
+                let pos = self.input_positions.get(slot).copied();
+                let default_kind = if self.pointers.contains(slot) {
                     "uintptr_t"
                 } else if self.wide.contains(slot) {
                     "uint64_t"
                 } else {
                     "uint32_t"
                 };
-                (name, format!("{kind} {name}"))
+                let kind = self
+                    .overlay
+                    .param_override(Slot(*slot), pos, self.pe)
+                    .and_then(|ov| ov.ty)
+                    .unwrap_or_else(|| default_kind.to_owned());
+                ((pos.unwrap_or(99), name.as_str()), format!("{kind} {name}"))
             })
             .collect::<Vec<_>>();
-        args.sort_by_key(|(name, _)| *name);
+        args.sort_by_key(|(key, _)| *key);
         let args = args
             .into_iter()
             .map(|(_, s)| s)
@@ -149,7 +208,8 @@ impl View {
         } else {
             "unknown"
         };
-        format!("{result} sub_{:x}({args}) {{", p.nodes[0].start)
+        let fn_name = self.overlay.function_name(p.nodes[0].start);
+        format!("{result} {fn_name}({args}) {{")
     }
     fn push(&mut self, depth: usize, site: Span, text: impl Into<String>) {
         self.rows.push(presentation::row(depth, site, text.into()));
@@ -170,24 +230,45 @@ impl View {
         let start = self.rows.len();
         for (pos, a) in n.body.iter().enumerate() {
             let id = a.output.id;
-            if self.plan.absorbed.contains(&id) && !self.uses.contains_key(&id) {
+            if self.plan.dead_absorbed.contains(&id)
+                || (self.plan.absorbed.contains(&id) && !self.uses.contains_key(&id))
+            {
                 continue;
             }
             let op = self.plan.exprs[&id];
-            let mut text = expr::render(
-                op,
-                |v| self.word(v),
-                |v| {
-                    let raw = self.raw(v);
-                    if (op.wide_effect() || op.wide_predicate())
-                        && matches!(v,Use::Def(id) if self.bindings[&id].ty==Type::Word32)
-                    {
-                        format!("(uint64_t)({raw})")
-                    } else {
-                        raw
-                    }
-                },
-            );
+            let mut text = if let Op::CallResult {
+                target,
+                args,
+                arg_count,
+                ..
+            } = op
+            {
+                let rendered = (0..usize::from(arg_count).min(4))
+                    .filter_map(|i| args[i].map(|v| self.word(v)))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let callee_name = self.overlay.function_name(target);
+                format!("{callee_name}({rendered})")
+            } else {
+                expr::render(
+                    op,
+                    |v| self.word(v),
+                    |v| {
+                        let raw = self.raw(v);
+                        if (op.wide_effect() || op.wide_predicate())
+                            && matches!(v, Use::Def(id) if self.bindings[&id].ty == Type::Word32)
+                        {
+                            format!("(uint64_t)({raw})")
+                        } else {
+                            raw
+                        }
+                    },
+                )
+            };
+            let field_ov = op.field().and_then(|(base, offset, _)| match base {
+                Use::Input(slot) => self.overlay.field_override(slot, offset, self.pe),
+                _ => None,
+            });
             if !n.frame.is_empty() && matches!(op, Op::Store32 { .. }) {
                 text = text.replacen("rsp", "entry_rsp", 1);
             }
@@ -217,10 +298,13 @@ impl View {
             sites.sort_unstable_by_key(|s| s.va);
             sites.dedup();
             if matches!(op, Op::WriteField32 { .. } | Op::WriteField64 { .. }) {
+                let comment = field_ov
+                    .as_ref()
+                    .map_or_else(String::new, |ov| format!(" /* {} */", ov.raw_spec));
                 self.rows.push(SourceRow {
                     depth,
                     origins: sites,
-                    text: format!("{text};"),
+                    text: format!("{text};{comment}"),
                 });
                 continue;
             }
@@ -234,6 +318,9 @@ impl View {
                     | Op::Field32 { .. }
                     | Op::Field64 { .. }
                     | Op::NarrowField { .. }
+                    | Op::FieldEqualImm32 { .. }
+                    | Op::FieldEqualImm64 { .. }
+                    | Op::CallResult { .. }
                     | Op::Store32 { .. }
                     | Op::Reload { .. }
             );
@@ -255,10 +342,22 @@ impl View {
                 self.inline.insert(id, Inline { text, sites });
             } else {
                 let b = a.output;
+                let (decl_ty, decl_name, comment) = if let Some(ov) = field_ov {
+                    let chosen_ty = ov.ty.unwrap_or_else(|| ty(b.ty).to_owned());
+                    let chosen_name = self.allocate_var_name(b, ov.name.as_deref());
+                    let c = if ov.name.is_none() && chosen_ty == ty(b.ty) {
+                        format!(" /* {} */", ov.raw_spec)
+                    } else {
+                        String::new()
+                    };
+                    (chosen_ty, chosen_name, c)
+                } else {
+                    (ty(b.ty).to_owned(), self.var_name(b), String::new())
+                };
                 self.rows.push(SourceRow {
                     depth,
                     origins: sites,
-                    text: format!("{} {} = {text};", ty(b.ty), variable(b)),
+                    text: format!("{decl_ty} {decl_name} = {text};{comment}"),
                 });
             }
         }
@@ -284,6 +383,46 @@ impl View {
         }
     }
     fn guard(&mut self, n: &Node, depth: usize, v: Use, negate: bool) {
+        self.guard_with_mode(n, depth, v, negate, false);
+    }
+    fn guard_sese(&mut self, n: &Node, depth: usize, v: Use, negate: bool) {
+        self.guard_with_mode(n, depth, v, negate, true);
+    }
+    fn guard_with_mode(
+        &mut self,
+        n: &Node,
+        depth: usize,
+        v: Use,
+        negate: bool,
+        allow_equality: bool,
+    ) {
+        if negate
+            && let Use::Def(id) = v
+            && self.inline.contains_key(&id)
+            && let Some(&op) = self.plan.exprs.get(&id)
+            && let Some(inverted) = expr::render_negated(
+                op,
+                allow_equality,
+                |u| self.word(u),
+                |u| {
+                    let raw = self.raw(u);
+                    if (op.wide_effect() || op.wide_predicate())
+                        && matches!(u, Use::Def(did) if self.bindings[&did].ty == Type::Word32)
+                    {
+                        format!("(uint64_t)({raw})")
+                    } else {
+                        raw
+                    }
+                },
+            )
+        {
+            self.rows.push(SourceRow {
+                depth,
+                origins: self.sites(n.end, v),
+                text: format!("if ({inverted}) {{"),
+            });
+            return;
+        }
         let neg = if negate { "!" } else { "" };
         self.rows.push(SourceRow {
             depth,
@@ -414,6 +553,9 @@ impl View {
             }
             return;
         }
+        if self.structured_sese(p) {
+            return;
+        }
         self.explicit(p);
     }
     fn explicit(&mut self, p: &Program) {
@@ -483,11 +625,32 @@ impl Program {
     /// Render C-like pseudocode with source spans. Register arguments assume
     /// the selected platform ABI. Intrinsics are symbolic, never executed.
     pub fn c_like(&self, pe: bool) -> Result<Vec<SourceRow>> {
+        self.c_like_with_overlay(pe, &AnalystOverlay::default())
+    }
+
+    /// Render C-like pseudocode applying a display-only `AnalystOverlay`
+    /// (project function labels and R4.16 type decisions) without modifying SSA.
+    pub fn c_like_with_overlay(
+        &self,
+        pe: bool,
+        overlay: &AnalystOverlay,
+    ) -> Result<Vec<SourceRow>> {
+        let (rows, _) = self.c_like_with_metrics(pe, overlay)?;
+        Ok(rows)
+    }
+
+    /// Render C-like pseudocode together with pass-level optimization metrics.
+    pub fn c_like_with_metrics(
+        &self,
+        pe: bool,
+        overlay: &AnalystOverlay,
+    ) -> Result<(Vec<SourceRow>, OptimizeMetrics)> {
         self.validate()?;
-        let mut view = View::new(self, pe);
+        let mut view = View::new(self, pe, overlay.clone());
+        let metrics = view.plan.metrics;
         view.push(0, first(&self.nodes[0]), view.signature(self));
         view.control(self);
         view.push(0, self.nodes.last().unwrap().end, "}");
-        Ok(view.rows)
+        Ok((view.rows, metrics))
     }
 }

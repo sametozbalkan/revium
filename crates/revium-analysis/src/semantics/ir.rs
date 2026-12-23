@@ -129,6 +129,48 @@ pub enum Op<T> {
     AndImmediate(T, u32),
     ShiftLeft(T, u8),
     ShiftRight(T, u8),
+    ShiftArith32(T, u8),
+    ShiftLeft64(T, u8),
+    ShiftRight64(T, u8),
+    ShiftArith64(T, u8),
+    And64(T, T),
+    Or64(T, T),
+    Xor64(T, T),
+    AndImm64(T, u64),
+    OrImm64(T, u64),
+    XorImm64(T, u64),
+    Not64(T),
+    Neg64(T),
+    SignExtend32To64(T),
+    ScaledAdd64(T, T, u32, u64),
+    TestImm32(T, u32),
+    EqualImm64(T, u64),
+    SignedLtImm64(T, u64),
+    SignedLeImm64(T, u64),
+    UnsignedLtImm64(T, u64),
+    UnsignedLeImm64(T, u64),
+    SignedLtImmediate(T, u32),
+    SignedLeImmediate(T, u32),
+    UnsignedLeImmediate(T, u32),
+    FieldEqualImm32 {
+        base: T,
+        offset: u32,
+        imm: u32,
+    },
+    FieldEqualImm64 {
+        base: T,
+        offset: u32,
+        imm: u64,
+    },
+    /// Verified interprocedural direct call lowered through R4.17 `CallSummary`.
+    /// `clobbered_mask` records non-preserved slots invalidated immediately after the call.
+    CallResult {
+        target: u64,
+        args: [Option<T>; 4],
+        arg_count: u8,
+        wide_return: bool,
+        clobbered_mask: u16,
+    },
     // Branch consumes the carry flag of the immediately preceding SUB.
     BorrowBranch {
         word: T,
@@ -230,6 +272,9 @@ impl<T: Copy> Op<T> {
                         | Self::WriteField32 { .. }
                         | Self::NarrowField { .. }
                         | Self::SignedField { .. }
+                        | Self::FieldEqualImm32 { .. }
+                        | Self::FieldEqualImm64 { .. }
+                        | Self::CallResult { .. }
                         | Self::Quotient32(..)
                         | Self::ScaleRemainder(..)
                 ))
@@ -244,6 +289,18 @@ impl<T: Copy> Op<T> {
                 | Self::Sub64(..)
                 | Self::AddImm64(..)
                 | Self::SubImm64(..)
+                | Self::ShiftLeft64(..)
+                | Self::ShiftRight64(..)
+                | Self::ShiftArith64(..)
+                | Self::And64(..)
+                | Self::Or64(..)
+                | Self::Xor64(..)
+                | Self::AndImm64(..)
+                | Self::OrImm64(..)
+                | Self::XorImm64(..)
+                | Self::Not64(..)
+                | Self::Neg64(..)
+                | Self::ScaledAdd64(..)
                 | Self::Select64(..)
                 | Self::Field64 { .. }
                 | Self::WriteField64 { .. }
@@ -258,16 +315,21 @@ impl<T: Copy> Op<T> {
                 | Self::SignedLe64(..)
                 | Self::UnsignedLt64(..)
                 | Self::UnsignedLe64(..)
+                | Self::EqualImm64(..)
+                | Self::SignedLtImm64(..)
+                | Self::SignedLeImm64(..)
+                | Self::UnsignedLtImm64(..)
+                | Self::UnsignedLeImm64(..)
         )
     }
     pub fn field(self) -> Option<(T, u32, u32)> {
         match self {
-            Self::Field64 { base, offset } | Self::WriteField64 { base, offset, .. } => {
-                Some((base, offset, 64))
-            }
-            Self::Field32 { base, offset } | Self::WriteField32 { base, offset, .. } => {
-                Some((base, offset, 32))
-            }
+            Self::Field64 { base, offset }
+            | Self::WriteField64 { base, offset, .. }
+            | Self::FieldEqualImm64 { base, offset, .. } => Some((base, offset, 64)),
+            Self::Field32 { base, offset }
+            | Self::WriteField32 { base, offset, .. }
+            | Self::FieldEqualImm32 { base, offset, .. } => Some((base, offset, 32)),
             Self::SignedField {
                 base,
                 offset,
@@ -398,6 +460,60 @@ impl<T: Copy> Op<T> {
             Self::AndImmediate(a, b) => Op::AndImmediate(read(a), b),
             Self::ShiftLeft(a, b) => Op::ShiftLeft(read(a), b),
             Self::ShiftRight(a, b) => Op::ShiftRight(read(a), b),
+            Self::ShiftArith32(a, b) => Op::ShiftArith32(read(a), b),
+            Self::ShiftLeft64(a, b) => Op::ShiftLeft64(read(a), b),
+            Self::ShiftRight64(a, b) => Op::ShiftRight64(read(a), b),
+            Self::ShiftArith64(a, b) => Op::ShiftArith64(read(a), b),
+            Self::And64(x, y) => Op::And64(read(x), read(y)),
+            Self::Or64(x, y) => Op::Or64(read(x), read(y)),
+            Self::Xor64(x, y) => Op::Xor64(read(x), read(y)),
+            Self::AndImm64(x, k) => Op::AndImm64(read(x), k),
+            Self::OrImm64(x, k) => Op::OrImm64(read(x), k),
+            Self::XorImm64(x, k) => Op::XorImm64(read(x), k),
+            Self::Not64(x) => Op::Not64(read(x)),
+            Self::Neg64(x) => Op::Neg64(read(x)),
+            Self::SignExtend32To64(x) => Op::SignExtend32To64(read(x)),
+            Self::ScaledAdd64(a, b, scale, offset) => {
+                Op::ScaledAdd64(read(a), read(b), scale, offset)
+            }
+            Self::TestImm32(x, k) => Op::TestImm32(read(x), k),
+            Self::EqualImm64(x, k) => Op::EqualImm64(read(x), k),
+            Self::SignedLtImm64(x, k) => Op::SignedLtImm64(read(x), k),
+            Self::SignedLeImm64(x, k) => Op::SignedLeImm64(read(x), k),
+            Self::UnsignedLtImm64(x, k) => Op::UnsignedLtImm64(read(x), k),
+            Self::UnsignedLeImm64(x, k) => Op::UnsignedLeImm64(read(x), k),
+            Self::SignedLtImmediate(x, k) => Op::SignedLtImmediate(read(x), k),
+            Self::SignedLeImmediate(x, k) => Op::SignedLeImmediate(read(x), k),
+            Self::UnsignedLeImmediate(x, k) => Op::UnsignedLeImmediate(read(x), k),
+            Self::FieldEqualImm32 { base, offset, imm } => Op::FieldEqualImm32 {
+                base: read(base),
+                offset,
+                imm,
+            },
+            Self::FieldEqualImm64 { base, offset, imm } => Op::FieldEqualImm64 {
+                base: read(base),
+                offset,
+                imm,
+            },
+            Self::CallResult {
+                target,
+                args,
+                arg_count,
+                wide_return,
+                clobbered_mask,
+            } => {
+                let mut mapped = [None, None, None, None];
+                for i in 0..usize::from(arg_count).min(4) {
+                    mapped[i] = args[i].map(&mut read);
+                }
+                Op::CallResult {
+                    target,
+                    args: mapped,
+                    arg_count,
+                    wide_return,
+                    clobbered_mask,
+                }
+            }
             Self::WriteField32 {
                 base,
                 offset,
@@ -526,6 +642,18 @@ impl<T: Copy> Op<T> {
                 | Self::AndImmediate(..)
                 | Self::ShiftLeft(..)
                 | Self::ShiftRight(..)
+                | Self::ShiftArith32(..)
+                | Self::ShiftLeft64(..)
+                | Self::ShiftRight64(..)
+                | Self::ShiftArith64(..)
+                | Self::And64(..)
+                | Self::Or64(..)
+                | Self::Xor64(..)
+                | Self::AndImm64(..)
+                | Self::OrImm64(..)
+                | Self::XorImm64(..)
+                | Self::Neg64(..)
+                | Self::CallResult { .. }
                 | Self::Add32(..)
                 | Self::AddImmediate(..)
                 | Self::Sub32(..)
@@ -559,14 +687,29 @@ impl Trace {
             if !stack.accept(s.raw, s.destination, i)
                 || s.source.len == 0
                 || s.source.len > 15
-                || matches!(s.raw, Op::ScaledAdd(_,_,scale,_) if !matches!(scale,1|2|4|8))
                 || matches!(
                     s.raw,
-                    Op::IsZero(_) | Op::Borrow32(..) | Op::ScaledRemainder32(..)
+                    Op::ScaledAdd(_, _, scale, _) | Op::ScaledAdd64(_, _, scale, _)
+                        if !matches!(scale, 1 | 2 | 4 | 8)
+                )
+                || matches!(
+                    s.raw,
+                    Op::IsZero(_)
+                        | Op::Borrow32(..)
+                        | Op::ScaledRemainder32(..)
+                        | Op::CallResult { .. }
                 )
                 || matches!(s.raw, Op::BorrowBranch{word,..} if i==0 || self.steps[i-1].destination!=Some(word) || !matches!(self.steps[i-1].raw,Op::Sub32(x,_) if x==word))
                 || matches!(s.raw, Op::ScaleRemainder(q,k) if q!=Slot(0) || !matches!(k,2|3|5|9) || s.destination!=Some(Slot(2)) || i==0 || !matches!(self.steps[i-1].raw,Op::Quotient32(..)))
-                || matches!(s.raw, Op::ShiftLeft(_, 32..) | Op::ShiftRight(_, 32..))
+                || matches!(
+                    s.raw,
+                    Op::ShiftLeft(_, 32..)
+                        | Op::ShiftRight(_, 32..)
+                        | Op::ShiftArith32(_, 32..)
+                        | Op::ShiftLeft64(_, 64..)
+                        | Op::ShiftRight64(_, 64..)
+                        | Op::ShiftArith64(_, 64..)
+                )
                 || s.raw.field().is_some_and(|(base, offset, bits)| {
                     offset > 4096 - (bits / 8).max(4) || matches!(base.0, 4 | 5 | 16..)
                 })
@@ -580,11 +723,22 @@ impl Trace {
                         | Op::SignedLe64(..)
                         | Op::UnsignedLt64(..)
                         | Op::UnsignedLe64(..)
+                        | Op::EqualImm64(..)
+                        | Op::SignedLtImm64(..)
+                        | Op::SignedLeImm64(..)
+                        | Op::UnsignedLtImm64(..)
+                        | Op::UnsignedLeImm64(..)
+                        | Op::FieldEqualImm32 { .. }
+                        | Op::FieldEqualImm64 { .. }
+                        | Op::TestImm32(..)
                         | Op::Equal32(..)
                         | Op::UnsignedLe32(..)
                         | Op::SignedLt32(..)
                         | Op::SignedLe32(..)
                         | Op::UnsignedLtImmediate(..)
+                        | Op::UnsignedLeImmediate(..)
+                        | Op::SignedLtImmediate(..)
+                        | Op::SignedLeImmediate(..)
                         | Op::UnsignedLt32(..)
                         | Op::EqualImmediate(..)
                         | Op::MaskedZero(..)

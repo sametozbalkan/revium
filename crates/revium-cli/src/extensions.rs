@@ -99,7 +99,20 @@ pub fn run(path: &Path, command: Command, stats: bool, out: &mut impl Write) -> 
                 )?;
                 View::project_calls(&report, &ip, snapshot.id, revision)
             } else if c_like {
-                View::project_c_like(&report, snapshot.id, revision, pe)?
+                let overlay = revium_analysis::semantics::AnalystOverlay {
+                    labels: journal.labels.clone(),
+                    type_decisions: journal
+                        .decisions_for_root(report.graph.root)
+                        .into_iter()
+                        .map(
+                            |(target, spec)| revium_analysis::semantics::AnalystTypeDecision {
+                                target,
+                                spec,
+                            },
+                        )
+                        .collect(),
+                };
+                View::project_c_like_with_overlay(&report, snapshot.id, revision, pe, &overlay)?
             } else {
                 View::project(&report, snapshot.id, revision)
             };

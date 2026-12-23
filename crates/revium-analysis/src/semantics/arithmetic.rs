@@ -167,9 +167,12 @@ pub(super) fn special(
                     (false, true) => (UnsignedLe32(x, y), UnsignedLe32(a, b)),
                     (false, false) => (UnsignedLt32(x, y), UnsignedLt32(a, b)),
                 },
-                (EqualImmediate(x, y), EqualImmediate(a, b)) if !signed && !inclusive => {
-                    (UnsignedLtImmediate(x, y), UnsignedLtImmediate(a, b))
-                }
+                (EqualImmediate(x, y), EqualImmediate(a, b)) => match (signed, inclusive) {
+                    (true, true) => (SignedLeImmediate(x, y), SignedLeImmediate(a, b)),
+                    (true, false) => (SignedLtImmediate(x, y), SignedLtImmediate(a, b)),
+                    (false, true) => (UnsignedLeImmediate(x, y), UnsignedLeImmediate(a, b)),
+                    (false, false) => (UnsignedLtImmediate(x, y), UnsignedLtImmediate(a, b)),
+                },
                 _ => return None,
             };
             if branch {

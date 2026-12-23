@@ -39,10 +39,20 @@ impl Program {
             .find(|a| a.source.va == va)?
             .expr;
         Some(match expr {
-            SignedLt32(..) | SignedLe32(..) => "Signed 32-bit comparison",
-            UnsignedLt32(..) | UnsignedLe32(..) | UnsignedLtImmediate(..) | SelectBelow32(..) => {
-                "Unsigned 32-bit comparison"
+            SignedLt32(..) | SignedLe32(..) | SignedLtImmediate(..) | SignedLeImmediate(..) => {
+                "Signed 32-bit comparison"
             }
+            UnsignedLt32(..)
+            | UnsignedLe32(..)
+            | UnsignedLtImmediate(..)
+            | UnsignedLeImmediate(..)
+            | SelectBelow32(..) => "Unsigned 32-bit comparison",
+            ShiftArith32(..) => "Signed 32-bit arithmetic right shift",
+            ShiftArith64(..) => "Signed 64-bit arithmetic right shift",
+            SignExtend32To64(..) => "Signed 32-bit to 64-bit extension",
+            FieldEqualImm32 { .. } => "Little-endian 32-bit field comparison",
+            FieldEqualImm64 { .. } => "Little-endian 64-bit field comparison",
+            CallResult { .. } => "Verified interprocedural call",
             Borrow32(..) => "Unsigned 32-bit borrow",
             SignExtend(_, w) | SignedField { width: w, .. } => {
                 if w.bits() == 8 {

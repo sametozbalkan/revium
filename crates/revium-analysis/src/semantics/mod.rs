@@ -25,10 +25,13 @@ pub use memory::{AddressParts, MemoryAccess, address_parts};
 pub use overview::{CallSite, RegisterUse, RegisterWrite, call_sites};
 mod display;
 mod flow;
-pub use flow::{Call, FieldHint, Flow, InputHint, Program, SourceRow};
+pub use flow::{
+    AnalystOverlay, Call, FieldHint, Flow, InputHint, OptimizeMetrics, Program, SourceRow,
+};
 mod ir;
 mod stack;
 mod wide;
+mod wide_ops;
 use crate::{
     Image,
     structure::{Line, Structure},
@@ -197,6 +200,15 @@ impl Report {
                             | Op::AndImmediate(..)
                             | Op::RotateLeft32(..)
                             | Op::RotateRight32(..)
+                            | Op::ShiftArith32(..)
+                            | Op::SignExtend32To64(..)
+                            | Op::TestImm32(..)
+                            | Op::SignedLtImmediate(..)
+                            | Op::SignedLeImmediate(..)
+                            | Op::UnsignedLeImmediate(..)
+                            | Op::FieldEqualImm32 { .. }
+                            | Op::FieldEqualImm64 { .. }
+                            | Op::Padding
                     )
             })
         {
@@ -205,8 +217,9 @@ impl Report {
                 "contextual instruction evidence mismatch"
             );
         }
+        let image = Image::parse(bytes)?;
         ensure!(
-            self.flow == Flow::derive(&self.graph, &self.traces),
+            self.flow == Flow::derive_with_image(&image, &self.graph, &self.traces),
             "derived flow disagrees with source traces"
         );
         Ok(())
@@ -232,7 +245,7 @@ impl Image<'_> {
 
     fn explain_graph(&self, graph: Structure) -> Result<Report> {
         let traces = self.lift_graph(&graph)?;
-        let flow = Flow::derive(&graph, &traces);
+        let flow = Flow::derive_with_image(self, &graph, &traces);
         Ok(Report {
             graph,
             traces,
@@ -269,13 +282,15 @@ impl Image<'_> {
                 );
                 let (destination, raw) = if ambiguous.contains(&line.va) {
                     (None, Op::Opaque(Stop::AmbiguousCode))
-                } else if graph.functions.contains_key(&line.va)
-                    && ins.code() == Code::Endbr64
-                    && line.bytes.len() == 4
-                {
-                    // The query starts here. Keep the marker as evidence and
-                    // model only the subsequent integer register projection.
-                    (None, Op::EntryMarker)
+                } else if ins.code() == Code::Endbr64 && line.bytes == [0xf3, 0x0f, 0x1e, 0xfa] {
+                    // Architecturally a 4-byte CET landing NOP. Preserve
+                    // EntryMarker at known function entries and treat reachable
+                    // jump-target landing pads as Padding.
+                    if graph.functions.contains_key(&line.va) {
+                        (None, Op::EntryMarker)
+                    } else {
+                        (None, Op::Padding)
+                    }
                 } else if let Some(op) = frame.effect(line.va) {
                     (None, op)
                 } else if !frame.normalize(&mut ins) {
@@ -284,6 +299,7 @@ impl Image<'_> {
                     self.table_read(&ins, &trace)
                         .or_else(|| arithmetic::special(&ins, &mut trace, &words, last[16]))
                         .or_else(|| wide::lift(&ins, &mut trace, last[16]))
+                        .or_else(|| wide_ops::lift(&ins, &mut trace, last[16]))
                         .unwrap_or_else(|| {
                             self.lift(
                                 &ins,

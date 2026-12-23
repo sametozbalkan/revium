@@ -101,6 +101,59 @@ pub(super) fn render(
         XorImmediate(x, y) => format!("({} ^ {y:#x}u)", word(x)),
         ShiftLeft(x, y) => format!("({} << {y}u)", word(x)),
         ShiftRight(x, y) => format!("({} >> {y}u)", word(x)),
+        ShiftArith32(x, y) => format!("sar32({}, {y}u)", word(x)),
+        ShiftLeft64(x, y) => format!("({} << {y}ull)", raw(x)),
+        ShiftRight64(x, y) => format!("({} >> {y}ull)", raw(x)),
+        ShiftArith64(x, y) => format!("sar64({}, {y}ull)", raw(x)),
+        And64(x, y) => format!("({} & {})", raw(x), raw(y)),
+        Or64(x, y) => format!("({} | {})", raw(x), raw(y)),
+        Xor64(x, y) => format!("({} ^ {})", raw(x), raw(y)),
+        AndImm64(x, k) => format!("({} & {k:#x}ull)", raw(x)),
+        OrImm64(x, k) => format!("({} | {k:#x}ull)", raw(x)),
+        XorImm64(x, k) => format!("({} ^ {k:#x}ull)", raw(x)),
+        Not64(x) => format!("(~{})", raw(x)),
+        Neg64(x) => format!("(0ull - {})", raw(x)),
+        SignExtend32To64(x) => format!("sign_extend_i64({})", word(x)),
+        ScaledAdd64(x, y, k, d) => {
+            let rhs = if k == 1 {
+                raw(y)
+            } else {
+                format!("{} * {k}ull", raw(y))
+            };
+            let offset = if d == 0 {
+                String::new()
+            } else {
+                format!(" + {d}ull")
+            };
+            format!("({} + {rhs}{offset})", raw(x))
+        }
+        TestImm32(x, k) => format!("(({} & {k:#x}u) == 0u)", word(x)),
+        EqualImm64(x, k) => format!("({} == {k}ull)", raw(x)),
+        SignedLtImm64(x, k) => format!("((int64_t){} < (int64_t){k}ull)", raw(x)),
+        SignedLeImm64(x, k) => format!("((int64_t){} <= (int64_t){k}ull)", raw(x)),
+        UnsignedLtImm64(x, k) => format!("({} < {k}ull)", raw(x)),
+        UnsignedLeImm64(x, k) => format!("({} <= {k}ull)", raw(x)),
+        SignedLtImmediate(x, k) => format!("((int32_t){} < (int32_t){k}u)", word(x)),
+        SignedLeImmediate(x, k) => format!("((int32_t){} <= (int32_t){k}u)", word(x)),
+        UnsignedLeImmediate(x, k) => format!("({} <= {k}u)", word(x)),
+        FieldEqualImm32 { base, offset, imm } => {
+            format!("(read_le32({} + {offset:#x}u) == {imm}u)", raw(base))
+        }
+        FieldEqualImm64 { base, offset, imm } => {
+            format!("(read_le64({} + {offset:#x}u) == {imm}ull)", raw(base))
+        }
+        CallResult {
+            target,
+            args,
+            arg_count,
+            ..
+        } => {
+            let rendered = (0..usize::from(arg_count).min(4))
+                .filter_map(|i| args[i].map(&word))
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!("sub_{target:x}({rendered})")
+        }
         Neg32(x) => format!("(0u - {})", word(x)),
         Not32(x) => format!("(~{})", word(x)),
         ScaledAdd(x, y, k, 0) if x == y => format!("({} * {}u)", word(x), k + 1),
@@ -149,4 +202,52 @@ pub(super) fn render(
         ),
         _ => unreachable!("only verified assignments have expressions"),
     }
+}
+
+/// Render the clean negated comparison directly (avoiding `!(...)`) for ordering
+/// comparisons, and optionally equality/zero tests in SESE structured regions.
+pub(super) fn render_negated(
+    op: Op<Use>,
+    allow_equality: bool,
+    word: impl Fn(Use) -> String,
+    raw: impl Fn(Use) -> String,
+) -> Option<String> {
+    use Op::*;
+    Some(match op {
+        SignedLt32(x, y) => format!("((int32_t){} >= (int32_t){})", word(x), word(y)),
+        SignedLe32(x, y) => format!("((int32_t){} > (int32_t){})", word(x), word(y)),
+        UnsignedLt32(x, y) => format!("({} >= {})", word(x), word(y)),
+        UnsignedLe32(x, y) => format!("({} > {})", word(x), word(y)),
+        UnsignedLtImmediate(x, k) => format!("({} >= {k}u)", word(x)),
+        UnsignedLeImmediate(x, k) => format!("({} > {k}u)", word(x)),
+        SignedLtImmediate(x, k) => format!("((int32_t){} >= (int32_t){k}u)", word(x)),
+        SignedLeImmediate(x, k) => format!("((int32_t){} > (int32_t){k}u)", word(x)),
+        SignedLt64(x, y) => format!("((int64_t){} >= (int64_t){})", raw(x), raw(y)),
+        SignedLe64(x, y) => format!("((int64_t){} > (int64_t){})", raw(x), raw(y)),
+        UnsignedLt64(x, y) => format!("({} >= {})", raw(x), raw(y)),
+        UnsignedLe64(x, y) => format!("({} > {})", raw(x), raw(y)),
+        SignedLtImm64(x, k) => format!("((int64_t){} >= (int64_t){k}ull)", raw(x)),
+        SignedLeImm64(x, k) => format!("((int64_t){} > (int64_t){k}ull)", raw(x)),
+        UnsignedLtImm64(x, k) => format!("({} >= {k}ull)", raw(x)),
+        UnsignedLeImm64(x, k) => format!("({} > {k}ull)", raw(x)),
+        Borrow32(_, x, y) => format!("({} >= {})", word(x), word(y)),
+        Equal32(x, y) if allow_equality => format!("({} != {})", word(x), word(y)),
+        EqualImmediate(x, k) if allow_equality => format!("({} != {k}u)", word(x)),
+        Equal64(x, y) if allow_equality => format!("({} != {})", raw(x), raw(y)),
+        EqualImm64(x, k) if allow_equality => format!("({} != {k}ull)", raw(x)),
+        Test32(x, y) if allow_equality && x == y => format!("({} != 0u)", word(x)),
+        Test32(x, y) if allow_equality => format!("(({} & {}) != 0u)", word(x), word(y)),
+        Test64(x, y) if allow_equality && x == y => format!("({} != 0ull)", raw(x)),
+        Test64(x, y) if allow_equality => format!("(({} & {}) != 0ull)", raw(x), raw(y)),
+        TestImm32(x, k) if allow_equality => format!("(({} & {k:#x}u) != 0u)", word(x)),
+        MaskedZero(x, m) if allow_equality => format!("(({} & {m:#x}u) != 0u)", word(x)),
+        IsZero(x) if allow_equality => format!("({} != 0u)", word(x)),
+        FieldEqualImm32 { base, offset, imm } if allow_equality => {
+            format!("(read_le32({} + {offset:#x}u) != {imm}u)", raw(base))
+        }
+        FieldEqualImm64 { base, offset, imm } if allow_equality => {
+            format!("(read_le64({} + {offset:#x}u) != {imm}ull)", raw(base))
+        }
+        _ => return None,
+    })
 }

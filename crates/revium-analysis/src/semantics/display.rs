@@ -154,6 +154,51 @@ pub(super) fn expression_with<T: Copy>(
         Multiply(a, b) => format!("wrap_mul32({}, {b}u32)", word(a)),
         ShiftLeft(a, b) => format!("{} << {b}", word(a)),
         ShiftRight(a, b) => format!("{} >> {b}", word(a)),
+        ShiftArith32(a, b) => format!("sar32({}, {b})", word(a)),
+        ShiftLeft64(a, b) => format!("({} << {b}ull)", read(a)),
+        ShiftRight64(a, b) => format!("({} >> {b}ull)", read(a)),
+        ShiftArith64(a, b) => format!("sar64({}, {b})", read(a)),
+        And64(x, y) => format!("({} & {})", read(x), read(y)),
+        Or64(x, y) => format!("({} | {})", read(x), read(y)),
+        Xor64(x, y) => format!("({} ^ {})", read(x), read(y)),
+        AndImm64(x, k) => format!("({} & {k:#x}ull)", read(x)),
+        OrImm64(x, k) => format!("({} | {k:#x}ull)", read(x)),
+        XorImm64(x, k) => format!("({} ^ {k:#x}ull)", read(x)),
+        Not64(x) => format!("~{}", read(x)),
+        Neg64(x) => format!("wrap_neg64({})", read(x)),
+        SignExtend32To64(x) => format!("sign_extend_i64({})", word(x)),
+        ScaledAdd64(a, b, scale, offset) => format!(
+            "wrap_add64({}, wrap_add64(wrap_mul64({}, {scale}ull), {offset}ull))",
+            read(a),
+            read(b)
+        ),
+        TestImm32(x, k) => format!("(({} & {k:#x}) == 0)", word(x)),
+        EqualImm64(x, k) => format!("({} == {k}ull)", read(x)),
+        SignedLtImm64(x, k) => format!("((int64_t){} < (int64_t){k}ull)", read(x)),
+        SignedLeImm64(x, k) => format!("((int64_t){} <= (int64_t){k}ull)", read(x)),
+        UnsignedLtImm64(x, k) => format!("({} < {k}ull)", read(x)),
+        UnsignedLeImm64(x, k) => format!("({} <= {k}ull)", read(x)),
+        SignedLtImmediate(x, k) => format!("(i32({}) < i32({k}u32))", word(x)),
+        SignedLeImmediate(x, k) => format!("(i32({}) <= i32({k}u32))", word(x)),
+        UnsignedLeImmediate(x, k) => format!("({} <= {k}u32)", word(x)),
+        FieldEqualImm32 { base, offset, imm } => {
+            format!("(read_le32({} + {offset:#x}) == {imm}u32)", read(base))
+        }
+        FieldEqualImm64 { base, offset, imm } => {
+            format!("(read_le64({} + {offset:#x}) == {imm}ull)", read(base))
+        }
+        CallResult {
+            target,
+            args,
+            arg_count,
+            ..
+        } => {
+            let rendered = (0..usize::from(arg_count).min(4))
+                .filter_map(|i| args[i].map(&read))
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!("call sub_{target:x}({rendered})")
+        }
         AndImmediate(a, b) => format!("{} & {b:#x}", word(a)),
         Add32(a, b) => format!("wrap_add32({}, {})", word(a), word(b)),
         AddImmediate(a, b) => format!("wrap_add32({}, {b}u32)", word(a)),

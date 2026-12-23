@@ -106,7 +106,8 @@ fn back_edges_preserve_only_stable_bases_and_revoke_earlier_answers() {
 
 #[test]
 fn local_status_is_distinct_from_a_register_origin() {
-    let rows = flow(&[0x83, 0x7f, 0x18, 0, 0x8b, 0x47, 8, 0xc3]);
+    // `add dword ptr [rdi+0x18], 1` stays opaque while `mov eax, [rdi+8]` is skipped.
+    let rows = flow(&[0x83, 0x47, 0x18, 1, 0x8b, 0x47, 8, 0xc3]);
     assert_eq!(rows[0].status, "Opaque");
     assert_eq!(rows[1].status, "Skipped");
     assert!(rows.iter().all(|r| r.origin.as_deref() == Some("rdi")));

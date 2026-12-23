@@ -186,7 +186,49 @@ fn run(cli: Cli, mut out: impl Write) -> Result<()> {
         Action::Inspect { snapshot, query } => {
             let db = Project::open(path)?;
             let view = db.load(snapshot.as_deref())?;
-            if let Query::Types { start, local, json } = query {
+            if let Query::Pseudocode {
+                start,
+                ssa,
+                c_like,
+                dependencies,
+            } = query
+            {
+                let raw = worker::run(
+                    &view.bytes,
+                    Some(Query::Explain {
+                        start,
+                        local: false,
+                        effects: false,
+                        json: true,
+                    }),
+                    stats,
+                )?;
+                let report: revium_analysis::semantics::Report = serde_json::from_slice(&raw)?;
+                report.verify_sources(&view.bytes)?;
+                let journal = db.journal(&view)?;
+                let overlay = revium_analysis::semantics::AnalystOverlay {
+                    labels: journal.labels.clone(),
+                    type_decisions: journal
+                        .decisions_for_root(report.graph.root)
+                        .into_iter()
+                        .map(
+                            |(target, spec)| revium_analysis::semantics::AnalystTypeDecision {
+                                target,
+                                spec,
+                            },
+                        )
+                        .collect(),
+                };
+                render::write_pseudocode_with_overlay(
+                    &report,
+                    view.bytes.starts_with(b"MZ"),
+                    ssa,
+                    c_like,
+                    dependencies,
+                    &overlay,
+                    &mut out,
+                )?;
+            } else if let Query::Types { start, local, json } = query {
                 let raw = worker::run(
                     &view.bytes,
                     Some(Query::Types {
