@@ -155,6 +155,7 @@ impl State {
                 && let Some(summary) = table.get(&ins.near_branch_target())
                 && summary.status == SummaryStatus::Verified
             {
+                let preserved = summary.preserved_mask();
                 for (slot, fact) in self.regs.iter_mut().enumerate() {
                     if slot == 4 {
                         if summary.rsp_delta != Some(0) && fact.is_ok() {
@@ -162,7 +163,7 @@ impl State {
                         }
                         continue;
                     }
-                    if (summary.preserved_mask & (1u16 << slot)) == 0 && fact.is_ok() {
+                    if (preserved & (1u16 << slot)) == 0 && fact.is_ok() {
                         *fact = Err(Barrier(at, "Clobbered by call summary"));
                     }
                 }

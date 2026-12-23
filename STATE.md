@@ -1,8 +1,31 @@
 # Revium state
 
-**Last updated — 22 December 2026, Europe/Istanbul.**
+**Last updated — 23 December 2026, Europe/Istanbul.**
 **Implementation authorized on 13 December 2026 following R0.**
-**Phase — R1 complete on Windows and Ubuntu/WSL2. macOS arm64 acceptance explicitly deferred by the user. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.16 published. The external SDK author trial is pending. R5 has not started.**
+**Phase — R1 complete on Windows and Ubuntu/WSL2. R2.5 complete on the declared fixtures. R3 complete for the declared E3 subset. R4 through R4.16 published. R4.17 local development complete on branch `r4.17` (verified on macOS arm64; cross-host Windows/WSL2 verification and publication pending authorization). The external SDK author trial is pending. R5 has not started.**
+
+## R4.17 local completion (awaiting publication authorization)
+
+On 23 December 2026 the user authorized implementing [R4.17](ROADMAP.md#r417--interprocedural-analysis) under Path B on branch `r4.17` off `prod` (`2bb6ea6`) with four independent **Gemini Helium (High)** agents on macOS arm64 (`rustc 1.100.1`, `aarch64-apple-darwin`, installed via `rustup`).
+
+The [24 stripped ELF64/PE32+ controls, withheld reference, blind scorer, and R4.16 baseline](evaluation/r417/README.md) were frozen in `f49bd81` before implementing any R4.17 engine code. Four independent **Gemini Helium (High)** agents contributed:
+1. **Helium #1:** R4.17 open-source reuse refresh (`angr`, `Ghidra`, `rev.ng`/`Salsa`, Binary Ninja `LLIL_UNDEF`/`LLIL_UNIMPL`, angr/PyVEX `Dirty`, BAP `special`, out-of-tree Wazabin+`icicle_ghidra` oracle) and architectural boundary audit (spotting the `base_flow.rs` call memory-barrier hazard and `overview.rs` `Address64` return-width bug).
+2. **Helium #2:** Deterministic 24-binary stripped fixture generator (`evaluation/r417/fixtures.py`), withheld `reference.json`, and 6-control blind `score.py`.
+3. **Helium #3:** Desktop **Calls** summary/provenance/LLIL panel (`desktop/calls.rs`, responsive `260 × 480` layout, region-switch invalidation, 4 desktop unit tests) and end-to-end CLI/project/MCP integration tests (`tests/calls_r417.rs`).
+4. **Helium #4:** Skeptical post-implementation adversarial review uncovering 10 must-fix soundness bugs (`save_stack` push depth tracking, unproven-store `save_stack` invalidation, 32-bit `sub esp`, `written_any` must-write join, multi-path `rax_writer` join, depth-dependent `BudgetExhausted` store poisoning, inverted local stack-store bounds, `pop rax` clearing `rax_writers`, `MemCompare` index tracking, narrow `shl` overflow guard) and 6 should-fix hardenings (`CallSummary` dynamic masks, `call_provenance` 4096-byte text cap, unmodeled control-flow `fatal_control` + `LEA` segment override, `--summaries` conflicting with `--local`, self-xor `eax` resume check, signed hex offsets) — all resolved and covered by regression unit tests.
+
+Zero new external crate dependencies were added (`Cargo.toml` and `Cargo.lock` untouched; `unsafe_code = "forbid"`). Shared `ANALYSIS_VERSION` bumped from `10` to `11`.
+
+**Verification on macOS arm64 (`rustc 1.100.1`):**
+- `cargo fmt --all -- --check` and strict Clippy (default and `--all-features`) passed with zero warnings.
+- **317** all-feature debug tests passed (0 failed, 1 ignored timing test) and **239** default release tests passed (0 failed), including live MCP stdio JSON-RPC pagination and citation checks in `tests/calls_r417.rs`.
+- **40/40** frozen [R4.15.6 SLEIGH differential oracle controls](evaluation/r4156/controls.json) passed in pure Rust (`32/32` positive strict / `54/54` concrete vectors with single-load RMW + `8/8` negative/opaque controls, up from `14/32` in the R4.15.6 native baseline).
+- **24/24** stripped R4.17 blind controls ([results.json](evaluation/r417/results.json), [record](docs/38-r417.md)) scored **62/62** with zero wrong, extra, or missed items: 22/22 verified summaries, 6/6 summary reuse + distinct per-site provenance, 2/2 nested composition, 4/4 proven argument pointer writes, 2/2 competing alias barriers, 2/2 callee-saved `rbx` preservations, 8/8 negative controls, 8/8 LLIL non-fatal continuations, and 8/8 LLIL opaque barriers.
+- **20/20** stripped R4.16 regression controls scored identically to R4.16 (zero regressions), and 18/18 R4.9 Python harness unit tests passed.
+
+**Open / unverified for R4.17:** Cross-host verification on Windows x86-64 and Ubuntu/WSL2 x86-64, Linux x86-64 replay on the 64 Lua/minigzip selections and 48 compiler controls, Node MCP client check, MCP-only agent grading, and unseen R4.19 binaries. Do not push `r4.17` or fast-forward `prod` without explicit user authorization.
+
+**Next task when authorized.** Publish `r4.17` (and optionally run cross-host Windows/WSL2 checks or Linux Docker 64-selection / 48-compiler replay), then branch `r4.18` from `prod` to begin [R4.18 — Decompiler optimization](ROADMAP.md#r418--decompiler-optimization).
 
 ## R4.16 publication
 

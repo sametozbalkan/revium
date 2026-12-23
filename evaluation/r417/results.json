@@ -1,0 +1,1600 @@
+{
+  "schema": "revium-r417-score-v1",
+  "cli_sha256": "54f97a32e0e74533cd261a810f5b17c322c1e127a92eb2bbd6ac5fafdaddce50",
+  "fixture_count": 24,
+  "baseline_unsupported_count": 0,
+  "totals": {
+    "verified_summaries": {
+      "correct": 22,
+      "wrong": 0,
+      "extra": 0,
+      "missed": 0
+    },
+    "summary_reuse": {
+      "correct": 6,
+      "wrong": 0,
+      "extra": 0,
+      "missed": 0
+    },
+    "nested_composition": {
+      "correct": 2,
+      "wrong": 0,
+      "extra": 0,
+      "missed": 0
+    },
+    "arg_memory_writes": {
+      "correct": 4,
+      "wrong": 0,
+      "extra": 0,
+      "missed": 0
+    },
+    "alias_barriers": {
+      "correct": 2,
+      "wrong": 0,
+      "extra": 0,
+      "missed": 0
+    },
+    "callee_saved_preservation": {
+      "correct": 2,
+      "wrong": 0,
+      "extra": 0,
+      "missed": 0
+    },
+    "negative_controls": {
+      "correct": 8,
+      "wrong": 0,
+      "extra": 0,
+      "missed": 0
+    },
+    "llil_nonfatal_continuation": {
+      "correct": 8,
+      "wrong": 0,
+      "extra": 0,
+      "missed": 0
+    },
+    "llil_opaque_barriers": {
+      "correct": 8,
+      "wrong": 0,
+      "extra": 0,
+      "missed": 0
+    }
+  },
+  "cases": [
+    {
+      "id": "shared_callee_diamond_elf",
+      "archetype": "shared_callee_diamond",
+      "abi": "sysv_amd64",
+      "sha256": "e95670a6d40bb81bc98fae35d7f723b689612aeb7fc2a9e902b765b65094744b",
+      "baseline_unsupported": false,
+      "buckets": {
+        "verified_summaries": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "summary_reuse": {
+          "correct": 3,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "nested_composition": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "arg_memory_writes": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "alias_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "callee_saved_preservation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "negative_controls": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_nonfatal_continuation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_opaque_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "shared_callee_diamond_exe",
+      "archetype": "shared_callee_diamond",
+      "abi": "win64",
+      "sha256": "1dad2aeb9e54cc2af679a61112d9cfc0ff7f27517ea9b60ef8a31287e740a631",
+      "baseline_unsupported": false,
+      "buckets": {
+        "verified_summaries": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "summary_reuse": {
+          "correct": 3,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "nested_composition": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "arg_memory_writes": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "alias_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "callee_saved_preservation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "negative_controls": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_nonfatal_continuation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_opaque_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "nested_call_chain_elf",
+      "archetype": "nested_call_chain",
+      "abi": "sysv_amd64",
+      "sha256": "649e99472b981669715d6a2cc1ff5124bd890e9434c69d2e1b35b339d2c3903b",
+      "baseline_unsupported": false,
+      "buckets": {
+        "verified_summaries": {
+          "correct": 2,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "summary_reuse": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "nested_composition": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "arg_memory_writes": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "alias_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "callee_saved_preservation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "negative_controls": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_nonfatal_continuation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_opaque_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "nested_call_chain_exe",
+      "archetype": "nested_call_chain",
+      "abi": "win64",
+      "sha256": "8b7443a808945d0012e172d128c0e05d3aebfc2c9c14d9d223fb1ea6a419193c",
+      "baseline_unsupported": false,
+      "buckets": {
+        "verified_summaries": {
+          "correct": 2,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "summary_reuse": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "nested_composition": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "arg_memory_writes": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "alias_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "callee_saved_preservation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "negative_controls": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_nonfatal_continuation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_opaque_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "five_sequential_calls_elf",
+      "archetype": "five_sequential_calls",
+      "abi": "sysv_amd64",
+      "sha256": "626f62d9e34fe5f035cfbf6b1b124f2318fd09a9e4e290e1201ef01913a8c1ac",
+      "baseline_unsupported": false,
+      "buckets": {
+        "verified_summaries": {
+          "correct": 6,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "summary_reuse": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "nested_composition": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "arg_memory_writes": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "alias_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "callee_saved_preservation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "negative_controls": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_nonfatal_continuation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_opaque_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "five_sequential_calls_exe",
+      "archetype": "five_sequential_calls",
+      "abi": "win64",
+      "sha256": "daff7368d12428f056a802489fec6dd9bf9cf17de1ede166c2b9a20aaf10980c",
+      "baseline_unsupported": false,
+      "buckets": {
+        "verified_summaries": {
+          "correct": 6,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "summary_reuse": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "nested_composition": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "arg_memory_writes": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "alias_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "callee_saved_preservation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "negative_controls": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_nonfatal_continuation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_opaque_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "arg_pointer_write_elf",
+      "archetype": "arg_pointer_write",
+      "abi": "sysv_amd64",
+      "sha256": "803d540cc31be9f15e2394987ac08b1adf0d48124a2db5008ae3d5b0ca54546f",
+      "baseline_unsupported": false,
+      "buckets": {
+        "verified_summaries": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "summary_reuse": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "nested_composition": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "arg_memory_writes": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "alias_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "callee_saved_preservation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "negative_controls": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_nonfatal_continuation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_opaque_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "arg_pointer_write_exe",
+      "archetype": "arg_pointer_write",
+      "abi": "win64",
+      "sha256": "320c4acd20310445d1d5ea5eddf7af2aa326baf2b7e9bc8838c226f0f373248c",
+      "baseline_unsupported": false,
+      "buckets": {
+        "verified_summaries": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "summary_reuse": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "nested_composition": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "arg_memory_writes": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "alias_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "callee_saved_preservation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "negative_controls": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_nonfatal_continuation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_opaque_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "competing_alias_write_elf",
+      "archetype": "competing_alias_write",
+      "abi": "sysv_amd64",
+      "sha256": "3aa0fb552eed88308082b95a89a33e531916f01111f5aa5fe8d57676fae18690",
+      "baseline_unsupported": false,
+      "buckets": {
+        "verified_summaries": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "summary_reuse": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "nested_composition": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "arg_memory_writes": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "alias_barriers": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "callee_saved_preservation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "negative_controls": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_nonfatal_continuation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_opaque_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "competing_alias_write_exe",
+      "archetype": "competing_alias_write",
+      "abi": "win64",
+      "sha256": "10bbf8e1323c6395018c070f5235beca00dac1464e6a9b0c9d66dcb18762b641",
+      "baseline_unsupported": false,
+      "buckets": {
+        "verified_summaries": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "summary_reuse": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "nested_composition": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "arg_memory_writes": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "alias_barriers": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "callee_saved_preservation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "negative_controls": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_nonfatal_continuation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_opaque_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "callee_saved_preservation_elf",
+      "archetype": "callee_saved_preservation",
+      "abi": "sysv_amd64",
+      "sha256": "051fb501fe96de80aed6a7999b9f22a9fa1992ba399eb191fc92d731c00c269e",
+      "baseline_unsupported": false,
+      "buckets": {
+        "verified_summaries": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "summary_reuse": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "nested_composition": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "arg_memory_writes": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "alias_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "callee_saved_preservation": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "negative_controls": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_nonfatal_continuation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_opaque_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "callee_saved_preservation_exe",
+      "archetype": "callee_saved_preservation",
+      "abi": "win64",
+      "sha256": "450d7ddb3b46c806c5548ee9a51beb0030b17c3cc278a26f1e13b07752097237",
+      "baseline_unsupported": false,
+      "buckets": {
+        "verified_summaries": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "summary_reuse": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "nested_composition": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "arg_memory_writes": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "alias_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "callee_saved_preservation": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "negative_controls": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_nonfatal_continuation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_opaque_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "self_recursion_elf",
+      "archetype": "self_recursion",
+      "abi": "sysv_amd64",
+      "sha256": "e0eb5f5d27297aaa4c1208cd6b2a30ef4b472a50882649663182487843fb70a2",
+      "baseline_unsupported": false,
+      "buckets": {
+        "verified_summaries": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "summary_reuse": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "nested_composition": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "arg_memory_writes": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "alias_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "callee_saved_preservation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "negative_controls": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_nonfatal_continuation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_opaque_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "self_recursion_exe",
+      "archetype": "self_recursion",
+      "abi": "win64",
+      "sha256": "044f7a8678387ef5157eb5f8be0589564501c989d21ecc69671b784c43da05ea",
+      "baseline_unsupported": false,
+      "buckets": {
+        "verified_summaries": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "summary_reuse": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "nested_composition": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "arg_memory_writes": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "alias_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "callee_saved_preservation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "negative_controls": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_nonfatal_continuation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_opaque_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "mutual_recursion_elf",
+      "archetype": "mutual_recursion",
+      "abi": "sysv_amd64",
+      "sha256": "726b7d0975fb4e887931c1b452d64c35685338d0acdce76b894a3ce96eb94664",
+      "baseline_unsupported": false,
+      "buckets": {
+        "verified_summaries": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "summary_reuse": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "nested_composition": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "arg_memory_writes": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "alias_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "callee_saved_preservation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "negative_controls": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_nonfatal_continuation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_opaque_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "mutual_recursion_exe",
+      "archetype": "mutual_recursion",
+      "abi": "win64",
+      "sha256": "8039bf8c61392cda06f0a08bfcecc84a719212e34337451734f88b656afdde54",
+      "baseline_unsupported": false,
+      "buckets": {
+        "verified_summaries": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "summary_reuse": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "nested_composition": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "arg_memory_writes": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "alias_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "callee_saved_preservation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "negative_controls": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_nonfatal_continuation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_opaque_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "unresolved_indirect_call_elf",
+      "archetype": "unresolved_indirect_call",
+      "abi": "sysv_amd64",
+      "sha256": "58c2aee36134347baf3c7e99d6058ee5a4f192754bdb844bca176c142e353c6f",
+      "baseline_unsupported": false,
+      "buckets": {
+        "verified_summaries": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "summary_reuse": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "nested_composition": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "arg_memory_writes": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "alias_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "callee_saved_preservation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "negative_controls": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_nonfatal_continuation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_opaque_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "unresolved_indirect_call_exe",
+      "archetype": "unresolved_indirect_call",
+      "abi": "win64",
+      "sha256": "b3d47f6cab7df2daffebb42931804e8ddd3c924fa90fbe8346a9f001c63746ee",
+      "baseline_unsupported": false,
+      "buckets": {
+        "verified_summaries": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "summary_reuse": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "nested_composition": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "arg_memory_writes": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "alias_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "callee_saved_preservation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "negative_controls": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_nonfatal_continuation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_opaque_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "budget_exhaustion_chain_elf",
+      "archetype": "budget_exhaustion_chain",
+      "abi": "sysv_amd64",
+      "sha256": "b1fe4ef53605a843a6e872ccbf752145159b1299036cf9f3f6afb95e8536fb1e",
+      "baseline_unsupported": false,
+      "buckets": {
+        "verified_summaries": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "summary_reuse": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "nested_composition": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "arg_memory_writes": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "alias_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "callee_saved_preservation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "negative_controls": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_nonfatal_continuation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_opaque_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "budget_exhaustion_chain_exe",
+      "archetype": "budget_exhaustion_chain",
+      "abi": "win64",
+      "sha256": "5cc6d87696dfe57dae76cd47622bafa1181e2731f0c449ca8d1e13e10d07b8e9",
+      "baseline_unsupported": false,
+      "buckets": {
+        "verified_summaries": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "summary_reuse": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "nested_composition": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "arg_memory_writes": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "alias_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "callee_saved_preservation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "negative_controls": {
+          "correct": 1,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_nonfatal_continuation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_opaque_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "opaque_nonfatal_continue_elf",
+      "archetype": "opaque_nonfatal_continue",
+      "abi": "sysv_amd64",
+      "sha256": "e13566da4da09bb1c8c0b1e02329b611c0c2f714befd6a6162526616e1687e64",
+      "baseline_unsupported": false,
+      "buckets": {
+        "verified_summaries": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "summary_reuse": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "nested_composition": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "arg_memory_writes": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "alias_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "callee_saved_preservation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "negative_controls": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_nonfatal_continuation": {
+          "correct": 4,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_opaque_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "opaque_nonfatal_continue_exe",
+      "archetype": "opaque_nonfatal_continue",
+      "abi": "win64",
+      "sha256": "e14db595970ffee23c7cb9653fe5148588bc606c23a5b28abaf33f35b421b93b",
+      "baseline_unsupported": false,
+      "buckets": {
+        "verified_summaries": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "summary_reuse": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "nested_composition": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "arg_memory_writes": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "alias_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "callee_saved_preservation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "negative_controls": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_nonfatal_continuation": {
+          "correct": 4,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_opaque_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "opaque_clobber_barrier_elf",
+      "archetype": "opaque_clobber_barrier",
+      "abi": "sysv_amd64",
+      "sha256": "141a653907f0beb149443a621db8fac58a3d0a33432432ffb52564353073794b",
+      "baseline_unsupported": false,
+      "buckets": {
+        "verified_summaries": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "summary_reuse": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "nested_composition": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "arg_memory_writes": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "alias_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "callee_saved_preservation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "negative_controls": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_nonfatal_continuation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_opaque_barriers": {
+          "correct": 4,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "opaque_clobber_barrier_exe",
+      "archetype": "opaque_clobber_barrier",
+      "abi": "win64",
+      "sha256": "a97bc2704cd467693186b634300f1449662f1ac203508edae41269b9639201ef",
+      "baseline_unsupported": false,
+      "buckets": {
+        "verified_summaries": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "summary_reuse": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "nested_composition": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "arg_memory_writes": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "alias_barriers": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "callee_saved_preservation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "negative_controls": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_nonfatal_continuation": {
+          "correct": 0,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        },
+        "llil_opaque_barriers": {
+          "correct": 4,
+          "wrong": 0,
+          "extra": 0,
+          "missed": 0
+        }
+      },
+      "diagnostics": []
+    }
+  ]
+}

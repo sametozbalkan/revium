@@ -71,7 +71,7 @@ pub(crate) enum Query {
         #[arg(long)]
         local: bool,
         /// Compute reusable interprocedural summaries and layered LLIL barriers
-        #[arg(long)]
+        #[arg(long, conflicts_with = "local")]
         #[serde(default)]
         summaries: bool,
         #[arg(long)]
@@ -494,12 +494,17 @@ pub fn render(query: Option<Query>, data: &[u8], mut out: impl Write) -> Result<
                         s.memory.kind
                     )?;
                     for eff in &s.memory.effects {
+                        let off_fmt = if eff.offset < 0 {
+                            format!("- 0x{:x}", eff.offset.unsigned_abs())
+                        } else {
+                            format!("+ 0x{:x}", eff.offset)
+                        };
                         writeln!(
                             out,
-                            "    Memory {} [{} + {:#x}] ({}b) at {:#x}    verified={}",
+                            "    Memory {} [{} {}] ({}b) at {:#x}    verified={}",
                             eff.direction,
                             eff.base_register,
-                            eff.offset,
+                            off_fmt,
                             eff.width_bits,
                             eff.site,
                             eff.verified

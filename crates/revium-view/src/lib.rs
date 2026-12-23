@@ -426,14 +426,19 @@ impl View {
             for (midx, eff) in s.memory.effects.iter().enumerate() {
                 let mut mparents = insn_parents(&cite_sites);
                 mparents.push(summary_id.clone());
+                let off_fmt = if eff.offset < 0 {
+                    format!("-0x{:x}", eff.offset.unsigned_abs())
+                } else {
+                    format!("+0x{:x}", eff.offset)
+                };
                 view.records.push(native(
                     format!("call_memory:{:x}:{midx}", s.callee),
                     "call_memory_effect",
                     format!(
-                        "{} [{}+0x{:x}] ({}b) at {} verified={}",
+                        "{} [{}{}] ({}b) at {} verified={}",
                         eff.direction,
                         eff.base_register,
-                        eff.offset,
+                        off_fmt,
                         eff.width_bits,
                         addr(eff.site),
                         eff.verified
@@ -444,7 +449,7 @@ impl View {
             }
         }
 
-        // 3. Per-site caller↔callee provenance records
+        // 3. Per-site caller↔callee provenance records (bounded text length)
         for c in &interprocedural.calls {
             let mut sites = vec![c.site];
             for hop in &c.provenance {
@@ -458,25 +463,35 @@ impl View {
             {
                 parents.push(format!("call_summary:{t:x}"));
             }
-            let hops: Vec<String> = c
+            const MAX_INLINE_HOPS: usize = 24;
+            let mut hops: Vec<String> = c
                 .provenance
                 .iter()
+                .take(MAX_INLINE_HOPS)
                 .map(|h| format!("{}@{}", h.role, addr(h.va)))
                 .collect();
+            if c.provenance.len() > MAX_INLINE_HOPS {
+                hops.push(format!("(+{} more)", c.provenance.len() - MAX_INLINE_HOPS));
+            }
             let target_str = c.target.map_or_else(|| "unknown".into(), addr);
+            let mut text = format!(
+                "site={} target={} status={} verified={} reused={} mem_barrier={} hops=[{}]",
+                addr(c.site),
+                target_str,
+                c.status,
+                c.verified,
+                c.summary_reused,
+                c.memory_barrier,
+                hops.join(" -> ")
+            );
+            if text.len() > 4000 {
+                text.truncate(3997);
+                text.push_str("...");
+            }
             view.records.push(native(
                 format!("call_provenance:{:x}", c.site),
                 "call_provenance",
-                format!(
-                    "site={} target={} status={} verified={} reused={} mem_barrier={} hops=[{}]",
-                    addr(c.site),
-                    target_str,
-                    c.status,
-                    c.verified,
-                    c.summary_reused,
-                    c.memory_barrier,
-                    hops.join(" -> ")
-                ),
+                text,
                 c.site,
                 parents,
             ));

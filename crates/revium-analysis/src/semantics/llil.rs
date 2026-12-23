@@ -379,7 +379,24 @@ fn opaque_barrier(
         || ins.is_invalid()
         || matches!(
             ins.mnemonic(),
-            Mnemonic::Ud0 | Mnemonic::Ud1 | Mnemonic::Ud2 | Mnemonic::Hlt
+            Mnemonic::Ud0
+                | Mnemonic::Ud1
+                | Mnemonic::Ud2
+                | Mnemonic::Hlt
+                | Mnemonic::Ret
+                | Mnemonic::Retf
+                | Mnemonic::Iret
+                | Mnemonic::Iretd
+                | Mnemonic::Iretq
+                | Mnemonic::Sysret
+                | Mnemonic::Sysexit
+                | Mnemonic::Loop
+                | Mnemonic::Loope
+                | Mnemonic::Loopne
+                | Mnemonic::Jrcxz
+                | Mnemonic::Jecxz
+                | Mnemonic::Jcxz
+                | Mnemonic::Xbegin
         );
     let mut mask: u16 = 0;
     let mut memory_barrier =
@@ -416,6 +433,25 @@ fn opaque_barrier(
                 | Mnemonic::Mfence
                 | Mnemonic::Sfence
                 | Mnemonic::Lfence
+                | Mnemonic::Wrmsr
+                | Mnemonic::Out
+                | Mnemonic::Outsb
+                | Mnemonic::Outsw
+                | Mnemonic::Outsd
+                | Mnemonic::Invlpg
+                | Mnemonic::Clflush
+                | Mnemonic::Clflushopt
+                | Mnemonic::Swapgs
+                | Mnemonic::Xrstor
+                | Mnemonic::Fxrstor
+                | Mnemonic::Xend
+                | Mnemonic::Xabort
+                | Mnemonic::Iret
+                | Mnemonic::Iretd
+                | Mnemonic::Iretq
+                | Mnemonic::Sysret
+                | Mnemonic::Vmcall
+                | Mnemonic::Vmmcall
         ) {
             memory_barrier = true;
         }
@@ -874,10 +910,18 @@ pub mod eval {
         }
 
         pub fn eval_addr(&self, addr: &MemExpr) -> u64 {
-            let seg = match addr.segment {
-                Some(SegReg::Fs) => self.fs_base,
-                Some(SegReg::Gs) => self.gs_base,
-                None => 0,
+            self.eval_addr_with_segment(addr, true)
+        }
+
+        pub fn eval_addr_with_segment(&self, addr: &MemExpr, apply_segment: bool) -> u64 {
+            let seg = if apply_segment {
+                match addr.segment {
+                    Some(SegReg::Fs) => self.fs_base,
+                    Some(SegReg::Gs) => self.gs_base,
+                    None => 0,
+                }
+            } else {
+                0
             };
             if let Some(rip) = addr.rip_target {
                 return seg.wrapping_add(rip);
@@ -1035,16 +1079,25 @@ pub mod eval {
                     if count == 0 {
                         return a;
                     }
-                    let res = a.wrapping_shl(count) & m;
+                    let res = if count >= width_bits as u32 {
+                        0
+                    } else {
+                        a.wrapping_shl(count) & m
+                    };
                     if sets_flags {
                         self.set_szp(res, width_bits);
-                        let cf = ((a >> (width_bits as u32 - count)) & 1) != 0;
-                        self.flags.cf = Some(cf);
-                        self.flags.of = if count == 1 {
-                            Some(((res & sbit) != 0) ^ cf)
+                        if count <= width_bits as u32 {
+                            let cf = ((a >> (width_bits as u32 - count)) & 1) != 0;
+                            self.flags.cf = Some(cf);
+                            self.flags.of = if count == 1 {
+                                Some(((res & sbit) != 0) ^ cf)
+                            } else {
+                                None
+                            };
                         } else {
-                            None
-                        };
+                            self.flags.cf = None;
+                            self.flags.of = None;
+                        }
                     }
                     res
                 }
@@ -1054,15 +1107,24 @@ pub mod eval {
                     if count == 0 {
                         return a;
                     }
-                    let res = (a >> count) & m;
+                    let res = if count >= width_bits as u32 {
+                        0
+                    } else {
+                        (a >> count) & m
+                    };
                     if sets_flags {
                         self.set_szp(res, width_bits);
-                        self.flags.cf = Some(((a >> (count - 1)) & 1) != 0);
-                        self.flags.of = if count == 1 {
-                            Some((a & sbit) != 0)
+                        if count <= width_bits as u32 {
+                            self.flags.cf = Some(((a >> (count - 1)) & 1) != 0);
+                            self.flags.of = if count == 1 {
+                                Some((a & sbit) != 0)
+                            } else {
+                                None
+                            };
                         } else {
-                            None
-                        };
+                            self.flags.cf = None;
+                            self.flags.of = None;
+                        }
                     }
                     res
                 }
@@ -1073,11 +1135,17 @@ pub mod eval {
                         return a;
                     }
                     let sa = Self::sign_extend(a, width_bits) as i64;
-                    let res = (sa >> count) as u64 & m;
+                    let shift = count.min(63);
+                    let res = (sa >> shift) as u64 & m;
                     if sets_flags {
                         self.set_szp(res, width_bits);
-                        self.flags.cf = Some(((sa >> (count - 1)) & 1) != 0);
-                        self.flags.of = if count == 1 { Some(false) } else { None };
+                        if count <= width_bits as u32 {
+                            self.flags.cf = Some(((sa >> (count - 1)) & 1) != 0);
+                            self.flags.of = if count == 1 { Some(false) } else { None };
+                        } else {
+                            self.flags.cf = Some(sa < 0);
+                            self.flags.of = None;
+                        }
                     }
                     res
                 }
@@ -1224,7 +1292,8 @@ pub mod eval {
                     Ok(true)
                 }
                 LlilKind::EffectiveAddr { dst, addr } => {
-                    let ea = self.eval_addr(addr);
+                    // x86-64 LEA computes the effective address ignoring segment bases.
+                    let ea = self.eval_addr_with_segment(addr, false);
                     self.write_lane(*dst, ea);
                     Ok(true)
                 }
@@ -1538,5 +1607,29 @@ mod tests {
             "all 8 negative/opaque controls must pass"
         );
         let _ = BTreeMap::<u64, u8>::new();
+    }
+
+    #[test]
+    fn narrow_shift_over_width_and_lea_segment_override_are_sound() {
+        // shl al, 9 (c0 e0 09): count 9 > 8 must not panic and must leave CF/OF undefined.
+        let op = lift_instruction(0x1000, 0x100, &[0xc0, 0xe0, 0x09]).unwrap();
+        let mut st = EvalState::default();
+        st.regs[0] = 0x1122_3344_5566_77ff;
+        st.flags.cf = Some(true);
+        st.flags.of = Some(true);
+        assert!(st.step(&op).unwrap());
+        assert_eq!(st.regs[0] & 0xff, 0);
+        assert_eq!(st.flags.cf, None);
+        assert_eq!(st.flags.of, None);
+
+        // lea rax, fs:[rdi + 8] (64 48 8d 47 08): x86-64 LEA ignores FS base.
+        let lea = lift_instruction(0x1000, 0x100, &[0x64, 0x48, 0x8d, 0x47, 0x08]).unwrap();
+        let mut st2 = EvalState {
+            fs_base: 0xdead_beef_0000,
+            ..Default::default()
+        };
+        st2.regs[7] = 0x2000;
+        assert!(st2.step(&lea).unwrap());
+        assert_eq!(st2.regs[0], 0x2008);
     }
 }

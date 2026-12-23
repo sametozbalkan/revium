@@ -148,10 +148,6 @@ pub struct CallSummary {
     pub return_value: Option<SummaryReturn>,
     pub clobbered_regs: Vec<String>,
     pub preserved_regs: Vec<String>,
-    #[serde(skip)]
-    pub clobbered_mask: u16,
-    #[serde(skip)]
-    pub preserved_mask: u16,
     pub clobbers_flags: bool,
     pub memory: SummaryMemory,
     pub rsp_delta: Option<i64>,
@@ -161,7 +157,31 @@ pub struct CallSummary {
     pub source_spans: Vec<Span>,
 }
 
+fn reg_names_to_mask(names: &[String]) -> u16 {
+    let mut mask = 0u16;
+    for name in names {
+        for slot in 0..16u8 {
+            if display::slot(Slot(slot)).eq_ignore_ascii_case(name) {
+                mask |= 1u16 << slot;
+                break;
+            }
+        }
+    }
+    mask
+}
+
 impl CallSummary {
+    pub fn clobbered_mask(&self) -> u16 {
+        reg_names_to_mask(&self.clobbered_regs)
+    }
+
+    pub fn preserved_mask(&self) -> u16 {
+        if self.status != SummaryStatus::Verified {
+            return 0;
+        }
+        reg_names_to_mask(&self.preserved_regs)
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn conservative(
         callee: u64,
@@ -186,8 +206,6 @@ impl CallSummary {
             return_value: None,
             clobbered_regs: mask_to_reg_names(all_gprs),
             preserved_regs: Vec::new(),
-            clobbered_mask: all_gprs,
-            preserved_mask: 0,
             clobbers_flags: true,
             memory: SummaryMemory::unknown_barrier(barrier_sites, reason_str),
             rsp_delta: None,
@@ -348,16 +366,23 @@ struct CalleeFlowState {
     /// Entry-register provenance (`Some(orig_slot)` if this GPR currently holds
     /// the exact 64-bit entry value of `orig_slot`).
     origins: [Option<u8>; 16],
-    /// Stack of registers saved via `Push` whose slots have not been clobbered.
-    save_stack: Vec<u8>,
+    /// Stack of `(slot, rsp_delta_after_push)` pairs saved via `Push` whose
+    /// slots have not been clobbered.
+    save_stack: Vec<(u8, i64)>,
     /// Bitmask of registers written while NOT saved on `save_stack`.
     clobbered_unsaved: u16,
-    /// Bitmask of registers written at all before a read.
+    /// Must-write bitmask: registers definitely written on ALL incoming paths.
     written_any: u16,
     /// Whether `rsp` delta is currently known.
     rsp_delta: Option<i64>,
-    /// Last writer VA for `rax` (slot 0) and whether it was 64-bit.
-    rax_writer: Option<(u64, bool, String)>,
+    /// All contributing writer VAs for `rax` (slot 0) along incoming paths.
+    rax_writers: BTreeSet<u64>,
+    /// True if any incoming write to `rax` was 64-bit.
+    rax_wide: bool,
+    /// Agreed kind of `rax` write (`"constant"`, `"passthrough"`, or `"computed"`).
+    rax_kind: Option<String>,
+    /// True if `rax` may still hold its caller-provided entry value on some path.
+    rax_may_be_entry: bool,
 }
 
 impl CalleeFlowState {
@@ -368,12 +393,22 @@ impl CalleeFlowState {
             clobbered_unsaved: 0,
             written_any: 0,
             rsp_delta: Some(0),
-            rax_writer: None,
+            rax_writers: BTreeSet::new(),
+            rax_wide: false,
+            rax_kind: None,
+            rax_may_be_entry: true,
         }
     }
 
     fn is_saved(&self, slot: u8) -> bool {
-        self.save_stack.contains(&slot)
+        self.save_stack.iter().any(|&(s, _)| s == slot)
+    }
+
+    fn invalidate_save_stack(&mut self) {
+        for &(r, _) in &self.save_stack {
+            self.clobbered_unsaved |= 1u16 << r;
+        }
+        self.save_stack.clear();
     }
 
     fn mark_write(&mut self, slot: u8, width_bits: u8, site: u64, kind: &str) {
@@ -389,7 +424,11 @@ impl CalleeFlowState {
         self.written_any |= 1u16 << slot;
         self.origins[slot as usize] = None;
         if slot == 0 {
-            self.rax_writer = Some((site, width_bits == 64, kind.into()));
+            self.rax_writers.clear();
+            self.rax_writers.insert(site);
+            self.rax_wide = width_bits == 64;
+            self.rax_kind = Some(kind.into());
+            self.rax_may_be_entry = false;
         }
     }
 
@@ -408,20 +447,29 @@ impl CalleeFlowState {
             }
         }
         self.clobbered_unsaved |= other.clobbered_unsaved;
-        self.written_any |= other.written_any;
+        // Must-write intersection: a register is only skipped as live-in if
+        // EVERY incoming path wrote it before the read.
+        self.written_any &= other.written_any;
         if self.rsp_delta != other.rsp_delta {
             self.rsp_delta = None;
         }
         if self.save_stack != other.save_stack {
             // Mismatched save stacks invalidate preservation of differing saved regs.
-            for &r in self.save_stack.iter().chain(other.save_stack.iter()) {
+            for &(r, _) in self.save_stack.iter().chain(other.save_stack.iter()) {
                 self.clobbered_unsaved |= 1u16 << r;
             }
             self.save_stack.clear();
         }
-        if self.rax_writer != other.rax_writer {
-            self.rax_writer = self.rax_writer.clone().or_else(|| other.rax_writer.clone());
-        }
+        self.rax_writers.extend(other.rax_writers.iter().copied());
+        self.rax_wide |= other.rax_wide;
+        self.rax_may_be_entry |= other.rax_may_be_entry;
+        self.rax_kind = match (&self.rax_kind, &other.rax_kind) {
+            (Some(a), Some(b)) if a == b => Some(a.clone()),
+            (Some(_), Some(_)) => Some("computed".into()),
+            (Some(a), None) => Some(a.clone()),
+            (None, Some(b)) => Some(b.clone()),
+            (None, None) => None,
+        };
     }
 }
 
@@ -432,6 +480,7 @@ fn summarize_callee(
     pe: bool,
     budget: SummaryBudget,
     store: &mut SummaryStore,
+    ephemeral: &mut BTreeMap<u64, CallSummary>,
     visiting: &mut Vec<u64>,
     recursive_nodes: &mut BTreeSet<u64>,
     depth: usize,
@@ -470,7 +519,8 @@ fn summarize_callee(
             0,
             Vec::new(),
         );
-        store.insert(s.clone());
+        // Never poison the persistent SummaryStore with depth-dependent cutoffs.
+        ephemeral.insert(callee_va, s.clone());
         return s;
     }
 
@@ -486,7 +536,8 @@ fn summarize_callee(
             0,
             Vec::new(),
         );
-        store.insert(s.clone());
+        // Never grow the persistent SummaryStore past max_callees.
+        ephemeral.insert(callee_va, s.clone());
         return s;
     }
 
@@ -571,6 +622,7 @@ fn summarize_callee(
             pe,
             budget,
             store,
+            ephemeral,
             visiting,
             recursive_nodes,
             depth + 1,
@@ -619,7 +671,8 @@ fn summarize_callee(
             opaque_barriers,
             source_spans,
         );
-        store.insert(s.clone());
+        // Context-dependent budget exhaustion stays query-local.
+        ephemeral.insert(callee_va, s.clone());
         return s;
     }
 
@@ -689,6 +742,7 @@ fn summarize_callee(
     let mut return_writers = BTreeSet::new();
     let mut return_wide = false;
     let mut return_kind: Option<String> = None;
+    let mut return_may_be_entry = false;
     let mut has_indirect_jump = false;
     let mut all_returns_balanced = true;
     let mut final_clobbered_unsaved: u16 = 0;
@@ -778,8 +832,10 @@ fn summarize_callee(
                         clobbers_flags = true;
                     }
                     let next_rsp = if dst.slot == 4 {
-                        if let (LlilOperand::Reg(r), LlilOperand::Imm(imm)) = (lhs, rhs)
+                        if dst.width_bits == 64
+                            && let (LlilOperand::Reg(r), LlilOperand::Imm(imm)) = (lhs, rhs)
                             && r.slot == 4
+                            && r.width_bits == 64
                         {
                             match (st.rsp_delta, bop) {
                                 (Some(d), llil::LlilBinOp::Sub) => d.checked_sub(*imm as i64),
@@ -889,20 +945,23 @@ fn summarize_callee(
                         record_read(RegLane::gpr64(idx), span, st.written_any, &mut first_reads);
                     }
                     if addr.base == Some(4) && addr.index.is_none() && addr.segment.is_none() {
-                        // Local stack store inside balanced frame: invalidate saved regs
-                        // if it could overwrite any saved stack slot.
-                        if st.rsp_delta.is_none() || addr.disp >= 0 {
+                        // Valid local stack slots relative to current RSP lie in [0, -rsp_delta).
+                        let width_bytes = (*width_bits as i64) / 8;
+                        let in_local_frame = st.rsp_delta.is_some_and(|d| {
+                            d < 0
+                                && addr.disp >= 0
+                                && addr
+                                    .disp
+                                    .checked_add(width_bytes)
+                                    .is_some_and(|end| end <= -d)
+                        });
+                        if !in_local_frame {
                             unknown_mem_sites.insert(span.va);
                             unknown_mem_reason
                                 .get_or_insert_with(|| "Stack write outside local frame".into());
                         }
-                        if !st.save_stack.is_empty() {
-                            // Conservatively disallow save-stack preservation if stack written directly.
-                            for &r in &st.save_stack {
-                                st.clobbered_unsaved |= 1u16 << r;
-                            }
-                            st.save_stack.clear();
-                        }
+                        // Conservatively disallow save-stack preservation if stack written directly.
+                        st.invalidate_save_stack();
                     } else if let Some(base) = addr.base
                         && addr.index.is_none()
                         && addr.segment.is_none()
@@ -925,6 +984,8 @@ fn summarize_callee(
                             },
                         );
                     } else {
+                        // An unproven store (e.g. via `lea rax, [rsp]`) may overwrite saved slots.
+                        st.invalidate_save_stack();
                         unknown_mem_sites.insert(span.va);
                         unknown_mem_reason
                             .get_or_insert_with(|| "Unproven memory write target".into());
@@ -973,6 +1034,7 @@ fn summarize_callee(
                             },
                         );
                     } else {
+                        st.invalidate_save_stack();
                         unknown_mem_sites.insert(span.va);
                         unknown_mem_reason
                             .get_or_insert_with(|| "Unproven read-modify-write target".into());
@@ -985,6 +1047,9 @@ fn summarize_callee(
                     if let Some(b) = addr.base {
                         record_read(RegLane::gpr64(b), span, st.written_any, &mut first_reads);
                     }
+                    if let Some((idx, _)) = addr.index {
+                        record_read(RegLane::gpr64(idx), span, st.written_any, &mut first_reads);
+                    }
                     clobbers_flags = true;
                 }
                 LlilKind::Push { src, width_bits } => {
@@ -996,23 +1061,41 @@ fn summarize_callee(
                             && r.slot < 16
                             && r.slot != 4
                             && (st.clobbered_unsaved & (1u16 << r.slot)) == 0
-                            && !st.save_stack.contains(&r.slot)
+                            && !st.is_saved(r.slot)
+                            && let Some(delta_after_push) = st.rsp_delta
                         {
-                            st.save_stack.push(r.slot);
+                            st.save_stack.push((r.slot, delta_after_push));
                         } else {
                             record_read(*r, span, st.written_any, &mut first_reads);
                         }
                     }
                 }
                 LlilKind::Pop { dst, width_bits } => {
+                    let delta_before_pop = st.rsp_delta;
                     st.rsp_delta = st
                         .rsp_delta
                         .and_then(|d| d.checked_add((*width_bits / 8) as i64));
-                    if dst.width_bits == 64 && st.save_stack.last() == Some(&dst.slot) {
+                    if dst.width_bits == 64
+                        && let Some(cur_delta) = delta_before_pop
+                        && st.save_stack.last() == Some(&(dst.slot, cur_delta))
+                    {
                         st.save_stack.pop();
-                        // Register has been restored to its exact entry value!
+                        // Register has been restored from its exact save-slot depth.
                         st.origins[dst.slot as usize] = Some(dst.slot);
+                        if dst.slot == 0 {
+                            st.rax_writers.clear();
+                            st.rax_wide = false;
+                            st.rax_kind = None;
+                            st.rax_may_be_entry = true;
+                        }
                     } else {
+                        // Popping at a mismatched depth or register cannot restore a saved slot.
+                        if let Some(cur_delta) = delta_before_pop
+                            && st.save_stack.last().is_some_and(|&(_, sd)| sd == cur_delta)
+                            && let Some((r, _)) = st.save_stack.pop()
+                        {
+                            st.clobbered_unsaved |= 1u16 << r;
+                        }
                         st.mark_write(dst.slot, dst.width_bits, span.va, "computed");
                     }
                 }
@@ -1062,6 +1145,7 @@ fn summarize_callee(
                                             },
                                         );
                                     } else if eff.direction != "read" {
+                                        st.invalidate_save_stack();
                                         unknown_mem_sites.insert(span.va);
                                         unknown_mem_reason.get_or_insert_with(|| {
                                             format!(
@@ -1072,6 +1156,7 @@ fn summarize_callee(
                                 }
                             }
                             _ => {
+                                st.invalidate_save_stack();
                                 unknown_mem_sites.insert(span.va);
                                 unknown_mem_reason.get_or_insert_with(|| {
                                     format!("Nested callee {t:#x} has unknown memory effects")
@@ -1083,13 +1168,19 @@ fn summarize_callee(
                         }
                         if sub.rsp_delta != Some(0) {
                             st.rsp_delta = None;
+                            st.invalidate_save_stack();
                         }
-                        st.clobber_mask(sub.clobbered_mask, span.va);
+                        st.clobber_mask(sub.clobbered_mask(), span.va);
                         if let Some(ret) = &sub.return_value {
-                            st.rax_writer = Some((span.va, ret.width_bits == 64, ret.kind.clone()));
+                            st.rax_writers.clear();
+                            st.rax_writers.insert(span.va);
+                            st.rax_wide = ret.width_bits == 64;
+                            st.rax_kind = Some(ret.kind.clone());
+                            st.rax_may_be_entry = false;
                         }
                     } else {
                         clobbers_flags = true;
+                        st.invalidate_save_stack();
                         st.clobber_mask(0xffff, span.va);
                         unknown_mem_sites.insert(span.va);
                         unknown_mem_reason
@@ -1100,15 +1191,24 @@ fn summarize_callee(
                     return_sites.insert(span.va);
                     if st.rsp_delta != Some(0) || !st.save_stack.is_empty() {
                         all_returns_balanced = false;
-                        for &r in &st.save_stack {
+                        for &(r, _) in &st.save_stack {
                             st.clobbered_unsaved |= 1u16 << r;
                         }
                     }
                     final_clobbered_unsaved |= st.clobbered_unsaved;
-                    if let Some((w_va, wide, kind)) = &st.rax_writer {
-                        return_writers.insert(*w_va);
-                        return_wide |= *wide;
-                        return_kind.get_or_insert_with(|| kind.clone());
+                    if st.rax_may_be_entry {
+                        return_may_be_entry = true;
+                    }
+                    if !st.rax_writers.is_empty() {
+                        return_writers.extend(st.rax_writers.iter().copied());
+                        return_wide |= st.rax_wide;
+                        return_kind = match (&return_kind, &st.rax_kind) {
+                            (Some(a), Some(b)) if a == b => Some(a.clone()),
+                            (Some(_), Some(_)) => Some("computed".into()),
+                            (Some(a), None) => Some(a.clone()),
+                            (None, Some(b)) => Some(b.clone()),
+                            (None, None) => None,
+                        };
                     }
                 }
                 LlilKind::IndirectJump => {
@@ -1116,11 +1216,13 @@ fn summarize_callee(
                 }
                 LlilKind::CondBranch { .. } | LlilKind::Jump { .. } => {}
                 LlilKind::OpaqueEffect(barrier) => {
+                    // Defense-in-depth (normally filtered before the worklist when opaque_barriers > 0).
                     st.clobber_mask(barrier.clobbered_mask, span.va);
                     if barrier.clobbers_flags {
                         clobbers_flags = true;
                     }
                     if barrier.memory_barrier {
+                        st.invalidate_save_stack();
                         unknown_mem_sites.insert(span.va);
                     }
                 }
@@ -1202,8 +1304,12 @@ fn summarize_callee(
             width_bits: if return_wide { 64 } else { 32 },
             writers: return_writers.into_iter().collect(),
             return_sites: return_sites.into_iter().collect(),
-            verified: true,
-            kind: return_kind.unwrap_or_else(|| "computed".into()),
+            verified: !return_may_be_entry,
+            kind: if return_may_be_entry {
+                "partial".into()
+            } else {
+                return_kind.unwrap_or_else(|| "computed".into())
+            },
         })
     } else {
         None
@@ -1239,8 +1345,6 @@ fn summarize_callee(
         return_value,
         clobbered_regs: mask_to_reg_names(clobbered_mask),
         preserved_regs: mask_to_reg_names(preserved_mask),
-        clobbered_mask,
-        preserved_mask,
         clobbers_flags,
         memory,
         rsp_delta: Some(0),
@@ -1295,6 +1399,10 @@ fn caller_boundary_evidence(
             if ins.is_invalid() || ins.len() != line.bytes.len() {
                 break;
             }
+            let is_self_xor_eax = ins.mnemonic() == iced_x86::Mnemonic::Xor
+                && ins.op_count() == 2
+                && ins.op0_register() == ins.op1_register()
+                && ins.op0_register().full_register() == iced_x86::Register::RAX;
             let mut reads_eax = false;
             let mut touches_eax = false;
             for usage in factory.info(&ins).used_registers() {
@@ -1307,8 +1415,10 @@ fn caller_boundary_evidence(
                 let access = usage.access();
                 if slot == 0 {
                     touches_eax = true;
-                    reads_eax |= matches!(access, OpAccess::Read | OpAccess::ReadWrite)
-                        && (reg.is_gpr32() || reg.is_gpr64());
+                    if !is_self_xor_eax {
+                        reads_eax |= matches!(access, OpAccess::Read | OpAccess::ReadWrite)
+                            && (reg.is_gpr32() || reg.is_gpr64());
+                    }
                 }
                 if ends_call {
                     match access {
@@ -1382,6 +1492,7 @@ impl Image<'_> {
 
         let mut seen_in_caller = BTreeSet::new();
         let mut referenced_callees = BTreeSet::new();
+        let mut ephemeral_summaries = BTreeMap::new();
         let mut calls = Vec::new();
 
         for edge in call_edges {
@@ -1443,6 +1554,7 @@ impl Image<'_> {
                 pe,
                 budget,
                 store,
+                &mut ephemeral_summaries,
                 &mut visiting,
                 &mut recursive_nodes,
                 1,
@@ -1618,7 +1730,12 @@ impl Image<'_> {
 
         let summaries: Vec<CallSummary> = referenced_callees
             .into_iter()
-            .filter_map(|va| store.get(va).cloned())
+            .filter_map(|va| {
+                store
+                    .get(va)
+                    .or_else(|| ephemeral_summaries.get(&va))
+                    .cloned()
+            })
             .collect();
 
         Ok(InterproceduralReport {
@@ -1759,5 +1876,210 @@ mod tests {
             bf2[&load_va2].stop.as_deref(),
             Some("Earlier write may alias this access")
         );
+    }
+
+    #[test]
+    fn review_regressions_save_depth_alias_32bit_rsp_joins_and_budget_poisoning() {
+        // 1. Mismatched push/pop depth (`push rbx; sub rsp, 8; pop rbx; add rsp, 8; ret`)
+        //    MUST NOT report rbx as preserved.
+        let bad_depth = arithmetic(
+            false,
+            &[
+                0xe8, 0x01, 0x00, 0x00, 0x00, // call callee
+                0xc3, // ret
+                0x53, // push rbx
+                0x48, 0x83, 0xec, 0x08, // sub rsp, 8
+                0x5b, // pop rbx (wrong slot!)
+                0x48, 0x83, 0xc4, 0x08, // add rsp, 8
+                0xc3, // ret
+            ],
+        );
+        let ip = Image::parse(&bad_depth)
+            .unwrap()
+            .analyze_interprocedural(None, SummaryBudget::default())
+            .unwrap();
+        assert!(!ip.summaries[0].preserved_regs.iter().any(|r| r == "rbx"));
+
+        // 2. Unproven stack-alias store (`push rbx; lea rax, [rsp]; mov qword [rax], 0; pop rbx; ret`)
+        //    MUST invalidate save_stack so rbx is NOT preserved.
+        let alias_save = arithmetic(
+            false,
+            &[
+                0xe8, 0x01, 0x00, 0x00, 0x00, // call callee
+                0xc3, // ret
+                0x53, // push rbx
+                0x48, 0x8d, 0x04, 0x24, // lea rax, [rsp]
+                0x48, 0xc7, 0x00, 0x00, 0x00, 0x00, 0x00, // mov qword [rax], 0
+                0x5b, // pop rbx
+                0xc3, // ret
+            ],
+        );
+        let ip2 = Image::parse(&alias_save)
+            .unwrap()
+            .analyze_interprocedural(None, SummaryBudget::default())
+            .unwrap();
+        assert!(!ip2.summaries[0].preserved_regs.iter().any(|r| r == "rbx"));
+        assert_eq!(ip2.summaries[0].memory.kind, "UnknownBarrier");
+
+        // 3. 32-bit `sub esp, 8; add esp, 8; ret` zeroes upper 32 bits of RSP -> MUST be Partial!
+        let esp32 = arithmetic(
+            false,
+            &[
+                0xe8, 0x01, 0x00, 0x00, 0x00, // call callee
+                0xc3, // ret
+                0x83, 0xec, 0x08, // sub esp, 8
+                0x83, 0xc4, 0x08, // add esp, 8
+                0xc3, // ret
+            ],
+        );
+        let ip3 = Image::parse(&esp32)
+            .unwrap()
+            .analyze_interprocedural(None, SummaryBudget::default())
+            .unwrap();
+        assert_eq!(ip3.summaries[0].status, SummaryStatus::Partial);
+        assert_eq!(ip3.summaries[0].rsp_delta, None);
+
+        // 4. Diamond where only one arm writes `edi` MUST retain `rdi` as live-in,
+        //    and one-arm `eax` write MUST NOT claim verified return value.
+        let diamond = arithmetic(
+            false,
+            &[
+                0xe8, 0x01, 0x00, 0x00, 0x00, // call callee
+                0xc3, // ret
+                0x85, 0xf6, // test esi, esi
+                0x74, 0x07, // jz +7 -> skip mov edi,1 and mov eax,edi
+                0xbf, 0x01, 0x00, 0x00, 0x00, // mov edi, 1
+                0x89, 0xf8, // mov eax, edi
+                0x01, 0xf8, // add eax, edi (reads edi on both arms!)
+                0xc3, // ret
+            ],
+        );
+        let ip4 = Image::parse(&diamond)
+            .unwrap()
+            .analyze_interprocedural(None, SummaryBudget::default())
+            .unwrap();
+        assert_eq!(ip4.summaries[0].status, SummaryStatus::Verified);
+        assert!(
+            ip4.summaries[0].inputs.iter().any(|i| i.register == "rdi"),
+            "rdi live-in must survive one-arm write"
+        );
+
+        // 5. `push rax; mov eax, 5; pop rax; ret` MUST NOT report return_value from `mov eax, 5`.
+        let push_pop_rax = arithmetic(
+            false,
+            &[
+                0xe8, 0x01, 0x00, 0x00, 0x00, // call callee
+                0xc3, // ret
+                0x50, // push rax
+                0xb8, 0x05, 0x00, 0x00, 0x00, // mov eax, 5
+                0x58, // pop rax
+                0xc3, // ret
+            ],
+        );
+        let ip5 = Image::parse(&push_pop_rax)
+            .unwrap()
+            .analyze_interprocedural(None, SummaryBudget::default())
+            .unwrap();
+        assert_eq!(ip5.summaries[0].status, SummaryStatus::Verified);
+        assert!(ip5.summaries[0].preserved_regs.iter().any(|r| r == "rax"));
+        assert!(ip5.summaries[0].return_value.is_none());
+
+        // 6. Local frame stack store `[rsp+0]` inside `sub rsp, 16` stays `None` memory,
+        //    while negative `[rsp-8]` at `rsp_delta == 0` becomes `UnknownBarrier`.
+        let local_frame = arithmetic(
+            false,
+            &[
+                0xe8, 0x01, 0x00, 0x00, 0x00, // call callee
+                0xc3, // ret
+                0x48, 0x83, 0xec, 0x10, // sub rsp, 16
+                0x89, 0x04, 0x24, // mov [rsp], eax
+                0x48, 0x83, 0xc4, 0x10, // add rsp, 16
+                0xc3, // ret
+            ],
+        );
+        let ip6 = Image::parse(&local_frame)
+            .unwrap()
+            .analyze_interprocedural(None, SummaryBudget::default())
+            .unwrap();
+        assert_eq!(ip6.summaries[0].memory.kind, "None");
+
+        let bad_neg_stack = arithmetic(
+            false,
+            &[
+                0xe8, 0x01, 0x00, 0x00, 0x00, // call callee
+                0xc3, // ret
+                0x89, 0x44, 0x24, 0xf8, // mov [rsp-8], eax
+                0xc3, // ret
+            ],
+        );
+        let ip6b = Image::parse(&bad_neg_stack)
+            .unwrap()
+            .analyze_interprocedural(None, SummaryBudget::default())
+            .unwrap();
+        assert_eq!(ip6b.summaries[0].memory.kind, "UnknownBarrier");
+
+        // 7. MemCompare with index register (`cmp dword [rdi+rsi*4], eax; ret`) records `rsi`.
+        let memcmp_idx = arithmetic(
+            false,
+            &[
+                0xe8, 0x01, 0x00, 0x00, 0x00, // call callee
+                0xc3, // ret
+                0x39, 0x04, 0xb7, // cmp [rdi + rsi*4], eax
+                0xc3, // ret
+            ],
+        );
+        let ip7 = Image::parse(&memcmp_idx)
+            .unwrap()
+            .analyze_interprocedural(None, SummaryBudget::default())
+            .unwrap();
+        assert!(ip7.summaries[0].inputs.iter().any(|i| i.register == "rsi"));
+
+        // 8. Depth-dependent BudgetExhausted MUST NOT poison SummaryStore for shallower calls.
+        // caller: call mid (depth 1 -> leaf at depth 2 > max_depth=1); call leaf (depth 1 <= max_depth=1); ret
+        let depth_code = arithmetic(
+            false,
+            &[
+                0xe8, 0x06, 0x00, 0x00, 0x00, // +0: call mid (+11)
+                0xe8, 0x07, 0x00, 0x00, 0x00, // +5: call leaf (+17)
+                0xc3, // +10: ret
+                // mid (+11):
+                0xe8, 0x01, 0x00, 0x00, 0x00, // +11: call leaf (+17)
+                0xc3, // +16: ret
+                // leaf (+17):
+                0xb8, 0x2a, 0x00, 0x00, 0x00, // +17: mov eax, 42
+                0xc3, // +22: ret
+            ],
+        );
+        let img8 = Image::parse(&depth_code).unwrap();
+        let mut store = SummaryStore::new("depth-test", false);
+        let tight = SummaryBudget {
+            max_depth: 1,
+            ..SummaryBudget::default()
+        };
+        let ip8 = img8
+            .analyze_interprocedural_with_store(None, tight, &mut store)
+            .unwrap();
+        assert_eq!(
+            ip8.calls[0].summary_status,
+            Some(SummaryStatus::BudgetExhausted)
+        );
+        assert_eq!(
+            ip8.calls[1].summary_status,
+            Some(SummaryStatus::Verified),
+            "depth-2 BudgetExhausted must not poison later depth-1 call to same leaf"
+        );
+
+        // 9. CallSummary JSON round-trip retains exact clobbered_mask() and preserved_mask().
+        let leaf_sum = &ip8
+            .summaries
+            .iter()
+            .find(|s| s.status == SummaryStatus::Verified)
+            .unwrap();
+        let json = serde_json::to_string(leaf_sum).unwrap();
+        let decoded: CallSummary = serde_json::from_str(&json).unwrap();
+        assert_eq!(decoded.clobbered_mask(), leaf_sum.clobbered_mask());
+        assert_eq!(decoded.preserved_mask(), leaf_sum.preserved_mask());
+        assert_ne!(decoded.clobbered_mask(), 0);
+        assert_ne!(decoded.preserved_mask(), 0);
     }
 }

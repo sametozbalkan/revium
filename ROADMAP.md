@@ -4,7 +4,7 @@
 
 ## Where we are
 
-**Published through [R4.16](docs/37-r416.md). [Interprocedural analysis + layered LLIL](#r417--interprocedural-analysis) comes next.** The workbench opens one file offline, traces instructions to bytes, saves projects and exposes reviewed data through MCP. On the [development inputs](evaluation/r415/results.json), 48/48 controlled compiler cases passed SSA checks and 12/64 program selections produced complete source-linked output. Those measures answer different questions.
+**Local development complete through [R4.17](docs/38-r417.md) (published through [R4.16](docs/37-r416.md)). [Decompiler optimization](#r418--decompiler-optimization) comes next.** The workbench opens one file offline, traces instructions to bytes, saves projects and exposes reviewed data through MCP. On the [development inputs](evaluation/r415/results.json), 48/48 controlled compiler cases passed SSA checks and 12/64 program selections produced complete source-linked output. Those measures answer different questions.
 
 | Order | Work | Decision at the end |
 |---|---|---|
@@ -27,7 +27,7 @@ Each stage builds a usable capability and a falsifiable acceptance test. E0–E5
 | R4.15.5 · Data flow foundations | [Published](docs/35-r4155.md) | Track base identity, copies, alias uncertainty and analysis stops | Validate joins, reassignment and contradictory uses |
 | R4.15.6 · SLEIGH semantic evaluation | [Published (deferred)](docs/36-r4156.md) | Check Wazabin effects, cost and integration options | Compare independent answers and source links before an adoption decision |
 | R4.16 · Type recovery | [Published](docs/37-r416.md) | Infer structures, arrays, pointers and function signatures | Compare with withheld types and preserve analyst edits |
-| R4.17 · Interprocedural analysis | Planned | Propagate arguments, returns and side effects across functions | Validate summaries and stop propagation at unknown effects |
+| R4.17 · Interprocedural analysis | [Local checks complete](docs/38-r417.md) | Propagate arguments, returns and side effects across functions alongside layered pure-Rust LLIL + non-fatal `OpaqueEffect` | Validate summaries, differential oracle vectors and stop propagation at unknown effects |
 | R4.18 · Decompiler optimization | Planned | Simplify expressions and reduce temporary variables | Check behavior, source links and readability before and after each pass |
 | R4.18.1–R4.18.6 · [Foundation work](#foundation-work) | Planned | Scale and verify the existing workbench | Test discovery, references, recovery, interaction, isolation and regressions |
 | R4.19 · Real-world validation | Planned | Evaluate previously unseen programs and review readiness for R5 | Publish separate regression and first-run results with documented gaps |
@@ -238,6 +238,8 @@ Extend the bounded direct calls from R4.11 with reusable summaries of arguments,
 **Path B architectural pairing (approved 22 December 2026).** Alongside or immediately ahead of R4.17 call summaries, introduce a layered pure-Rust low-level IR (LLIL) fed by `iced-x86` with non-fatal `OpaqueEffect` barriers (recording unknown register/memory clobbers without truncating the rest of the basic block) while preserving exact `Span` byte attribution. Use the out-of-tree Wazabin + SLEIGH harness from [R4.15.6](docs/36-r4156.md) as an offline differential oracle to validate the native `iced-x86` → LLIL lifter without adding SLEIGH to the product runtime.
 
 **Exit evidence.** Compare summarized and directly analyzed results on shared callees, nested calls and writes through arguments. Test recursion, unresolved targets, competing aliases and exhausted analysis budgets. Unknown effects must block dependent conclusions. Compare incremental reanalysis with a clean run.
+
+**Development result.** The [R4.17 record](docs/38-r417.md) and [blind stripped-fixture run](evaluation/r417/results.json) on macOS arm64 (`rustc 1.100.1`) scored **62/62** across 24 stripped ELF64/PE32+ controls (22/22 verified summaries, 6/6 summary reuse + distinct provenance, 2/2 nested composition, 4/4 proven argument pointer writes, 2/2 competing alias barriers, 2/2 callee-saved preservations, 8/8 negative controls, 8/8 LLIL non-fatal continuations, 8/8 LLIL opaque barriers; zero wrong/extra/missed) and **40/40** (**32/32** positive / **54/54** concrete vectors + **8/8** negative controls) on the R4.15.6 SLEIGH differential oracle with zero new dependencies. Cross-host Windows/WSL2 verification and Linux x86-64 64-selection / 48-compiler replay remain open before publication.
 
 ### R4.18 — Decompiler optimization
 
