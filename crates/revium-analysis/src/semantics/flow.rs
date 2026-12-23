@@ -154,6 +154,8 @@ fn infer(expr: Op<Use>) -> Result<Type> {
         | Op::IndexedEqualReg { .. }
         | Op::SignLtZero32(..)
         | Op::SignLtZero64(..)
+        | Op::SubSignLtZero32(..)
+        | Op::SubSignLtZero64(..)
         | Op::CompareNarrow(..)
         | Op::UnsignedLtNarrow(..)
         | Op::CompareNarrowImm(..)
@@ -220,6 +222,10 @@ fn infer(expr: Op<Use>) -> Result<Type> {
         | Op::StackRmw64 { .. }
         | Op::StackBinOp64 { .. }
         | Op::PushArg { .. }
+        | Op::SetByte { .. }
+        | Op::SetByteCmp64 { .. }
+        | Op::SelectCmp64 { .. }
+        | Op::SelectNonZero64(..)
         | Op::BorrowMask64(..)
         | Op::Mul64(..)
         | Op::MulImm64(..)
@@ -240,7 +246,6 @@ fn infer(expr: Op<Use>) -> Result<Type> {
         | Op::FieldBinOpReg { .. }
         | Op::IndexedLoad { .. }
         | Op::IndexedStore { .. }
-        | Op::SetByte { .. }
         | Op::TableWord { .. }
         | Op::SignedField { .. }
         | Op::SignExtend(..)
@@ -588,6 +593,7 @@ impl Program {
                         };
                         exit = Some(Exit::If { condition, yes, no });
                     }
+                    Op::CmpBranch { .. } => bail!("derived comparison branch requires ABI builder"),
                     Op::Branch {
                         taken,
                         other,
@@ -763,8 +769,10 @@ impl Program {
         }
         let cycles = cycle::schedule(&mut parents, self.nodes[0].start)?;
         let mut definitions = Map::<usize, (u64, Binding)>::new();
+        let mut zf_exprs = Map::<usize, Op<Use>>::new();
         let mut outputs = Map::<u64, [Use; COUNT]>::new();
         let mut clobbered_out = Map::<u64, u16>::new();
+        let mut remainder_unknown_out = Map::<u64, bool>::new();
         let mut zf_out = Map::<u64, Option<Use>>::new();
         let mut index = Map::new();
         let mut memory = Map::new();
@@ -847,12 +855,10 @@ impl Program {
                     "duplicate definition"
                 );
             }
-            let mut remainder_unknown = pred.iter().any(|p| {
-                let node: &Node = &self.nodes[index[p]];
-                node.body
-                    .iter()
-                    .any(|a| matches!(a.expr, Op::Quotient32(..)))
-            });
+            let mut remainder_unknown = pred
+                .iter()
+                .any(|p| remainder_unknown_out.get(p).copied().unwrap_or(false));
+            let mut quotient_in_block = false;
             ensure!(
                 !remainder_unknown || !slots.contains(&2),
                 "unmodeled remainder merge"
@@ -874,7 +880,22 @@ impl Program {
                 None
             };
             let mut stack = Slots::merge(pred.iter().map(|p| &memory[p]));
+            let mut frame_idx = 0usize;
             for (pos, ins) in n.body.iter().enumerate() {
+                while frame_idx < n.frame.len() && n.frame[frame_idx].0.va < ins.source.va {
+                    let (_, fop, after) = n.frame[frame_idx];
+                    match fop {
+                        super::FrameOp::Release => stack.invalidate_below(after),
+                        super::FrameOp::PopScratch(r) => {
+                            stack.invalidate_below(after);
+                            if r < 16 {
+                                clobbered |= 1u16 << r;
+                            }
+                        }
+                        _ => {}
+                    }
+                    frame_idx += 1;
+                }
                 ensure!(
                     ins.output.id == definitions.len(),
                     "noncanonical definition id"
@@ -898,6 +919,32 @@ impl Program {
                             && v == Use::Def(n.body[pos - 1].output.id)
                             && matches!(n.exit,Exit::If{condition,..} if condition==Use::Def(ins.output.id)),
                         "invalid arithmetic guard"
+                    );
+                }
+                if let Op::MulOverflow64(a, b) = ins.expr {
+                    let prev = pos
+                        .checked_sub(1)
+                        .map(|i| &n.body[i])
+                        .context("missing Mul64 before overflow branch")?;
+                    ensure!(
+                        prev.expr == Op::Mul64(a, b)
+                            && prev.source.va.checked_add(u64::from(prev.source.len))
+                                == Some(ins.source.va)
+                            && pos + 1 == n.body.len()
+                            && matches!(n.exit, Exit::If { condition, .. } if condition == Use::Def(ins.output.id)),
+                        "invalid MulOverflow64 predicate"
+                    );
+                }
+                if let Op::SetByteCmp64 { cmp, lhs, rhs, .. }
+                | Op::SelectCmp64 { cmp, lhs, rhs, .. } = ins.expr
+                {
+                    let Use::Def(cid) = cmp else {
+                        bail!("derived cmp consumer missing comparison def");
+                    };
+                    let pair = zf_exprs.get(&cid).copied().and_then(cmp64_operands);
+                    ensure!(
+                        zf == Some(cmp) && pair == Some((lhs, rhs)),
+                        "derived cmp consumer operands do not match active comparison"
                     );
                 }
                 // These derived values may refer to the overwritten input of
@@ -941,9 +988,18 @@ impl Program {
                     if i > 0 && matches!(ins.expr, Op::Borrow32(..) | Op::ScaledRemainder32(..)) {
                         continue;
                     }
+                    if matches!(ins.expr, Op::MulOverflow64(..)) {
+                        continue;
+                    }
+                    if matches!(ins.expr, Op::SetByteCmp64 { .. }) && matches!(i, 1..=3) {
+                        continue;
+                    }
+                    if matches!(ins.expr, Op::SelectCmp64 { .. }) && matches!(i, 0..=2) {
+                        continue;
+                    }
                     ensure!(
-                        !remainder_unknown || slot != Slot(2),
-                        "unmodeled division remainder"
+                        self_zero || !remainder_unknown || slot != Slot(2),
+                        "unmodeled division or multiplication remainder"
                     );
                     ensure!(
                         self_zero || slot.0 >= 16 || (clobbered & (1u16 << slot.0)) == 0,
@@ -959,15 +1015,18 @@ impl Program {
                         ensure!(ty == Type::Bool && zf == Some(v), "stale select condition");
                         continue;
                     }
-                    if i == 1 && matches!(ins.expr, Op::SetByte { .. }) {
+                    if i == 1 && matches!(ins.expr, Op::SetByte { pred: None, .. }) {
                         ensure!(
                             ty == Type::Bool && slot == ZF && zf == Some(v),
                             "stale setcc condition"
                         );
                         continue;
                     }
-                    if matches!(ins.expr, Op::MulOverflow64(..)) {
-                        continue;
+                    if matches!(
+                        ins.expr,
+                        Op::SetByte { pred: Some(_), .. } | Op::SelectPred64 { .. }
+                    ) {
+                        bail!("trace-only derived predicate op in Program");
                     }
                     if matches!(ins.expr, Op::Upper32(..) | Op::CopyWide(..)) {
                         ensure!(ty == Type::Wide64, "missing wide product");
@@ -977,10 +1036,15 @@ impl Program {
                         "stale or non-word operand"
                     );
                 }
-                if matches!(ins.expr, Op::ScaledRemainder32(..)) {
+                if matches!(ins.expr, Op::ScaledRemainder32(..)) || ins.output.slot == Slot(2) {
                     remainder_unknown = false;
                 }
-                remainder_unknown |= matches!(ins.expr, Op::Quotient32(..));
+                if matches!(ins.expr, Op::Quotient32(..)) {
+                    quotient_in_block = true;
+                    remainder_unknown = true;
+                } else if matches!(ins.expr, Op::Mul64(..) | Op::Div64(..)) {
+                    remainder_unknown = true;
+                }
                 let raw = ins.expr.map(|v| match v {
                     Use::Input(r) => r,
                     Use::Def(id) => definitions[&id].1.slot,
@@ -1000,7 +1064,7 @@ impl Program {
                 if let Op::InsertLow(dst, ..) = raw {
                     ensure!(dst == ins.output.slot, "invalid partial write");
                 }
-                if let Op::Quotient32(lo, hi, d) = raw {
+                if let Op::Quotient32(lo, hi, d) | Op::Div64(lo, hi, d) = raw {
                     ensure!(
                         lo == Slot(0) && hi == Slot(2) && !matches!(d.0, 0 | 2 | 4 | 16..),
                         "invalid division operands"
@@ -1060,6 +1124,7 @@ impl Program {
                 }
                 if ins.output.slot == ZF {
                     zf = Some(value);
+                    zf_exprs.insert(ins.output.id, ins.expr);
                 } else {
                     *state
                         .get_mut(ins.output.slot.0 as usize)
@@ -1071,6 +1136,20 @@ impl Program {
                         .is_none(),
                     "duplicate definition"
                 );
+            }
+            while frame_idx < n.frame.len() {
+                let (_, fop, after) = n.frame[frame_idx];
+                match fop {
+                    super::FrameOp::Release => stack.invalidate_below(after),
+                    super::FrameOp::PopScratch(r) => {
+                        stack.invalidate_below(after);
+                        if r < 16 {
+                            clobbered |= 1u16 << r;
+                        }
+                    }
+                    _ => {}
+                }
+                frame_idx += 1;
             }
             match n.exit {
                 Exit::If { condition, .. } => ensure!(
@@ -1093,6 +1172,7 @@ impl Program {
             memory.insert(n.start, stack);
             outputs.insert(n.start, state);
             clobbered_out.insert(n.start, clobbered);
+            remainder_unknown_out.insert(n.start, remainder_unknown || quotient_in_block);
             zf_out.insert(n.start, zf);
             index.insert(n.start, i);
         }
@@ -1103,11 +1183,27 @@ impl Program {
     }
 }
 
+fn cmp64_operands(expr: Op<Use>) -> Option<(Use, Use)> {
+    match expr {
+        Op::Equal64(a, b)
+        | Op::SignedLt64(a, b)
+        | Op::SignedLe64(a, b)
+        | Op::UnsignedLt64(a, b)
+        | Op::UnsignedLe64(a, b)
+        | Op::SubSignLtZero64(a, b) => Some((a, b)),
+        _ => None,
+    }
+}
+
 // A value written before a loop is invariant only if no path around the
 // back edge can change its storage or the stack base.
 fn check_loop_write(cycles: &[cycle::Cycle], start: u64, raw: Op<Slot>, slot: Slot) -> Result<()> {
     ensure!(
-        !(slot == Slot(4) || matches!(raw, Op::Store32 { .. }))
+        !(slot == Slot(4)
+            || matches!(
+                raw,
+                Op::Store32 { .. } | Op::Store64 { .. } | Op::StackRmw64 { .. }
+            ))
             || !cycles.iter().any(|c| c.members.contains(&start)),
         "stack mutation inside loop"
     );

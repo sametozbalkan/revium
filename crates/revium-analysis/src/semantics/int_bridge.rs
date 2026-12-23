@@ -1,7 +1,7 @@
 //! Extended x86-64 integer, flag, shift, multiply/divide, and condition-code
 //! lifters (`cdqe`, `setcc`, `sbb`, `cmovcc`, `js`/`jns`/`jg`/`jle`/`jo`,
 //! `shr r64, cl`, `mul`/`div` 64-bit, `sar` ZF, `xchg ax, ax` NOP).
-use super::ir::{Narrow, ZF};
+use super::ir::{CmpPred, Narrow, ZF};
 use super::*;
 use iced_x86::{Code, ConditionCode as C, Instruction, OpKind, Register};
 
@@ -131,18 +131,29 @@ pub(super) fn lift(
         _ => {}
     }
 
-    // `setcc r8` (low 8-bit register).
+    // `setcc r8` (low 8-bit register; preserves bits 8..63 of the full 64-bit GPR).
     if i.op_count() == 1 && i.op0_kind() == OpKind::Register && low_byte(dst) && is_setcc(i.code())
     {
-        let positive = consume_predicate(i.condition_code(), trace, flag, false)?;
-        return Some((
-            Some(slot(dst)),
-            Op::SetByte {
-                dst: slot(dst),
-                cond: ZF,
-                invert: !positive,
-            },
-        ));
+        return match consume_predicate(i.condition_code(), trace, flag, false)? {
+            ConsumeResult::ReuseZf(positive) => Some((
+                Some(slot(dst)),
+                Op::SetByte {
+                    dst: slot(dst),
+                    cond: ZF,
+                    invert: !positive,
+                    pred: None,
+                },
+            )),
+            ConsumeResult::Derived { pred, positive } => Some((
+                Some(slot(dst)),
+                Op::SetByte {
+                    dst: slot(dst),
+                    cond: ZF,
+                    invert: !positive,
+                    pred: Some(pred),
+                },
+            )),
+        };
     }
 
     // `cmovcc r64, r64` / `cmovcc r32, r32` consuming any supported predicate
@@ -153,6 +164,25 @@ pub(super) fn lift(
         && dst.full_register() != Register::RSP
         && is_cmovcc(i.code())
     {
+        // `cmove`/`cmovne r64` right after `sbb r64, r64` (`BorrowMask64`):
+        // `sbb r, r` sets ZF = (result == 0), so `ne` selects `src` when `result != 0`.
+        if flag.is_none()
+            && dst.is_gpr64()
+            && matches!(i.condition_code(), C::e | C::ne)
+            && let Some(prev) = trace.steps.last()
+            && matches!(prev.raw, Op::BorrowMask64(..))
+            && let Some(sbb_reg) = prev.destination
+        {
+            let (yes, no) = if i.condition_code() == C::ne {
+                (src, dst)
+            } else {
+                (dst, src)
+            };
+            return Some((
+                Some(slot(dst)),
+                Op::SelectNonZero64(sbb_reg, slot(yes), slot(no)),
+            ));
+        }
         let eff_flag = flag.or_else(|| {
             // Second adjacent `cmovcc` sharing an `IndexedEqualReg` predicate (e.g. `pqdownheap`).
             if trace.steps.len() >= 2
@@ -167,18 +197,32 @@ pub(super) fn lift(
                 None
             }
         });
-        if let Some(positive) = consume_predicate(i.condition_code(), trace, eff_flag, false) {
-            let (yes, no) = if positive { (src, dst) } else { (dst, src) };
-            let op = if dst.is_gpr64() {
-                Op::Select64(ZF, slot(yes), slot(no))
-            } else if dst.is_gpr32() {
-                Op::Select32(ZF, slot(yes), slot(no))
-            } else {
-                return None;
-            };
-            return Some((Some(slot(dst)), op));
+        match consume_predicate(i.condition_code(), trace, eff_flag, false)? {
+            ConsumeResult::ReuseZf(positive) => {
+                let (yes, no) = if positive { (src, dst) } else { (dst, src) };
+                let op = if dst.is_gpr64() {
+                    Op::Select64(ZF, slot(yes), slot(no))
+                } else if dst.is_gpr32() {
+                    Op::Select32(ZF, slot(yes), slot(no))
+                } else {
+                    return None;
+                };
+                return Some((Some(slot(dst)), op));
+            }
+            ConsumeResult::Derived { pred, positive } if dst.is_gpr64() => {
+                return Some((
+                    Some(slot(dst)),
+                    Op::SelectPred64 {
+                        cond: ZF,
+                        pred,
+                        invert: !positive,
+                        yes: slot(src),
+                        no: slot(dst),
+                    },
+                ));
+            }
+            ConsumeResult::Derived { .. } => return None,
         }
-        return None;
     }
 
     // Conditional branches (`jcc`) beyond `arithmetic.rs` / `wide.rs` / `wide_ops.rs`.
@@ -203,16 +247,16 @@ pub(super) fn lift(
             ));
         }
 
-        // 2. `je`/`jne` right after 64-bit shift/arith (`sar rdx, 1; jne ...`).
+        // 2. `je`/`jne` right after 64-bit shift (non-zero count!) or arith (`sar rdx, 1; jne ...`).
         if matches!(cc, C::e | C::ne)
             && flag.is_none()
             && let Some(prev) = trace.steps.last()
             && let Some(word) = prev.destination
             && matches!(
                 prev.raw,
-                Op::ShiftArith64(..)
-                    | Op::ShiftRight64(..)
-                    | Op::ShiftLeft64(..)
+                Op::ShiftArith64(_, 1..)
+                    | Op::ShiftRight64(_, 1..)
+                    | Op::ShiftLeft64(_, 1..)
                     | Op::SubImm64(..)
                     | Op::Sub64(..)
                     | Op::AddImm64(..)
@@ -234,7 +278,7 @@ pub(super) fn lift(
             ));
         }
 
-        // 2b. `js`/`jns` right after 64-bit arith (`add rcx, rax; jns ...`).
+        // 2b. `js`/`jns` right after 64-bit arith or non-zero `sar` (`add rcx, rax; jns ...`).
         if matches!(cc, C::s | C::ns)
             && flag.is_none()
             && let Some(prev) = trace.steps.last()
@@ -248,7 +292,7 @@ pub(super) fn lift(
                     | Op::And64(..)
                     | Op::Or64(..)
                     | Op::Xor64(..)
-                    | Op::ShiftArith64(..)
+                    | Op::ShiftArith64(_, 1..)
             )
         {
             return Some((
@@ -263,8 +307,8 @@ pub(super) fn lift(
         }
 
         // 3. `js`/`jns`/`jg`/`jle`/`jl`/`jge`/`jb`/`jbe`/`ja`/`jae` consuming predicate.
-        if let Some(on_equal) = consume_predicate(cc, trace, flag, true) {
-            return Some((
+        return match consume_predicate(cc, trace, flag, true)? {
+            ConsumeResult::ReuseZf(on_equal) => Some((
                 None,
                 Op::Branch {
                     zero: ZF,
@@ -272,8 +316,18 @@ pub(super) fn lift(
                     taken,
                     other,
                 },
-            ));
-        }
+            )),
+            ConsumeResult::Derived { pred, positive } => Some((
+                None,
+                Op::CmpBranch {
+                    zero: ZF,
+                    pred,
+                    on_true: positive,
+                    taken,
+                    other,
+                },
+            )),
+        };
     }
 
     None
@@ -329,14 +383,108 @@ fn is_cmovcc(c: Code) -> bool {
     )
 }
 
+enum ConsumeResult {
+    ReuseZf(bool),
+    Derived { pred: CmpPred, positive: bool },
+}
+
+pub(super) fn cc_to_pred(cc: C) -> Option<(CmpPred, bool)> {
+    Some(match cc {
+        C::e => (CmpPred::Eq, true),
+        C::ne => (CmpPred::Eq, false),
+        C::l => (CmpPred::SignedLt, true),
+        C::ge => (CmpPred::SignedLt, false),
+        C::le => (CmpPred::SignedLe, true),
+        C::g => (CmpPred::SignedLe, false),
+        C::b => (CmpPred::UnsignedLt, true),
+        C::ae => (CmpPred::UnsignedLt, false),
+        C::be => (CmpPred::UnsignedLe, true),
+        C::a => (CmpPred::UnsignedLe, false),
+        C::s => (CmpPred::SubSignNeg, true),
+        C::ns => (CmpPred::SubSignNeg, false),
+        _ => return None,
+    })
+}
+
+fn already_consumed(trace: &Trace, cmp_id: usize) -> bool {
+    trace.steps[cmp_id + 1..].iter().any(|s| {
+        matches!(
+            s.raw,
+            Op::SetByte { .. }
+                | Op::Select32(..)
+                | Op::Select64(..)
+                | Op::SelectPred64 { .. }
+                | Op::BorrowMask64(ZF)
+                | Op::Branch { .. }
+                | Op::CmpBranch { .. }
+        )
+    })
+}
+
+fn existing_pred(raw: Op<Slot>) -> Option<CmpPred> {
+    use Op::*;
+    Some(match raw {
+        Equal32(..)
+        | Equal64(..)
+        | EqualImmediate(..)
+        | EqualImm64(..)
+        | CompareNarrow(..)
+        | CompareNarrowImm(..)
+        | Test32(..)
+        | Test64(..)
+        | TestImm32(..)
+        | TestByte(..)
+        | MaskedZero(..)
+        | FieldEqualImm32 { .. }
+        | FieldEqualImm64 { .. }
+        | FieldEqualImmNarrow { .. }
+        | IndexedEqualImm { .. } => CmpPred::Eq,
+        SignedLt32(..) | SignedLt64(..) | SignedLtImmediate(..) | SignedLtImm64(..) => {
+            CmpPred::SignedLt
+        }
+        SignedLe32(..) | SignedLe64(..) | SignedLeImmediate(..) | SignedLeImm64(..) => {
+            CmpPred::SignedLe
+        }
+        UnsignedLt32(..)
+        | UnsignedLt64(..)
+        | UnsignedLtImmediate(..)
+        | UnsignedLtImm64(..)
+        | UnsignedLtNarrow(..)
+        | FieldUnsignedLtImm32 { .. } => CmpPred::UnsignedLt,
+        UnsignedLe32(..) | UnsignedLe64(..) | UnsignedLeImmediate(..) | UnsignedLeImm64(..) => {
+            CmpPred::UnsignedLe
+        }
+        SubSignLtZero32(..) | SubSignLtZero64(..) | SignLtZero32(..) | SignLtZero64(..) => {
+            CmpPred::SubSignNeg
+        }
+        FieldEqualReg { cmp, .. } | IndexedEqualReg { cmp, .. } => cmp,
+        _ => return None,
+    })
+}
+
 fn consume_borrow_for_sbb(t: &mut Trace, flag: Option<Value>) -> bool {
     use Op::*;
     let Some(Value::Definition(id)) = flag else {
         return false;
     };
+    let consumed = already_consumed(t, id);
     let Some(cmp) = t.steps.get_mut(id) else {
         return false;
     };
+    if matches!(
+        cmp.raw,
+        UnsignedLt32(..)
+            | UnsignedLt64(..)
+            | UnsignedLtImmediate(..)
+            | UnsignedLtImm64(..)
+            | FieldUnsignedLtImm32 { .. }
+    ) {
+        return true;
+    }
+    if consumed {
+        // Never mutate an already-consumed comparison step in place.
+        return false;
+    }
     match (cmp.raw, cmp.ssa) {
         (Equal32(x, y), Equal32(a, b)) => {
             (cmp.raw, cmp.ssa) = (UnsignedLt32(x, y), UnsignedLt32(a, b));
@@ -376,118 +524,194 @@ fn consume_borrow_for_sbb(t: &mut Trace, flag: Option<Value>) -> bool {
             );
             true
         }
-        (UnsignedLt32(..), UnsignedLt32(..))
-        | (UnsignedLt64(..), UnsignedLt64(..))
-        | (UnsignedLtImmediate(..), UnsignedLtImmediate(..))
-        | (UnsignedLtImm64(..), UnsignedLtImm64(..))
-        | (FieldUnsignedLtImm32 { .. }, FieldUnsignedLtImm32 { .. }) => true,
         _ => false,
     }
 }
 
-fn consume_predicate(cc: C, t: &mut Trace, flag: Option<Value>, is_branch: bool) -> Option<bool> {
+fn consume_predicate(
+    cc: C,
+    t: &mut Trace,
+    flag: Option<Value>,
+    is_branch: bool,
+) -> Option<ConsumeResult> {
     use Op::*;
+    let (want_pred, positive) = cc_to_pred(cc)?;
     let Value::Definition(id) = flag? else {
         return None;
     };
+    let consumed = already_consumed(t, id);
     let cmp = t.steps.get_mut(id)?;
-    if matches!(cc, C::e | C::ne) && cmp.raw.is_predicate() {
-        return Some(cc == C::e);
-    }
-    match (cmp.raw, cmp.ssa) {
-        (Test32(x, y), Test32(a, _b)) if x == y && is_branch => match cc {
-            C::s | C::ns | C::l | C::ge => {
-                (cmp.raw, cmp.ssa) = (SignLtZero32(x), SignLtZero32(a));
-                Some(matches!(cc, C::s | C::l))
-            }
-            C::le | C::g => {
-                (cmp.raw, cmp.ssa) = (SignedLeImmediate(x, 0), SignedLeImmediate(a, 0));
-                Some(cc == C::le)
-            }
-            _ => None,
-        },
-        (Test64(x, y), Test64(a, _b)) if x == y && is_branch => match cc {
-            C::s | C::ns | C::l | C::ge => {
-                (cmp.raw, cmp.ssa) = (SignLtZero64(x), SignLtZero64(a));
-                Some(matches!(cc, C::s | C::l))
-            }
-            C::le | C::g => {
-                (cmp.raw, cmp.ssa) = (SignedLeImm64(x, 0), SignedLeImm64(a, 0));
-                Some(cc == C::le)
-            }
-            _ => None,
-        },
-        (SignedLe64(..), SignedLe64(..))
-        | (SignedLt64(..), SignedLt64(..))
-        | (UnsignedLt64(..), UnsignedLt64(..))
-        | (UnsignedLe64(..), UnsignedLe64(..))
-            if is_branch
-                && matches!(
-                    cc,
-                    C::s | C::ns | C::l | C::le | C::g | C::ge | C::b | C::be | C::a | C::ae
-                ) =>
-        {
-            Some(matches!(cc, C::s | C::l | C::le | C::b | C::be))
+    let cur_pred = existing_pred(cmp.raw)?;
+
+    if consumed {
+        if cur_pred == want_pred {
+            return Some(ConsumeResult::ReuseZf(positive));
         }
+        // Multi-consumer 64-bit register comparison: never mutate `cmp` in place;
+        // emit a derived predicate referencing the original `cmp` operands.
+        if matches!(
+            cmp.raw,
+            Equal64(..)
+                | SignedLt64(..)
+                | SignedLe64(..)
+                | UnsignedLt64(..)
+                | UnsignedLe64(..)
+                | SubSignLtZero64(..)
+        ) {
+            return Some(ConsumeResult::Derived {
+                pred: want_pred,
+                positive,
+            });
+        }
+        return None;
+    }
+
+    if want_pred == CmpPred::Eq && cur_pred == CmpPred::Eq {
+        return Some(ConsumeResult::ReuseZf(positive));
+    }
+
+    match (cmp.raw, cmp.ssa) {
+        (Test32(x, y), Test32(a, _b)) if x == y && is_branch => match want_pred {
+            CmpPred::SubSignNeg | CmpPred::SignedLt => {
+                (cmp.raw, cmp.ssa) = (SignLtZero32(x), SignLtZero32(a));
+                Some(ConsumeResult::ReuseZf(positive))
+            }
+            CmpPred::SignedLe => {
+                (cmp.raw, cmp.ssa) = (SignedLeImmediate(x, 0), SignedLeImmediate(a, 0));
+                Some(ConsumeResult::ReuseZf(positive))
+            }
+            _ => None,
+        },
+        (Test64(x, y), Test64(a, _b)) if x == y && is_branch => match want_pred {
+            CmpPred::SubSignNeg | CmpPred::SignedLt => {
+                (cmp.raw, cmp.ssa) = (SignLtZero64(x), SignLtZero64(a));
+                Some(ConsumeResult::ReuseZf(positive))
+            }
+            CmpPred::SignedLe => {
+                (cmp.raw, cmp.ssa) = (SignedLeImm64(x, 0), SignedLeImm64(a, 0));
+                Some(ConsumeResult::ReuseZf(positive))
+            }
+            _ => None,
+        },
         (Equal32(x, y), Equal32(a, b)) => {
-            (cmp.raw, cmp.ssa) = match cc {
-                C::l | C::ge => (SignedLt32(x, y), SignedLt32(a, b)),
-                C::le | C::g => (SignedLe32(x, y), SignedLe32(a, b)),
-                C::b | C::ae => (UnsignedLt32(x, y), UnsignedLt32(a, b)),
-                C::be | C::a => (UnsignedLe32(x, y), UnsignedLe32(a, b)),
-                _ => return None,
+            (cmp.raw, cmp.ssa) = match want_pred {
+                CmpPred::SignedLt => (SignedLt32(x, y), SignedLt32(a, b)),
+                CmpPred::SignedLe => (SignedLe32(x, y), SignedLe32(a, b)),
+                CmpPred::UnsignedLt => (UnsignedLt32(x, y), UnsignedLt32(a, b)),
+                CmpPred::UnsignedLe => (UnsignedLe32(x, y), UnsignedLe32(a, b)),
+                CmpPred::SubSignNeg => (SubSignLtZero32(x, y), SubSignLtZero32(a, b)),
+                CmpPred::Eq => unreachable!(),
             };
-            Some(matches!(cc, C::l | C::le | C::b | C::be))
+            Some(ConsumeResult::ReuseZf(positive))
         }
         (Equal64(x, y), Equal64(a, b)) => {
-            (cmp.raw, cmp.ssa) = match cc {
-                C::l | C::ge => (SignedLt64(x, y), SignedLt64(a, b)),
-                C::le | C::g => (SignedLe64(x, y), SignedLe64(a, b)),
-                C::b | C::ae => (UnsignedLt64(x, y), UnsignedLt64(a, b)),
-                C::be | C::a => (UnsignedLe64(x, y), UnsignedLe64(a, b)),
-                _ => return None,
+            (cmp.raw, cmp.ssa) = match want_pred {
+                CmpPred::SignedLt => (SignedLt64(x, y), SignedLt64(a, b)),
+                CmpPred::SignedLe => (SignedLe64(x, y), SignedLe64(a, b)),
+                CmpPred::UnsignedLt => (UnsignedLt64(x, y), UnsignedLt64(a, b)),
+                CmpPred::UnsignedLe => (UnsignedLe64(x, y), UnsignedLe64(a, b)),
+                CmpPred::SubSignNeg => (SubSignLtZero64(x, y), SubSignLtZero64(a, b)),
+                CmpPred::Eq => unreachable!(),
             };
-            Some(matches!(cc, C::l | C::le | C::b | C::be))
+            Some(ConsumeResult::ReuseZf(positive))
         }
         (EqualImmediate(x, k), EqualImmediate(a, b)) => {
-            (cmp.raw, cmp.ssa) = match cc {
-                C::l | C::ge => (SignedLtImmediate(x, k), SignedLtImmediate(a, b)),
-                C::le | C::g => (SignedLeImmediate(x, k), SignedLeImmediate(a, b)),
-                C::b | C::ae => (UnsignedLtImmediate(x, k), UnsignedLtImmediate(a, b)),
-                C::be | C::a => (UnsignedLeImmediate(x, k), UnsignedLeImmediate(a, b)),
+            (cmp.raw, cmp.ssa) = match want_pred {
+                CmpPred::SignedLt => (SignedLtImmediate(x, k), SignedLtImmediate(a, b)),
+                CmpPred::SignedLe => (SignedLeImmediate(x, k), SignedLeImmediate(a, b)),
+                CmpPred::UnsignedLt => (UnsignedLtImmediate(x, k), UnsignedLtImmediate(a, b)),
+                CmpPred::UnsignedLe => (UnsignedLeImmediate(x, k), UnsignedLeImmediate(a, b)),
                 _ => return None,
             };
-            Some(matches!(cc, C::l | C::le | C::b | C::be))
+            Some(ConsumeResult::ReuseZf(positive))
         }
         (EqualImm64(x, k), EqualImm64(a, b)) => {
-            (cmp.raw, cmp.ssa) = match cc {
-                C::l | C::ge => (SignedLtImm64(x, k), SignedLtImm64(a, b)),
-                C::le | C::g => (SignedLeImm64(x, k), SignedLeImm64(a, b)),
-                C::b | C::ae => (UnsignedLtImm64(x, k), UnsignedLtImm64(a, b)),
-                C::be | C::a => (UnsignedLeImm64(x, k), UnsignedLeImm64(a, b)),
+            (cmp.raw, cmp.ssa) = match want_pred {
+                CmpPred::SignedLt => (SignedLtImm64(x, k), SignedLtImm64(a, b)),
+                CmpPred::SignedLe => (SignedLeImm64(x, k), SignedLeImm64(a, b)),
+                CmpPred::UnsignedLt => (UnsignedLtImm64(x, k), UnsignedLtImm64(a, b)),
+                CmpPred::UnsignedLe => (UnsignedLeImm64(x, k), UnsignedLeImm64(a, b)),
                 _ => return None,
             };
-            Some(matches!(cc, C::l | C::le | C::b | C::be))
+            Some(ConsumeResult::ReuseZf(positive))
         }
-        (CompareNarrow(x, y, w), CompareNarrow(a, b, _)) => match cc {
-            C::b | C::ae => {
+        (CompareNarrow(x, y, w), CompareNarrow(a, b, _)) => match want_pred {
+            CmpPred::UnsignedLt => {
                 (cmp.raw, cmp.ssa) = (UnsignedLtNarrow(x, y, w), UnsignedLtNarrow(a, b, w));
-                Some(cc == C::b)
+                Some(ConsumeResult::ReuseZf(positive))
             }
             _ => None,
         },
-        (IndexedEqualReg { .. }, IndexedEqualReg { .. })
-            if matches!(cc, C::b | C::ae | C::be | C::a) =>
-        {
-            Some(matches!(cc, C::b | C::be))
+        (
+            IndexedEqualReg {
+                base,
+                index,
+                scale,
+                disp,
+                bits,
+                reg,
+                mem_lhs,
+                cmp: CmpPred::Eq,
+            },
+            IndexedEqualReg {
+                base: sb,
+                index: si,
+                reg: sr,
+                ..
+            },
+        ) => {
+            cmp.raw = IndexedEqualReg {
+                base,
+                index,
+                scale,
+                disp,
+                bits,
+                reg,
+                mem_lhs,
+                cmp: want_pred,
+            };
+            cmp.ssa = IndexedEqualReg {
+                base: sb,
+                index: si,
+                scale,
+                disp,
+                bits,
+                reg: sr,
+                mem_lhs,
+                cmp: want_pred,
+            };
+            Some(ConsumeResult::ReuseZf(positive))
         }
-        (FieldEqualReg { .. }, FieldEqualReg { .. })
-            if matches!(
-                cc,
-                C::l | C::le | C::g | C::ge | C::b | C::be | C::a | C::ae
-            ) =>
-        {
-            Some(matches!(cc, C::l | C::le | C::b | C::be))
+        (
+            FieldEqualReg {
+                base,
+                offset,
+                bits,
+                reg,
+                mem_lhs,
+                cmp: CmpPred::Eq,
+            },
+            FieldEqualReg {
+                base: sb, reg: sr, ..
+            },
+        ) => {
+            cmp.raw = FieldEqualReg {
+                base,
+                offset,
+                bits,
+                reg,
+                mem_lhs,
+                cmp: want_pred,
+            };
+            cmp.ssa = FieldEqualReg {
+                base: sb,
+                offset,
+                bits,
+                reg: sr,
+                mem_lhs,
+                cmp: want_pred,
+            };
+            Some(ConsumeResult::ReuseZf(positive))
         }
         _ => None,
     }

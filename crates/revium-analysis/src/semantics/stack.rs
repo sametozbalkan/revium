@@ -145,11 +145,15 @@ impl Slots {
                 || matches!(
                     op,
                     Op::Branch { .. }
+                        | Op::CmpBranch { .. }
                         | Op::Reload { .. }
                         | Op::StackBinOp64 { .. }
                         | Op::Select32(..)
                         | Op::Select64(..)
+                        | Op::SelectPred64 { .. }
+                        | Op::SelectCmp64 { .. }
                         | Op::SetByte { .. }
+                        | Op::SetByteCmp64 { .. }
                         | Op::BorrowMask64(..)
                 );
             s

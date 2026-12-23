@@ -295,39 +295,7 @@ pub(super) fn build_with_summaries(
                     let callee_graph = image.function_structure(Some(revium_core::Va(target)))?;
                     let callee_llil = crate::semantics::llil::lift_graph(&callee_graph)?;
                     let has_disallowed_op =
-                        callee_llil.blocks.iter().flat_map(|b| &b.ops).any(|op| {
-                            use crate::semantics::llil::{LlilKind, LlilOperand};
-                            let reads_rsp_op =
-                                |v: &LlilOperand| matches!(v, LlilOperand::Reg(r) if r.slot == 4);
-                            match &op.kind {
-                                LlilKind::Load { .. }
-                                | LlilKind::MemBinOp { .. }
-                                | LlilKind::MemCompare { .. } => true,
-                                LlilKind::Move { dst, src }
-                                | LlilKind::ZeroExt { dst, src }
-                                | LlilKind::SignExt { dst, src }
-                                | LlilKind::UnaryOp { dst, src, .. }
-                                | LlilKind::CondMove { dst, src, .. } => {
-                                    dst.slot != 4 && src.slot == 4
-                                }
-                                LlilKind::BinOp { dst, lhs, rhs, .. } => {
-                                    dst.slot != 4 && (reads_rsp_op(lhs) || reads_rsp_op(rhs))
-                                }
-                                LlilKind::Compare { lhs, rhs, .. } => {
-                                    reads_rsp_op(lhs) || reads_rsp_op(rhs)
-                                }
-                                LlilKind::BitTest { base, bit, .. } => {
-                                    reads_rsp_op(base) || reads_rsp_op(bit)
-                                }
-                                LlilKind::SetCond { .. } => false,
-                                LlilKind::EffectiveAddr { dst, addr } => {
-                                    dst.slot != 4
-                                        && (addr.base == Some(4)
-                                            || addr.index.is_some_and(|(s, _)| s == 4))
-                                }
-                                _ => false,
-                            }
-                        });
+                        llil_reads_memory(&callee_llil) || llil_reads_rsp(&callee_llil);
                     ensure!(
                         !has_disallowed_op,
                         "callee reads memory or stack pointer at {:#x}",
@@ -581,4 +549,41 @@ pub(super) fn build_with_summaries(
     };
     result.validate()?;
     Ok(result)
+}
+
+pub(super) fn llil_reads_memory(llil: &crate::semantics::llil::LlilReport) -> bool {
+    use crate::semantics::llil::LlilKind;
+    llil.blocks.iter().flat_map(|b| &b.ops).any(|op| {
+        matches!(
+            &op.kind,
+            LlilKind::Load { .. } | LlilKind::MemBinOp { .. } | LlilKind::MemCompare { .. }
+        )
+    })
+}
+
+pub(super) fn llil_reads_rsp(llil: &crate::semantics::llil::LlilReport) -> bool {
+    use crate::semantics::llil::{LlilKind, LlilOperand};
+    let reads_rsp_op = |v: &LlilOperand| matches!(v, LlilOperand::Reg(r) if r.slot == 4);
+    llil.blocks
+        .iter()
+        .flat_map(|b| &b.ops)
+        .any(|op| match &op.kind {
+            LlilKind::Move { dst, src }
+            | LlilKind::ZeroExt { dst, src }
+            | LlilKind::SignExt { dst, src }
+            | LlilKind::UnaryOp { dst, src, .. }
+            | LlilKind::CondMove { dst, src, .. } => dst.slot != 4 && src.slot == 4,
+            LlilKind::Load { addr, .. } => {
+                addr.base == Some(4) || addr.index.is_some_and(|(s, _)| s == 4)
+            }
+            LlilKind::BinOp { dst, lhs, rhs, .. } => {
+                dst.slot != 4 && (reads_rsp_op(lhs) || reads_rsp_op(rhs))
+            }
+            LlilKind::Compare { lhs, rhs, .. } => reads_rsp_op(lhs) || reads_rsp_op(rhs),
+            LlilKind::BitTest { base, bit, .. } => reads_rsp_op(base) || reads_rsp_op(bit),
+            LlilKind::EffectiveAddr { dst, addr } => {
+                dst.slot != 4 && (addr.base == Some(4) || addr.index.is_some_and(|(s, _)| s == 4))
+            }
+            _ => false,
+        })
 }

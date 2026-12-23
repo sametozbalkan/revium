@@ -322,6 +322,11 @@ impl Image<'_> {
                     !ins.is_invalid() && ins.len() == line.bytes.len(),
                     "source width mismatch"
                 );
+                let raw_rsp_disp = (ins.memory_base() == Register::RSP
+                    && ins.memory_index() == Register::None
+                    && !matches!(ins.code(), Code::Lea_r64_m | Code::Lea_r32_m))
+                .then_some(ins.memory_displacement64() as i64);
+                let allow_stack64 = self.header.is_some() || raw_rsp_disp.is_none_or(|d| d >= 0);
                 let (destination, raw) = if ambiguous.contains(&line.va) {
                     (None, Op::Opaque(Stop::AmbiguousCode))
                 } else if ins.code() == Code::Endbr64 && line.bytes == [0xf3, 0x0f, 0x1e, 0xfa] {
@@ -346,20 +351,28 @@ impl Image<'_> {
                         &slots,
                         graph.blocks.len() > 1 && b.start != graph.root,
                         false,
+                        allow_stack64,
                         &import_slots,
                     )
                 };
+                let self_zero_rem = matches!(
+                    raw,
+                    Op::Xor32(a, b) | Op::Sub32(a, b) | Op::Xor64(a, b) | Op::Sub64(a, b)
+                        if a == b && a == Slot(2)
+                );
                 let mut reads_remainder = false;
-                raw.map(|s| reads_remainder |= s == Slot(2));
+                if !self_zero_rem {
+                    raw.map(|s| reads_remainder |= s == Slot(2));
+                }
                 let (destination, raw) = if remainder_unknown && reads_remainder {
                     (None, Op::Opaque(Stop::UnknownRemainder))
                 } else {
                     (destination, raw)
                 };
-                if matches!(raw, Op::Quotient32(..)) {
+                if matches!(raw, Op::Quotient32(..) | Op::Mul64(..) | Op::Div64(..)) {
                     remainder_unknown = true;
                     words[2] = false;
-                } else if matches!(raw, Op::ScaleRemainder(..)) {
+                } else if matches!(raw, Op::ScaleRemainder(..)) || destination == Some(Slot(2)) {
                     remainder_unknown = false;
                 }
                 let (destination, raw) = if slots.accept(raw, destination, trace.steps.len()) {
@@ -405,6 +418,7 @@ impl Image<'_> {
         slots: &stack::Slots,
         external_stack: bool,
         allow_rbp_base: bool,
+        allow_stack64: bool,
         import_slots: &BTreeMap<u64, String>,
     ) -> (Option<Slot>, Op<Slot>) {
         self.table_read(ins, trace)
@@ -418,6 +432,7 @@ impl Image<'_> {
                     slots,
                     external_stack,
                     allow_rbp_base,
+                    allow_stack64,
                     import_slots,
                 )
             })
@@ -753,6 +768,20 @@ impl Image<'_> {
             _ => return (None, Opaque(Stop::Unsupported)),
         };
         (Some(reg(dst)), op)
+    }
+
+    pub(super) fn is_rodata_word(&self, va: u64) -> bool {
+        let Some(end) = va.checked_add(4) else {
+            return false;
+        };
+        let mut touched = self.segments.iter().filter(|s| {
+            let start = s.mapping.va_start().0;
+            start < end && start.saturating_add(s.mapping.memory_size()) > va
+        });
+        let Some(seg) = touched.next() else {
+            return false;
+        };
+        seg.read_only && !seg.executable && touched.next().is_none() && self.word_at(va).is_some()
     }
 
     fn word_at(&self, va: u64) -> Option<(Span, [u8; 4])> {

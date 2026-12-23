@@ -6,7 +6,7 @@
 //!   pointer traps (`mov [0], rcx`, `mov [8], eax`).
 //! - Lifts indirect RIP-relative `call`/`jmp [rip+disp]` ONLY when R4.18.2
 //!   import metadata proves the target slot is a real ELF GOT / PE IAT import.
-use super::ir::{CallSymbol, MemRmwOp, Narrow, ZF};
+use super::ir::{CallSymbol, CmpPred, MemRmwOp, Narrow, ZF};
 use super::*;
 use iced_x86::{Code, Instruction, Mnemonic, OpKind, Register};
 use std::collections::BTreeMap;
@@ -15,6 +15,10 @@ const MAX_FIELD_OFFSET: i32 = 65_536;
 
 fn slot(r: Register) -> Slot {
     Slot(r.full_register().number() as u8)
+}
+
+fn low_byte(r: Register) -> bool {
+    r.is_gpr8() && !matches!(r, Register::AH | Register::BH | Register::CH | Register::DH)
 }
 
 fn plain(i: &Instruction) -> bool {
@@ -77,6 +81,7 @@ pub(super) fn lift(
     slots: &stack::Slots,
     external_stack: bool,
     allow_rbp_base: bool,
+    allow_stack64: bool,
     import_slots: &BTreeMap<u64, String>,
 ) -> Option<(Option<Slot>, Op<Slot>)> {
     if !plain(i) {
@@ -113,7 +118,7 @@ pub(super) fn lift(
 
     // 2. 64-bit stack spills and stack RMW on normalized RSP offsets `[-128, -8]`.
     if i.memory_base() == Register::RSP && i.memory_index() == Register::None {
-        return lift_stack64(i, slots, external_stack);
+        return allow_stack64.then(|| lift_stack64(i, slots, external_stack))?;
     }
 
     // 3. RIP-relative 64-bit global / GOT slot load (`mov r64, [rip+disp]`).
@@ -123,13 +128,20 @@ pub(super) fn lift(
             && i.op0_register() != Register::RSP
         {
             let va = i.ip_rel_memory_address();
-            let (span, value) = qword_or_mapped(image, va)?;
-            return Some((Some(slot(i.op0_register())), Op::ReadRip64 { span, value }));
+            if va != 0
+                && !matches!(
+                    image.backing(Va(va)),
+                    Resolution::Unmapped | Resolution::Ambiguous
+                )
+            {
+                return Some((Some(slot(i.op0_register())), Op::ReadRip64 { va }));
+            }
         }
         return None;
     }
 
     // 4. Static `.rodata` scaled table read (`mov`/`xor r32, [idx*4 + va]`, base == None).
+    // Strictly requires a read-only, non-executable `.rodata` segment.
     if i.memory_base() == Register::None && i.memory_index().is_gpr64() {
         if matches!(i.code(), Code::Mov_r32_rm32 | Code::Xor_r32_rm32)
             && i.op0_register().is_gpr32()
@@ -138,7 +150,7 @@ pub(super) fn lift(
             && i.memory_index_scale() == 4
         {
             let table_va = i.memory_displacement64();
-            if table_va != 0 && image.word_at(table_va).is_some() {
+            if table_va != 0 && image.is_rodata_word(table_va) {
                 let dst = slot(i.op0_register());
                 return Some((
                     Some(dst),
@@ -166,35 +178,6 @@ pub(super) fn lift(
         return lift_indexed(i, base, disp);
     }
     lift_field(i, base, disp)
-}
-
-fn qword_or_mapped(image: &Image<'_>, va: u64) -> Option<(Span, u64)> {
-    if va == 0 {
-        return None;
-    }
-    match image.backing(Va(va)) {
-        Resolution::Unique(Backing::File(file)) => {
-            let start = usize::try_from(file.0).ok()?;
-            let bytes: [u8; 8] = *image.bytes.get(start..)?.first_chunk()?;
-            Some((
-                Span {
-                    va,
-                    file: file.0,
-                    len: 8,
-                },
-                u64::from_le_bytes(bytes),
-            ))
-        }
-        Resolution::Unique(Backing::ZeroFill) => Some((
-            Span {
-                va,
-                file: 0,
-                len: 8,
-            },
-            0,
-        )),
-        _ => None,
-    }
 }
 
 fn lift_stack64(
@@ -376,24 +359,12 @@ fn lift_field(i: &Instruction, base: Slot, disp: i32) -> Option<(Option<Slot>, O
                     },
                 ));
             }
-            // Reg-mem ALU: `add/sub/xor reg, [base + disp]` (64b, 32b, or low 8b)
+            // Reg-mem ALU: `add/sub/xor reg, [base + disp]` (32b or 64b only — 8b preserves high 56 bits).
             _ if matches!(i.mnemonic(), Mnemonic::Add | Mnemonic::Sub | Mnemonic::Xor)
-                && (dst.is_gpr32()
-                    || dst.is_gpr64()
-                    || (dst.is_gpr8()
-                        && !matches!(
-                            dst,
-                            Register::AH | Register::BH | Register::CH | Register::DH
-                        ))) =>
+                && (dst.is_gpr32() || dst.is_gpr64()) =>
             {
                 let op = rmw_op(i.mnemonic())?;
-                let bits = if dst.is_gpr64() {
-                    64
-                } else if dst.is_gpr32() {
-                    32
-                } else {
-                    8
-                };
+                let bits = if dst.is_gpr64() { 64 } else { 32 };
                 return Some((
                     Some(slot(dst)),
                     Op::FieldBinOpReg {
@@ -416,6 +387,7 @@ fn lift_field(i: &Instruction, base: Slot, disp: i32) -> Option<(Option<Slot>, O
                         bits,
                         reg: slot(dst),
                         mem_lhs: false,
+                        cmp: CmpPred::Eq,
                     },
                 ));
             }
@@ -454,8 +426,8 @@ fn lift_field(i: &Instruction, base: Slot, disp: i32) -> Option<(Option<Slot>, O
                             },
                         ));
                     }
-                    if src.is_gpr8() || src.is_gpr16() {
-                        let width = if src.is_gpr8() {
+                    if low_byte(src) || src.is_gpr16() {
+                        let width = if low_byte(src) {
                             Narrow::Byte
                         } else {
                             Narrow::Half
@@ -495,6 +467,7 @@ fn lift_field(i: &Instruction, base: Slot, disp: i32) -> Option<(Option<Slot>, O
                             bits,
                             reg: slot(src),
                             mem_lhs: true,
+                            cmp: CmpPred::Eq,
                         },
                     ));
                 }
@@ -551,9 +524,12 @@ fn lift_field(i: &Instruction, base: Slot, disp: i32) -> Option<(Option<Slot>, O
             m if rmw_op(m).is_some() => {
                 let op = rmw_op(m)?;
                 let bits = mem_width_bits(i)?;
-                if i.op1_kind() == OpKind::Register
-                    && (src.is_gpr32() || src.is_gpr64() || src.is_gpr16() || src.is_gpr8())
-                {
+                let valid_rhs = if op == MemRmwOp::Shr {
+                    src == Register::CL
+                } else {
+                    src.is_gpr32() || src.is_gpr64() || src.is_gpr16() || low_byte(src)
+                };
+                if i.op1_kind() == OpKind::Register && valid_rhs {
                     return Some((
                         Some(stack::FIELD_WRITE),
                         Op::FieldRmw {
@@ -628,7 +604,10 @@ fn lift_indexed(i: &Instruction, base: Slot, disp: i32) -> Option<(Option<Slot>,
     if i.op0_kind() == OpKind::Memory {
         let bits = mem_width_bits(i)?;
         if i.mnemonic() == Mnemonic::Mov {
-            if i.op1_kind() == OpKind::Register && src.full_register() != Register::RSP {
+            if i.op1_kind() == OpKind::Register
+                && src.full_register() != Register::RSP
+                && (src.is_gpr64() || src.is_gpr32() || src.is_gpr16() || low_byte(src))
+            {
                 return Some((
                     Some(stack::FIELD_WRITE),
                     Op::IndexedStore {
@@ -671,7 +650,10 @@ fn lift_indexed(i: &Instruction, base: Slot, disp: i32) -> Option<(Option<Slot>,
                     },
                 ));
             }
-            if i.op1_kind() == OpKind::Register && src.full_register() != Register::RSP {
+            if i.op1_kind() == OpKind::Register
+                && src.full_register() != Register::RSP
+                && (src.is_gpr64() || src.is_gpr32() || src.is_gpr16() || low_byte(src))
+            {
                 return Some((
                     Some(ZF),
                     Op::IndexedEqualReg {
@@ -682,6 +664,7 @@ fn lift_indexed(i: &Instruction, base: Slot, disp: i32) -> Option<(Option<Slot>,
                         bits,
                         reg: slot(src),
                         mem_lhs: true,
+                        cmp: CmpPred::Eq,
                     },
                 ));
             }

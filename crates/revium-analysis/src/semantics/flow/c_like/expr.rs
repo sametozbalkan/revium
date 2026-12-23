@@ -223,21 +223,28 @@ pub(super) fn render(
             args,
             arg_count,
             wide_args,
+            provenance,
             import_name,
             ..
         } => {
-            let rendered = (0..usize::from(arg_count).min(6))
-                .filter_map(|i| {
-                    args[i].map(|v| {
-                        if (wide_args & (1u8 << i)) != 0 {
-                            raw(v)
-                        } else {
-                            word(v)
-                        }
-                    })
+            let mut parts: Vec<String> = (0..usize::from(arg_count).min(6))
+                .map(|i| {
+                    args[i].map_or_else(
+                        || "/* clobbered_arg */".to_owned(),
+                        |v| {
+                            if (wide_args & (1u8 << i)) != 0 {
+                                raw(v)
+                            } else {
+                                word(v)
+                            }
+                        },
+                    )
                 })
-                .collect::<Vec<_>>()
-                .join(", ");
+                .collect();
+            if provenance != crate::semantics::CallProvenance::VerifiedSummary && parts.is_empty() {
+                parts.push("...".to_owned());
+            }
+            let rendered = parts.join(", ");
             let callee = import_name
                 .as_ref()
                 .map(|s| s.as_str().to_owned())
@@ -296,9 +303,14 @@ pub(super) fn render(
         } => {
             let addr = fmt_addr(&raw(base), offset);
             let sym = rmw_sym(op);
-            let rhs_str = rhs
-                .map(|v| if bits == 64 { raw(v) } else { word(v) })
-                .unwrap_or_else(|| format!("{imm:#x}{}", if bits == 64 { "ull" } else { "u" }));
+            let rhs_str = if op == crate::semantics::MemRmwOp::Shr {
+                let mask = if bits == 64 { 63u64 } else { 31u64 };
+                rhs.map(|v| format!("({} & {mask}u)", word(v)))
+                    .unwrap_or_else(|| format!("{}u", imm & mask))
+            } else {
+                rhs.map(|v| if bits == 64 { raw(v) } else { word(v) })
+                    .unwrap_or_else(|| format!("{imm:#x}{}", if bits == 64 { "ull" } else { "u" }))
+            };
             format!("store_le{bits}({addr}, read_le{bits}({addr}) {sym} {rhs_str})")
         }
         FieldEqualImmNarrow {
@@ -320,14 +332,12 @@ pub(super) fn render(
             bits,
             reg,
             mem_lhs,
+            cmp,
         } => {
             let mem = format!("read_le{bits}({})", fmt_addr(&raw(base), offset));
-            let r = if bits == 64 { raw(reg) } else { word(reg) };
-            if mem_lhs {
-                format!("({mem} == {r})")
-            } else {
-                format!("({r} == {mem})")
-            }
+            let r = fmt_reg_width(bits, reg, &word, &raw);
+            let (lhs, rhs) = if mem_lhs { (mem, r) } else { (r, mem) };
+            fmt_cmp_pred(&lhs, &rhs, bits, cmp)
         }
         FieldBinOpReg {
             base,
@@ -381,7 +391,8 @@ pub(super) fn render(
             imm,
         } => {
             let addr = fmt_idx_addr(&raw(base), &raw(index), scale, disp);
-            format!("(read_le{bits}({addr}) == {imm:#x}u)")
+            let sfx = if bits == 64 { "ull" } else { "u" };
+            format!("(read_le{bits}({addr}) == {imm:#x}{sfx})")
         }
         IndexedEqualReg {
             base,
@@ -391,15 +402,13 @@ pub(super) fn render(
             bits,
             reg,
             mem_lhs,
+            cmp,
         } => {
             let addr = fmt_idx_addr(&raw(base), &raw(index), scale, disp);
             let mem = format!("read_le{bits}({addr})");
-            let r = if bits == 64 { raw(reg) } else { word(reg) };
-            if mem_lhs {
-                format!("({mem} == {r})")
-            } else {
-                format!("({r} == {mem})")
-            }
+            let r = fmt_reg_width(bits, reg, &word, &raw);
+            let (lhs, rhs) = if mem_lhs { (mem, r) } else { (r, mem) };
+            fmt_cmp_pred(&lhs, &rhs, bits, cmp)
         }
         StaticTableWord {
             index,
@@ -417,14 +426,50 @@ pub(super) fn render(
                 load
             }
         }
-        ReadRip64 { span, .. } => format!("read_le64({:#x}ull)", span.va),
-        SetByte { dst, cond, invert } => {
+        ReadRip64 { va } => format!("read_le64({va:#x}ull)"),
+        SetByte {
+            dst, cond, invert, ..
+        } => {
             let c = if invert {
                 format!("!{}", raw(cond))
             } else {
                 raw(cond)
             };
-            format!("(({} & 0xffffff00u) | ({c} ? 1u : 0u))", word(dst))
+            format!(
+                "(({} & 0xffffffffffffff00ull) | ({c} ? 1ull : 0ull))",
+                raw(dst)
+            )
+        }
+        SetByteCmp64 {
+            dst,
+            lhs,
+            rhs,
+            pred,
+            invert,
+            ..
+        } => {
+            let p = fmt_cmp_pred(&raw(lhs), &raw(rhs), 64, pred);
+            let c = if invert { format!("!{p}") } else { p };
+            format!(
+                "(({} & 0xffffffffffffff00ull) | ({c} ? 1ull : 0ull))",
+                raw(dst)
+            )
+        }
+        SelectCmp64 {
+            lhs,
+            rhs,
+            pred,
+            invert,
+            yes,
+            no,
+            ..
+        } => {
+            let p = fmt_cmp_pred(&raw(lhs), &raw(rhs), 64, pred);
+            let c = if invert { format!("!{p}") } else { p };
+            format!("({c} ? {} : {})", raw(yes), raw(no))
+        }
+        SelectNonZero64(t, yes, no) => {
+            format!("(({} != 0ull) ? {} : {})", raw(t), raw(yes), raw(no))
         }
         BorrowMask64(c) => format!("({} ? 0xffffffffffffffffull : 0ull)", raw(c)),
         ShiftRightVar64(x, c) => format!("({} >> ({} & 63u))", raw(x), word(c)),
@@ -435,6 +480,8 @@ pub(super) fn render(
         Div64(lo, hi, d) => format!("div64({}, {}, {})", raw(hi), raw(lo), raw(d)),
         SignLtZero32(x) => format!("((int32_t){} < 0)", word(x)),
         SignLtZero64(x) => format!("((int64_t){} < 0ll)", raw(x)),
+        SubSignLtZero32(x, y) => format!("((int32_t)({} - {}) < 0)", word(x), word(y)),
+        SubSignLtZero64(x, y) => format!("((int64_t)({} - {}) < 0ll)", raw(x), raw(y)),
         CompareNarrow(a, b, w) => {
             format!(
                 "(({} & {:#x}u) == ({} & {:#x}u))",
@@ -518,6 +565,8 @@ pub(super) fn render_negated(
         }
         SignLtZero32(x) => format!("((int32_t){} >= 0)", word(x)),
         SignLtZero64(x) => format!("((int64_t){} >= 0ll)", raw(x)),
+        SubSignLtZero32(x, y) => format!("((int32_t)({} - {}) >= 0)", word(x), word(y)),
+        SubSignLtZero64(x, y) => format!("((int64_t)({} - {}) >= 0ll)", raw(x), raw(y)),
         UnsignedLtNarrow(a, b, w) => {
             format!(
                 "(({} & {:#x}u) >= ({} & {:#x}u))",
@@ -561,4 +610,37 @@ fn fmt_idx_addr(base: &str, index: &str, scale: u8, disp: i32) -> String {
     };
     let core = format!("{base} + {idx}");
     fmt_addr(&core, disp)
+}
+
+fn fmt_reg_width(
+    bits: u8,
+    reg: Use,
+    word: &impl Fn(Use) -> String,
+    raw: &impl Fn(Use) -> String,
+) -> String {
+    match bits {
+        8 => format!("({} & 0xffu)", word(reg)),
+        16 => format!("({} & 0xffffu)", word(reg)),
+        32 => word(reg),
+        _ => raw(reg),
+    }
+}
+
+fn fmt_cmp_pred(lhs: &str, rhs: &str, bits: u8, cmp: crate::semantics::ir::CmpPred) -> String {
+    use crate::semantics::ir::CmpPred::*;
+    let stype = match bits {
+        8 => "int8_t",
+        16 => "int16_t",
+        32 => "int32_t",
+        _ => "int64_t",
+    };
+    let zero = if bits == 64 { "0ll" } else { "0" };
+    match cmp {
+        Eq => format!("({lhs} == {rhs})"),
+        UnsignedLt => format!("({lhs} < {rhs})"),
+        UnsignedLe => format!("({lhs} <= {rhs})"),
+        SignedLt => format!("(({stype}){lhs} < ({stype}){rhs})"),
+        SignedLe => format!("(({stype}){lhs} <= ({stype}){rhs})"),
+        SubSignNeg => format!("(({stype})({lhs} - {rhs}) < {zero})"),
+    }
 }

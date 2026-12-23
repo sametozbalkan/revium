@@ -529,7 +529,7 @@ impl View {
         }
     }
 
-    fn phi_value(&self, binding: Binding, value: Use) -> String {
+    pub(super) fn phi_value(&self, binding: Binding, value: Use) -> String {
         match binding.ty {
             Type::Word32 => self.word(value),
             _ => self.raw(value),

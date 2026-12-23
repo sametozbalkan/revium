@@ -282,22 +282,31 @@ impl View {
                 args,
                 arg_count,
                 wide_args,
+                provenance,
                 import_name,
                 ..
             } = op
             {
-                let rendered = (0..usize::from(arg_count).min(6))
-                    .filter_map(|i| {
-                        args[i].map(|v| {
-                            if (wide_args & (1u8 << i)) != 0 {
-                                self.raw(v)
-                            } else {
-                                self.word(v)
-                            }
-                        })
+                let mut parts: Vec<String> = (0..usize::from(arg_count).min(6))
+                    .map(|i| {
+                        args[i].map_or_else(
+                            || "/* clobbered_arg */".to_owned(),
+                            |v| {
+                                if (wide_args & (1u8 << i)) != 0 {
+                                    self.raw(v)
+                                } else {
+                                    self.word(v)
+                                }
+                            },
+                        )
                     })
-                    .collect::<Vec<_>>()
-                    .join(", ");
+                    .collect();
+                if provenance != crate::semantics::CallProvenance::VerifiedSummary
+                    && parts.is_empty()
+                {
+                    parts.push("...".to_owned());
+                }
+                let rendered = parts.join(", ");
                 let callee_name = import_name
                     .as_ref()
                     .map(|s| s.as_str().to_owned())
@@ -400,7 +409,12 @@ impl View {
             if !effect
                 && !matches!(
                     op,
-                    Op::Select32(..) | Op::Select64(..) | Op::SelectBelow32(..) | Op::Address64(..)
+                    Op::Select32(..)
+                        | Op::Select64(..)
+                        | Op::SelectBelow32(..)
+                        | Op::SelectCmp64 { .. }
+                        | Op::SelectNonZero64(..)
+                        | Op::Address64(..)
                 )
                 && self
                     .uses
@@ -576,7 +590,12 @@ impl View {
                 self.push(
                     1,
                     l.entry.end,
-                    format!("uint32_t {} = {};", self.var_name(b), self.word(init)),
+                    format!(
+                        "{} {} = {};",
+                        ty(b.ty),
+                        self.var_name(b),
+                        self.phi_value(b, init)
+                    ),
                 );
             }
             // Only move a pure, solitary comparison into a pre-test.
@@ -624,11 +643,11 @@ impl View {
                 .any(|(_, _, v)| l.copies.iter().any(|(b, _, _)| *v == Use::Def(b.id)));
             for &(b, _, v) in &l.copies {
                 let name = if stage {
-                    format!("uint32_t next{}", b.id)
+                    format!("{} next{}", ty(b.ty), b.id)
                 } else {
                     self.var_name(b)
                 };
-                self.push(2, back, format!("{name} = {};", self.word(v)));
+                self.push(2, back, format!("{name} = {};", self.phi_value(b, v)));
             }
             if stage {
                 for &(b, _, _) in &l.copies {

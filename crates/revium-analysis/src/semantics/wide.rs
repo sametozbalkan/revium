@@ -90,9 +90,24 @@ fn consume(cc: C, t: &mut Trace, flag: Option<Value>) -> Option<bool> {
     let Value::Definition(id) = flag? else {
         return None;
     };
+    let consumed = t.steps[id + 1..].iter().any(|s| {
+        matches!(
+            s.raw,
+            Op::SetByte { .. }
+                | Op::Select32(..)
+                | Op::Select64(..)
+                | Op::SelectPred64 { .. }
+                | Op::BorrowMask64(ir::ZF)
+                | Op::Branch { .. }
+                | Op::CmpBranch { .. }
+        )
+    });
     let cmp = t.steps.get_mut(id)?;
     if matches!(cc, C::e | C::ne) && matches!(cmp.raw, Test64(..) | Equal64(..)) {
         return Some(cc == C::e);
+    }
+    if consumed {
+        return None;
     }
     let (Equal64(x, y), Equal64(a, b)) = (cmp.raw, cmp.ssa) else {
         return None;

@@ -20,54 +20,101 @@ pub(super) fn validate_abi_call(
     Ok(())
 }
 
+fn validate_base(base: Use, definitions: &Map<usize, (u64, Binding)>, allow_address: bool) -> bool {
+    match base {
+        Use::Input(Slot(0..=3 | 6..=15)) => true,
+        Use::Def(id) => definitions.get(&id).is_some_and(|(_, b)| {
+            b.slot != Slot(4)
+                && b.slot.0 < 16
+                && (b.ty == Type::Wide64 || (allow_address && b.ty == Type::Address64))
+        }),
+        _ => false,
+    }
+}
+
 /// Validate memory-accessing ops beyond legacy single-write fields.
 /// Pointer-chased bases, negative/wide struct offsets (up to 65536), indexed
 /// loads/stores, and ordered memory writes are accepted while keeping strict
-/// slot/scale/offset bounds.
+/// slot/scale/offset/width bounds.
 pub(super) fn validate_memory_op(
     expr: Op<Use>,
     definitions: &Map<usize, (u64, Binding)>,
 ) -> Result<()> {
     match expr {
-        Op::SignedField32To64 { offset, .. }
-        | Op::FieldLoadSignedOff { offset, .. }
-        | Op::FieldWriteNarrow { offset, .. }
-        | Op::FieldWriteImm { offset, .. }
-        | Op::FieldRmw { offset, .. }
-        | Op::FieldEqualImmNarrow { offset, .. }
-        | Op::FieldUnsignedLtImm32 { offset, .. }
-        | Op::FieldEqualReg { offset, .. }
-        | Op::FieldBinOpReg { offset, .. } => {
+        Op::SignedField32To64 { base, offset }
+        | Op::FieldWriteNarrow { base, offset, .. }
+        | Op::FieldEqualImmNarrow { base, offset, .. }
+        | Op::FieldUnsignedLtImm32 { base, offset, .. } => {
             ensure!(
-                (-65_536..=65_536).contains(&offset),
-                "field offset out of bounds"
+                validate_base(base, definitions, true) && (-65_536..=65_536).contains(&offset),
+                "field access out of bounds"
+            );
+        }
+        Op::FieldLoadSignedOff {
+            base, offset, bits, ..
+        }
+        | Op::FieldWriteImm {
+            base, offset, bits, ..
+        }
+        | Op::FieldRmw {
+            base, offset, bits, ..
+        } => {
+            ensure!(
+                validate_base(base, definitions, true)
+                    && (-65_536..=65_536).contains(&offset)
+                    && matches!(bits, 8 | 16 | 32 | 64),
+                "field access width or offset out of bounds"
+            );
+        }
+        Op::FieldEqualReg {
+            base, offset, bits, ..
+        }
+        | Op::FieldBinOpReg {
+            base, offset, bits, ..
+        } => {
+            ensure!(
+                validate_base(base, definitions, true)
+                    && (-65_536..=65_536).contains(&offset)
+                    && matches!(bits, 32 | 64),
+                "reg-field op width or offset out of bounds"
             );
         }
         Op::IndexedLoad {
-            base, scale, disp, ..
+            base,
+            scale,
+            disp,
+            bits,
+            ..
         }
         | Op::IndexedStore {
-            base, scale, disp, ..
+            base,
+            scale,
+            disp,
+            bits,
+            ..
         }
         | Op::IndexedEqualImm {
-            base, scale, disp, ..
+            base,
+            scale,
+            disp,
+            bits,
+            ..
         }
         | Op::IndexedEqualReg {
-            base, scale, disp, ..
+            base,
+            scale,
+            disp,
+            bits,
+            ..
         } => {
             // Static RIP-relative table addresses (`Type::Address64`) must go through
             // bounded read-only table verification (`TableByte` / `TableWord`), never
             // an unbounded `IndexedLoad`.
-            if let Use::Def(id) = base {
-                ensure!(
-                    definitions
-                        .get(&id)
-                        .is_some_and(|(_, b)| b.ty != Type::Address64),
-                    "indexed access on static address requires proven table bounds"
-                );
-            }
             ensure!(
-                matches!(scale, 1 | 2 | 4 | 8) && (-65_536..=65_536).contains(&disp),
+                validate_base(base, definitions, false)
+                    && matches!(bits, 8 | 16 | 32 | 64)
+                    && matches!(scale, 1 | 2 | 4 | 8)
+                    && (-65_536..=65_536).contains(&disp),
                 "invalid indexed memory access"
             );
         }
@@ -75,6 +122,9 @@ pub(super) fn validate_memory_op(
             table_va, scale, ..
         } => {
             ensure!(table_va != 0 && scale == 4, "invalid static table read");
+        }
+        Op::ReadRip64 { va } => {
+            ensure!(va != 0, "null RIP-relative read");
         }
         _ => {}
     }

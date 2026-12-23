@@ -208,10 +208,13 @@ pub(super) fn expression_with<T: Copy>(
             tail,
             ..
         } => {
-            let rendered = (0..usize::from(arg_count).min(6))
-                .filter_map(|i| args[i].map(&read))
-                .collect::<Vec<_>>()
-                .join(", ");
+            let mut parts: Vec<String> = (0..usize::from(arg_count).min(6))
+                .map(|i| args[i].map_or_else(|| "/* clobbered_arg */".to_owned(), &read))
+                .collect();
+            if provenance != crate::semantics::CallProvenance::VerifiedSummary && parts.is_empty() {
+                parts.push("...".to_owned());
+            }
+            let rendered = parts.join(", ");
             let callee = import_name
                 .as_ref()
                 .map(|s| s.as_str().to_owned())
@@ -295,13 +298,12 @@ pub(super) fn expression_with<T: Copy>(
             bits,
             reg,
             mem_lhs,
+            cmp,
         } => {
             let mem = format!("read_le{bits}({} {offset:+#x})", read(base));
-            if mem_lhs {
-                format!("({mem} == {})", read(reg))
-            } else {
-                format!("({} == {mem})", read(reg))
-            }
+            let r = read(reg);
+            let (lhs, rhs) = if mem_lhs { (mem, r) } else { (r, mem) };
+            format!("cmp_{cmp:?}({lhs}, {rhs})")
         }
         FieldBinOpReg {
             base,
@@ -373,17 +375,16 @@ pub(super) fn expression_with<T: Copy>(
             bits,
             reg,
             mem_lhs,
+            cmp,
         } => {
             let mem = format!(
                 "read_le{bits}({} + {} * {scale} {disp:+#x})",
                 read(base),
                 read(index)
             );
-            if mem_lhs {
-                format!("({mem} == {})", read(reg))
-            } else {
-                format!("({} == {mem})", read(reg))
-            }
+            let r = read(reg);
+            let (lhs, rhs) = if mem_lhs { (mem, r) } else { (r, mem) };
+            format!("cmp_{cmp:?}({lhs}, {rhs})")
         }
         StaticTableWord {
             index,
@@ -398,7 +399,7 @@ pub(super) fn expression_with<T: Copy>(
                 load
             }
         }
-        ReadRip64 { span, .. } => format!("read_le64({:#x})", span.va),
+        ReadRip64 { va } => format!("read_le64({va:#x})"),
         Store64 { offset, source } => format!("store_le64(rsp{offset:+}, {})", read(source)),
         StackRmw64 {
             offset,
@@ -418,13 +419,77 @@ pub(super) fn expression_with<T: Copy>(
                 .unwrap_or_else(|| format!("{:#x}", imm.unwrap_or(0)));
             format!("push_arg({v})")
         }
-        SetByte { dst, cond, invert } => {
+        SetByte {
+            dst, cond, invert, ..
+        } => {
             let c = if invert {
                 format!("!{}", read(cond))
             } else {
                 read(cond)
             };
-            format!("(({} & ~0xffu) | ({c} ? 1u : 0u))", word(dst))
+            format!("(({} & ~0xffull) | ({c} ? 1ull : 0ull))", read(dst))
+        }
+        SetByteCmp64 {
+            dst,
+            lhs,
+            rhs,
+            pred,
+            invert,
+            ..
+        } => {
+            let neg = if invert { "!" } else { "" };
+            format!(
+                "(({} & ~0xffull) | ({neg}cmp_{pred:?}({}, {}) ? 1ull : 0ull))",
+                read(dst),
+                read(lhs),
+                read(rhs)
+            )
+        }
+        SelectPred64 {
+            cond,
+            pred,
+            invert,
+            yes,
+            no,
+        } => {
+            let neg = if invert { "!" } else { "" };
+            format!(
+                "({neg}pred_{pred:?}({}) ? {} : {})",
+                read(cond),
+                read(yes),
+                read(no)
+            )
+        }
+        SelectCmp64 {
+            lhs,
+            rhs,
+            pred,
+            invert,
+            yes,
+            no,
+            ..
+        } => {
+            let neg = if invert { "!" } else { "" };
+            format!(
+                "({neg}cmp_{pred:?}({}, {}) ? {} : {})",
+                read(lhs),
+                read(rhs),
+                read(yes),
+                read(no)
+            )
+        }
+        CmpBranch {
+            pred,
+            on_true,
+            taken,
+            other,
+            ..
+        } => format!(
+            "if {}cmp_{pred:?} goto {taken:#x} else goto {other:#x}",
+            if on_true { "" } else { "!" }
+        ),
+        SelectNonZero64(t, yes, no) => {
+            format!("(({} != 0ull) ? {} : {})", read(t), read(yes), read(no))
         }
         BorrowMask64(c) => format!("({} ? ~0ull : 0ull)", read(c)),
         ShiftRightVar64(x, c) => format!("({} >> ({} & 63))", read(x), word(c)),
@@ -445,6 +510,8 @@ pub(super) fn expression_with<T: Copy>(
         Div64(lo, hi, d) => format!("div64({}:{}, {})", read(hi), read(lo), read(d)),
         SignLtZero32(x) => format!("(i32({}) < 0)", word(x)),
         SignLtZero64(x) => format!("(i64({}) < 0)", read(x)),
+        SubSignLtZero32(x, y) => format!("(i32({} - {}) < 0)", word(x), word(y)),
+        SubSignLtZero64(x, y) => format!("(i64({} - {}) < 0)", read(x), read(y)),
         ResultBranch64 {
             word: v,
             on_equal,

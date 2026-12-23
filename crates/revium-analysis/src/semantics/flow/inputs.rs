@@ -122,6 +122,15 @@ impl Program {
 
     pub(crate) fn wide_inputs(&self) -> Set<u8> {
         let mut wide = Set::new();
+        for phi in self.nodes.iter().flat_map(|n| &n.phis) {
+            if matches!(phi.output.ty, super::Type::Wide64 | super::Type::Address64) {
+                for v in phi.incoming.values() {
+                    if let Use::Input(r) = v {
+                        wide.insert(r.0);
+                    }
+                }
+            }
+        }
         for a in self.nodes.iter().flat_map(|n| &n.body) {
             if let Op::CallResult {
                 args,

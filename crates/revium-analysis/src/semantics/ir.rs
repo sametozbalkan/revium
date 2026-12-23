@@ -107,6 +107,20 @@ pub enum MemRmwOp {
     Shr,
 }
 
+/// Canonical relational predicate derived from x86-64 integer comparison flags.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CmpPred {
+    #[default]
+    Eq,
+    SignedLt,
+    SignedLe,
+    UnsignedLt,
+    UnsignedLe,
+    /// `SF == 1` after `cmp lhs, rhs` (i.e. `(intN_t)(lhs - rhs) < 0`).
+    SubSignNeg,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Narrow {
     Byte,
@@ -309,6 +323,8 @@ pub enum Op<T> {
         bits: u8,
         reg: T,
         mem_lhs: bool,
+        #[serde(default)]
+        cmp: CmpPred,
     },
     FieldBinOpReg {
         base: T,
@@ -350,6 +366,8 @@ pub enum Op<T> {
         bits: u8,
         reg: T,
         mem_lhs: bool,
+        #[serde(default)]
+        cmp: CmpPred,
     },
     StaticTableWord {
         index: T,
@@ -358,8 +376,7 @@ pub enum Op<T> {
         xor_dst: Option<T>,
     },
     ReadRip64 {
-        span: Span,
-        value: u64,
+        va: u64,
     },
     Store64 {
         offset: i32,
@@ -386,7 +403,46 @@ pub enum Op<T> {
         dst: T,
         cond: T,
         invert: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pred: Option<CmpPred>,
     },
+    /// Program-level `setcc r8` consuming a different predicate from an already-consumed 64-bit `cmp`.
+    SetByteCmp64 {
+        dst: T,
+        cmp: T,
+        lhs: T,
+        rhs: T,
+        pred: CmpPred,
+        invert: bool,
+    },
+    /// Trace-level `cmovcc r64` consuming a different predicate from an already-consumed `cmp`.
+    SelectPred64 {
+        cond: T,
+        pred: CmpPred,
+        invert: bool,
+        yes: T,
+        no: T,
+    },
+    /// Program-level `cmovcc r64` consuming a different predicate from an already-consumed 64-bit `cmp`.
+    SelectCmp64 {
+        cmp: T,
+        lhs: T,
+        rhs: T,
+        pred: CmpPred,
+        invert: bool,
+        yes: T,
+        no: T,
+    },
+    /// Trace-level conditional branch consuming a distinct predicate from an already-consumed `cmp`.
+    CmpBranch {
+        zero: T,
+        pred: CmpPred,
+        on_true: bool,
+        taken: u64,
+        other: u64,
+    },
+    /// 64-bit `cmove`/`cmovne` consuming the ZF flag produced by an immediately preceding `sbb r, r`.
+    SelectNonZero64(T, T, T),
     BorrowMask64(T),
     ShiftRightVar64(T, T),
     ShiftLeftVar64(T, T),
@@ -402,6 +458,8 @@ pub enum Op<T> {
     Div64(T, T, T),
     SignLtZero32(T),
     SignLtZero64(T),
+    SubSignLtZero32(T, T),
+    SubSignLtZero64(T, T),
     ResultBranch64 {
         word: T,
         on_equal: bool,
@@ -581,6 +639,11 @@ impl<T: Copy> Op<T> {
                 | Self::Store64 { .. }
                 | Self::StackRmw64 { .. }
                 | Self::StackBinOp64 { .. }
+                | Self::SetByte { .. }
+                | Self::SetByteCmp64 { .. }
+                | Self::SelectPred64 { .. }
+                | Self::SelectCmp64 { .. }
+                | Self::SelectNonZero64(..)
                 | Self::BorrowMask64(..)
                 | Self::ShiftRightVar64(..)
                 | Self::ShiftLeftVar64(..)
@@ -604,9 +667,11 @@ impl<T: Copy> Op<T> {
                 | Self::UnsignedLtImm64(..)
                 | Self::UnsignedLeImm64(..)
                 | Self::SignLtZero64(..)
+                | Self::SubSignLtZero64(..)
                 | Self::NotZero64(..)
                 | Self::MulOverflow64(..)
                 | Self::FieldEqualReg { bits: 64, .. }
+                | Self::IndexedEqualReg { bits: 64, .. }
         )
     }
     pub fn is_memory_write(self) -> bool {
@@ -657,6 +722,8 @@ impl<T: Copy> Op<T> {
                 | Self::Test32(..)
                 | Self::SignLtZero32(..)
                 | Self::SignLtZero64(..)
+                | Self::SubSignLtZero32(..)
+                | Self::SubSignLtZero64(..)
                 | Self::CompareNarrow(..)
                 | Self::UnsignedLtNarrow(..)
                 | Self::CompareNarrowImm(..)
@@ -975,12 +1042,14 @@ impl<T: Copy> Op<T> {
                 bits,
                 reg,
                 mem_lhs,
+                cmp,
             } => Op::FieldEqualReg {
                 base: read(base),
                 offset,
                 bits,
                 reg: read(reg),
                 mem_lhs,
+                cmp,
             },
             Self::FieldBinOpReg {
                 base,
@@ -1050,6 +1119,7 @@ impl<T: Copy> Op<T> {
                 bits,
                 reg,
                 mem_lhs,
+                cmp,
             } => Op::IndexedEqualReg {
                 base: read(base),
                 index: read(index),
@@ -1058,6 +1128,7 @@ impl<T: Copy> Op<T> {
                 bits,
                 reg: read(reg),
                 mem_lhs,
+                cmp,
             },
             Self::StaticTableWord {
                 index,
@@ -1070,7 +1141,7 @@ impl<T: Copy> Op<T> {
                 scale,
                 xor_dst: xor_dst.map(read),
             },
-            Self::ReadRip64 { span, value } => Op::ReadRip64 { span, value },
+            Self::ReadRip64 { va } => Op::ReadRip64 { va },
             Self::Store64 { offset, source } => Op::Store64 {
                 offset,
                 source: read(source),
@@ -1103,11 +1174,76 @@ impl<T: Copy> Op<T> {
                 source: source.map(read),
                 imm,
             },
-            Self::SetByte { dst, cond, invert } => Op::SetByte {
+            Self::SetByte {
+                dst,
+                cond,
+                invert,
+                pred,
+            } => Op::SetByte {
                 dst: read(dst),
                 cond: read(cond),
                 invert,
+                pred,
             },
+            Self::SetByteCmp64 {
+                dst,
+                cmp,
+                lhs,
+                rhs,
+                pred,
+                invert,
+            } => Op::SetByteCmp64 {
+                dst: read(dst),
+                cmp: read(cmp),
+                lhs: read(lhs),
+                rhs: read(rhs),
+                pred,
+                invert,
+            },
+            Self::SelectPred64 {
+                cond,
+                pred,
+                invert,
+                yes,
+                no,
+            } => Op::SelectPred64 {
+                cond: read(cond),
+                pred,
+                invert,
+                yes: read(yes),
+                no: read(no),
+            },
+            Self::SelectCmp64 {
+                cmp,
+                lhs,
+                rhs,
+                pred,
+                invert,
+                yes,
+                no,
+            } => Op::SelectCmp64 {
+                cmp: read(cmp),
+                lhs: read(lhs),
+                rhs: read(rhs),
+                pred,
+                invert,
+                yes: read(yes),
+                no: read(no),
+            },
+            Self::CmpBranch {
+                zero,
+                pred,
+                on_true,
+                taken,
+                other,
+            } => Op::CmpBranch {
+                zero: read(zero),
+                pred,
+                on_true,
+                taken,
+                other,
+            },
+            Self::SelectNonZero64(t, y, n) => Op::SelectNonZero64(read(t), read(y), read(n)),
             Self::BorrowMask64(c) => Op::BorrowMask64(read(c)),
             Self::ShiftRightVar64(x, c) => Op::ShiftRightVar64(read(x), read(c)),
             Self::ShiftLeftVar64(x, c) => Op::ShiftLeftVar64(read(x), read(c)),
@@ -1128,6 +1264,8 @@ impl<T: Copy> Op<T> {
             Self::Div64(lo, hi, d) => Op::Div64(read(lo), read(hi), read(d)),
             Self::SignLtZero32(x) => Op::SignLtZero32(read(x)),
             Self::SignLtZero64(x) => Op::SignLtZero64(read(x)),
+            Self::SubSignLtZero32(x, y) => Op::SubSignLtZero32(read(x), read(y)),
+            Self::SubSignLtZero64(x, y) => Op::SubSignLtZero64(read(x), read(y)),
             Self::ResultBranch64 {
                 word,
                 on_equal,
@@ -1252,6 +1390,7 @@ impl<T: Copy> Op<T> {
                 | Self::Jump(_)
                 | Self::Return
                 | Self::Branch { .. }
+                | Self::CmpBranch { .. }
                 | Self::BorrowBranch { .. }
                 | Self::OverflowBranch { .. }
                 | Self::ResultBranch { .. }
@@ -1305,8 +1444,13 @@ impl<T: Copy> Op<T> {
                 | Self::AbiCall { .. }
                 | Self::FieldRmw { .. }
                 | Self::FieldBinOpReg { .. }
+                | Self::StaticTableWord {
+                    xor_dst: Some(_),
+                    ..
+                }
                 | Self::StackRmw64 { .. }
                 | Self::StackBinOp64 { .. }
+                | Self::BorrowMask64(..)
                 | Self::Mul64(..)
                 | Self::MulImm64(..)
                 | Self::Div64(..)
@@ -1356,6 +1500,8 @@ impl Trace {
                         | Op::ScaledRemainder32(..)
                         | Op::CallResult { .. }
                         | Op::AbiCall { .. }
+                        | Op::SetByteCmp64 { .. }
+                        | Op::SelectCmp64 { .. }
                 )
                 || matches!(s.raw, Op::BorrowBranch{word,..} if i==0 || self.steps[i-1].destination!=Some(word) || !matches!(self.steps[i-1].raw,Op::Sub32(x,_) if x==word))
                 || matches!(s.raw, Op::OverflowBranch{word,..} if i==0 || self.steps[i-1].destination!=Some(word) || !matches!(self.steps[i-1].raw,Op::Mul64(..)))
@@ -1374,12 +1520,14 @@ impl Trace {
                 })
                 || matches!(s.raw, Op::RotateImmediate(_, 32..))
                 || matches!(s.raw, Op::ResultBranch{word,..} if i==0 || self.steps[i-1].destination!=Some(word) || !matches!(self.steps[i-1].raw,Op::SubImmediate(..) | Op::AndImmediate(..)))
-                || matches!(s.raw, Op::ResultBranch64{word,..} if i==0 || self.steps[i-1].destination!=Some(word) || !matches!(self.steps[i-1].raw,Op::ShiftArith64(..) | Op::ShiftRight64(..) | Op::ShiftLeft64(..) | Op::SubImm64(..) | Op::Sub64(..) | Op::AddImm64(..) | Op::Add64(..) | Op::AndImm64(..) | Op::And64(..) | Op::Or64(..) | Op::Xor64(..)))
-                || matches!(s.raw, Op::SignBranch64{word,..} if i==0 || self.steps[i-1].destination!=Some(word) || !matches!(self.steps[i-1].raw,Op::Add64(..) | Op::Sub64(..) | Op::AddImm64(..) | Op::SubImm64(..) | Op::And64(..) | Op::Or64(..) | Op::Xor64(..) | Op::ShiftArith64(..)))
+                || matches!(s.raw, Op::ResultBranch64{word,..} if i==0 || self.steps[i-1].destination!=Some(word) || !matches!(self.steps[i-1].raw,Op::ShiftArith64(_, 1..) | Op::ShiftRight64(_, 1..) | Op::ShiftLeft64(_, 1..) | Op::SubImm64(..) | Op::Sub64(..) | Op::AddImm64(..) | Op::Add64(..) | Op::AndImm64(..) | Op::And64(..) | Op::Or64(..) | Op::Xor64(..)))
+                || matches!(s.raw, Op::SignBranch64{word,..} if i==0 || self.steps[i-1].destination!=Some(word) || !matches!(self.steps[i-1].raw,Op::Add64(..) | Op::Sub64(..) | Op::AddImm64(..) | Op::SubImm64(..) | Op::And64(..) | Op::Or64(..) | Op::Xor64(..) | Op::ShiftArith64(_, 1..)))
                 || s.raw.is_predicate() != (s.destination == Some(ZF))
                 || matches!(s.raw, Op::TableWord{span,add,..} if span.len!=64 || (add.is_some() && s.destination!=add))
                 || matches!(s.raw, Op::InsertLow(dst,..) | Op::SetByte{dst,..} if s.destination!=Some(dst))
                 || matches!(s.raw, Op::SetByte{cond,..} if cond!=ZF || last[16].is_none())
+                || matches!(s.raw, Op::SelectPred64{cond,yes,no,..} if cond!=ZF || last[16].is_none() || yes.0>=16 || no.0>=16)
+                || matches!(s.raw, Op::CmpBranch{zero,..} if zero!=ZF || last[16].is_none())
                 || matches!(s.raw, Op::BorrowMask64(cond) if (cond==ZF && last[16].is_none()) || (cond!=ZF && (i==0 || !matches!(self.steps[i-1].raw, Op::Neg32(..) | Op::Neg64(..)) || self.steps[i-1].destination != Some(cond))))
                 || matches!(s.raw, Op::TableByte{span,..} if span.len!=4)
                 || matches!(s.raw, Op::Quotient32(lo,hi,d) if lo!=Slot(0) || hi!=Slot(2) || matches!(d.0,0|2|4|16..) || s.destination!=Some(lo))

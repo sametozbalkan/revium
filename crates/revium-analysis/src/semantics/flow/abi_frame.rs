@@ -82,15 +82,30 @@ impl AbiFramePlan {
                     return plan;
                 }
 
-                // Detect stack pointer escaping into any GPR (`lea reg, [rsp+..]` or `mov reg, rsp`).
-                if ins.code() == Code::Lea_r64_m || ins.code() == Code::Lea_r32_m {
-                    if ins.memory_base() == Register::RSP || ins.memory_index() == Register::RSP {
-                        plan.stack_escaped = true;
-                    }
-                } else if matches!(ins.code(), Code::Mov_r64_rm64 | Code::Mov_rm64_r64)
-                    && ins.op1_kind() == OpKind::Register
-                    && ins.op1_register() == Register::RSP
-                {
+                // Detect stack pointer escaping into any GPR (`lea [rsp+..]`, `mov reg, rsp/esp`,
+                // `push rsp`, `xchg reg, rsp/esp`, or ALU reading rsp/esp into another register).
+                let leaks_rsp = (matches!(ins.code(), Code::Lea_r64_m | Code::Lea_r32_m)
+                    && (ins.memory_base() == Register::RSP || ins.memory_index() == Register::RSP))
+                    || (matches!(
+                        ins.code(),
+                        Code::Mov_r64_rm64
+                            | Code::Mov_rm64_r64
+                            | Code::Mov_r32_rm32
+                            | Code::Mov_rm32_r32
+                    ) && ins.op1_kind() == OpKind::Register
+                        && matches!(ins.op1_register(), Register::RSP | Register::ESP))
+                    || (matches!(ins.code(), Code::Push_r64)
+                        && ins.op0_kind() == OpKind::Register
+                        && ins.op0_register() == Register::RSP)
+                    || (ins.mnemonic() == iced_x86::Mnemonic::Xchg
+                        && (matches!(ins.op0_register(), Register::RSP | Register::ESP)
+                            || matches!(ins.op1_register(), Register::RSP | Register::ESP)))
+                    || (ins.op0_kind() == OpKind::Register
+                        && !matches!(ins.op0_register(), Register::RSP | Register::ESP)
+                        && ins.op_count() >= 2
+                        && ins.op1_kind() == OpKind::Register
+                        && matches!(ins.op1_register(), Register::RSP | Register::ESP));
+                if leaks_rsp {
                     plan.stack_escaped = true;
                 }
 
@@ -101,13 +116,17 @@ impl AbiFramePlan {
                     && !ins.has_repne_prefix();
 
                 // Normalize `[rsp + disp]` memory operands to entry-relative offset.
+                // SysV AMD64 allows a 128-byte red zone below `rsp`; Win64 has NO red zone
+                // (`disp` must be `>= 0`, i.e., `entry_off >= st.sp`).
                 if plain
                     && ins.memory_base() == Register::RSP
                     && ins.memory_index() == Register::None
                     && !matches!(ins.code(), Code::Lea_r64_m | Code::Lea_r32_m)
                 {
                     let disp = ins.memory_displacement64() as i64;
-                    if let Some(entry_off) = st.sp.checked_add(disp)
+                    let valid_disp = if pe { disp >= 0 } else { disp >= -128 };
+                    if valid_disp
+                        && let Some(entry_off) = st.sp.checked_add(disp)
                         && let Ok(off32) = i32::try_from(entry_off)
                         && (-128..=-1).contains(&off32)
                     {
@@ -162,8 +181,12 @@ impl AbiFramePlan {
                                     after: st.sp,
                                 },
                             );
-                        } else if !is_callee_saved(r, pe) && st.sp < 0 {
-                            // Caller-saved scratch pop cleaning up a pushed stack arg.
+                        } else if !is_callee_saved(r, pe)
+                            && st.sp < 0
+                            && !st.saves.last().is_some_and(|(slot, _)| *slot < st.sp + 8)
+                        {
+                            // Caller-saved scratch pop cleaning up a pushed stack arg
+                            // without crossing any active callee-saved slot.
                             st.sp += 8;
                             plan.actions.insert(
                                 va,

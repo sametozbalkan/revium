@@ -408,6 +408,7 @@ pub(super) fn analyze(g: &Structure, pe: bool) -> FrameAnalysis {
 pub enum FrameOp {
     Save(u8),
     Restore(u8),
+    PopScratch(u8),
     Establish,
     Allocate,
     Release,
@@ -423,6 +424,7 @@ impl FrameOp {
         match self {
             Self::Save(id) => format!("save {} at entry rsp {after:+}", register(id)),
             Self::Restore(id) => format!("restore {} · entry rsp {after:+}", register(id)),
+            Self::PopScratch(id) => format!("pop scratch {} · entry rsp {after:+}", register(id)),
             Self::Establish => format!("rbp = entry rsp {after:+}"),
             Self::Allocate | Self::Release => format!("rsp = entry rsp {after:+}"),
         }

@@ -247,7 +247,8 @@ fn operand_type(v: Use, types: &Map<usize, Type>) -> Option<Type> {
 }
 
 /// Paired operations depend on exact producer definitions (adjacent subtraction,
-/// division, or selection) and must not have their first operand rewritten away.
+/// division, multiplication, comparison, or selection) and must not have their
+/// operands rewritten away.
 fn can_rewrite_operands(op: Op<Use>) -> bool {
     !matches!(
         op,
@@ -256,6 +257,12 @@ fn can_rewrite_operands(op: Op<Use>) -> bool {
             | Op::SelectBelow32(..)
             | Op::Reload { .. }
             | Op::IsZero(..)
+            | Op::MulOverflow64(..)
+            | Op::StackBinOp64 { .. }
+            | Op::SetByte { .. }
+            | Op::SetByteCmp64 { .. }
+            | Op::SelectCmp64 { .. }
+            | Op::BorrowMask64(..)
     )
 }
 
