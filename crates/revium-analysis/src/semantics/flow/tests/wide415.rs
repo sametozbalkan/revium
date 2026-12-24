@@ -99,6 +99,7 @@ fn run(program: &Program, pe: bool, a: u64, b: u64, fields: &mut Fields) -> u64 
             }
             Exit::Return(Some(result)) => return value(result, &definitions),
             Exit::Return(None) => panic!("return has no value"),
+            Exit::NoReturn | Exit::Trap => panic!("unexpected non-returning exit"),
         };
     }
     panic!("test SSA did not return within eight blocks");

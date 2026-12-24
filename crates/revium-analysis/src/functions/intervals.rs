@@ -289,6 +289,7 @@ mod tests {
             gaps: BTreeMap::new(),
             symbols: String::new(),
             local_only: false,
+            boundaries: BTreeMap::new(),
         };
         let index = RangeIndex::from_structure(&graph);
         assert!(index.containing(0x400fff).is_empty());

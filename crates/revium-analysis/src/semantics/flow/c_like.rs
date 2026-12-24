@@ -224,6 +224,12 @@ impl View {
             .collect::<Set<_>>();
         let result = if returns.len() == 1 {
             *returns.first().unwrap()
+        } else if returns.is_empty()
+            && p.nodes
+                .iter()
+                .any(|n| matches!(n.exit, Exit::NoReturn | Exit::Trap))
+        {
+            "void"
         } else {
             "unknown"
         };
@@ -699,6 +705,8 @@ impl View {
             self.body(n, 1);
             match n.exit {
                 Exit::Return(_) => self.ret(n, 1),
+                Exit::NoReturn => self.push(1, n.end, "/* noreturn */"),
+                Exit::Trap => self.push(1, n.end, "trap();"),
                 Exit::Next(to) => self.push(1, n.end, format!("goto block_{to:x};")),
                 Exit::If { condition, yes, no } => {
                     self.guard(n, 1, condition, false);

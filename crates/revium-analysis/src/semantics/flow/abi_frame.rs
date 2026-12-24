@@ -67,6 +67,8 @@ impl AbiFramePlan {
         graph: &Structure,
         caller_blocks: &Set<u64>,
         tail_vas: &Set<u64>,
+        noreturn_vas: &Set<u64>,
+        trap_vas: &Set<u64>,
         pe: bool,
     ) -> Self {
         let blocks: Map<u64, &crate::structure::Block> =
@@ -273,6 +275,11 @@ impl AbiFramePlan {
             let last_line = &graph.lines[&block.last];
             let last_ins =
                 Decoder::with_ip(64, &last_line.bytes, block.last, DecoderOptions::NONE).decode();
+            // Proven non-returning calls/tail-jumps and hardware traps never return to
+            // the caller's caller, so active saves / non-zero `sp` are valid at exit.
+            if noreturn_vas.contains(&block.last) || trap_vas.contains(&block.last) {
+                continue;
+            }
             if last_ins.code() == Code::Retnq || tail_vas.contains(&block.last) {
                 if st.sp != 0 || !st.saves.is_empty() {
                     plan.fail(block.last, "unbalanced caller frame at exit");

@@ -110,6 +110,8 @@ fn exit(n: &Node, addresses: &Set<usize>) -> SourceRow {
             };
             format!("return    // {reg} at exit = {}", name(v))
         }
+        Exit::NoReturn => "noreturn".into(),
+        Exit::Trap => "trap()".into(),
     };
     row(0, n.end, text)
 }

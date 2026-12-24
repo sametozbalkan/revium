@@ -1,6 +1,9 @@
 //! Entry-directed, bounded navigation. No scanning of unrelated bytes.
 use super::*;
-use iced_x86::{FlowControl, OpKind};
+use crate::functions::{
+    BoundaryIndex, Returnability, ReturnabilityProver, is_ambiguous_stop, is_hardware_trap,
+};
+use iced_x86::{Code, FlowControl, OpKind, Register};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -16,7 +19,28 @@ pub enum Kind {
     Taken,
     Next,
     Data,
+    Trap,
     Unknown,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum BoundaryKind {
+    NoReturnImport,
+    NoReturnProvenBody,
+    TailCallImport,
+    TailCallSibling,
+    ColdFragment,
+    Trap,
+    AmbiguousExit,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct BoundaryNote {
+    pub kind: BoundaryKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<u64>,
+    pub provenance: String,
 }
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -102,6 +126,8 @@ pub struct Structure {
     pub symbols: String,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub local_only: bool,
+    #[serde(default)]
+    pub boundaries: BTreeMap<u64, BoundaryNote>,
 }
 
 impl Structure {
@@ -113,6 +139,9 @@ impl Structure {
         self.edges.references(va, false)
     }
     pub fn unresolved(&self, e: &Edge) -> bool {
+        if e.kind == Kind::Trap {
+            return false;
+        }
         e.to.is_none_or(|va| match e.kind {
             Kind::Data => !self.data.contains_key(&va),
             _ => !self.lines.contains_key(&va),
@@ -201,23 +230,44 @@ impl Image<'_> {
         self.structure_with_budget(seed, local_budget, cancelled)
     }
 
-    // Check each supplied instruction against its actual virtual mapping and
-    // decoder edges. Do not repeat an unbounded transitive walk in the client.
+    // Check each supplied instruction against its actual virtual mapping,
+    // decoder edges, and deterministic boundary classifications.
     pub(crate) fn verify_call_listing(&self, graph: &Structure) -> Result<()> {
         ensure!(
             graph.lines.len() <= MAX_EXPANSION_LINES,
             "oversized call listing"
         );
+        let boundaries = BoundaryIndex::from_image(self);
+        let mut prover = ReturnabilityProver::new(self, &boundaries);
         let mut formatter = IntelFormatter::new();
         for (&va, line) in &graph.lines {
-            let (actual, edges) = self.decode_line(va, &mut formatter)?;
-            ensure!(
-                actual.file == line.file
-                    && actual.bytes == line.bytes
-                    && actual.text == line.text
-                    && graph.outgoing(va).eq(edges.iter()),
-                "call listing mismatch at {va:#x}"
-            );
+            ensure!(!line.owners.is_empty(), "unowned line at {va:#x}");
+            for &owner in &line.owners {
+                ensure!(
+                    graph.functions.contains_key(&owner),
+                    "unknown line owner {owner:#x} at {va:#x}"
+                );
+            }
+            let mut matched = false;
+            for &owner in &line.owners {
+                let decoded = self.decode_line_classified(
+                    va,
+                    owner,
+                    &boundaries,
+                    &mut prover,
+                    &mut formatter,
+                )?;
+                if decoded.line.file == line.file
+                    && decoded.line.bytes == line.bytes
+                    && decoded.line.text == line.text
+                    && graph.outgoing(va).eq(decoded.edges.iter())
+                    && graph.boundaries.get(&va) == decoded.boundary.as_ref()
+                {
+                    matched = true;
+                    break;
+                }
+            }
+            ensure!(matched, "call listing mismatch at {va:#x}");
         }
         ensure!(
             graph
@@ -225,6 +275,13 @@ impl Image<'_> {
                 .iter()
                 .all(|e| graph.lines.contains_key(&e.from)),
             "edge outside call listing"
+        );
+        ensure!(
+            graph
+                .boundaries
+                .keys()
+                .all(|va| graph.lines.contains_key(va)),
+            "boundary note outside call listing"
         );
         Ok(())
     }
@@ -238,6 +295,8 @@ impl Image<'_> {
         ensure!(!cancelled(), "analysis cancelled");
         self.executable_bytes(Va(root))?;
         let follow_calls = budget.follow_calls;
+        let boundaries = BoundaryIndex::from_image(self);
+        let mut prover = ReturnabilityProver::new(self, &boundaries);
         let mut result = Structure {
             root,
             functions: BTreeMap::from([(root, vec![])]),
@@ -248,11 +307,14 @@ impl Image<'_> {
             gaps: BTreeMap::new(),
             symbols: String::new(),
             local_only: !follow_calls,
+            boundaries: BTreeMap::new(),
         };
         let mut work = VecDeque::from([(root, root)]);
         let mut seen = BTreeSet::new();
         let mut formatter = IntelFormatter::new();
         let mut steps = 0usize;
+        let mut suppressed_next: BTreeSet<(u64, u64)> = BTreeSet::new();
+        let mut suppressed_jump: BTreeSet<(u64, u64)> = BTreeSet::new();
         while let Some((owner, va)) = work.pop_front() {
             steps += 1;
             if steps.is_multiple_of(64) && cancelled() {
@@ -288,15 +350,39 @@ impl Image<'_> {
                     result.lines.len() + result.gaps.len() < budget.max_lines,
                     "structure budget exceeded, select a narrower start"
                 );
-                match self.decode_line(va, &mut formatter) {
-                    Ok((line, edges)) => {
-                        result.lines.insert(va, line);
-                        result.edges.extend(edges);
+                match self.decode_line_classified(
+                    va,
+                    owner,
+                    &boundaries,
+                    &mut prover,
+                    &mut formatter,
+                ) {
+                    Ok(decoded) => {
+                        result.lines.insert(va, decoded.line);
+                        result.edges.extend(decoded.edges);
+                        if let Some(note) = decoded.boundary {
+                            result.boundaries.insert(va, note);
+                        }
+                        if decoded.suppress_next_walk {
+                            suppressed_next.insert((owner, va));
+                        }
+                        if decoded.suppress_jump_walk {
+                            suppressed_jump.insert((owner, va));
+                        }
                     }
                     Err(error) => {
                         result.gaps.insert(va, error.to_string());
                         continue;
                     }
+                }
+            } else if let Ok(decoded) =
+                self.decode_line_classified(va, owner, &boundaries, &mut prover, &mut formatter)
+            {
+                if decoded.suppress_next_walk {
+                    suppressed_next.insert((owner, va));
+                }
+                if decoded.suppress_jump_walk {
+                    suppressed_jump.insert((owner, va));
                 }
             }
             result.lines.get_mut(&va).unwrap().owners.insert(owner);
@@ -309,6 +395,10 @@ impl Image<'_> {
                             work.push_back((target, target));
                         }
                     }
+                    Kind::Jump if suppressed_jump.contains(&(owner, va)) => {
+                        result.functions.entry(target).or_default();
+                    }
+                    Kind::Next if suppressed_next.contains(&(owner, va)) => {}
                     Kind::Data => {
                         if let Some(line) = self.data_line(target) {
                             result.data.insert(target, line);
@@ -415,10 +505,18 @@ impl Image<'_> {
         })
     }
 
-    fn decode_line(&self, va: u64, formatter: &mut IntelFormatter) -> Result<(Line, Vec<Edge>)> {
+    fn decode_line_classified(
+        &self,
+        va: u64,
+        owner: u64,
+        boundaries: &BoundaryIndex,
+        prover: &mut ReturnabilityProver<'_>,
+        formatter: &mut IntelFormatter,
+    ) -> Result<DecodedLine> {
         let (file, source) = self.executable_bytes(Va(va))?;
         let ins = Decoder::with_ip(64, source, va, DecoderOptions::NONE).decode();
         ensure!(!ins.is_invalid(), "invalid or truncated instruction");
+        let pe = boundaries.is_pe();
         let mut text = String::new();
         formatter.format(&ins, &mut text);
         let mut edges = vec![];
@@ -429,24 +527,213 @@ impl Image<'_> {
         let direct =
             matches!(ins.op0_kind(), OpKind::NearBranch64).then(|| ins.near_branch_target());
         let next = Some(ins.next_ip());
-        match ins.flow_control() {
-            FlowControl::Next => add(Kind::Next, next),
-            FlowControl::ConditionalBranch => {
-                add(Kind::Taken, direct);
-                add(Kind::Next, next)
+        let mut boundary: Option<BoundaryNote> = None;
+        let mut suppress_next_walk = false;
+        let mut suppress_jump_walk = false;
+
+        if is_hardware_trap(&ins, pe) {
+            add(Kind::Trap, None);
+            let prov = if ins.code() == Code::Ud2 {
+                "hardware_trap:ud2"
+            } else {
+                "win64_fastfail:int29"
+            };
+            boundary = Some(BoundaryNote {
+                kind: BoundaryKind::Trap,
+                target: None,
+                provenance: prov.into(),
+            });
+        } else if let Some(ambig_prov) = is_ambiguous_stop(&ins) {
+            add(Kind::Unknown, None);
+            boundary = Some(BoundaryNote {
+                kind: BoundaryKind::AmbiguousExit,
+                target: None,
+                provenance: ambig_prov.into(),
+            });
+        } else {
+            match ins.flow_control() {
+                FlowControl::Next => add(Kind::Next, next),
+                FlowControl::ConditionalBranch => {
+                    add(Kind::Taken, direct);
+                    add(Kind::Next, next);
+                    if let Some(dst) = direct
+                        && let Some(cold_prov) =
+                            boundaries.classify_cold_fragment(self, owner, dst, true)
+                    {
+                        boundary = Some(BoundaryNote {
+                            kind: BoundaryKind::ColdFragment,
+                            target: Some(dst),
+                            provenance: cold_prov,
+                        });
+                    }
+                }
+                FlowControl::UnconditionalBranch => {
+                    add(Kind::Jump, direct);
+                    if let Some(dst) = direct {
+                        if let Some(name) = boundaries.plt_import_name(dst) {
+                            suppress_jump_walk = true;
+                            let kind = if BoundaryIndex::is_standard_abi_noreturn_import(name, pe) {
+                                BoundaryKind::NoReturnImport
+                            } else {
+                                BoundaryKind::TailCallImport
+                            };
+                            boundary = Some(BoundaryNote {
+                                kind,
+                                target: Some(dst),
+                                provenance: format!("verified_import:{name}"),
+                            });
+                        } else if let Some((slot, name)) = boundaries.got_stub_import(self, dst) {
+                            suppress_jump_walk = true;
+                            let lib = boundaries.slot_import_library(slot);
+                            let kind = if BoundaryIndex::is_standard_abi_noreturn_import_with_lib(
+                                &name, lib, pe,
+                            ) {
+                                BoundaryKind::NoReturnImport
+                            } else {
+                                BoundaryKind::TailCallImport
+                            };
+                            boundary = Some(BoundaryNote {
+                                kind,
+                                target: Some(dst),
+                                provenance: format!("verified_import_stub:{name}"),
+                            });
+                        } else if let Some(cold_prov) =
+                            boundaries.classify_cold_fragment(self, owner, dst, false)
+                        {
+                            boundary = Some(BoundaryNote {
+                                kind: BoundaryKind::ColdFragment,
+                                target: Some(dst),
+                                provenance: cold_prov,
+                            });
+                        } else if let Some(sib_prov) =
+                            boundaries.is_verified_sibling_entry(owner, dst)
+                        {
+                            suppress_jump_walk = true;
+                            let (ret, _) = prover.prove_direct_target(dst);
+                            boundary = Some(if ret == Returnability::ProvenBodyNoReturn {
+                                BoundaryNote {
+                                    kind: BoundaryKind::NoReturnProvenBody,
+                                    target: Some(dst),
+                                    provenance: "proven_body_noreturn".into(),
+                                }
+                            } else {
+                                BoundaryNote {
+                                    kind: BoundaryKind::TailCallSibling,
+                                    target: Some(dst),
+                                    provenance: sib_prov.into(),
+                                }
+                            });
+                        }
+                    }
+                }
+                FlowControl::IndirectBranch => {
+                    add(Kind::Jump, None);
+                    if ins.code() == Code::Jmp_rm64
+                        && ins.memory_base() == Register::RIP
+                        && ins.memory_index() == Register::None
+                        && let Some((name, ret)) =
+                            prover.prove_import_slot(ins.ip_rel_memory_address())
+                    {
+                        let slot = ins.ip_rel_memory_address();
+                        let kind = if ret == Returnability::ImportedKnownAbiNoReturn {
+                            BoundaryKind::NoReturnImport
+                        } else {
+                            BoundaryKind::TailCallImport
+                        };
+                        boundary = Some(BoundaryNote {
+                            kind,
+                            target: Some(slot),
+                            provenance: format!("verified_import_slot:{name}"),
+                        });
+                    } else {
+                        boundary = Some(BoundaryNote {
+                            kind: BoundaryKind::AmbiguousExit,
+                            target: None,
+                            provenance: "unresolved_indirect_jump".into(),
+                        });
+                    }
+                }
+                FlowControl::Call => {
+                    add(Kind::Call, direct);
+                    let (ret, imp_name) = if let Some(dst) = direct {
+                        prover.prove_direct_target(dst)
+                    } else {
+                        (Returnability::Unknown, None)
+                    };
+                    match ret {
+                        Returnability::ImportedKnownAbiNoReturn => {
+                            let label = imp_name.unwrap_or_else(|| "import".into());
+                            boundary = Some(BoundaryNote {
+                                kind: BoundaryKind::NoReturnImport,
+                                target: direct,
+                                provenance: format!("verified_import:{label}"),
+                            });
+                        }
+                        Returnability::ProvenBodyNoReturn => {
+                            boundary = Some(BoundaryNote {
+                                kind: BoundaryKind::NoReturnProvenBody,
+                                target: direct,
+                                provenance: "proven_body_noreturn".into(),
+                            });
+                        }
+                        Returnability::ProvenReturns | Returnability::Unknown => {
+                            add(Kind::Next, next);
+                            if ret == Returnability::Unknown
+                                && let Some((o_lo, o_hi)) = boundaries.enclosing_unwind(owner)
+                                && (o_lo..o_hi).contains(&va)
+                                && next.is_some_and(|n| !(o_lo..o_hi).contains(&n))
+                            {
+                                suppress_next_walk = true;
+                                boundary = Some(BoundaryNote {
+                                    kind: BoundaryKind::AmbiguousExit,
+                                    target: next,
+                                    provenance: "uncertain_call_crosses_unwind_boundary".into(),
+                                });
+                            }
+                        }
+                    }
+                }
+                FlowControl::IndirectCall => {
+                    add(Kind::Call, None);
+                    let slot_info = if ins.code() == Code::Call_rm64
+                        && ins.memory_base() == Register::RIP
+                        && ins.memory_index() == Register::None
+                    {
+                        let slot = ins.ip_rel_memory_address();
+                        prover
+                            .prove_import_slot(slot)
+                            .map(|(name, ret)| (slot, name, ret))
+                    } else {
+                        None
+                    };
+                    if let Some((slot, name, Returnability::ImportedKnownAbiNoReturn)) = slot_info {
+                        boundary = Some(BoundaryNote {
+                            kind: BoundaryKind::NoReturnImport,
+                            target: Some(slot),
+                            provenance: format!("verified_import_slot:{name}"),
+                        });
+                    } else {
+                        add(Kind::Next, next);
+                        if let Some((o_lo, o_hi)) = boundaries.enclosing_unwind(owner)
+                            && (o_lo..o_hi).contains(&va)
+                            && next.is_some_and(|n| !(o_lo..o_hi).contains(&n))
+                        {
+                            suppress_next_walk = true;
+                            boundary = Some(BoundaryNote {
+                                kind: BoundaryKind::AmbiguousExit,
+                                target: next,
+                                provenance: "uncertain_call_crosses_unwind_boundary".into(),
+                            });
+                        }
+                    }
+                }
+                FlowControl::Return => (),
+                _ => add(Kind::Unknown, None),
             }
-            FlowControl::UnconditionalBranch | FlowControl::IndirectBranch => {
-                add(Kind::Jump, direct)
-            }
-            FlowControl::Call | FlowControl::IndirectCall => {
-                add(Kind::Call, direct);
-                add(Kind::Next, next)
-            }
-            FlowControl::Return => (),
-            _ => add(Kind::Unknown, None),
         }
-        Ok((
-            Line {
+
+        Ok(DecodedLine {
+            line: Line {
                 va,
                 file: file.0,
                 bytes: source[..ins.len()].to_vec(),
@@ -454,6 +741,17 @@ impl Image<'_> {
                 owners: BTreeSet::new(),
             },
             edges,
-        ))
+            boundary,
+            suppress_next_walk,
+            suppress_jump_walk,
+        })
     }
+}
+
+struct DecodedLine {
+    line: Line,
+    edges: Vec<Edge>,
+    boundary: Option<BoundaryNote>,
+    suppress_next_walk: bool,
+    suppress_jump_walk: bool,
 }

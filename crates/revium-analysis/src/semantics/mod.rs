@@ -188,9 +188,7 @@ impl Report {
             (None, Some(sparse)) => Image::parse_sparse(sparse)?,
             (None, None) => unreachable!(),
         };
-        if has_calls {
-            image.verify_call_listing(&self.graph)?;
-        }
+        image.verify_call_listing(&self.graph)?;
         // Replay context-sensitive lifts from the checked bytes. A consistent
         // pair of serialized traces and SSA cannot establish these proofs.
         if has_calls

@@ -1,3 +1,4 @@
+mod boundaries4185;
 mod bridge418;
 mod diagnostics4184;
 mod frames414;
@@ -280,6 +281,7 @@ pub(super) fn global(p: &Program, a: u32, b: u32) -> Option<u32> {
                 }
             }
             Exit::Return(v) => return Some(get(v?, &values, a, b)),
+            Exit::NoReturn | Exit::Trap => return None,
         }
     }
     None

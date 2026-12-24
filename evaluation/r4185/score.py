@@ -830,8 +830,8 @@ def eval_group4(cli: Path, fdir: Path, ref: dict[str, Any]) -> dict[str, Any]:
 
     for label, va, site_va, expect_kinds in [
         ("ambig_indirect_jmp", s["ambig_jmp_va"], s["jmp_rax_va"], {"Jump", "Unknown"}),
-        ("ambig_int3", s["ambig_int3_va"], s["int3_va"], None),
-        ("ambig_hlt", s["ambig_hlt_va"], s["hlt_va"], None),
+        ("ambig_int3", s["ambig_int3_va"], s["int3_va"], {"Unknown"}),
+        ("ambig_hlt", s["ambig_hlt_va"], s["hlt_va"], {"Unknown"}),
     ]:
         da, ea, _ = query_explain(cli, elf, va)
         if ea or da is None:
@@ -841,13 +841,11 @@ def eval_group4(cli: Path, fdir: Path, ref: dict[str, Any]) -> dict[str, Any]:
         errors += validate_graph_schema(graph, label)
         if flow_status(da) != "Partial":
             errors.append(f"{label}: expected Partial, got {flow_status(da)}")
-        if expect_kinds is not None:
-            if not any(e.get("from") == site_va and e.get("to") is None and e.get("kind") in expect_kinds for e in graph.get("edges") or []):
-                errors.append(f"{label}: expected unresolved edge ({expect_kinds}) from {hex(site_va)}")
-        else:
-            b = (graph.get("boundaries") or {}).get(str(site_va)) if isinstance(graph.get("boundaries"), dict) else None
-            if not isinstance(b, dict) or b.get("kind") != "ambiguous_exit":
-                errors.append(f"{label}: expected 'ambiguous_exit' boundary at {hex(site_va)}, got {b!r}")
+        if not any(e.get("from") == site_va and e.get("to") is None and e.get("kind") in expect_kinds for e in graph.get("edges") or []):
+            errors.append(f"{label}: expected unresolved edge ({expect_kinds}) from {hex(site_va)}")
+        b = (graph.get("boundaries") or {}).get(str(site_va)) if isinstance(graph.get("boundaries"), dict) else None
+        if not isinstance(b, dict) or b.get("kind") != "ambiguous_exit":
+            errors.append(f"{label}: expected 'ambiguous_exit' boundary at {hex(site_va)}, got {b!r}")
 
     for label, path, lo, hi in [
         ("elf_neighbor_unknown", elf, s["elf_neighbor_unknown_va"], s["elf_neighbor_unknown_end"]),
@@ -1161,8 +1159,12 @@ def eval_group10(cli: Path, fdir: Path, ref: dict[str, Any], tmp: Path, *, allow
             if (cm := CLIKE_ROW_RE.match(ln.strip())) and cm.group(2).strip()
         ]
         mcp_lines = [t.strip() for t in mcp_info.get("pseudocode_texts", []) if t.strip()]
-        if cli_lines and mcp_lines != cli_lines:
+        if not cli_lines:
+            errors.append("mcp: CLI --c-like produced zero parseable pseudocode rows")
+        elif mcp_lines != cli_lines:
             errors.append(f"mcp: pseudocode lines differ from CLI --c-like (mcp={mcp_lines!r}, cli={cli_lines!r})")
+    else:
+        errors.append(f"mcp: CLI --c-like failed (rc={r_pc['rc']})")
     if "boundaries" in mcp_info and r_nc["ok"]:
         try:
             ex_b = json.loads(r_nc["stdout"]).get("graph", {}).get("boundaries")

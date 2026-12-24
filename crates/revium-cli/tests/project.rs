@@ -491,7 +491,8 @@ fn c_like_reopens_without_the_original_and_keeps_explicit_view_choices() {
         import(&file, &db);
         fs::remove_file(&file).unwrap();
         assert_eq!(output, ok(&[arg(&db), "inspect", "pseudocode", "--c-like"]));
-        fs::write(&file, support::preview::arithmetic(pe, &[0x0f, 0x0b])).unwrap();
+        // `cpuid; ret` (0x0f 0xa2 0xc3): unmodeled effect (unlike `ud2`, modeled as trap in R4.18.5).
+        fs::write(&file, support::preview::arithmetic(pe, &[0x0f, 0xa2, 0xc3])).unwrap();
         let partial = ok(&[arg(&file), "pseudocode", "--c-like"]);
         assert!(partial.contains("Partial analysis") && !partial.contains("uint32_t sub_"));
     }

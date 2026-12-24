@@ -18,6 +18,8 @@ enum Region {
     Seq(Vec<Region>),
     Block(u64),
     Return(u64),
+    NoReturn(u64),
+    Trap(u64),
     MergeEdge {
         from: u64,
         target: u64,
@@ -238,6 +240,14 @@ impl<'a> Planner<'a> {
                     items.push(Region::Return(cur));
                     break;
                 }
+                Exit::NoReturn => {
+                    items.push(Region::NoReturn(cur));
+                    break;
+                }
+                Exit::Trap => {
+                    items.push(Region::Trap(cur));
+                    break;
+                }
                 Exit::Next(to) => {
                     items.push(Region::Block(cur));
                     prev = Some(cur);
@@ -384,6 +394,16 @@ impl View {
                 let n = nodes[va];
                 self.body(n, depth);
                 self.ret(n, depth);
+            }
+            Region::NoReturn(va) => {
+                let n = nodes[va];
+                self.body(n, depth);
+                self.push(depth, n.end, "/* noreturn */");
+            }
+            Region::Trap(va) => {
+                let n = nodes[va];
+                self.body(n, depth);
+                self.push(depth, n.end, "trap();");
             }
             Region::MergeEdge { from, target } => {
                 let from_node = nodes[from];

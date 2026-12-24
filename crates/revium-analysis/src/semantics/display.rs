@@ -206,6 +206,7 @@ pub(super) fn expression_with<T: Copy>(
             provenance,
             import_name,
             tail,
+            noreturn,
             ..
         } => {
             let mut parts: Vec<String> = (0..usize::from(arg_count).min(6))
@@ -220,8 +221,10 @@ pub(super) fn expression_with<T: Copy>(
                 .map(|s| s.as_str().to_owned())
                 .unwrap_or_else(|| format!("sub_{target:x}"));
             let kw = if tail { "tail_call" } else { "call" };
-            format!("{kw} {callee}({rendered})  /* {provenance:?} */")
+            let suffix = if noreturn { ", noreturn" } else { "" };
+            format!("{kw} {callee}({rendered})  /* {provenance:?}{suffix} */")
         }
+        Trap => "trap()".into(),
         ImportCallSlot { import_name, .. } => {
             format!("call {}()  /* ExternalAbiImport */", import_name.as_str())
         }

@@ -1,0 +1,130 @@
+{
+  "suite": "r4.18.5",
+  "revium": "target\\release\\revium.exe",
+  "platform": "win32",
+  "summary": {
+    "passed_groups": 10,
+    "total_groups": 10,
+    "all_passed": true
+  },
+  "groups": {
+    "elf_noreturn_import_and_neighbors": {
+      "passed": true,
+      "errors": []
+    },
+    "pe_noreturn_import_and_traps": {
+      "passed": true,
+      "errors": []
+    },
+    "returning_lookalikes": {
+      "passed": true,
+      "errors": []
+    },
+    "uncertain_imports_and_ambiguous_exits": {
+      "passed": true,
+      "errors": []
+    },
+    "local_proven_noreturn_vs_mixed_and_cycles": {
+      "passed": true,
+      "errors": []
+    },
+    "tail_calls_and_unbalanced_reject": {
+      "passed": true,
+      "errors": []
+    },
+    "cold_fragments_named_and_stripped": {
+      "passed": true,
+      "errors": []
+    },
+    "missing_unwind_data": {
+      "passed": true,
+      "errors": []
+    },
+    "packed_neighbors_both_abis": {
+      "passed": true,
+      "errors": []
+    },
+    "cache_version_and_mcp_parity": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "cold": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 137.45,
+          "cache_state": "miss"
+        },
+        "warm": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 104.428,
+          "cache_state": "hit"
+        },
+        "no_cache": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 119.974,
+          "cache_state": "bypass"
+        },
+        "schema": {
+          "user_version": 5,
+          "tables": [
+            "analysis_cache",
+            "artifact",
+            "artifact_chunk",
+            "edit",
+            "event",
+            "large_artifact",
+            "snapshot"
+          ],
+          "analysis_cache_columns": [
+            "input_sha256",
+            "debug_sha256",
+            "recipe_hash",
+            "analysis_version",
+            "schema_version",
+            "query_kind",
+            "scope",
+            "flags_hash",
+            "payload",
+            "payload_sha256",
+            "last_used"
+          ],
+          "analysis_versions": [
+            15
+          ]
+        },
+        "stale": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 138.152,
+          "cache_state": "miss"
+        },
+        "mcp": {
+          "tools": [
+            "describe_view",
+            "list_entities",
+            "get_evidence",
+            "get_listing",
+            "list_references"
+          ],
+          "pseudocode_texts": [
+            "uint32_t sub_402100(uint32_t arg1) {",
+            "    // save rbx at entry rsp -8",
+            "    // rsp = entry rsp -32",
+            "    if ((arg1 == 0u)) {",
+            "        // rsp = entry rsp -8",
+            "        // restore rbx \u00b7 entry rsp +0",
+            "        return arg1;",
+            "    } else {",
+            "        uint64_t wide2 = __stack_chk_fail(...); /* external_abi_import */",
+            "        /* noreturn */",
+            "    }",
+            "}"
+          ]
+        }
+      },
+      "mcp_mode": "live_stdio"
+    }
+  }
+}

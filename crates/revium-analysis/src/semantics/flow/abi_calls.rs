@@ -281,14 +281,19 @@ pub(crate) fn import_maps(image: &Image<'_>) -> (Map<u64, String>, Map<u64, Stri
 
 pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<Program> {
     let pe = image.header.is_none();
-    let (plt_thunks, import_slots) = import_maps(image);
-    let sibling_entries = verified_sibling_entries(image, graph);
+    let boundaries = crate::functions::BoundaryIndex::from_image(image);
+    let mut prover = crate::functions::ReturnabilityProver::new(image, &boundaries);
+    let plt_thunks = boundaries.plt_thunks();
+    let import_slots = boundaries.import_slots();
     let block_map: Map<u64, &crate::structure::Block> =
         graph.blocks.iter().map(|b| (b.start, b)).collect();
 
-    // 1. Collect caller-only blocks (stopping at PLT/GOT and verified sibling tail-calls).
+    // 1. Collect caller-only blocks (stopping at proven noreturn calls, hardware traps,
+    //    and verified PLT/GOT/IAT/sibling tail-calls while including cold fragments).
     let mut caller_set = Set::new();
     let mut tail_vas = Set::new();
+    let mut noreturn_vas = Set::new();
+    let mut trap_vas = Set::new();
     let mut tail_targets = Set::new();
     let mut queue = VecDeque::from([graph.root]);
     let mut total_insns = 0usize;
@@ -319,15 +324,44 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
             return Err(diagnostics::stop_at(b.last, "invalid terminator"));
         }
 
-        // Check for direct PLT/GOT tail-jump or verified sibling-function tail-jump.
+        // Architectural hardware trap (`ud2`, Win64 `int 0x29`).
+        if crate::functions::is_hardware_trap(&last_ins, pe) {
+            trap_vas.insert(b.last);
+            continue;
+        }
+        // Ambiguous stop (`int3`, `hlt`) — fail closed immediately.
+        if let Some(ambig) = crate::functions::is_ambiguous_stop(&last_ins) {
+            return Err(diagnostics::stop_at(b.last, ambig));
+        }
+
+        // Check for cold fragment vs direct PLT/GOT/sibling tail-jump.
+        // Always derive `is_cold` from `BoundaryIndex` (never trust serialized `graph.boundaries`).
         if matches!(last_ins.code(), Code::Jmp_rel8_64 | Code::Jmp_rel32_64) {
             let dst = last_ins.near_branch_target();
+            let is_cold = boundaries
+                .classify_cold_fragment(image, graph.root, dst, false)
+                .is_some();
+            if is_cold {
+                queue.push_back(dst);
+                continue;
+            }
             if plt_thunks.contains_key(&dst)
-                || is_got_tail_stub(graph, &block_map, dst, &import_slots).is_some()
-                || is_sibling_function_entry(graph, &sibling_entries, dst)
+                || boundaries.got_stub_import(image, dst).is_some()
+                || is_got_tail_stub(graph, &block_map, dst, import_slots).is_some()
+                || boundaries
+                    .is_verified_sibling_entry(graph.root, dst)
+                    .is_some()
             {
+                let (ret, _) = prover.prove_direct_target(dst);
                 tail_vas.insert(b.last);
                 tail_targets.insert(dst);
+                if matches!(
+                    ret,
+                    crate::functions::Returnability::ImportedKnownAbiNoReturn
+                        | crate::functions::Returnability::ProvenBodyNoReturn
+                ) {
+                    noreturn_vas.insert(b.last);
+                }
                 continue;
             }
             queue.push_back(dst);
@@ -338,22 +372,74 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
             && last_ins.memory_index() == Register::None
             && import_slots.contains_key(&last_ins.ip_rel_memory_address())
         {
+            let slot = last_ins.ip_rel_memory_address();
             tail_vas.insert(b.last);
+            if let Some((_, crate::functions::Returnability::ImportedKnownAbiNoReturn)) =
+                prover.prove_import_slot(slot)
+            {
+                noreturn_vas.insert(b.last);
+            }
             continue;
         }
         if last_ins.code() == Code::Retnq {
             continue;
         }
-        if last_ins.code() == Code::Call_rel32_64
-            || (last_ins.code() == Code::Call_rm64
-                && last_ins.memory_base() == Register::RIP
-                && last_ins.memory_index() == Register::None
-                && import_slots.contains_key(&last_ins.ip_rel_memory_address()))
-        {
+        if last_ins.code() == Code::Call_rel32_64 {
+            let dst = last_ins.near_branch_target();
+            let (ret, _) = prover.prove_direct_target(dst);
+            if matches!(
+                ret,
+                crate::functions::Returnability::ImportedKnownAbiNoReturn
+                    | crate::functions::Returnability::ProvenBodyNoReturn
+            ) {
+                noreturn_vas.insert(b.last);
+                continue;
+            }
             let resume = b
                 .last
                 .checked_add(last_line.bytes.len() as u64)
                 .ok_or_else(|| diagnostics::stop_at(b.last, "call continuation overflow"))?;
+            if !block_map.contains_key(&resume)
+                && graph
+                    .boundaries
+                    .get(&b.last)
+                    .is_some_and(|n| n.kind == crate::structure::BoundaryKind::AmbiguousExit)
+            {
+                return Err(diagnostics::stop_at(
+                    b.last,
+                    "uncertain call continuation crosses function boundary",
+                ));
+            }
+            queue.push_back(resume);
+            continue;
+        }
+        if last_ins.code() == Code::Call_rm64
+            && last_ins.memory_base() == Register::RIP
+            && last_ins.memory_index() == Register::None
+            && import_slots.contains_key(&last_ins.ip_rel_memory_address())
+        {
+            let slot = last_ins.ip_rel_memory_address();
+            if let Some((_, crate::functions::Returnability::ImportedKnownAbiNoReturn)) =
+                prover.prove_import_slot(slot)
+            {
+                noreturn_vas.insert(b.last);
+                continue;
+            }
+            let resume = b
+                .last
+                .checked_add(last_line.bytes.len() as u64)
+                .ok_or_else(|| diagnostics::stop_at(b.last, "call continuation overflow"))?;
+            if !block_map.contains_key(&resume)
+                && graph
+                    .boundaries
+                    .get(&b.last)
+                    .is_some_and(|n| n.kind == crate::structure::BoundaryKind::AmbiguousExit)
+            {
+                return Err(diagnostics::stop_at(
+                    b.last,
+                    "uncertain call continuation crosses function boundary",
+                ));
+            }
             queue.push_back(resume);
             continue;
         }
@@ -375,7 +461,7 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
     }
 
     // 2. Analyze caller-only ABI frame (balanced saves/restores + stack escape check).
-    let frame = AbiFramePlan::analyze(graph, &caller_set, &tail_vas, pe);
+    let frame = AbiFramePlan::analyze(graph, &caller_set, &tail_vas, &noreturn_vas, &trap_vas, pe);
     if !frame.balanced {
         let reason = frame
             .stop_reason
@@ -422,17 +508,7 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
             }
         }
         let trace = diagnostics::at_site(
-            lift_caller_block(
-                image,
-                graph,
-                block,
-                &frame,
-                &import_slots,
-                &plt_thunks,
-                &sibling_entries,
-                &tail_vas,
-                &block_map,
-            ),
+            lift_caller_block(image, graph, block, &frame, import_slots, &tail_vas, pe),
             va,
         )?;
         if !trace.valid() {
@@ -478,9 +554,13 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
                 .ok_or_else(|| diagnostics::stop_at(va, "empty trace"))?;
             match last.raw {
                 Op::DirectCall(_) | Op::ImportCallSlot { .. } => {
-                    vec![last.source.va + u64::from(last.source.len)]
+                    if noreturn_vas.contains(&b.last) {
+                        vec![]
+                    } else {
+                        vec![last.source.va + u64::from(last.source.len)]
+                    }
                 }
-                Op::Return | Op::ImportTailSlot { .. } => vec![],
+                Op::Return | Op::ImportTailSlot { .. } | Op::Trap => vec![],
                 Op::Jump(dst) => {
                     if tail_vas.contains(&b.last) {
                         vec![]
@@ -540,7 +620,7 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
     // 5. Resolve each direct internal call target (PLT -> VerifiedSummary -> UnverifiedInternalAbi).
     let mut resolved_targets = Map::new();
     for &target in &call_targets {
-        let resolved = resolve_direct_target(image, target, pe, &plt_thunks);
+        let resolved = resolve_direct_target(image, target, pe, plt_thunks);
         resolved_targets.insert(target, resolved);
     }
 
@@ -732,10 +812,12 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
                         Op::Padding => padding.push(step.source),
                         Op::EntryMarker => marker = Some(step.source),
                         Op::DirectCall(target) => {
+                            let is_nr = noreturn_vas.contains(&step.source.va);
                             let resume = step.source.va + u64::from(step.source.len);
                             let info = &resolved_targets[&target];
-                            let expr =
-                                build_abi_call_expr(info, false, pe, &state, clobbered, &bindings)?;
+                            let expr = build_abi_call_expr(
+                                info, false, is_nr, pe, &state, clobbered, &bindings,
+                            )?;
                             let output = Binding {
                                 id: bindings.len(),
                                 slot: Slot(0),
@@ -756,12 +838,17 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
                             {
                                 stack.invalidate_all();
                             }
-                            exit = Some(Exit::Next(resume));
+                            exit = Some(if is_nr {
+                                Exit::NoReturn
+                            } else {
+                                Exit::Next(resume)
+                            });
                         }
                         Op::ImportCallSlot {
                             slot_va,
                             import_name,
                         } => {
+                            let is_nr = noreturn_vas.contains(&step.source.va);
                             let resume = step.source.va + u64::from(step.source.len);
                             let info = ResolvedCall {
                                 target: slot_va,
@@ -774,7 +861,7 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
                                 wide_args: 0x3f,
                             };
                             let expr = build_abi_call_expr(
-                                &info, false, pe, &state, clobbered, &bindings,
+                                &info, false, is_nr, pe, &state, clobbered, &bindings,
                             )?;
                             let output = Binding {
                                 id: bindings.len(),
@@ -794,12 +881,17 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
                             if frame.stack_escaped {
                                 stack.invalidate_all();
                             }
-                            exit = Some(Exit::Next(resume));
+                            exit = Some(if is_nr {
+                                Exit::NoReturn
+                            } else {
+                                Exit::Next(resume)
+                            });
                         }
                         Op::ImportTailSlot {
                             slot_va,
                             import_name,
                         } => {
+                            let is_nr = noreturn_vas.contains(&step.source.va);
                             let info = ResolvedCall {
                                 target: slot_va,
                                 provenance: CallProvenance::ExternalAbiImport,
@@ -810,8 +902,9 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
                                 arg_count: abi_arg_slots(pe).len() as u8,
                                 wide_args: 0x3f,
                             };
-                            let expr =
-                                build_abi_call_expr(&info, true, pe, &state, clobbered, &bindings)?;
+                            let expr = build_abi_call_expr(
+                                &info, true, is_nr, pe, &state, clobbered, &bindings,
+                            )?;
                             let output = Binding {
                                 id: bindings.len(),
                                 slot: Slot(0),
@@ -823,28 +916,36 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
                                 source: step.source,
                                 expr,
                             });
-                            exit = Some(Exit::Return(Some(Use::Def(output.id))));
+                            exit = Some(if is_nr {
+                                Exit::NoReturn
+                            } else {
+                                Exit::Return(Some(Use::Def(output.id)))
+                            });
                         }
                         Op::Jump(dst) if tail_vas.contains(&step.source.va) => {
-                            let info =
-                                if let Some(name) = plt_thunks.get(&dst).cloned().or_else(|| {
-                                    is_got_tail_stub(graph, &block_map, dst, &import_slots)
-                                }) {
-                                    ResolvedCall {
-                                        target: dst,
-                                        provenance: CallProvenance::ExternalAbiImport,
-                                        import_name: Some(CallSymbol::new(&name)),
-                                        clobbered_mask: volatile_mask(pe),
-                                        required_input_mask: 0,
-                                        wide_return: true,
-                                        arg_count: abi_arg_slots(pe).len() as u8,
-                                        wide_args: 0x3f,
-                                    }
-                                } else {
-                                    resolve_direct_target(image, dst, pe, &plt_thunks)
-                                };
-                            let expr =
-                                build_abi_call_expr(&info, true, pe, &state, clobbered, &bindings)?;
+                            let is_nr = noreturn_vas.contains(&step.source.va);
+                            let info = if let Some(name) = plt_thunks
+                                .get(&dst)
+                                .cloned()
+                                .or_else(|| boundaries.got_stub_import(image, dst).map(|(_, n)| n))
+                                .or_else(|| is_got_tail_stub(graph, &block_map, dst, import_slots))
+                            {
+                                ResolvedCall {
+                                    target: dst,
+                                    provenance: CallProvenance::ExternalAbiImport,
+                                    import_name: Some(CallSymbol::new(&name)),
+                                    clobbered_mask: volatile_mask(pe),
+                                    required_input_mask: 0,
+                                    wide_return: true,
+                                    arg_count: abi_arg_slots(pe).len() as u8,
+                                    wide_args: 0x3f,
+                                }
+                            } else {
+                                resolve_direct_target(image, dst, pe, plt_thunks)
+                            };
+                            let expr = build_abi_call_expr(
+                                &info, true, is_nr, pe, &state, clobbered, &bindings,
+                            )?;
                             let output = Binding {
                                 id: bindings.len(),
                                 slot: Slot(0),
@@ -856,9 +957,14 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
                                 source: step.source,
                                 expr,
                             });
-                            exit = Some(Exit::Return(Some(Use::Def(output.id))));
+                            exit = Some(if is_nr {
+                                Exit::NoReturn
+                            } else {
+                                Exit::Return(Some(Use::Def(output.id)))
+                            });
                         }
                         Op::Jump(dst) => exit = Some(Exit::Next(dst)),
+                        Op::Trap => exit = Some(Exit::Trap),
                         Op::Return => {
                             exit = Some(Exit::Return(match state[0] {
                                 Use::Input(_) => None,
@@ -1321,32 +1427,6 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
     Ok(program)
 }
 
-fn verified_sibling_entries(image: &Image<'_>, graph: &Structure) -> Set<u64> {
-    let mut entries: Set<u64> = graph.functions.keys().copied().collect();
-    let budget = crate::functions::DiscoveryBudget {
-        include_calls: false,
-        ..Default::default()
-    };
-    if let Ok(catalog) = image.functions_with_budget(None, budget) {
-        for (&va, cand) in &catalog.rows {
-            if cand.elf_unwind
-                || cand.runtime_end.is_some()
-                || cand.elf
-                || cand.export
-                || cand.entry
-            {
-                entries.insert(va);
-            }
-        }
-    }
-    entries.remove(&graph.root);
-    entries
-}
-
-fn is_sibling_function_entry(graph: &Structure, sibling_entries: &Set<u64>, dst: u64) -> bool {
-    dst != graph.root && sibling_entries.contains(&dst)
-}
-
 fn is_got_tail_stub(
     graph: &Structure,
     block_map: &Map<u64, &crate::structure::Block>,
@@ -1458,6 +1538,7 @@ fn resolve_direct_target(
 fn build_abi_call_expr(
     info: &ResolvedCall,
     tail: bool,
+    noreturn: bool,
     pe: bool,
     state: &[Use; COUNT],
     clobbered: u16,
@@ -1535,20 +1616,18 @@ fn build_abi_call_expr(
         provenance: info.provenance,
         import_name: info.import_name,
         tail,
+        noreturn,
     })
 }
 
-#[allow(clippy::too_many_arguments)]
 fn lift_caller_block(
     image: &Image<'_>,
     graph: &Structure,
     block: &crate::structure::Block,
     frame: &AbiFramePlan,
     import_slots: &Map<u64, String>,
-    plt_thunks: &Map<u64, String>,
-    sibling_entries: &Set<u64>,
     tail_vas: &Set<u64>,
-    block_map: &Map<u64, &crate::structure::Block>,
+    pe: bool,
 ) -> Result<Trace> {
     let mut trace = Trace::default();
     let mut last = [None; stack::COUNT];
@@ -1631,12 +1710,10 @@ fn lift_caller_block(
                 && !ins.has_repne_prefix()
             {
                 (None, Op::Padding)
+            } else if crate::functions::is_hardware_trap(&ins, pe) {
+                (None, Op::Trap)
             } else if tail_vas.contains(&line.va)
                 && matches!(ins.code(), Code::Jmp_rel8_64 | Code::Jmp_rel32_64)
-                && (plt_thunks.contains_key(&ins.near_branch_target())
-                    || is_got_tail_stub(graph, block_map, ins.near_branch_target(), import_slots)
-                        .is_some()
-                    || is_sibling_function_entry(graph, sibling_entries, ins.near_branch_target()))
             {
                 (None, Op::Jump(ins.near_branch_target()))
             } else {

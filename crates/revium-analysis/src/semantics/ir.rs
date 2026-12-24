@@ -265,7 +265,11 @@ pub enum Op<T> {
         import_name: Option<CallSymbol>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         tail: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        noreturn: bool,
     },
+    /// Trace-level architectural hardware trap (`ud2` or Win64 `int 0x29`).
+    Trap,
     /// Trace-level direct indirect-call through a R4.18.2-verified import slot (PE IAT / ELF GOT).
     ImportCallSlot {
         slot_va: u64,
@@ -937,6 +941,7 @@ impl<T: Copy> Op<T> {
                 provenance,
                 import_name,
                 tail,
+                noreturn,
             } => {
                 let mut mapped = [None, None, None, None, None, None];
                 for i in 0..usize::from(arg_count).min(6) {
@@ -952,8 +957,10 @@ impl<T: Copy> Op<T> {
                     provenance,
                     import_name,
                     tail,
+                    noreturn,
                 }
             }
+            Self::Trap => Op::Trap,
             Self::ImportCallSlot {
                 slot_va,
                 import_name,
@@ -1389,6 +1396,7 @@ impl<T: Copy> Op<T> {
                 | Self::ImportTailSlot { .. }
                 | Self::Jump(_)
                 | Self::Return
+                | Self::Trap
                 | Self::Branch { .. }
                 | Self::CmpBranch { .. }
                 | Self::BorrowBranch { .. }

@@ -50,6 +50,8 @@ pub enum Exit {
     Next(u64),
     If { condition: Use, yes: u64, no: u64 },
     Return(Option<Use>),
+    NoReturn,
+    Trap,
 }
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Node {
@@ -132,7 +134,21 @@ impl Flow {
                             ),
                             Err(abi_err) => {
                                 let abi = StopDiagnostic::from_error(&abi_err);
-                                let reason = first.reason.clone();
+                                let reason = if graph.boundaries.iter().any(|(va, b)| {
+                                    matches!(
+                                        b.kind,
+                                        crate::structure::BoundaryKind::TailCallImport
+                                            | crate::structure::BoundaryKind::TailCallSibling
+                                    ) && graph
+                                        .lines
+                                        .get(va)
+                                        .is_some_and(|l| l.owners.contains(&graph.root))
+                                }) && abi.reason.contains("unbalanced")
+                                {
+                                    abi.reason.clone()
+                                } else {
+                                    first.reason.clone()
+                                };
                                 (
                                     Self::Partial(reason),
                                     FlowDiagnostics {
@@ -156,7 +172,7 @@ impl Exit {
         match self {
             Self::Next(va) => vec![va],
             Self::If { yes, no, .. } => vec![yes, no],
-            Self::Return(_) => vec![],
+            Self::Return(_) | Self::NoReturn | Self::Trap => vec![],
         }
     }
 }
@@ -1296,6 +1312,17 @@ impl Program {
                         Exit::Return(None) => ensure!(
                             matches!(state[0], Use::Input(_)),
                             "missing exit observation"
+                        ),
+                        Exit::NoReturn => ensure!(
+                            n.body.last().is_some_and(|a| matches!(
+                                a.expr,
+                                Op::AbiCall { noreturn: true, .. }
+                            )),
+                            "invalid noreturn exit"
+                        ),
+                        Exit::Trap => ensure!(
+                            n.end.len >= 2 && n.body.last().is_none_or(|a| a.source.va < n.end.va),
+                            "invalid trap exit"
                         ),
                         _ => (),
                     }

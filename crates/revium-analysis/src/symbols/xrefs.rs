@@ -286,6 +286,20 @@ pub(super) fn build_xrefs(
                         writable_slot: false,
                     });
                 }
+                Kind::Trap => {
+                    edges.push(XrefEdge {
+                        from: va,
+                        to: None,
+                        kind: "trap".into(),
+                        unresolved: false,
+                        via_slot: None,
+                        via_thunk: None,
+                        target_name: None,
+                        target_library: None,
+                        provenance: "hardware_trap".into(),
+                        writable_slot: false,
+                    });
+                }
                 Kind::Unknown => {
                     unresolved_count += 1;
                     edges.push(XrefEdge {

@@ -174,7 +174,9 @@ fn call_chains_stop_on_ambiguous_control_or_unmodeled_effects() -> Result<()> {
                 code[7..9].copy_from_slice(&[0x74, 0x03])
             }),
             ("unknown leaf instruction", &|code| {
-                code[targets[0]..][..2].copy_from_slice(&[0x0f, 0x0b])
+                // `cpuid` (0x0f 0xa2): unmodeled non-trap instruction (unlike `ud2`, which
+                // R4.18.5 models as a proven hardware trap exit).
+                code[targets[0]..][..2].copy_from_slice(&[0x0f, 0xa2])
             }),
             ("leaf stack read", &|code| {
                 code[targets[0]..][..3].copy_from_slice(&[0x8b, 0x04, 0x24])
