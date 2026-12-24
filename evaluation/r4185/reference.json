@@ -1,0 +1,296 @@
+{
+  "suite": "r4.18.5",
+  "expected_schema_version": 5,
+  "expected_analysis_version": 15,
+  "stale_analysis_version": 14,
+  "groups": {
+    "elf_noreturn_import_and_neighbors": {
+      "file": "g1_elf_noreturn_import.elf",
+      "sha256": "f91af6a2c9ea3c535fa0490bc6764504716f23f5b5b3f33dfe96e1926ee54b7e",
+      "plt_thunks": {
+        "__stack_chk_fail": 4202496,
+        "abort": 4202512
+      },
+      "caller_canary_va": 4202752,
+      "call_chk_va": 4202769,
+      "neighbor_after_canary_va": 4202774,
+      "neighbor_after_canary_end": 4202780,
+      "caller_abort_va": 4202780,
+      "call_abort_va": 4202781,
+      "neighbor_after_abort_va": 4202786,
+      "neighbor_after_abort_end": 4202792
+    },
+    "pe_noreturn_import_and_traps": {
+      "pe_file": "g2_pe_noreturn_and_traps.exe",
+      "pe_sha256": "02b9012ae3e87e8a09b85380e6c339c3a87a4288c4b0e2e09de41ffcab824941",
+      "pe_iat_slots": {
+        "KERNEL32.dll!ExitProcess": 5368721408,
+        "ExitProcess": 5368721408,
+        "KERNEL32.dll!GetTickCount": 5368721416,
+        "GetTickCount": 5368721416
+      },
+      "win_caller_exit_va": 5368713216,
+      "call_exit_1_va": 5368713224,
+      "win_guard_end_va": 5368713237,
+      "call_exit_2_va": 5368713242,
+      "win_neighbor_va": 5368713248,
+      "win_neighbor_end": 5368713254,
+      "win_fastfail_va": 5368713254,
+      "int29_va": 5368713267,
+      "win_ff_ok_va": 5368713269,
+      "win_after_trap_va": 5368713279,
+      "win_after_trap_end": 5368713285,
+      "elf_file": "g2_elf_ud2_trap.elf",
+      "elf_sha256": "d5ae9659702c0c75eefdcc1a55c6ea65f305c0d2085760307e955c95ebf35a7e",
+      "elf_ud2_va": 4202496,
+      "ud2_va": 4202501,
+      "elf_ud2_ok_va": 4202503,
+      "elf_after_trap_va": 4202507,
+      "elf_after_trap_end": 4202513
+    },
+    "returning_lookalikes": {
+      "elf_file": "g3_elf_returning_lookalikes.elf",
+      "elf_sha256": "10986b690b315482c8c81ae56b8f18d3f9c8e7a4bf8a78c167a562b219dd9135",
+      "elf_callers": [
+        {
+          "name": "exit",
+          "caller_va": 4202767,
+          "call_va": 4202768,
+          "resume_va": 4202773,
+          "target_va": 4202752,
+          "kind": "local_symbol"
+        },
+        {
+          "name": "abort",
+          "caller_va": 4202778,
+          "call_va": 4202779,
+          "resume_va": 4202784,
+          "target_va": 4202755,
+          "kind": "local_symbol"
+        },
+        {
+          "name": "error",
+          "caller_va": 4202789,
+          "call_va": 4202790,
+          "resume_va": 4202795,
+          "target_va": 4202758,
+          "kind": "local_symbol"
+        },
+        {
+          "name": "die",
+          "caller_va": 4202800,
+          "call_va": 4202801,
+          "resume_va": 4202806,
+          "target_va": 4202761,
+          "kind": "local_symbol"
+        },
+        {
+          "name": "__stack_chk_fail",
+          "caller_va": 4202811,
+          "call_va": 4202812,
+          "resume_va": 4202817,
+          "target_va": 4202764,
+          "kind": "local_symbol"
+        },
+        {
+          "name": "helper_ret",
+          "caller_va": 4202822,
+          "call_va": 4202823,
+          "resume_va": 4202828,
+          "target_va": 4202496,
+          "kind": "dynamic_import"
+        }
+      ],
+      "pe_file": "g3_pe_terminate_process.exe",
+      "pe_sha256": "47255bdf9910fc6cbd21d32e05561017c0e52ce35ce79d42a10413c18c047dd6",
+      "win_caller_terminate_va": 5368713216,
+      "win_call_terminate_va": 5368713220,
+      "win_resume_terminate_va": 5368713226
+    },
+    "uncertain_imports_and_ambiguous_exits": {
+      "elf_file": "g4_elf_uncertain_ambiguous.elf",
+      "elf_sha256": "7cb18dc3c1541b82ae232bb3e7a7b41e6cae9c6b0655d1e4871b2239f06c8afa",
+      "elf_caller_unknown_va": 4202752,
+      "elf_call_unknown_va": 4202753,
+      "elf_neighbor_unknown_va": 4202758,
+      "elf_neighbor_unknown_end": 4202764,
+      "ambig_jmp_va": 4202764,
+      "jmp_rax_va": 4202764,
+      "ambig_int3_va": 4202766,
+      "int3_va": 4202767,
+      "ambig_hlt_va": 4202768,
+      "hlt_va": 4202769,
+      "pe_file": "g4_pe_uncertain_import.exe",
+      "pe_sha256": "82ae2af3aad34f63c05cbb8a91d4b6147725f06ce9a221ba49d47d7cfaa1c9ed",
+      "pe_caller_unknown_va": 5368713216,
+      "pe_call_unknown_va": 5368713221,
+      "pe_neighbor_unknown_va": 5368713227,
+      "pe_neighbor_unknown_end": 5368713233
+    },
+    "local_proven_noreturn_vs_mixed_and_cycles": {
+      "file": "g5_elf_local_proven_cycles.elf",
+      "sha256": "1749ffa25cf3290e491b637ababb5c854d5bced73ec3f470fd8b50f6efa6107f",
+      "local_die_va": 4202752,
+      "local_die_abort_call_va": 4202753,
+      "caller_local_die_va": 4202758,
+      "call_local_die_va": 4202767,
+      "neighbor_local_va": 4202772,
+      "neighbor_local_end": 4202778,
+      "local_maybe_die_va": 4202778,
+      "caller_maybe_die_va": 4202793,
+      "call_maybe_die_va": 4202794,
+      "resume_maybe_die_va": 4202799,
+      "mutual_a_va": 4202804,
+      "mutual_b_va": 4202815,
+      "infinite_loop_va": 4202826,
+      "caller_mutual_va": 4202831,
+      "call_mutual_va": 4202832,
+      "resume_mutual_va": 4202837,
+      "caller_infloop_va": 4202839,
+      "call_infloop_va": 4202840,
+      "resume_infloop_va": 4202845
+    },
+    "tail_calls_and_unbalanced_reject": {
+      "elf_file": "g6_elf_tail_calls.elf",
+      "elf_sha256": "50aacfcc9489f52cb7cbe7463ec0c3f3891500631617e2aec02b1578fea64685",
+      "elf_sibling_va": 4202752,
+      "elf_sibling_end": 4202758,
+      "elf_tail_plt_va": 4202758,
+      "elf_tail_plt_jmp_va": 4202762,
+      "elf_tail_sib_va": 4202767,
+      "elf_tail_sib_jmp_va": 4202771,
+      "elf_tail_unbal_sib_va": 4202776,
+      "elf_tail_unbal_sib_jmp_va": 4202777,
+      "elf_tail_unbal_nr_va": 4202782,
+      "elf_tail_unbal_nr_jmp_va": 4202783,
+      "pe_file": "g6_pe_tail_calls.exe",
+      "pe_sha256": "0bc51c7f40ed79096a40c74b56258801d6f2a38b42a1651270a56c5d4a44bec6",
+      "pe_sibling_va": 5368713216,
+      "pe_sibling_end": 5368713222,
+      "pe_tail_iat_va": 5368713222,
+      "pe_tail_iat_jmp_va": 5368713232,
+      "pe_tail_sib_va": 5368713238,
+      "pe_tail_sib_jmp_va": 5368713248,
+      "pe_tail_unbal_sib_va": 5368713253,
+      "pe_tail_unbal_sib_jmp_va": 5368713258,
+      "pe_tail_unbal_nr_va": 5368713263,
+      "pe_tail_unbal_nr_jmp_va": 5368713264
+    },
+    "cold_fragments_named_and_stripped": {
+      "named_file": "g7_elf_cold_named.elf",
+      "named_sha256": "76eb56c616d11a04e0e491c59840f0702a866091a3a8482e7a81739f099227f0",
+      "stripped_file": "g7_elf_cold_stripped.elf",
+      "stripped_sha256": "e7a4e04727876ab9c16bc60c1402c690b20000ddce933719ccb5fd6f1ee22af4",
+      "hot_teardown_va": 4202752,
+      "hot_teardown_branch_va": 4202755,
+      "cold_teardown_va": 4202800,
+      "hot_loopback_va": 4202765,
+      "hot_loopback_branch_va": 4202768,
+      "cold_loopback_va": 4202807,
+      "hot_cold_abort_va": 4202778,
+      "hot_cold_abort_branch_va": 4202781,
+      "cold_abort_va": 4202817,
+      "cold_abort_call_va": 4202817
+    },
+    "missing_unwind_data": {
+      "elf_file": "g8_elf_no_unwind.elf",
+      "elf_sha256": "4d0c88d8e85091024ce327f92c45fb7c3865996954af2ecd17c79aeb51943899",
+      "elf_local_branch_va": 4202752,
+      "elf_noreturn_va": 4202768,
+      "elf_noreturn_call_va": 4202769,
+      "elf_neighbor_nr_va": 4202774,
+      "elf_unknown_va": 4202784,
+      "elf_unknown_call_va": 4202785,
+      "elf_neighbor_unk_va": 4202790,
+      "pe_file": "g8_pe_no_unwind.exe",
+      "pe_sha256": "186c67348b1aedb7f5bb3e36166e0ca520c905e4e4b5acdfc36b768552e917b9",
+      "pe_local_branch_va": 5368713216,
+      "pe_noreturn_va": 5368713232,
+      "pe_noreturn_call_va": 5368713237,
+      "pe_neighbor_nr_va": 5368713243,
+      "pe_unknown_va": 5368713264,
+      "pe_unknown_call_va": 5368713269,
+      "pe_neighbor_unk_va": 5368713275
+    },
+    "packed_neighbors_both_abis": {
+      "elf_file": "g9_elf_packed_neighbors.elf",
+      "elf_sha256": "8012d0579fbdbbd576ac55f30e9fd5165ff02a17ea2f93bc09f07d0267e14396",
+      "elf_functions": {
+        "fn_noreturn": [
+          4202752,
+          4202760
+        ],
+        "fn_neighbor_a": [
+          4202760,
+          4202768
+        ],
+        "fn_sibling_tail": [
+          4202768,
+          4202781
+        ],
+        "fn_neighbor_b": [
+          4202781,
+          4202787
+        ],
+        "fn_cold_parent": [
+          4202787,
+          4202800
+        ],
+        "fn_neighbor_c": [
+          4202800,
+          4202810
+        ],
+        "fn_cold_child": [
+          4202816,
+          4202823
+        ]
+      },
+      "elf_nr_call_va": 4202755,
+      "elf_st_jmp_va": 4202776,
+      "elf_cp_branch_va": 4202790,
+      "pe_file": "g9_pe_packed_neighbors.exe",
+      "pe_sha256": "8479a9707272f11b448b0e213de62c335ba910f83757a09d50638a51b9f16935",
+      "pe_functions": {
+        "fn_noreturn": [
+          5368713216,
+          5368713229
+        ],
+        "fn_neighbor_a": [
+          5368713229,
+          5368713249
+        ],
+        "fn_sibling_tail": [
+          5368713249,
+          5368713270
+        ],
+        "fn_neighbor_b": [
+          5368713270,
+          5368713276
+        ],
+        "fn_cold_parent": [
+          5368713276,
+          5368713301
+        ],
+        "fn_neighbor_c": [
+          5368713301,
+          5368713317
+        ],
+        "fn_cold_child": [
+          5368713328,
+          5368713341
+        ]
+      },
+      "pe_nr_call_va": 5368713223,
+      "pe_st_jmp_va": 5368713265,
+      "pe_cp_branch_va": 5368713285
+    },
+    "cache_version_and_mcp_parity": {
+      "fixture_file": "g1_elf_noreturn_import.elf",
+      "va": 4202752,
+      "call_chk_va": 4202769,
+      "expected_schema_version": 5,
+      "expected_analysis_version": 15,
+      "stale_analysis_version": 14
+    }
+  }
+}

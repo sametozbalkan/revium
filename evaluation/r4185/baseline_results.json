@@ -1,0 +1,294 @@
+{
+  "suite": "r4.18.5",
+  "revium": "target\\r4184-baseline-revium.exe",
+  "platform": "win32",
+  "summary": {
+    "passed_groups": 0,
+    "total_groups": 10,
+    "all_passed": false
+  },
+  "groups": {
+    "elf_noreturn_import_and_neighbors": {
+      "passed": false,
+      "errors": [
+        "caller_canary: missing graph.boundaries map",
+        "caller_canary: expected Ready, got Partial ({'Partial': 'requires distinct direct arithmetic leaves in a straight-line caller'})",
+        "caller_canary: expected boundary 'no_return_import' at 0x402111, got None",
+        "caller_canary: expected Exit::NoReturn node in flow.Ready.nodes",
+        "caller_canary: expected AbiCall with noreturn=true (require_tail=False), got []",
+        "caller_canary: leaked neighbor VA 0x402116 into graph.lines",
+        "caller_canary: forbidden Kind::Next fallthrough edge 0x402111 -> 0x402116",
+        "caller_canary: structure --json missing 'boundaries'",
+        "caller_unbalanced_abort: missing graph.boundaries map",
+        "caller_unbalanced_abort: expected Ready, got Partial ({'Partial': 'callee is not a returning leaf'})",
+        "caller_unbalanced_abort: expected boundary 'no_return_import' at 0x40211d, got None",
+        "caller_unbalanced_abort: expected Exit::NoReturn node in flow.Ready.nodes",
+        "caller_unbalanced_abort: expected AbiCall with noreturn=true (require_tail=False), got []",
+        "caller_unbalanced_abort: leaked neighbor VA 0x402122 into graph.lines",
+        "caller_unbalanced_abort: forbidden Kind::Next fallthrough edge 0x40211d -> 0x402122",
+        "caller_unbalanced_abort: structure --json missing 'boundaries'",
+        "neighbor_after_canary: missing graph.boundaries map",
+        "neighbor_after_abort: missing graph.boundaries map"
+      ]
+    },
+    "pe_noreturn_import_and_traps": {
+      "passed": false,
+      "errors": [
+        "win_caller_exit: missing graph.boundaries map",
+        "win_caller_exit: expected Ready, got Partial ({'Partial': 'requires distinct direct arithmetic leaves in a straight-line caller'})",
+        "win_caller_exit: expected boundary 'no_return_import' at 0x140001008, got None",
+        "win_caller_exit: expected Exit::NoReturn node in flow.Ready.nodes",
+        "win_caller_exit: expected AbiCall with noreturn=true (require_tail=False), got []",
+        "win_caller_exit: structure --json missing 'boundaries'",
+        "win_guard_end: missing graph.boundaries map",
+        "win_guard_end: expected Ready, got Partial ({'Partial': 'requires distinct direct arithmetic leaves in a straight-line caller'})",
+        "win_guard_end: expected boundary 'no_return_import' at 0x14000101a, got None",
+        "win_guard_end: expected Exit::NoReturn node in flow.Ready.nodes",
+        "win_guard_end: expected AbiCall with noreturn=true (require_tail=False), got []",
+        "win_guard_end: leaked neighbor VA 0x140001020 into graph.lines",
+        "win_guard_end: forbidden Kind::Next fallthrough edge 0x14000101a -> 0x140001020",
+        "win_fastfail: missing graph.boundaries map",
+        "win_fastfail: expected Ready, got Partial",
+        "win_fastfail: expected boundary 'trap' at 0x140001033, got None",
+        "win_fastfail: expected Exit::Trap node in flow.Ready.nodes",
+        "elf_ud2_trap: missing graph.boundaries map",
+        "elf_ud2_trap: expected Ready, got Partial",
+        "elf_ud2_trap: expected boundary 'trap' at 0x402005, got None",
+        "elf_ud2_trap: expected Exit::Trap node in flow.Ready.nodes",
+        "win_neighbor: missing graph.boundaries map",
+        "win_after_trap: missing graph.boundaries map",
+        "elf_after_trap: missing graph.boundaries map"
+      ]
+    },
+    "returning_lookalikes": {
+      "passed": false,
+      "errors": [
+        "elf:exit: missing graph.boundaries map",
+        "elf:abort: missing graph.boundaries map",
+        "elf:error: missing graph.boundaries map",
+        "elf:die: missing graph.boundaries map",
+        "elf:__stack_chk_fail: missing graph.boundaries map",
+        "elf:helper_ret: missing graph.boundaries map",
+        "pe:TerminateProcess: missing graph.boundaries map"
+      ]
+    },
+    "uncertain_imports_and_ambiguous_exits": {
+      "passed": false,
+      "errors": [
+        "elf_caller_unknown: missing graph.boundaries map",
+        "elf_caller_unknown: expected 'ambiguous_exit' boundary at 0x402101, got None",
+        "elf_caller_unknown: leaked neighbor VA 0x402106 into graph.lines",
+        "pe_caller_unknown: missing graph.boundaries map",
+        "pe_caller_unknown: expected 'ambiguous_exit' boundary at 0x140001005, got None",
+        "pe_caller_unknown: leaked neighbor VA 0x14000100b into graph.lines",
+        "ambig_indirect_jmp: missing graph.boundaries map",
+        "ambig_int3: missing graph.boundaries map",
+        "ambig_int3: expected 'ambiguous_exit' boundary at 0x40210f, got None",
+        "ambig_hlt: missing graph.boundaries map",
+        "ambig_hlt: expected 'ambiguous_exit' boundary at 0x402111, got None",
+        "elf_neighbor_unknown: missing graph.boundaries map",
+        "pe_neighbor_unknown: missing graph.boundaries map"
+      ]
+    },
+    "local_proven_noreturn_vs_mixed_and_cycles": {
+      "passed": false,
+      "errors": [
+        "local_die: missing graph.boundaries map",
+        "local_die: expected Ready, got Partial ({'Partial': 'requires distinct direct arithmetic leaves in a straight-line caller'})",
+        "local_die: expected boundary 'no_return_import' at 0x402101, got None",
+        "local_die: expected Exit::NoReturn node in flow.Ready.nodes",
+        "local_die: expected AbiCall with noreturn=true (require_tail=False), got []",
+        "caller_local_die: missing graph.boundaries map",
+        "caller_local_die: expected Ready, got Partial ({'Partial': 'requires distinct direct arithmetic leaves in a straight-line caller'})",
+        "caller_local_die: expected boundary 'no_return_proven_body' at 0x40210f, got None",
+        "caller_local_die: expected Exit::NoReturn node in flow.Ready.nodes",
+        "caller_local_die: expected AbiCall with noreturn=true (require_tail=False), got []",
+        "caller_local_die: leaked neighbor VA 0x402114 into graph.lines",
+        "caller_local_die: forbidden Kind::Next fallthrough edge 0x40210f -> 0x402114",
+        "neighbor_local: missing graph.boundaries map",
+        "caller_maybe_die: missing graph.boundaries map",
+        "mutual_a: missing graph.boundaries map",
+        "infinite_loop: missing graph.boundaries map",
+        "caller_mutual: missing graph.boundaries map",
+        "caller_infloop: missing graph.boundaries map"
+      ]
+    },
+    "tail_calls_and_unbalanced_reject": {
+      "passed": false,
+      "errors": [
+        "elf_tail_plt: missing graph.boundaries map",
+        "elf_tail_plt: expected boundary 'tail_call_import' at 0x40210a, got None",
+        "elf_tail_sibling: missing graph.boundaries map",
+        "elf_tail_sibling: expected boundary 'tail_call_sibling' at 0x402113, got None",
+        "elf_tail_sibling: sibling target 0x402100 stolen into caller graph.lines",
+        "elf_tail_unbal_sibling: missing graph.boundaries map",
+        "elf_tail_unbal_sibling: expected 'unbalanced' reason in Partial, got 'frame evidence only at 0x402118'",
+        "elf_tail_unbal_noreturn: missing graph.boundaries map",
+        "elf_tail_unbal_noreturn: expected Ready, got Partial ({'Partial': 'control edges disagree with block terminator'})",
+        "elf_tail_unbal_noreturn: expected boundary 'no_return_import' at 0x40211f, got None",
+        "elf_tail_unbal_noreturn: expected Exit::NoReturn node in flow.Ready.nodes",
+        "elf_tail_unbal_noreturn: expected AbiCall with noreturn=true (require_tail=True), got []",
+        "pe_tail_iat: missing graph.boundaries map",
+        "pe_tail_iat: expected boundary 'tail_call_import' at 0x140001010, got None",
+        "pe_tail_sibling: missing graph.boundaries map",
+        "pe_tail_sibling: expected boundary 'tail_call_sibling' at 0x140001020, got None",
+        "pe_tail_sibling: sibling target 0x140001000 stolen into caller graph.lines",
+        "pe_tail_unbal_sibling: missing graph.boundaries map",
+        "pe_tail_unbal_sibling: expected 'unbalanced' reason in Partial, got 'frame evidence only at 0x140001025'",
+        "pe_tail_unbal_noreturn: missing graph.boundaries map",
+        "pe_tail_unbal_noreturn: expected Ready, got Partial ({'Partial': 'control edges disagree with block terminator'})",
+        "pe_tail_unbal_noreturn: expected boundary 'no_return_import' at 0x140001030, got None",
+        "pe_tail_unbal_noreturn: expected Exit::NoReturn node in flow.Ready.nodes",
+        "pe_tail_unbal_noreturn: expected AbiCall with noreturn=true (require_tail=True), got []"
+      ]
+    },
+    "cold_fragments_named_and_stripped": {
+      "passed": false,
+      "errors": [
+        "named:hot_teardown: missing graph.boundaries map",
+        "named:hot_teardown: missing 'cold_fragment' boundary for 0x402130 (got {})",
+        "named:hot_loopback: missing graph.boundaries map",
+        "named:hot_loopback: missing 'cold_fragment' boundary for 0x402137 (got {})",
+        "named:hot_cold_abort: missing graph.boundaries map",
+        "named:hot_cold_abort: expected Ready, got Partial ({'Partial': 'missing target'})",
+        "named:hot_cold_abort: missing 'cold_fragment' boundary for 0x402141 (got {})",
+        "named:hot_cold_abort: expected 'no_return_import' at cold abort call 0x402141, got None",
+        "stripped:hot_teardown: missing graph.boundaries map",
+        "stripped:hot_teardown: missing 'cold_fragment' boundary for 0x402130 (got {})",
+        "stripped:hot_loopback: missing graph.boundaries map",
+        "stripped:hot_loopback: missing 'cold_fragment' boundary for 0x402137 (got {})",
+        "stripped:hot_cold_abort: missing graph.boundaries map",
+        "stripped:hot_cold_abort: expected Ready, got Partial ({'Partial': 'missing target'})",
+        "stripped:hot_cold_abort: missing 'cold_fragment' boundary for 0x402141 (got {})",
+        "stripped:hot_cold_abort: expected 'no_return_import' at cold abort call 0x402141, got None"
+      ]
+    },
+    "missing_unwind_data": {
+      "passed": false,
+      "errors": [
+        "elf_local_branch: missing graph.boundaries map",
+        "pe_local_branch: missing graph.boundaries map",
+        "elf_noreturn_no_unwind: missing graph.boundaries map",
+        "elf_noreturn_no_unwind: expected Ready, got Partial ({'Partial': 'callee is not a returning leaf'})",
+        "elf_noreturn_no_unwind: expected boundary 'no_return_import' at 0x402111, got None",
+        "elf_noreturn_no_unwind: expected Exit::NoReturn node in flow.Ready.nodes",
+        "elf_noreturn_no_unwind: expected AbiCall with noreturn=true (require_tail=False), got []",
+        "elf_noreturn_no_unwind: leaked neighbor VA 0x402116 into graph.lines",
+        "elf_noreturn_no_unwind: forbidden Kind::Next fallthrough edge 0x402111 -> 0x402116",
+        "pe_noreturn_no_unwind: missing graph.boundaries map",
+        "pe_noreturn_no_unwind: expected Ready, got Partial ({'Partial': 'requires distinct direct arithmetic leaves in a straight-line caller'})",
+        "pe_noreturn_no_unwind: expected boundary 'no_return_import' at 0x140001015, got None",
+        "pe_noreturn_no_unwind: expected Exit::NoReturn node in flow.Ready.nodes",
+        "pe_noreturn_no_unwind: expected AbiCall with noreturn=true (require_tail=False), got []",
+        "pe_noreturn_no_unwind: leaked neighbor VA 0x14000101b into graph.lines",
+        "pe_noreturn_no_unwind: forbidden Kind::Next fallthrough edge 0x140001015 -> 0x14000101b",
+        "elf_unknown_no_unwind: missing graph.boundaries map",
+        "pe_unknown_no_unwind: missing graph.boundaries map"
+      ]
+    },
+    "packed_neighbors_both_abis": {
+      "passed": false,
+      "errors": [
+        "sysv:fn_noreturn: missing graph.boundaries map",
+        "sysv:fn_noreturn: expected Ready, got Partial ({'Partial': 'callee is not a returning leaf'})",
+        "sysv:fn_noreturn: line 0x402108 outside allowed interval(s) [('0x402100', '0x402108'), ('0x402000', '0x402100')]",
+        "sysv:fn_noreturn: line 0x402109 outside allowed interval(s) [('0x402100', '0x402108'), ('0x402000', '0x402100')]",
+        "sysv:fn_noreturn: line 0x40210b outside allowed interval(s) [('0x402100', '0x402108'), ('0x402000', '0x402100')]",
+        "sysv:fn_noreturn: line 0x40210e outside allowed interval(s) [('0x402100', '0x402108'), ('0x402000', '0x402100')]",
+        "sysv:fn_noreturn: line 0x40210f outside allowed interval(s) [('0x402100', '0x402108'), ('0x402000', '0x402100')]",
+        "sysv:fn_neighbor_a: missing graph.boundaries map",
+        "sysv:fn_sibling_tail: missing graph.boundaries map",
+        "sysv:fn_sibling_tail: line 0x40211d outside allowed interval(s) [('0x402110', '0x40211d')]",
+        "sysv:fn_sibling_tail: line 0x40211f outside allowed interval(s) [('0x402110', '0x40211d')]",
+        "sysv:fn_sibling_tail: line 0x402122 outside allowed interval(s) [('0x402110', '0x40211d')]",
+        "sysv:fn_neighbor_b: missing graph.boundaries map",
+        "sysv:fn_cold_parent: missing graph.boundaries map",
+        "sysv:fn_neighbor_c: missing graph.boundaries map",
+        "win64:fn_noreturn: missing graph.boundaries map",
+        "win64:fn_noreturn: expected Ready, got Partial ({'Partial': 'requires distinct direct arithmetic leaves in a straight-line caller'})",
+        "win64:fn_noreturn: line 0x14000100d outside allowed interval(s) [('0x140001000', '0x14000100d')]",
+        "win64:fn_noreturn: line 0x14000100e outside allowed interval(s) [('0x140001000', '0x14000100d')]",
+        "win64:fn_noreturn: line 0x14000100f outside allowed interval(s) [('0x140001000', '0x14000100d')]",
+        "win64:fn_noreturn: line 0x140001010 outside allowed interval(s) [('0x140001000', '0x14000100d')]",
+        "win64:fn_noreturn: line 0x140001014 outside allowed interval(s) [('0x140001000', '0x14000100d')]",
+        "win64:fn_noreturn: line 0x140001016 outside allowed interval(s) [('0x140001000', '0x14000100d')]",
+        "win64:fn_noreturn: line 0x140001019 outside allowed interval(s) [('0x140001000', '0x14000100d')]",
+        "win64:fn_noreturn: line 0x14000101d outside allowed interval(s) [('0x140001000', '0x14000100d')]",
+        "win64:fn_noreturn: line 0x14000101e outside allowed interval(s) [('0x140001000', '0x14000100d')]",
+        "win64:fn_noreturn: line 0x14000101f outside allowed interval(s) [('0x140001000', '0x14000100d')]",
+        "win64:fn_noreturn: line 0x140001020 outside allowed interval(s) [('0x140001000', '0x14000100d')]",
+        "win64:fn_neighbor_a: missing graph.boundaries map",
+        "win64:fn_sibling_tail: missing graph.boundaries map",
+        "win64:fn_sibling_tail: line 0x140001036 outside allowed interval(s) [('0x140001021', '0x140001036')]",
+        "win64:fn_sibling_tail: line 0x140001038 outside allowed interval(s) [('0x140001021', '0x140001036')]",
+        "win64:fn_sibling_tail: line 0x14000103b outside allowed interval(s) [('0x140001021', '0x140001036')]",
+        "win64:fn_neighbor_b: missing graph.boundaries map",
+        "win64:fn_cold_parent: missing graph.boundaries map",
+        "win64:fn_neighbor_c: missing graph.boundaries map"
+      ]
+    },
+    "cache_version_and_mcp_parity": {
+      "passed": false,
+      "errors": [
+        "cache: analysis_versions=[14], expected [15]",
+        "cache: stale analysis_version=14 expected miss, got hit",
+        "mcp: binary built without --features extensions (pass --allow-no-extensions to skip)"
+      ],
+      "metrics": {
+        "cold": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 62.948,
+          "cache_state": "miss"
+        },
+        "warm": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 38.983,
+          "cache_state": "hit"
+        },
+        "no_cache": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 55.948,
+          "cache_state": "bypass"
+        },
+        "schema": {
+          "user_version": 5,
+          "tables": [
+            "analysis_cache",
+            "artifact",
+            "artifact_chunk",
+            "edit",
+            "event",
+            "large_artifact",
+            "snapshot"
+          ],
+          "analysis_cache_columns": [
+            "input_sha256",
+            "debug_sha256",
+            "recipe_hash",
+            "analysis_version",
+            "schema_version",
+            "query_kind",
+            "scope",
+            "flags_hash",
+            "payload",
+            "payload_sha256",
+            "last_used"
+          ],
+          "analysis_versions": [
+            14
+          ]
+        },
+        "stale": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 38.481,
+          "cache_state": "hit"
+        }
+      },
+      "mcp_mode": "extensions_disabled"
+    }
+  }
+}
