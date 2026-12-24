@@ -1,0 +1,327 @@
+{
+  "suite": "r4.18.4",
+  "revium": "target\\release\\revium.exe",
+  "platform": "win32",
+  "summary": {
+    "passed_groups": 9,
+    "total_groups": 9,
+    "all_passed": true
+  },
+  "groups": {
+    "diag_masked_opaque": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "explain": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 116.901,
+          "peak_rss_mib": 6.289,
+          "cache_state": null
+        },
+        "diagnostics": {
+          "first": {
+            "reason": "local listing only, callees not expanded"
+          },
+          "summary": {
+            "reason": "opaque effect at 0x401007",
+            "site": 4198407
+          },
+          "abi": {
+            "reason": "opaque effect at 0x401007",
+            "site": 4198407
+          }
+        }
+      }
+    },
+    "diag_nonreturn_and_returning_pair": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "nonret": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 111.54,
+          "peak_rss_mib": 6.352,
+          "cache_state": null
+        },
+        "returning": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 106.082,
+          "peak_rss_mib": 6.32,
+          "cache_state": null
+        },
+        "nonret_diagnostics": {
+          "first": {
+            "reason": "callee is not a returning leaf",
+            "site": 4202500
+          },
+          "summary": {
+            "reason": "frame evidence only at 0x402100",
+            "site": 4202752
+          },
+          "abi": {
+            "reason": "unbalanced caller frame at exit",
+            "site": 4202763
+          }
+        },
+        "returning_diagnostics": {
+          "resolved_by": "abi_calls",
+          "first": {
+            "reason": "callee is not a returning leaf",
+            "site": 4202516
+          },
+          "summary": {
+            "reason": "frame evidence only at 0x402110",
+            "site": 4202768
+          }
+        }
+      }
+    },
+    "diag_unresolved_and_direct": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "indirect": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 104.114,
+          "peak_rss_mib": 6.305,
+          "cache_state": null
+        },
+        "direct": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 104.426,
+          "peak_rss_mib": 6.34,
+          "cache_state": null
+        },
+        "indirect_diagnostics": {
+          "first": {
+            "reason": "opaque effect at 0x401000",
+            "site": 4198400
+          },
+          "summary": {
+            "reason": "no direct calls to summarize"
+          },
+          "abi": {
+            "reason": "unresolved caller edge",
+            "site": 4198400
+          }
+        },
+        "direct_diagnostics": {
+          "resolved_by": "direct"
+        }
+      }
+    },
+    "p01_p02_coordinates_and_names": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "info": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 105.239,
+          "peak_rss_mib": 6.266,
+          "cache_state": null
+        },
+        "bss_map": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 104.047,
+          "peak_rss_mib": 6.297,
+          "cache_state": null
+        },
+        "stripped_listing": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 104.554,
+          "peak_rss_mib": 6.301,
+          "cache_state": null
+        }
+      }
+    },
+    "p03_p06_project_durability_and_edits": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "import1": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 126.11,
+          "peak_rss_mib": 7.645,
+          "cache_state": null
+        },
+        "verify": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 94.607,
+          "peak_rss_mib": 6.988,
+          "cache_state": null
+        },
+        "backup": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 102.343,
+          "peak_rss_mib": 7.078,
+          "cache_state": null
+        }
+      }
+    },
+    "p04_p05_structure_and_pe": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "elf_structure": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 105.245,
+          "peak_rss_mib": 6.336,
+          "cache_state": null
+        },
+        "elf_xrefs": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 105.064,
+          "peak_rss_mib": 6.328,
+          "cache_state": null
+        },
+        "pe_explain": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 105.957,
+          "peak_rss_mib": 6.332,
+          "cache_state": null
+        }
+      }
+    },
+    "p07_p08_semantics_and_types": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "p07_explain": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 108.231,
+          "peak_rss_mib": 6.34,
+          "cache_state": null
+        },
+        "p08_explain": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 109.625,
+          "peak_rss_mib": 6.301,
+          "cache_state": null
+        }
+      }
+    },
+    "p09_mcp_parity": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "native_info": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 101.972,
+          "peak_rss_mib": 6.273,
+          "cache_state": null
+        },
+        "mcp": {
+          "tools": [
+            "describe_view",
+            "list_entities",
+            "get_evidence",
+            "get_listing",
+            "list_references"
+          ],
+          "page2_count": 2,
+          "pseudocode_records": 3,
+          "pseudocode_texts": [
+            "uint32_t sub_401010(uint32_t arg1) {",
+            "    return (arg1 + 7u);",
+            "}"
+          ]
+        }
+      },
+      "mcp_mode": "live_stdio"
+    },
+    "cache_and_budget_controls": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "cold": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 109.501,
+          "peak_rss_mib": 8.41,
+          "cache_state": "miss"
+        },
+        "warm": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 90.995,
+          "peak_rss_mib": 7.328,
+          "cache_state": "hit"
+        },
+        "no_cache": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 106.881,
+          "peak_rss_mib": 8.348,
+          "cache_state": "bypass"
+        },
+        "schema": {
+          "user_version": 5,
+          "tables": [
+            "analysis_cache",
+            "artifact",
+            "artifact_chunk",
+            "edit",
+            "event",
+            "large_artifact",
+            "snapshot"
+          ],
+          "analysis_cache_columns": [
+            "input_sha256",
+            "debug_sha256",
+            "recipe_hash",
+            "analysis_version",
+            "schema_version",
+            "query_kind",
+            "scope",
+            "flags_hash",
+            "payload",
+            "payload_sha256",
+            "last_used"
+          ],
+          "analysis_cache_rows": 1,
+          "analysis_versions": [
+            14
+          ]
+        },
+        "stale_version": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 111.394,
+          "peak_rss_mib": 8.418,
+          "cache_state": "miss"
+        },
+        "corrupt_payload": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 115.028,
+          "peak_rss_mib": 8.43,
+          "cache_state": "corrupt"
+        },
+        "corrupt_elf": {
+          "ok": false,
+          "rc": 1,
+          "elapsed_ms": 109.998,
+          "peak_rss_mib": 6.348,
+          "cache_state": null
+        }
+      }
+    }
+  }
+}

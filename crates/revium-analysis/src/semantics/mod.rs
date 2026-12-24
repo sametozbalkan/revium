@@ -26,7 +26,8 @@ pub use overview::{CallSite, RegisterUse, RegisterWrite, call_sites};
 mod display;
 mod flow;
 pub use flow::{
-    AnalystOverlay, Call, FieldHint, Flow, InputHint, OptimizeMetrics, Program, SourceRow,
+    AnalystOverlay, Call, FieldHint, Flow, FlowDiagnostics, FlowStrategy, InputHint,
+    OptimizeMetrics, Program, SourceRow, StopDiagnostic,
 };
 mod int_bridge;
 mod ir;
@@ -53,6 +54,8 @@ pub struct Report {
     pub graph: Structure,
     pub traces: BTreeMap<u64, Trace>,
     pub flow: Flow,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diagnostics: Option<FlowDiagnostics>,
 }
 
 impl Report {
@@ -277,9 +280,15 @@ impl Report {
                 "contextual instruction evidence mismatch"
             );
         }
+        let (expected_flow, expected_diagnostics) =
+            Flow::derive_with_image_diagnosed(&image, &self.graph, &self.traces);
         ensure!(
-            self.flow == Flow::derive_with_image(&image, &self.graph, &self.traces),
+            self.flow == expected_flow,
             "derived flow disagrees with source traces"
+        );
+        ensure!(
+            self.diagnostics.as_ref() == Some(&expected_diagnostics),
+            "derived flow diagnostics disagree with source traces"
         );
         Ok(())
     }
@@ -304,11 +313,12 @@ impl Image<'_> {
 
     fn explain_graph(&self, graph: Structure) -> Result<Report> {
         let traces = self.lift_graph(&graph)?;
-        let flow = Flow::derive_with_image(self, &graph, &traces);
+        let (flow, diagnostics) = Flow::derive_with_image_diagnosed(self, &graph, &traces);
         Ok(Report {
             graph,
             traces,
             flow,
+            diagnostics: Some(diagnostics),
         })
     }
 

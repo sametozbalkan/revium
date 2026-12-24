@@ -37,6 +37,18 @@ pub(super) struct AbiFramePlan {
     pub stack_escaped: bool,
     /// True if every exit path returns with `sp_delta == 0` and balanced saves.
     pub balanced: bool,
+    /// Diagnostic reason when `balanced` is false.
+    pub stop_reason: Option<String>,
+    /// Exact instruction/block VA where frame balancing failed.
+    pub stop_site: Option<u64>,
+}
+
+impl AbiFramePlan {
+    fn fail(&mut self, site: u64, reason: impl Into<String>) {
+        self.balanced = false;
+        self.stop_site = Some(site);
+        self.stop_reason = Some(reason.into());
+    }
 }
 
 fn is_callee_saved(r: Register, pe: bool) -> bool {
@@ -70,7 +82,7 @@ impl AbiFramePlan {
 
         while let Some(bstart) = queue.pop_front() {
             let Some(block) = blocks.get(&bstart) else {
-                plan.balanced = false;
+                plan.fail(bstart, "unbalanced caller frame: missing caller block");
                 return plan;
             };
             let mut st = entry_states[&bstart].clone();
@@ -78,7 +90,7 @@ impl AbiFramePlan {
             for (&va, line) in graph.lines.range(block.start..=block.last) {
                 let ins = Decoder::with_ip(64, &line.bytes, va, DecoderOptions::NONE).decode();
                 if ins.is_invalid() {
-                    plan.balanced = false;
+                    plan.fail(va, "unbalanced caller frame: invalid instruction");
                     return plan;
                 }
 
@@ -197,7 +209,7 @@ impl AbiFramePlan {
                                 },
                             );
                         } else {
-                            plan.balanced = false;
+                            plan.fail(va, "unbalanced caller frame: unmatched pop");
                             return plan;
                         }
                     }
@@ -210,7 +222,7 @@ impl AbiFramePlan {
                             ins.immediate32to64()
                         };
                         if imm <= 0 || imm > 4096 {
-                            plan.balanced = false;
+                            plan.fail(va, "unbalanced caller frame: invalid stack allocation");
                             return plan;
                         }
                         st.sp -= imm;
@@ -232,13 +244,16 @@ impl AbiFramePlan {
                             ins.immediate32to64()
                         };
                         if imm <= 0 || st.sp + imm > 0 {
-                            plan.balanced = false;
+                            plan.fail(va, "unbalanced caller frame: invalid stack release");
                             return plan;
                         }
                         st.sp += imm;
                         // Ensure release did not cross an unrestored callee-saved slot.
                         if st.saves.last().is_some_and(|(slot, _)| *slot < st.sp) {
-                            plan.balanced = false;
+                            plan.fail(
+                                va,
+                                "unbalanced caller frame: release crosses callee-saved slot",
+                            );
                             return plan;
                         }
                         plan.actions.insert(
@@ -260,7 +275,7 @@ impl AbiFramePlan {
                 Decoder::with_ip(64, &last_line.bytes, block.last, DecoderOptions::NONE).decode();
             if last_ins.code() == Code::Retnq || tail_vas.contains(&block.last) {
                 if st.sp != 0 || !st.saves.is_empty() {
-                    plan.balanced = false;
+                    plan.fail(block.last, "unbalanced caller frame at exit");
                     return plan;
                 }
                 continue;
@@ -275,7 +290,7 @@ impl AbiFramePlan {
                 }
                 if let Some(prev) = entry_states.get(&dst) {
                     if *prev != st {
-                        plan.balanced = false;
+                        plan.fail(dst, "unbalanced caller frame at merge");
                         return plan;
                     }
                 } else {

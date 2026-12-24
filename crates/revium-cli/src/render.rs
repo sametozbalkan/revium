@@ -397,8 +397,8 @@ fn render_image(
                     out,
                     &serde_json::json!({
                         "root":report.graph.root,"local":local || report.graph.local_only,
-                        "operands":operands,"partial":partial,"accesses":accesses,"frame":frame,
-                        "base_flow":base_flow
+                        "operands":operands,"partial":partial,"diagnostics":report.diagnostics,
+                        "accesses":accesses,"frame":frame,"base_flow":base_flow
                     }),
                 )?;
                 return Ok(());
@@ -584,7 +584,8 @@ fn render_image(
                     out,
                     &serde_json::json!({
                         "root":graph.root, "local": local || graph.local_only, "abi":abi, "sites":sites,
-                        "instructions": graph.lines.len(),"blocks":graph.blocks.len(),"gaps":graph.gaps.len(),"partial":reason
+                        "instructions": graph.lines.len(),"blocks":graph.blocks.len(),"gaps":graph.gaps.len(),
+                        "partial":reason, "diagnostics":report.diagnostics
                     }),
                 )?;
                 return Ok(());
@@ -1059,7 +1060,25 @@ pub fn write_pseudocode_with_overlay(
             }
         }
         Flow::Partial(reason) => {
-            writeln!(out, "Partial analysis    {reason}")?;
+            let format_stop = |stop: &revium_analysis::semantics::StopDiagnostic| match stop.site {
+                Some(va) if !stop.reason.contains(&format!("{va:#x}")) => {
+                    format!("{} (site {va:#x})", stop.reason)
+                }
+                _ => stop.reason.clone(),
+            };
+            if let Some(first) = report.diagnostics.as_ref().and_then(|d| d.first.as_ref()) {
+                writeln!(out, "Partial analysis    {}", format_stop(first))?;
+            } else {
+                writeln!(out, "Partial analysis    {reason}")?;
+            }
+            if let Some(diag) = &report.diagnostics {
+                if let Some(summary) = &diag.summary {
+                    writeln!(out, "Summary attempt     {}", format_stop(summary))?;
+                }
+                if let Some(abi) = &diag.abi {
+                    writeln!(out, "ABI attempt         {}", format_stop(abi))?;
+                }
+            }
             writeln!(
                 out,
                 "Modeled {} / {} instructions. Use explain for local effects or structure for the complete bounded listing.",

@@ -89,6 +89,7 @@ def analyze_revium_function(cli: Path, binary: Path, va_hex: str) -> dict:
             "goto_count": 0,
             "call_provenances": [],
             "partial_reason": None,
+            "diagnostics": None,
             "error": (exp.stderr or exp.stdout).strip()[:240],
             "code": "",
             "_explain_doc": None,
@@ -101,6 +102,8 @@ def analyze_revium_function(cli: Path, binary: Path, va_hex: str) -> dict:
     is_ready_flow = "Ready" in flow
     partial_reason = flow.get("Partial") if isinstance(flow.get("Partial"), str) else None
     provenances = collect_provenances(flow) if is_ready_flow else []
+    raw_diagnostics = doc.get("diagnostics")
+    diagnostics = raw_diagnostics if isinstance(raw_diagnostics, dict) else None
 
     t1 = time.perf_counter()
     pseudo = subprocess.run(
@@ -126,6 +129,7 @@ def analyze_revium_function(cli: Path, binary: Path, va_hex: str) -> dict:
             "goto_count": 0,
             "call_provenances": provenances,
             "partial_reason": partial_reason,
+            "diagnostics": diagnostics,
             "error": (pseudo.stderr or pseudo.stdout).strip()[:240],
             "code": "",
             "_explain_doc": doc,
@@ -174,6 +178,7 @@ def analyze_revium_function(cli: Path, binary: Path, va_hex: str) -> dict:
         "call_provenances": sorted(set(provenances)),
         "call_provenance_counts": dict(Counter(provenances)),
         "partial_reason": partial_reason,
+        "diagnostics": diagnostics,
         "error": None,
         "code": code,
         "_explain_doc": doc,
@@ -191,7 +196,7 @@ def measure_reference(cli: Path, binary: Path, va_hex: str) -> dict:
         elapsed = round((time.perf_counter() - start) * 1000, 2)
         return dict(status=status, ready=False, error=str(exc)[:240], code="",
                     decoded=0, modeled=0, all_spans_linked=False, call_provenances=[],
-                    latency_ms=elapsed, explain_ms=None, pseudocode_ms=None)
+                    diagnostics=None, latency_ms=elapsed, explain_ms=None, pseudocode_ms=None)
 
 
 def next_order_prefix() -> str:

@@ -150,7 +150,7 @@ def parse_snapshot_id(stdout: str) -> str | None:
 
 
 def inspect_sqlite_v5(proj: Path) -> dict[str, Any]:
-    con = sqlite3.connect(f"file:{proj}?mode=ro", uri=True)
+    con = sqlite3.connect(f"{proj.resolve().as_uri()}?mode=ro", uri=True)
     try:
         user_version = con.execute("PRAGMA user_version").fetchone()[0]
         tables = {
@@ -186,14 +186,16 @@ def grade_semantic_add_vectors(
     c_like_text: str,
     vectors: list[dict[str, int]],
 ) -> list[str]:
-    """Extract constant addend from C-like pseudocode and check concrete 32-bit vectors."""
+    """Extract outer constant addend from C-like pseudocode and check concrete 32-bit vectors."""
     errors: list[str] = []
-    return_lines = [ln for ln in c_like_text.splitlines() if "return " in ln or "eax" in ln]
+    return_lines = [ln for ln in c_like_text.splitlines() if "return " in ln]
+    if not return_lines:
+        return_lines = [ln for ln in c_like_text.splitlines() if "eax" in ln]
     found_imm: int | None = None
     for ln in return_lines:
-        m = C_ADD_RE.search(ln)
-        if m:
-            found_imm = int(m.group(1), 0)
+        matches = C_ADD_RE.findall(ln)
+        if matches:
+            found_imm = int(matches[-1], 0)
             break
     if found_imm is None:
         return ["semantic: could not extract add constant from C-like pseudocode"]
@@ -370,30 +372,51 @@ def _summary(passed: bool, errors: list[str], metrics: dict[str, Any] | None = N
 def run_self_test() -> int:
     detectors: list[tuple[str, bool, str]] = []
 
-    # 1. Forged return constant in C-like output caught
+    # 1. Forged return constant in C-like output caught (and valid deref+add passes)
+    p1 = grade_semantic_add_vectors(
+        c_like_text="0x401000  return (unsigned int)(*(uint32_t*)(rdi_0 + 4) + 40);\n",
+        vectors=[{"rdi_word0": 12, "expected": 52}],
+    )
     e1 = grade_semantic_add_vectors(
         c_like_text="0x401000  return (unsigned int)(rdi_0 + 41);\n",
         vectors=[{"rdi_word0": 12, "expected": 52}],
     )
-    detectors.append(("seeded_wrong_semantic_answer", bool(e1), str(e1)))
+    detectors.append(("seeded_wrong_semantic_answer", (not p1) and bool(e1), f"pos={p1} neg={e1}"))
 
-    # 2. Mutated/out-of-region VA in C-like span line caught
+    # 2. Mutated/out-of-region VA in C-like span line caught (and valid links pass)
+    p2 = grade_clike_source_links(
+        c_like_text="0x401000, 0x401002  return (unsigned int)(rdi_0 + 40);\n",
+        valid_vas={0x401000, 0x401002, 0x401005},
+    )
     e2 = grade_clike_source_links(
         c_like_text="0x409999  return (unsigned int)(rdi_0 + 40);\n",
         valid_vas={0x401000, 0x401002, 0x401005},
     )
-    detectors.append(("seeded_broken_source_link", bool(e2), str(e2)))
+    detectors.append(("seeded_broken_source_link", (not p2) and bool(e2), f"pos={p2} neg={e2}"))
 
-    # 3. Mutated analysis_version returning cache=hit caught
+    # 3. Mutated analysis_version returning cache=hit caught (and cache=miss + matching output passes)
+    p3 = grade_stale_cache_invalidation(
+        axis="analysis_version=13",
+        cache_state="miss",
+        got_stdout='{"flow":{"Ready":{}},"diagnostics":{"resolved_by":"direct"}}',
+        expected_stdout='{"flow":{"Ready":{}},"diagnostics":{"resolved_by":"direct"}}',
+    )
     e3 = grade_stale_cache_invalidation(
         axis="analysis_version=13",
         cache_state="hit",
         got_stdout='{"flow":{"Ready":{}}}',
         expected_stdout='{"flow":{"Ready":{}},"diagnostics":{"resolved_by":"direct"}}',
     )
-    detectors.append(("seeded_stale_cache_hit", len(e3) >= 2, str(e3)))
+    detectors.append(("seeded_stale_cache_hit", (not p3) and len(e3) >= 2, f"pos={p3} neg={e3}"))
 
-    # 4. Bit-flipped payload returning cache=hit instead of cache=corrupt caught
+    # 4. Bit-flipped payload returning cache=hit instead of cache=corrupt caught (and clean recovery passes)
+    p4 = grade_corrupt_cache_recovery(
+        cache_state="corrupt",
+        got_stdout="CLEAN",
+        clean_stdout="CLEAN",
+        notes_intact=True,
+        edits_intact=True,
+    )
     e4 = grade_corrupt_cache_recovery(
         cache_state="hit",
         got_stdout="CORRUPT",
@@ -401,18 +424,36 @@ def run_self_test() -> int:
         notes_intact=True,
         edits_intact=True,
     )
-    detectors.append(("seeded_corrupt_cache_accepted", len(e4) >= 2, str(e4)))
+    detectors.append(("seeded_corrupt_cache_accepted", (not p4) and len(e4) >= 2, f"pos={p4} neg={e4}"))
 
-    # 5. Exceeded latency / RSS / record-count budget caught
+    # 5. Exceeded latency / RSS / record-count budget caught (and within-budget passes)
+    p5 = grade_budget(
+        label="synthetic_budget",
+        elapsed_ms=100.0, max_ms=5000.0,
+        peak_rss_mib=12.0, max_rss_mib=128.0,
+        record_count=10, max_records=100,
+    )
     e5 = grade_budget(
         label="synthetic_budget",
         elapsed_ms=9000.0, max_ms=5000.0,
         peak_rss_mib=256.0, max_rss_mib=128.0,
         record_count=150, max_records=100,
     )
-    detectors.append(("seeded_budget_overrun", len(e5) == 3, str(e5)))
+    detectors.append(("seeded_budget_overrun", (not p5) and len(e5) == 3, f"pos={p5} neg={e5}"))
 
-    # 6. Missing secondary diagnostic (`summary` or `abi`) on Partial caught
+    # 6. Missing secondary diagnostic (`summary` or `abi`) on Partial caught (and complete passes)
+    p6 = grade_flow_diagnostics(
+        report={
+            "flow": {"Partial": "local listing only, callees not expanded"},
+            "diagnostics": {
+                "first": {"reason": "local listing only, callees not expanded"},
+                "summary": {"reason": "opaque effect at 0x401007", "site": 0x401007},
+                "abi": {"reason": "opaque effect at 0x401007", "site": 0x401007},
+            },
+        },
+        expected_flow="Partial",
+        require_keys=["first", "summary", "abi"],
+    )
     e6 = grade_flow_diagnostics(
         report={
             "flow": {"Partial": "local listing only, callees not expanded"},
@@ -421,9 +462,21 @@ def run_self_test() -> int:
         expected_flow="Partial",
         require_keys=["first", "summary", "abi"],
     )
-    detectors.append(("seeded_dropped_secondary_diagnostic", len(e6) == 2, str(e6)))
+    detectors.append(("seeded_dropped_secondary_diagnostic", (not p6) and len(e6) == 2, f"pos={p6} neg={e6}"))
 
-    # 7. Fabricated non-null site when expected None, or wrong abi.site VA caught
+    # 7. Fabricated non-null site when expected None, or wrong abi.site VA caught (and exact sites pass)
+    p7 = grade_flow_diagnostics(
+        report={
+            "flow": {"Partial": "no direct calls"},
+            "diagnostics": {
+                "first": {"reason": "indirect", "site": 0x401000},
+                "summary": {"reason": "no direct calls to summarize"},
+                "abi": {"reason": "unresolved caller edge", "site": 0x401000},
+            },
+        },
+        expected_flow="Partial",
+        expected_sites={"summary": None, "abi": 0x401000},
+    )
     e7a = grade_flow_diagnostics(
         report={
             "flow": {"Partial": "no direct calls"},
@@ -436,9 +489,23 @@ def run_self_test() -> int:
         expected_flow="Partial",
         expected_sites={"summary": None, "abi": 0x401000},
     )
-    detectors.append(("seeded_fabricated_or_wrong_site", len(e7a) == 2, str(e7a)))
+    detectors.append(("seeded_fabricated_or_wrong_site", (not p7) and len(e7a) == 2, f"pos={p7} neg={e7a}"))
 
     # 8. Non-returning control unexpectedly turning Ready or returning control turning Partial caught
+    p8 = grade_flow_diagnostics(
+        report={
+            "flow": {"Ready": {}},
+            "diagnostics": {
+                "resolved_by": "abi_calls",
+                "first": {"reason": "x"},
+                "summary": {"reason": "y"},
+            },
+        },
+        expected_flow="Ready",
+        expected_resolved_by="abi_calls",
+        require_keys=["first", "summary"],
+        forbid_keys=["abi"],
+    )
     e8a = grade_flow_diagnostics(
         report={"flow": {"Ready": {}}, "diagnostics": {"resolved_by": "abi_calls"}},
         expected_flow="Partial",
@@ -448,7 +515,7 @@ def run_self_test() -> int:
         expected_flow="Ready",
         expected_resolved_by="abi_calls",
     )
-    detectors.append(("seeded_flow_parity_drift", bool(e8a) and bool(e8b), f"{e8a} / {e8b}"))
+    detectors.append(("seeded_flow_parity_drift", (not p8) and bool(e8a) and bool(e8b), f"pos={p8} neg={e8a}/{e8b}"))
 
     all_ok = True
     for name, caught, detail in detectors:
@@ -506,9 +573,15 @@ def eval_group2_diag_nonreturn_pair(cli: Path, fdir: Path, ref: dict[str, Any]) 
                 report=doc_nr,
                 expected_flow=spec["nonreturn_expected_flow"],
                 require_keys=["first", "summary", "abi"],
-                expected_sites={"abi": spec["nonreturn_expected_abi_site"]},
+                expected_sites={
+                    "summary": spec["caller_nonret_va"],
+                    "abi": spec["nonreturn_expected_abi_site"],
+                },
             )
         ]
+        first_site = (doc_nr.get("diagnostics") or {}).get("first", {}).get("site")
+        if not isinstance(first_site, int):
+            errors.append(f"nonret: diagnostics.first.site expected int VA, got {first_site!r}")
 
     r_ret = run_cmd(cli, [str(path), "explain", "--start", hex(spec["caller_returning_va"]), "--json"])
     doc_ret, err_ret = _load_json(r_ret, "caller_returning explain")
@@ -522,8 +595,12 @@ def eval_group2_diag_nonreturn_pair(cli: Path, fdir: Path, ref: dict[str, Any]) 
                 expected_resolved_by=spec["returning_expected_resolved_by"],
                 require_keys=["first", "summary"],
                 forbid_keys=["abi"],
+                expected_sites={"summary": spec["caller_returning_va"]},
             )
         ]
+        ret_first_site = (doc_ret.get("diagnostics") or {}).get("first", {}).get("site")
+        if not isinstance(ret_first_site, int):
+            errors.append(f"returning: diagnostics.first.site expected int VA, got {ret_first_site!r}")
         r_clike = run_cmd(cli, [str(path), "pseudocode", "--start", hex(spec["caller_returning_va"]), "--c-like"])
         if not r_clike["ok"]:
             errors.append(f"returning: pseudocode --c-like failed: {r_clike['stderr'].strip()[:160]}")
@@ -718,9 +795,18 @@ def eval_group6_p04_p05(cli: Path, fdir: Path, ref: dict[str, Any]) -> dict[str,
     if err_xr or xr_doc is None:
         errors.append(err_xr or "P04 xrefs missing")
     else:
-        raw_xr = r_xr["stdout"]
-        if str(spec["call_site_va"]) not in raw_xr:
-            errors.append(f"P04: xrefs did not link caller site {spec['call_site_va']} ({hex(spec['call_site_va'])})")
+        xr_node = xr_doc.get("xrefs", xr_doc) if isinstance(xr_doc, dict) else {}
+        incoming = xr_node.get("incoming", []) if isinstance(xr_node, dict) else []
+        edges = xr_node.get("edges", []) if isinstance(xr_node, dict) else []
+        found_call_site = any(
+            isinstance(item, dict)
+            and (item.get("from") == spec["call_site_va"] or item.get("site") == spec["call_site_va"])
+            for item in (*incoming, *edges)
+        )
+        if not found_call_site:
+            errors.append(
+                f"P04: structured xrefs did not link caller site {spec['call_site_va']} ({hex(spec['call_site_va'])})"
+            )
 
     r_pe_fn = run_cmd(cli, [str(pe), "functions", "--json"])
     pe_fn, err_pfn = _load_json(r_pe_fn, "P05 pe functions")
@@ -733,6 +819,13 @@ def eval_group6_p04_p05(cli: Path, fdir: Path, ref: dict[str, Any]) -> dict[str,
     pe_st, err_pst = _load_json(r_pe_st, "P05 pe structure")
     if err_pst or pe_st is None:
         errors.append(err_pst or "P05 pe structure missing")
+    else:
+        if pe_st.get("root") != spec["pe_entry_va"]:
+            errors.append(f"P05: pe structure root={pe_st.get('root')}, expected {spec['pe_entry_va']}")
+        if not pe_st.get("blocks"):
+            errors.append("P05: pe structure returned no blocks")
+        if pe_st.get("gaps"):
+            errors.append(f"P05: unexpected gaps in stripped PE32+ leaf: {pe_st.get('gaps')}")
 
     r_pe_ex = run_cmd(cli, [str(pe), "explain", "--start", hex(spec["pe_entry_va"]), "--json"])
     pe_ex, err_pex = _load_json(r_pe_ex, "P05 pe explain")
@@ -780,8 +873,12 @@ def eval_group7_p07_p08(cli: Path, fdir: Path, ref: dict[str, Any], tmp: Path) -
         if not r_set["ok"] or e1 or t1 is None:
             errors.append(e1 or "P07: set-type failed")
         else:
-            if not t1.get("analyst_decisions"):
-                errors.append("P07: analyst_decisions empty after set-type")
+            decs1 = t1.get("analyst_decisions") or []
+            if not any(
+                isinstance(d, dict) and d.get("target") == "layout:rdi" and d.get("spec") == "struct"
+                for d in decs1
+            ):
+                errors.append(f"P07: analyst_decisions missing layout:rdi=struct after set-type: {decs1!r}")
             if not t1.get("layouts"):
                 errors.append("P07: inferred layout lost after set-type")
         r_rst = run_cmd(cli, [str(proj), "edit", snap, "1", ambig_hex, "reset-type-decision", "layout:rdi"])
@@ -792,8 +889,8 @@ def eval_group7_p07_p08(cli: Path, fdir: Path, ref: dict[str, Any], tmp: Path) -
         r_undo = run_cmd(cli, [str(proj), "edit", snap, "2", ambig_hex, "undo"])
         r_t3 = run_cmd(cli, [str(proj), "inspect", "types", "--start", ambig_hex, "--json"])
         t3, _ = _load_json(r_t3, "P07 types after undo")
-        if not r_undo["ok"] or not t3 or not t3.get("analyst_decisions"):
-            errors.append("P07: undo did not restore analyst_decisions")
+        if not r_undo["ok"] or not t3 or not t1 or t3.get("analyst_decisions") != t1.get("analyst_decisions"):
+            errors.append("P07: undo did not restore exact analyst_decisions")
 
     # P08: arithmetic next to opaque cpuid -> Partial with exact opaque VA, listing available
     p08_hex = hex(spec["p08_va"])
@@ -887,7 +984,12 @@ def _mcp_exchange(cli: Path, view_path: Path, grant: str, snap: str) -> tuple[li
                 },
             })
             page2 = recv().get("result", {}).get("structuredContent", {})
-            info["page2_count"] = len(page2.get("records", []))
+            recs2 = page2.get("records", [])
+            info["page2_count"] = len(recs2)
+            ids1 = {r.get("id") for r in recs1}
+            ids2 = {r.get("id") for r in recs2}
+            if not recs2 or not ids1.isdisjoint(ids2):
+                errors.append(f"P09: page 2 invalid or overlapped page 1 (p1={ids1}, p2={ids2})")
 
         # Evidence citation check
         if first_id:
@@ -917,7 +1019,11 @@ def _mcp_exchange(cli: Path, view_path: Path, grant: str, snap: str) -> tuple[li
             },
         })
         pc_page = recv().get("result", {}).get("structuredContent", {})
-        info["pseudocode_records"] = len(pc_page.get("records", []))
+        pc_recs = pc_page.get("records", [])
+        info["pseudocode_records"] = len(pc_recs)
+        info["pseudocode_texts"] = [r.get("text", "") for r in pc_recs if isinstance(r, dict)]
+        if not pc_recs:
+            errors.append("P09: MCP get_listing(pseudocode) returned zero records")
     except Exception as exc:
         errors.append(f"P09: MCP exchange exception: {exc}")
     finally:
@@ -931,7 +1037,14 @@ def _mcp_exchange(cli: Path, view_path: Path, grant: str, snap: str) -> tuple[li
     return errors, info
 
 
-def eval_group8_p09_mcp_parity(cli: Path, fdir: Path, ref: dict[str, Any], tmp: Path) -> dict[str, Any]:
+def eval_group8_p09_mcp_parity(
+    cli: Path,
+    fdir: Path,
+    ref: dict[str, Any],
+    tmp: Path,
+    *,
+    allow_no_extensions: bool = False,
+) -> dict[str, Any]:
     spec = ref["groups"]["p09_mcp_parity"]
     src = fdir / spec["fixture_file"]
     va_hex = hex(spec["va"])
@@ -946,6 +1059,8 @@ def eval_group8_p09_mcp_parity(cli: Path, fdir: Path, ref: dict[str, Any], tmp: 
     r_help = run_cmd(cli, [str(src), "--help"])
     has_extensions = ("prepare" in r_help["stdout"]) and ("mcp" in r_help["stdout"])
     if not has_extensions:
+        if not allow_no_extensions:
+            errors.append("P09: binary built without --features extensions (pass --allow-no-extensions to allow native-only check)")
         return _summary(
             not errors,
             errors,
@@ -973,6 +1088,16 @@ def eval_group8_p09_mcp_parity(cli: Path, fdir: Path, ref: dict[str, Any], tmp: 
 
     mcp_errs, mcp_info = _mcp_exchange(cli, view_path, grant, snap)
     errors += mcp_errs
+    mcp_pc_lines = [t.strip() for t in mcp_info.get("pseudocode_texts", []) if t.strip()]
+    cli_pc_lines = [
+        m.group(2).strip()
+        for ln in r_pc["stdout"].splitlines()
+        if (m := CLIKE_ROW_RE.match(ln.strip())) and m.group(2).strip()
+    ]
+    if cli_pc_lines and mcp_pc_lines != cli_pc_lines:
+        errors.append(
+            f"P09: MCP pseudocode lines differ from CLI --c-like (mcp={mcp_pc_lines!r}, cli={cli_pc_lines!r})"
+        )
     return _summary(not errors, errors, {"native_info": _metric(r_info), "mcp": mcp_info}, mcp_mode="live_stdio")
 
 
@@ -1013,6 +1138,11 @@ def eval_group9_cache_and_budgets(cli: Path, fdir: Path, ref: dict[str, Any], tm
     metrics["schema"] = schema
     if schema["user_version"] != spec["expected_schema_version"]:
         errors.append(f"schema: user_version={schema['user_version']}, expected {spec['expected_schema_version']}")
+    if schema["analysis_cache_columns"] != EXPECTED_CACHE_COLUMNS:
+        errors.append(
+            f"schema: analysis_cache columns={schema['analysis_cache_columns']}, "
+            f"expected {EXPECTED_CACHE_COLUMNS}"
+        )
     if schema["analysis_versions"] != [spec["expected_analysis_version"]]:
         errors.append(
             f"analysis_version: SQLite analysis_cache recorded {schema['analysis_versions']}, "
@@ -1093,6 +1223,11 @@ def main() -> int:
     parser.add_argument("--reference", type=Path, default=DEFAULT_REFERENCE)
     parser.add_argument("--output", type=Path, help="Output JSON results path")
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument(
+        "--allow-no-extensions",
+        action="store_true",
+        help="Allow Group 8 P09 to pass in native-only mode when binary lacks --features extensions",
+    )
     args = parser.parse_args()
 
     if args.self_test:
@@ -1114,7 +1249,9 @@ def main() -> int:
             "p03_p06_project_durability_and_edits": eval_group5_p03_p06(cli, args.fixtures_dir, ref, tmp),
             "p04_p05_structure_and_pe": eval_group6_p04_p05(cli, args.fixtures_dir, ref),
             "p07_p08_semantics_and_types": eval_group7_p07_p08(cli, args.fixtures_dir, ref, tmp),
-            "p09_mcp_parity": eval_group8_p09_mcp_parity(cli, args.fixtures_dir, ref, tmp),
+            "p09_mcp_parity": eval_group8_p09_mcp_parity(
+                cli, args.fixtures_dir, ref, tmp, allow_no_extensions=args.allow_no_extensions
+            ),
             "cache_and_budget_controls": eval_group9_cache_and_budgets(cli, args.fixtures_dir, ref, tmp),
         }
 

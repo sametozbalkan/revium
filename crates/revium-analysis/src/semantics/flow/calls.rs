@@ -58,46 +58,77 @@ pub(super) fn identify(graph: &Structure, traces: &Map<u64, Trace>) -> Result<Ve
     let blocks: Map<_, _> = graph.blocks.iter().map(|b| (b.start, b)).collect();
     let mut visited = Set::new();
     let mut visit = |start, owner| -> Result<&Trace> {
-        ensure!(visited.insert(start), "recursive or shared call block");
-        let b = blocks.get(&start).context("missing call block")?;
-        ensure!(
-            b.owners == Set::from([owner]),
-            "ambiguous function ownership"
-        );
-        let t = traces.get(&start).context("no call trace")?;
-        ensure!(
-            t.skipped == 0
-                && t.steps.last().is_some_and(|s| s.source.va == b.last)
-                && contiguous(start, t.steps.iter().map(|s| s.source))
-                && t.steps.iter().all(|s| pure(s.raw, s.destination)),
-            "callee or caller has unknown, stack or memory effects"
-        );
+        if !visited.insert(start) {
+            return Err(diagnostics::stop_at(
+                start,
+                "recursive or shared call block",
+            ));
+        }
+        let b = blocks
+            .get(&start)
+            .ok_or_else(|| diagnostics::stop_at(start, "missing call block"))?;
+        if b.owners != Set::from([owner]) {
+            return Err(diagnostics::stop_at(start, "ambiguous function ownership"));
+        }
+        let t = traces
+            .get(&start)
+            .ok_or_else(|| diagnostics::stop_at(start, "no call trace"))?;
+        if t.skipped != 0
+            || !t.steps.last().is_some_and(|s| s.source.va == b.last)
+            || !contiguous(start, t.steps.iter().map(|s| s.source))
+        {
+            return Err(diagnostics::stop_at(
+                start,
+                "callee or caller has unknown, stack or memory effects",
+            ));
+        }
+        if let Some(bad) = t.steps.iter().find(|s| !pure(s.raw, s.destination)) {
+            return Err(diagnostics::stop_at(
+                bad.source.va,
+                "callee or caller has unknown, stack or memory effects",
+            ));
+        }
         Ok(t)
     };
     let mut calls = Vec::with_capacity(count);
     let mut start = graph.root;
     for _ in 0..count {
         let caller = visit(start, graph.root)?;
-        let last = caller.steps.last().context("empty caller")?;
+        let last = caller
+            .steps
+            .last()
+            .ok_or_else(|| diagnostics::stop_at(start, "empty caller"))?;
         let Op::DirectCall(target) = last.raw else {
-            bail!("nonlinear caller or indirect call");
+            return Err(diagnostics::stop_at(
+                last.source.va,
+                "nonlinear caller or indirect call",
+            ));
         };
         let resume = last
             .source
             .va
             .checked_add(last.source.len.into())
-            .context("invalid continuation")?;
-        ensure!(
-            target != resume && graph.functions.contains_key(&target),
-            "invalid leaf entry"
-        );
+            .ok_or_else(|| diagnostics::stop_at(last.source.va, "invalid continuation"))?;
+        if target == resume || !graph.functions.contains_key(&target) {
+            return Err(diagnostics::stop_at(last.source.va, "invalid leaf entry"));
+        }
         let leaf = visit(target, target)?;
-        let leave = leaf.steps.last().context("empty leaf")?;
-        ensure!(leave.raw == Op::Return, "callee is not a returning leaf");
-        ensure!(
-            leaf.steps.iter().any(|s| s.destination == Some(Slot(0))),
-            "no observed leaf result"
-        );
+        let leave = leaf
+            .steps
+            .last()
+            .ok_or_else(|| diagnostics::stop_at(target, "empty leaf"))?;
+        if leave.raw != Op::Return {
+            return Err(diagnostics::stop_at(
+                leave.source.va,
+                "callee is not a returning leaf",
+            ));
+        }
+        if !leaf.steps.iter().any(|s| s.destination == Some(Slot(0))) {
+            return Err(diagnostics::stop_at(
+                leave.source.va,
+                "no observed leaf result",
+            ));
+        }
         calls.push(Call {
             site: last.source,
             target,
@@ -107,10 +138,10 @@ pub(super) fn identify(graph: &Structure, traces: &Map<u64, Trace>) -> Result<Ve
         start = resume;
     }
     let tail = visit(start, graph.root)?;
-    ensure!(
-        tail.steps.last().is_some_and(|s| s.raw == Op::Return),
-        "missing caller return"
-    );
+    if !tail.steps.last().is_some_and(|s| s.raw == Op::Return) {
+        let site = tail.steps.last().map_or(start, |s| s.source.va);
+        return Err(diagnostics::stop_at(site, "missing caller return"));
+    }
     Ok(calls)
 }
 

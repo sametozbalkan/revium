@@ -17,7 +17,10 @@ pub(super) fn schedule(parents: &mut Map<u64, Set<u64>>, root: u64) -> Result<Ve
     let mut children: Map<u64, Vec<u64>> = parents.keys().map(|&n| (n, vec![])).collect();
     for (&n, preds) in parents.iter() {
         for p in preds {
-            children.get_mut(p).context("unknown predecessor")?.push(n);
+            children
+                .get_mut(p)
+                .ok_or_else(|| diagnostics::stop_at(n, "unknown predecessor"))?
+                .push(n);
         }
     }
 
@@ -29,7 +32,13 @@ pub(super) fn schedule(parents: &mut Map<u64, Set<u64>>, root: u64) -> Result<Ve
             todo.extend(children[&n].iter().copied());
         }
     }
-    ensure!(reached.len() == parents.len(), "disconnected region");
+    if reached.len() != parents.len() {
+        let missing = parents.keys().find(|n| !reached.contains(*n)).copied();
+        return Err(match missing {
+            Some(va) => diagnostics::stop_at(va, "disconnected region"),
+            None => diagnostics::stop_no_site("disconnected region"),
+        });
+    }
 
     // Dominators on the original graph, by monotone intersection. Sets only
     // shrink from the initial universe, and the pass count is bounded.
@@ -51,7 +60,9 @@ pub(super) fn schedule(parents: &mut Map<u64, Set<u64>>, root: u64) -> Result<Ve
                 continue;
             }
             let preds = &parents[&n];
-            ensure!(!preds.is_empty(), "disconnected region");
+            if preds.is_empty() {
+                return Err(diagnostics::stop_at(n, "disconnected region"));
+            }
             let next = preds.iter().fold(all, |mask, p| mask & dom[p]) | bits[&n];
             if dom[&n] != next {
                 dom.insert(n, next);
@@ -70,7 +81,9 @@ pub(super) fn schedule(parents: &mut Map<u64, Set<u64>>, root: u64) -> Result<Ve
     for (&from, outs) in children.iter() {
         for &to in outs {
             if dom[&from] & bits[&to] != 0 {
-                ensure!(to != root, "cycle at region root");
+                if to == root {
+                    return Err(diagnostics::stop_at(from, "cycle at region root"));
+                }
                 by_header.entry(to).or_default().insert(from);
             }
         }
@@ -104,7 +117,15 @@ pub(super) fn schedule(parents: &mut Map<u64, Set<u64>>, root: u64) -> Result<Ve
             }
         }
     }
-    ensure!(processed == parents.len(), "irreducible cycle");
+    if processed != parents.len() {
+        let site = indegree
+            .iter()
+            .find_map(|(&n, &degree)| (degree > 0).then_some(n));
+        return Err(match site {
+            Some(va) => diagnostics::stop_at(va, "irreducible cycle"),
+            None => diagnostics::stop_no_site("irreducible cycle"),
+        });
+    }
 
     // One natural loop per header: union of the reverse closures of its
     // latches, stopping at (and including) the header.
@@ -117,24 +138,23 @@ pub(super) fn schedule(parents: &mut Map<u64, Set<u64>>, root: u64) -> Result<Ve
                 if n == header || !members.insert(n) {
                     continue;
                 }
-                ensure!(dom[&n] & bits[&header] != 0, "loop has another entry");
+                if dom[&n] & bits[&header] == 0 {
+                    return Err(diagnostics::stop_at(n, "loop has another entry"));
+                }
                 todo.extend(parents[&n].iter().copied());
             }
         }
         for &member in &members {
-            if member != header {
-                ensure!(
-                    parents[&member].iter().all(|p| members.contains(p)),
-                    "loop has another entry"
-                );
+            if member != header && !parents[&member].iter().all(|p| members.contains(p)) {
+                return Err(diagnostics::stop_at(member, "loop has another entry"));
             }
         }
-        ensure!(
-            members
-                .iter()
-                .any(|n| children[n].iter().any(|c| !members.contains(c))),
-            "loop has no exit"
-        );
+        if !members
+            .iter()
+            .any(|n| children[n].iter().any(|c| !members.contains(c)))
+        {
+            return Err(diagnostics::stop_at(header, "loop has no exit"));
+        }
         cycles.push(Cycle {
             header,
             latches: latches.clone(),
@@ -151,11 +171,15 @@ pub(super) fn schedule(parents: &mut Map<u64, Set<u64>>, root: u64) -> Result<Ve
             }
             let a_subset = a.members.is_subset(&b.members);
             let b_subset = b.members.is_subset(&a.members);
-            ensure!(a_subset != b_subset, "loops partially overlap");
+            if a_subset == b_subset {
+                return Err(diagnostics::stop_at(a.header, "loops partially overlap"));
+            }
             if a_subset {
-                ensure!(!a.members.contains(&b.header), "loops partially overlap");
-            } else {
-                ensure!(!b.members.contains(&a.header), "loops partially overlap");
+                if a.members.contains(&b.header) {
+                    return Err(diagnostics::stop_at(b.header, "loops partially overlap"));
+                }
+            } else if b.members.contains(&a.header) {
+                return Err(diagnostics::stop_at(a.header, "loops partially overlap"));
             }
         }
     }

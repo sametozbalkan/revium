@@ -11,7 +11,7 @@ import sys
 sys.dont_write_bytecode = True
 
 from corpus import BASELINES_DIR, HISTORY_DIR, REPORT_PATH
-from full_corpus import validate_snapshot
+from full_corpus import diff_sweeps, validate_snapshot
 from run_comparison import COMPARISON, SNAPSHOT, summary
 
 HTML_TEMPLATE = r"""<!DOCTYPE html>
@@ -632,6 +632,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       <button class="copy-btn" id="full-download">Download CSV</button>
     </div>
     <div class="card-body" id="full-results"></div>
+    <div class="card-body" id="full-diff" style="border-top:1px solid var(--border);" hidden></div>
   </section>
   <section class="kpi-grid" id="kpi-grid"></section>
 
@@ -865,10 +866,13 @@ const BENCH_DATA = __BENCH_DATA__;
         <p>Linked output checks printed addresses against the listing. <strong>${a.linked_with_unverified_internal_abi} of ${a.linked}</strong> linked functions include an unverified internal ABI call. Semantic correctness requires separate checks.</p>
         <details><summary>Reported partial reasons (${a.partial}) · Unlinked ${a.unlinked} · Errors ${a.error} · Timeouts ${a.timeout}</summary>
         <p class="card-subtitle">First reported failure only. Later analysis attempts can stop for different reasons.</p>
-        <ul>${Object.entries(s.partial_reasons).map(([reason, count]) => `<li>${count} · ${esc(reason)}</li>`).join("")}</ul></details>`;
+        <ul>${Object.entries(s.partial_reasons).map(([reason, count]) => `<li>${count} · ${esc(reason)}</li>`).join("")}</ul></details>${renderDiagnosticsSummary(s.diagnostics_summary)}`;
       document.getElementById("full-download").onclick = () => {
         const columns = Object.keys(rows[0]);
-        const quote = v => '"' + String(v ?? "").replace(/^([\s]*[=+@-])/, "'$1").replace(/"/g, '""') + '"';
+        const quote = v => {
+          const text = (v !== null && typeof v === "object") ? JSON.stringify(v) : String(v ?? "");
+          return '"' + text.replace(/^([\s]*[=+@-])/, "'$1").replace(/"/g, '""') + '"';
+        };
         const lines = [columns.join(","), ...rows.map(row => columns.map(k => quote(row[k])).join(","))];
         const link = document.createElement("a");
         link.href = URL.createObjectURL(new Blob([lines.join("\r\n")], {type: "text/csv;charset=utf-8"}));
@@ -878,6 +882,74 @@ const BENCH_DATA = __BENCH_DATA__;
       };
     };
     select.onchange();
+    renderFullDiff();
+  }
+
+  function renderDiagnosticsSummary(ds) {
+    if (!ds) return "";
+    const listItems = obj => Object.entries(obj || {}).map(([k, v]) => `<li>${v} · ${esc(k)}</li>`).join("");
+    return `
+      <details><summary>Structured diagnostics (${ds.rows_with_diagnostics} rows · ABI site present ${ds.abi_site_present} / missing ${ds.abi_site_missing})</summary>
+        <div class="section-grid-2" style="margin-top:8px;">
+          <div>
+            <strong>Resolved by</strong><ul>${listItems(ds.resolved_by)}</ul>
+            <strong>First attempt reasons</strong><ul>${listItems(ds.first_reasons)}</ul>
+          </div>
+          <div>
+            <strong>Summary bridge reasons</strong><ul>${listItems(ds.summary_reasons)}</ul>
+            <strong>ABI call reasons</strong><ul>${listItems(ds.abi_reasons)}</ul>
+          </div>
+        </div>
+      </details>`;
+  }
+
+  function renderFullDiff() {
+    const diff = BENCH_DATA.latest_diff;
+    const container = document.getElementById("full-diff");
+    if (!diff || !container) return;
+    container.hidden = false;
+    const fmtDelta = n => n > 0 ? "+" + n : String(n);
+    const bucketRows = obj => Object.entries(obj).map(([k, b]) => `
+      <tr>
+        <td>${esc(k)}</td>
+        <td class="num mono">${b.before_linked}</td>
+        <td class="num mono">${b.after_linked}</td>
+        <td class="num mono"><strong>${fmtDelta(b.net_delta)}</strong></td>
+        <td class="num mono">+${b.gained} / -${b.lost}</td>
+        <td class="num mono">${b.other_transitions}</td>
+      </tr>`).join("");
+    const diffTable = (label, obj) => `<div class="table-wrap"><table>
+      <thead><tr><th>${esc(label)}</th><th class="num">Before</th><th class="num">After</th><th class="num">Net</th><th class="num">+ / -</th><th class="num">Other</th></tr></thead>
+      <tbody>${bucketRows(obj)}</tbody></table></div>`;
+    const listRows = (items, renderDetail) => items.map(it => `
+      <tr>
+        <td class="mono">${esc(it.image)}:${esc(it.va)}</td>
+        <td><strong>${esc(it.name)}</strong>${it.selected ? ' <span class="pill pill-slate">sample</span>' : ""}</td>
+        <td class="num mono">${it.size} B</td>
+        <td>${renderDetail(it)}</td>
+      </tr>`).join("");
+    container.innerHTML = `
+      <h3 class="card-title" style="margin:0 0 6px 0;">Per-address link diff · ${esc(diff.before_label || "before")} → ${esc(diff.after_label || "after")}</h3>
+      <p class="card-subtitle" style="margin:0 0 12px 0;">
+        Linked: <strong>${diff.before_linked}/${diff.total} → ${diff.after_linked}/${diff.total}</strong>
+        (net <strong>${fmtDelta(diff.net_delta)}</strong>, +${diff.gained_links.length} gained, -${diff.lost_links.length} lost,
+        ${diff.other_transitions.length} other transitions · sample +${diff.selected_gained}/-${diff.selected_lost} ·
+        unchanged ${diff.unchanged_linked} linked / ${diff.unchanged_non_linked} non-linked)
+      </p>
+      <div class="section-grid-2">
+        ${diffTable("Image", diff.by_image)}
+        ${diffTable("Size band (bytes)", diff.by_size_band)}
+      </div>
+      ${diff.gained_links.length ? `<details><summary>Gained links (${diff.gained_links.length})</summary>
+        <div class="table-wrap"><table><thead><tr><th>Address</th><th>Symbol</th><th class="num">Size</th><th>Transition</th></tr></thead>
+        <tbody>${listRows(diff.gained_links, it => `${esc(it.before_status)} → linked${it.after_resolved_by ? " (" + esc(it.after_resolved_by) + ")" : ""}`)}</tbody></table></div></details>` : ""}
+      ${diff.lost_links.length ? `<details open><summary>Lost links (${diff.lost_links.length})</summary>
+        <div class="table-wrap"><table><thead><tr><th>Address</th><th>Symbol</th><th class="num">Size</th><th>Transition</th></tr></thead>
+        <tbody>${listRows(diff.lost_links, it => `linked → ${esc(it.after_status)}${it.after_abi_reason ? " · " + esc(it.after_abi_reason) : (it.after_reason ? " · " + esc(it.after_reason) : "")}${it.after_abi_site ? " @ " + esc(it.after_abi_site) : ""}`)}</tbody></table></div></details>` : ""}
+      ${diff.other_transitions.length ? `<details><summary>Other status transitions (${diff.other_transitions.length})</summary>
+        <div class="table-wrap"><table><thead><tr><th>Address</th><th>Symbol</th><th class="num">Size</th><th>Transition</th></tr></thead>
+        <tbody>${listRows(diff.other_transitions, it => `${esc(it.before_status)} → ${esc(it.after_status)}`)}</tbody></table></div></details>` : ""}
+    `;
   }
 
   function renderKpis() {
@@ -1502,12 +1574,15 @@ def generate(output_path: Path = REPORT_PATH) -> Path:
     snapshot = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
     if summary(comparison, snapshot) != comparison["summary"]:
         raise ValueError("Comparison summary is stale")
+    v2_history = [h for h in history if h.get("schema_version", 1) >= 2 and h.get("full_corpus")]
+    latest_diff = diff_sweeps(v2_history[-2], v2_history[-1]) if len(v2_history) >= 2 else None
     payload = {
         "comparison": comparison,
         "notices": COMPARISON.with_name("CORPUS-NOTICES.txt").read_text(encoding="utf-8"),
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "baselines": baselines,
         "history": history,
+        "latest_diff": latest_diff,
     }
     # Escape </ so embedded JSON can never close the inline <script> block.
     json_blob = json.dumps(payload, separators=(",", ":")).replace("</", "<\\/")

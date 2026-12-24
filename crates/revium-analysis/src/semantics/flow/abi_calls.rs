@@ -297,22 +297,27 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
         if !caller_set.insert(va) {
             continue;
         }
-        let b = block_map.get(&va).context("missing caller block")?;
+        let b = block_map
+            .get(&va)
+            .ok_or_else(|| diagnostics::stop_at(va, "missing caller block"))?;
         let count = graph.lines.range(b.start..=b.last).count();
         total_insns += count;
-        ensure!(
-            caller_set.len() <= 128 && total_insns <= 512,
-            "caller exceeds 128 blocks or 512 instructions"
-        );
-        ensure!(
-            graph.gaps.range(b.start..=b.last).next().is_none(),
-            "missing target in caller"
-        );
+        if caller_set.len() > 128 || total_insns > 512 {
+            return Err(diagnostics::stop_at(
+                va,
+                "caller exceeds 128 blocks or 512 instructions",
+            ));
+        }
+        if let Some((&gap_va, _)) = graph.gaps.range(b.start..=b.last).next() {
+            return Err(diagnostics::stop_at(gap_va, "missing target in caller"));
+        }
 
         let last_line = &graph.lines[&b.last];
         let last_ins =
             Decoder::with_ip(64, &last_line.bytes, b.last, DecoderOptions::NONE).decode();
-        ensure!(!last_ins.is_invalid(), "invalid terminator");
+        if last_ins.is_invalid() {
+            return Err(diagnostics::stop_at(b.last, "invalid terminator"));
+        }
 
         // Check for direct PLT/GOT tail-jump or verified sibling-function tail-jump.
         if matches!(last_ins.code(), Code::Jmp_rel8_64 | Code::Jmp_rel32_64) {
@@ -348,7 +353,7 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
             let resume = b
                 .last
                 .checked_add(last_line.bytes.len() as u64)
-                .context("call continuation overflow")?;
+                .ok_or_else(|| diagnostics::stop_at(b.last, "call continuation overflow"))?;
             queue.push_back(resume);
             continue;
         }
@@ -356,18 +361,30 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
             if matches!(edge.kind, Kind::Data | Kind::Call) {
                 continue;
             }
-            let dst = edge.to.context("unresolved caller edge")?;
+            let dst = edge
+                .to
+                .ok_or_else(|| diagnostics::stop_at(b.last, "unresolved caller edge"))?;
             queue.push_back(dst);
         }
     }
-    ensure!(
-        !tail_targets.iter().any(|t| caller_set.contains(t)),
-        "tail-call target is also reachable inside caller"
-    );
+    if let Some(&target) = tail_targets.iter().find(|t| caller_set.contains(t)) {
+        return Err(diagnostics::stop_at(
+            target,
+            "tail-call target is also reachable inside caller",
+        ));
+    }
 
     // 2. Analyze caller-only ABI frame (balanced saves/restores + stack escape check).
     let frame = AbiFramePlan::analyze(graph, &caller_set, &tail_vas, pe);
-    ensure!(frame.balanced, "unbalanced caller frame");
+    if !frame.balanced {
+        let reason = frame
+            .stop_reason
+            .unwrap_or_else(|| "unbalanced caller frame".to_string());
+        return Err(match frame.stop_site {
+            Some(va) => diagnostics::stop_at(va, reason),
+            None => diagnostics::stop_no_site(reason),
+        });
+    }
 
     // 3. Lift caller-only blocks using the normalized ABI frame plan.
     // Track single-block standalone `jcc` continuations (e.g. `cmp; jb; je` or `js; jg; jle`)
@@ -382,11 +399,12 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
             let ins = Decoder::with_ip(64, &line.bytes, line.va, DecoderOptions::NONE).decode();
             if ins.is_jcc_short_or_near() {
                 let cc = ins.condition_code();
-                ensure!(
-                    int_bridge::cc_to_pred(cc).is_some(),
-                    "unsupported inherited jcc condition at {:#x}",
-                    line.va
-                );
+                if int_bridge::cc_to_pred(cc).is_none() {
+                    return Err(diagnostics::stop_at(
+                        line.va,
+                        format!("unsupported inherited jcc condition at {:#x}", line.va),
+                    ));
+                }
                 inherited_jcc.insert(
                     va,
                     (
@@ -403,30 +421,37 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
                 continue;
             }
         }
-        let trace = lift_caller_block(
-            image,
-            graph,
-            block,
-            &frame,
-            &import_slots,
-            &plt_thunks,
-            &sibling_entries,
-            &tail_vas,
-            &block_map,
+        let trace = diagnostics::at_site(
+            lift_caller_block(
+                image,
+                graph,
+                block,
+                &frame,
+                &import_slots,
+                &plt_thunks,
+                &sibling_entries,
+                &tail_vas,
+                &block_map,
+            ),
+            va,
         )?;
-        ensure!(trace.valid(), "invalid caller trace");
+        if !trace.valid() {
+            return Err(diagnostics::stop_at(va, "invalid caller trace"));
+        }
         for step in &trace.steps {
-            ensure!(
-                !matches!(step.raw, Op::Opaque(_)),
-                "opaque effect at {:#x}",
-                step.source.va
-            );
+            if matches!(step.raw, Op::Opaque(_)) {
+                return Err(diagnostics::stop_at(
+                    step.source.va,
+                    format!("opaque effect at {:#x}", step.source.va),
+                ));
+            }
             if let Op::DirectCall(t) = step.raw {
-                ensure!(
-                    !caller_set.contains(&t),
-                    "direct recursive call at {:#x}",
-                    step.source.va
-                );
+                if caller_set.contains(&t) {
+                    return Err(diagnostics::stop_at(
+                        step.source.va,
+                        format!("direct recursive call at {:#x}", step.source.va),
+                    ));
+                }
                 call_targets.insert(t);
             }
         }
@@ -439,10 +464,18 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
     for &va in &caller_set {
         let b = block_map[&va];
         let succs = if let Some(&(_, _, taken, other)) = inherited_jcc.get(&va) {
-            ensure!(taken != other, "both guarded edges target the same block");
+            if taken == other {
+                return Err(diagnostics::stop_at(
+                    va,
+                    "both guarded edges target the same block",
+                ));
+            }
             vec![taken, other]
         } else {
-            let last = traces[&va].steps.last().context("empty trace")?;
+            let last = traces[&va]
+                .steps
+                .last()
+                .ok_or_else(|| diagnostics::stop_at(va, "empty trace"))?;
             match last.raw {
                 Op::DirectCall(_) | Op::ImportCallSlot { .. } => {
                     vec![last.source.va + u64::from(last.source.len)]
@@ -462,7 +495,12 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
                 | Op::ResultBranch { taken, other, .. }
                 | Op::ResultBranch64 { taken, other, .. }
                 | Op::SignBranch64 { taken, other, .. } => {
-                    ensure!(taken != other, "both guarded edges target the same block");
+                    if taken == other {
+                        return Err(diagnostics::stop_at(
+                            last.source.va,
+                            "both guarded edges target the same block",
+                        ));
+                    }
                     vec![taken, other]
                 }
                 _ => vec![b.last + u64::from(last.source.len)],
@@ -471,27 +509,30 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
         for &dst in &succs {
             parents
                 .get_mut(&dst)
-                .context("caller target not a leader")?
+                .ok_or_else(|| diagnostics::stop_at(va, "caller target not a leader"))?
                 .insert(va);
         }
         children.insert(va, succs);
     }
-    ensure!(
-        parents.get(&graph.root).is_some_and(Set::is_empty),
-        "cycle at entry"
-    );
+    if !parents.get(&graph.root).is_some_and(Set::is_empty) {
+        return Err(diagnostics::stop_at(graph.root, "cycle at entry"));
+    }
     let cycles = cycle::schedule(&mut parents, graph.root)?;
     // Fail closed on calls inside natural loops.
     for c in &cycles {
         for start in &c.members {
-            if let Some(tr) = traces.get(start) {
-                ensure!(
-                    !tr.steps.iter().any(|s| matches!(
+            if let Some(tr) = traces.get(start)
+                && let Some(call_step) = tr.steps.iter().find(|s| {
+                    matches!(
                         s.raw,
                         Op::DirectCall(_) | Op::ImportCallSlot { .. } | Op::ImportTailSlot { .. }
-                    )),
-                    "call inside loop not supported by ABI bridge"
-                );
+                    )
+                })
+            {
+                return Err(diagnostics::stop_at(
+                    call_step.source.va,
+                    "call inside loop not supported by ABI bridge",
+                ));
             }
         }
     }
@@ -570,12 +611,14 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
             {
                 Type::Wide64
             } else {
-                bail!("incompatible join types");
+                return Err(diagnostics::stop_at(start, "incompatible join types"));
             };
-            ensure!(
-                !written.contains_key(&start) || matches!(final_ty, Type::Word32 | Type::Wide64),
-                "unsupported address recurrence"
-            );
+            if written.contains_key(&start) && !matches!(final_ty, Type::Word32 | Type::Wide64) {
+                return Err(diagnostics::stop_at(
+                    start,
+                    "unsupported address recurrence",
+                ));
+            }
             let output = Binding {
                 id: bindings.len(),
                 slot: Slot(i as u8),
@@ -600,15 +643,19 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
             None
         };
         if let Some(&(jcc_span, cc, taken, other)) = inherited_jcc.get(&start) {
-            let (pred, on_true) =
-                int_bridge::cc_to_pred(cc).context("unsupported inherited branch condition")?;
-            let origin = flag_origin.context("unknown inherited branch condition")?;
-            let expr = materialize_pred(origin, pred)
-                .context("cannot materialize inherited branch predicate")?;
+            let (pred, on_true) = int_bridge::cc_to_pred(cc).ok_or_else(|| {
+                diagnostics::stop_at(jcc_span.va, "unsupported inherited branch condition")
+            })?;
+            let origin = flag_origin.ok_or_else(|| {
+                diagnostics::stop_at(jcc_span.va, "unknown inherited branch condition")
+            })?;
+            let expr = materialize_pred(origin, pred).ok_or_else(|| {
+                diagnostics::stop_at(jcc_span.va, "cannot materialize inherited branch predicate")
+            })?;
             let output = Binding {
                 id: bindings.len(),
                 slot: ZF,
-                ty: infer(expr)?,
+                ty: diagnostics::at_site(infer(expr), jcc_span.va)?,
             };
             bindings.push(output);
             let cond = Use::Def(output.id);
@@ -656,547 +703,572 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
         let mut frame_rows = Vec::new();
         let mut padding = Vec::new();
         let trace = &traces[&start];
-        let end = trace.steps.last().context("missing terminator")?.source;
+        let end = trace
+            .steps
+            .last()
+            .ok_or_else(|| diagnostics::stop_at(start, "missing terminator"))?
+            .source;
         let mut exit = None;
 
         for step in &trace.steps {
-            match step.raw {
-                Op::Frame { action, after, .. } => {
-                    match action {
-                        super::super::FrameOp::Release => stack.invalidate_below(after),
-                        super::super::FrameOp::PopScratch(r) => {
-                            stack.invalidate_below(after);
-                            if r < 16 {
-                                clobbered |= 1u16 << r;
+            diagnostics::at_site(
+                (|| -> Result<()> {
+                    match step.raw {
+                        Op::Frame { action, after, .. } => {
+                            match action {
+                                super::super::FrameOp::Release => stack.invalidate_below(after),
+                                super::super::FrameOp::PopScratch(r) => {
+                                    stack.invalidate_below(after);
+                                    if r < 16 {
+                                        clobbered |= 1u16 << r;
+                                    }
+                                }
+                                _ => {}
                             }
+                            flag = None;
+                            flag_origin = None;
+                            frame_rows.push((step.source, action, after));
                         }
-                        _ => {}
-                    }
-                    flag = None;
-                    flag_origin = None;
-                    frame_rows.push((step.source, action, after));
-                }
-                Op::Padding => padding.push(step.source),
-                Op::EntryMarker => marker = Some(step.source),
-                Op::DirectCall(target) => {
-                    let resume = step.source.va + u64::from(step.source.len);
-                    let info = &resolved_targets[&target];
-                    let expr = build_abi_call_expr(info, false, pe, &state, clobbered, &bindings)?;
-                    let output = Binding {
-                        id: bindings.len(),
-                        slot: Slot(0),
-                        ty: infer(expr)?,
-                    };
-                    bindings.push(output);
-                    body.push(Assign {
-                        output,
-                        source: step.source,
-                        expr,
-                    });
-                    state[0] = Use::Def(output.id);
-                    clobbered = (clobbered | info.clobbered_mask) & !(1u16 << 0);
-                    flag = None;
-                    flag_origin = None;
-                    if frame.stack_escaped && info.provenance != CallProvenance::VerifiedSummary {
-                        stack.invalidate_all();
-                    }
-                    exit = Some(Exit::Next(resume));
-                }
-                Op::ImportCallSlot {
-                    slot_va,
-                    import_name,
-                } => {
-                    let resume = step.source.va + u64::from(step.source.len);
-                    let info = ResolvedCall {
-                        target: slot_va,
-                        provenance: CallProvenance::ExternalAbiImport,
-                        import_name: Some(import_name),
-                        clobbered_mask: volatile_mask(pe),
-                        required_input_mask: 0,
-                        wide_return: true,
-                        arg_count: abi_arg_slots(pe).len() as u8,
-                        wide_args: 0x3f,
-                    };
-                    let expr = build_abi_call_expr(&info, false, pe, &state, clobbered, &bindings)?;
-                    let output = Binding {
-                        id: bindings.len(),
-                        slot: Slot(0),
-                        ty: infer(expr)?,
-                    };
-                    bindings.push(output);
-                    body.push(Assign {
-                        output,
-                        source: step.source,
-                        expr,
-                    });
-                    state[0] = Use::Def(output.id);
-                    clobbered = (clobbered | info.clobbered_mask) & !(1u16 << 0);
-                    flag = None;
-                    flag_origin = None;
-                    if frame.stack_escaped {
-                        stack.invalidate_all();
-                    }
-                    exit = Some(Exit::Next(resume));
-                }
-                Op::ImportTailSlot {
-                    slot_va,
-                    import_name,
-                } => {
-                    let info = ResolvedCall {
-                        target: slot_va,
-                        provenance: CallProvenance::ExternalAbiImport,
-                        import_name: Some(import_name),
-                        clobbered_mask: volatile_mask(pe),
-                        required_input_mask: 0,
-                        wide_return: true,
-                        arg_count: abi_arg_slots(pe).len() as u8,
-                        wide_args: 0x3f,
-                    };
-                    let expr = build_abi_call_expr(&info, true, pe, &state, clobbered, &bindings)?;
-                    let output = Binding {
-                        id: bindings.len(),
-                        slot: Slot(0),
-                        ty: infer(expr)?,
-                    };
-                    bindings.push(output);
-                    body.push(Assign {
-                        output,
-                        source: step.source,
-                        expr,
-                    });
-                    exit = Some(Exit::Return(Some(Use::Def(output.id))));
-                }
-                Op::Jump(dst) if tail_vas.contains(&step.source.va) => {
-                    let info = if let Some(name) = plt_thunks
-                        .get(&dst)
-                        .cloned()
-                        .or_else(|| is_got_tail_stub(graph, &block_map, dst, &import_slots))
-                    {
-                        ResolvedCall {
-                            target: dst,
-                            provenance: CallProvenance::ExternalAbiImport,
-                            import_name: Some(CallSymbol::new(&name)),
-                            clobbered_mask: volatile_mask(pe),
-                            required_input_mask: 0,
-                            wide_return: true,
-                            arg_count: abi_arg_slots(pe).len() as u8,
-                            wide_args: 0x3f,
-                        }
-                    } else {
-                        resolve_direct_target(image, dst, pe, &plt_thunks)
-                    };
-                    let expr = build_abi_call_expr(&info, true, pe, &state, clobbered, &bindings)?;
-                    let output = Binding {
-                        id: bindings.len(),
-                        slot: Slot(0),
-                        ty: infer(expr)?,
-                    };
-                    bindings.push(output);
-                    body.push(Assign {
-                        output,
-                        source: step.source,
-                        expr,
-                    });
-                    exit = Some(Exit::Return(Some(Use::Def(output.id))));
-                }
-                Op::Jump(dst) => exit = Some(Exit::Next(dst)),
-                Op::Return => {
-                    exit = Some(Exit::Return(match state[0] {
-                        Use::Input(_) => None,
-                        v if (clobbered & 1) == 0 => Some(v),
-                        _ => None,
-                    }));
-                }
-                Op::Branch {
-                    on_equal,
-                    taken,
-                    other,
-                    ..
-                } => {
-                    let (yes, no) = if on_equal {
-                        (taken, other)
-                    } else {
-                        (other, taken)
-                    };
-                    exit = Some(Exit::If {
-                        condition: flag.context("unknown zero flag")?,
-                        yes,
-                        no,
-                    });
-                }
-                Op::CmpBranch {
-                    pred,
-                    on_true,
-                    taken,
-                    other,
-                    ..
-                } => {
-                    let origin = flag_origin.context("unknown comparison origin")?;
-                    let expr = materialize_pred(origin, pred)
-                        .context("cannot materialize derived branch predicate")?;
-                    let output = Binding {
-                        id: bindings.len(),
-                        slot: ZF,
-                        ty: infer(expr)?,
-                    };
-                    bindings.push(output);
-                    body.push(Assign {
-                        output,
-                        source: step.source,
-                        expr,
-                    });
-                    let cond = Use::Def(output.id);
-                    flag = Some(cond);
-                    let (yes, no) = if on_true {
-                        (taken, other)
-                    } else {
-                        (other, taken)
-                    };
-                    exit = Some(Exit::If {
-                        condition: cond,
-                        yes,
-                        no,
-                    });
-                }
-                Op::ResultBranch {
-                    word,
-                    on_equal,
-                    taken,
-                    other,
-                } => {
-                    ensure!(
-                        (clobbered & (1u16 << word.0)) == 0,
-                        "use of call-clobbered register"
-                    );
-                    let output = Binding {
-                        id: bindings.len(),
-                        slot: ZF,
-                        ty: Type::Bool,
-                    };
-                    bindings.push(output);
-                    body.push(Assign {
-                        output,
-                        source: step.source,
-                        expr: Op::IsZero(state[word.0 as usize]),
-                    });
-                    flag = None;
-                    flag_origin = None;
-                    let (yes, no) = if on_equal {
-                        (taken, other)
-                    } else {
-                        (other, taken)
-                    };
-                    exit = Some(Exit::If {
-                        condition: Use::Def(output.id),
-                        yes,
-                        no,
-                    });
-                }
-                Op::ResultBranch64 {
-                    word,
-                    on_equal,
-                    taken,
-                    other,
-                } => {
-                    ensure!(
-                        (clobbered & (1u16 << word.0)) == 0,
-                        "use of call-clobbered register"
-                    );
-                    let output = Binding {
-                        id: bindings.len(),
-                        slot: ZF,
-                        ty: Type::Bool,
-                    };
-                    bindings.push(output);
-                    body.push(Assign {
-                        output,
-                        source: step.source,
-                        expr: Op::EqualImm64(state[word.0 as usize], 0),
-                    });
-                    flag = None;
-                    flag_origin = None;
-                    let (yes, no) = if on_equal {
-                        (taken, other)
-                    } else {
-                        (other, taken)
-                    };
-                    exit = Some(Exit::If {
-                        condition: Use::Def(output.id),
-                        yes,
-                        no,
-                    });
-                }
-                Op::SignBranch64 {
-                    word,
-                    on_negative,
-                    taken,
-                    other,
-                } => {
-                    ensure!(
-                        (clobbered & (1u16 << word.0)) == 0,
-                        "use of call-clobbered register"
-                    );
-                    let output = Binding {
-                        id: bindings.len(),
-                        slot: ZF,
-                        ty: Type::Bool,
-                    };
-                    bindings.push(output);
-                    body.push(Assign {
-                        output,
-                        source: step.source,
-                        expr: Op::SignLtZero64(state[word.0 as usize]),
-                    });
-                    flag = None;
-                    flag_origin = None;
-                    let (yes, no) = if on_negative {
-                        (taken, other)
-                    } else {
-                        (other, taken)
-                    };
-                    exit = Some(Exit::If {
-                        condition: Use::Def(output.id),
-                        yes,
-                        no,
-                    });
-                }
-                Op::OverflowBranch {
-                    on_overflow,
-                    taken,
-                    other,
-                    ..
-                } => {
-                    let Some(prev) = body.last() else {
-                        bail!("missing multiplication");
-                    };
-                    let Op::Mul64(a, b) = prev.expr else {
-                        bail!("missing Mul64 before overflow branch");
-                    };
-                    let output = Binding {
-                        id: bindings.len(),
-                        slot: ZF,
-                        ty: Type::Bool,
-                    };
-                    bindings.push(output);
-                    body.push(Assign {
-                        output,
-                        source: step.source,
-                        expr: Op::MulOverflow64(a, b),
-                    });
-                    flag = None;
-                    flag_origin = None;
-                    let (yes, no) = if on_overflow {
-                        (taken, other)
-                    } else {
-                        (other, taken)
-                    };
-                    exit = Some(Exit::If {
-                        condition: Use::Def(output.id),
-                        yes,
-                        no,
-                    });
-                }
-                Op::BorrowBranch {
-                    on_borrow,
-                    taken,
-                    other,
-                    ..
-                } => {
-                    let Some(prev) = body.last() else {
-                        bail!("missing subtraction");
-                    };
-                    let Op::Sub32(x, y) = prev.expr else {
-                        bail!("missing subtraction");
-                    };
-                    let output = Binding {
-                        id: bindings.len(),
-                        slot: ZF,
-                        ty: Type::Bool,
-                    };
-                    bindings.push(output);
-                    body.push(Assign {
-                        output,
-                        source: step.source,
-                        expr: Op::Borrow32(Use::Def(prev.output.id), x, y),
-                    });
-                    flag = None;
-                    flag_origin = None;
-                    let (yes, no) = if on_borrow {
-                        (taken, other)
-                    } else {
-                        (other, taken)
-                    };
-                    exit = Some(Exit::If {
-                        condition: Use::Def(output.id),
-                        yes,
-                        no,
-                    });
-                }
-                Op::Opaque(_) => bail!("opaque path"),
-                raw => {
-                    let slot = step.destination.context("missing output")?;
-                    let raw = match raw {
-                        Op::StackInput { offset, width } => {
-                            let (base, _) = stack
-                                .load(offset, width)
-                                .context("no common stack definition")?;
-                            Op::Reload {
-                                offset,
-                                base,
-                                source: stack::slot(base).context("invalid stack offset")?,
-                                width,
-                            }
-                        }
-                        other => other,
-                    };
-                    check_loop_write(&cycles, start, raw, slot)?;
-                    ensure!(
-                        stack.accept(raw, Some(slot), bindings.len()),
-                        "ambiguous stack access"
-                    );
-                    let self_zero_32 = matches!(raw, Op::Xor32(a, b) | Op::Sub32(a, b) if a == b);
-                    let self_zero_64 = matches!(raw, Op::Xor64(a, b) | Op::Sub64(a, b) if a == b);
-                    let self_zero = self_zero_32 || self_zero_64;
-                    let mut valid = true;
-                    let mut clobbered_use = false;
-                    let expr = if let Op::SetByte {
-                        dst,
-                        cond: ZF,
-                        invert,
-                        pred: Some(pred),
-                    } = raw
-                    {
-                        let cmp = flag.context("missing comparison for derived setcc")?;
-                        let Some(FlagOrigin::Cmp64(lhs, rhs)) = flag_origin else {
-                            bail!("derived setcc requires 64-bit register comparison");
-                        };
-                        if dst.0 < 16 && (clobbered & (1u16 << dst.0)) != 0 {
-                            bail!("use of call-clobbered register");
-                        }
-                        let dst_use = state
-                            .get(dst.0 as usize)
-                            .copied()
-                            .context("unknown register")?;
-                        Op::SetByteCmp64 {
-                            dst: dst_use,
-                            cmp,
-                            lhs,
-                            rhs,
-                            pred,
-                            invert,
-                        }
-                    } else if let Op::SelectPred64 {
-                        cond: ZF,
-                        pred,
-                        invert,
-                        yes,
-                        no,
-                    } = raw
-                    {
-                        let cmp = flag.context("missing comparison for derived cmov")?;
-                        let Some(FlagOrigin::Cmp64(lhs, rhs)) = flag_origin else {
-                            bail!("derived cmov requires 64-bit register comparison");
-                        };
-                        if (yes.0 < 16 && (clobbered & (1u16 << yes.0)) != 0)
-                            || (no.0 < 16 && (clobbered & (1u16 << no.0)) != 0)
-                        {
-                            bail!("use of call-clobbered register");
-                        }
-                        let yes_use = state
-                            .get(yes.0 as usize)
-                            .copied()
-                            .context("unknown register")?;
-                        let no_use = state
-                            .get(no.0 as usize)
-                            .copied()
-                            .context("unknown register")?;
-                        Op::SelectCmp64 {
-                            cmp,
-                            lhs,
-                            rhs,
-                            pred,
-                            invert,
-                            yes: yes_use,
-                            no: no_use,
-                        }
-                    } else if self_zero && slot.0 < 16 && (clobbered & (1u16 << slot.0)) != 0 {
-                        if self_zero_64 {
-                            Op::Constant64(0)
-                        } else {
-                            Op::Constant32(0)
-                        }
-                    } else {
-                        raw.map(|s| {
-                            if s == ZF
-                                && matches!(
-                                    raw,
-                                    Op::Select32(..)
-                                        | Op::Select64(..)
-                                        | Op::SetByte { .. }
-                                        | Op::BorrowMask64(..)
-                                )
+                        Op::Padding => padding.push(step.source),
+                        Op::EntryMarker => marker = Some(step.source),
+                        Op::DirectCall(target) => {
+                            let resume = step.source.va + u64::from(step.source.len);
+                            let info = &resolved_targets[&target];
+                            let expr =
+                                build_abi_call_expr(info, false, pe, &state, clobbered, &bindings)?;
+                            let output = Binding {
+                                id: bindings.len(),
+                                slot: Slot(0),
+                                ty: infer(expr)?,
+                            };
+                            bindings.push(output);
+                            body.push(Assign {
+                                output,
+                                source: step.source,
+                                expr,
+                            });
+                            state[0] = Use::Def(output.id);
+                            clobbered = (clobbered | info.clobbered_mask) & !(1u16 << 0);
+                            flag = None;
+                            flag_origin = None;
+                            if frame.stack_escaped
+                                && info.provenance != CallProvenance::VerifiedSummary
                             {
-                                return flag.unwrap_or_else(|| {
-                                    valid = false;
-                                    Use::Input(s)
-                                });
+                                stack.invalidate_all();
                             }
-                            if !self_zero && s.0 < 16 && (clobbered & (1u16 << s.0)) != 0 {
-                                clobbered_use = true;
+                            exit = Some(Exit::Next(resume));
+                        }
+                        Op::ImportCallSlot {
+                            slot_va,
+                            import_name,
+                        } => {
+                            let resume = step.source.va + u64::from(step.source.len);
+                            let info = ResolvedCall {
+                                target: slot_va,
+                                provenance: CallProvenance::ExternalAbiImport,
+                                import_name: Some(import_name),
+                                clobbered_mask: volatile_mask(pe),
+                                required_input_mask: 0,
+                                wide_return: true,
+                                arg_count: abi_arg_slots(pe).len() as u8,
+                                wide_args: 0x3f,
+                            };
+                            let expr = build_abi_call_expr(
+                                &info, false, pe, &state, clobbered, &bindings,
+                            )?;
+                            let output = Binding {
+                                id: bindings.len(),
+                                slot: Slot(0),
+                                ty: infer(expr)?,
+                            };
+                            bindings.push(output);
+                            body.push(Assign {
+                                output,
+                                source: step.source,
+                                expr,
+                            });
+                            state[0] = Use::Def(output.id);
+                            clobbered = (clobbered | info.clobbered_mask) & !(1u16 << 0);
+                            flag = None;
+                            flag_origin = None;
+                            if frame.stack_escaped {
+                                stack.invalidate_all();
                             }
-                            state.get(s.0 as usize).copied().unwrap_or_else(|| {
-                                valid = false;
-                                Use::Input(s)
-                            })
-                        })
-                    };
-                    ensure!(!clobbered_use, "use of call-clobbered register");
-                    ensure!(valid, "unknown register");
-                    let output = Binding {
-                        id: bindings.len(),
-                        slot,
-                        ty: infer(expr)?,
-                    };
-                    let value = Use::Def(output.id);
-                    if raw.flags_unknown()
-                        && !(matches!(raw, Op::Select32(..))
-                            && body.last().is_some_and(|prev| {
-                                matches!(prev.expr, Op::IndexedEqualReg { .. })
-                            }))
-                    {
-                        flag = None;
-                        flag_origin = None;
-                    }
-                    if slot == ZF {
-                        flag = Some(value);
-                        flag_origin = flag_origin_from_expr(expr);
-                    } else {
-                        if slot.0 < 16 {
-                            clobbered &= !(1u16 << slot.0);
+                            exit = Some(Exit::Next(resume));
                         }
-                        if matches!(expr, Op::Mul64(..) | Op::Div64(..) | Op::Quotient32(..)) {
-                            clobbered |= 1u16 << 2;
+                        Op::ImportTailSlot {
+                            slot_va,
+                            import_name,
+                        } => {
+                            let info = ResolvedCall {
+                                target: slot_va,
+                                provenance: CallProvenance::ExternalAbiImport,
+                                import_name: Some(import_name),
+                                clobbered_mask: volatile_mask(pe),
+                                required_input_mask: 0,
+                                wide_return: true,
+                                arg_count: abi_arg_slots(pe).len() as u8,
+                                wide_args: 0x3f,
+                            };
+                            let expr =
+                                build_abi_call_expr(&info, true, pe, &state, clobbered, &bindings)?;
+                            let output = Binding {
+                                id: bindings.len(),
+                                slot: Slot(0),
+                                ty: infer(expr)?,
+                            };
+                            bindings.push(output);
+                            body.push(Assign {
+                                output,
+                                source: step.source,
+                                expr,
+                            });
+                            exit = Some(Exit::Return(Some(Use::Def(output.id))));
                         }
-                        *state
-                            .get_mut(slot.0 as usize)
-                            .context("invalid destination")? = value;
+                        Op::Jump(dst) if tail_vas.contains(&step.source.va) => {
+                            let info =
+                                if let Some(name) = plt_thunks.get(&dst).cloned().or_else(|| {
+                                    is_got_tail_stub(graph, &block_map, dst, &import_slots)
+                                }) {
+                                    ResolvedCall {
+                                        target: dst,
+                                        provenance: CallProvenance::ExternalAbiImport,
+                                        import_name: Some(CallSymbol::new(&name)),
+                                        clobbered_mask: volatile_mask(pe),
+                                        required_input_mask: 0,
+                                        wide_return: true,
+                                        arg_count: abi_arg_slots(pe).len() as u8,
+                                        wide_args: 0x3f,
+                                    }
+                                } else {
+                                    resolve_direct_target(image, dst, pe, &plt_thunks)
+                                };
+                            let expr =
+                                build_abi_call_expr(&info, true, pe, &state, clobbered, &bindings)?;
+                            let output = Binding {
+                                id: bindings.len(),
+                                slot: Slot(0),
+                                ty: infer(expr)?,
+                            };
+                            bindings.push(output);
+                            body.push(Assign {
+                                output,
+                                source: step.source,
+                                expr,
+                            });
+                            exit = Some(Exit::Return(Some(Use::Def(output.id))));
+                        }
+                        Op::Jump(dst) => exit = Some(Exit::Next(dst)),
+                        Op::Return => {
+                            exit = Some(Exit::Return(match state[0] {
+                                Use::Input(_) => None,
+                                v if (clobbered & 1) == 0 => Some(v),
+                                _ => None,
+                            }));
+                        }
+                        Op::Branch {
+                            on_equal,
+                            taken,
+                            other,
+                            ..
+                        } => {
+                            let (yes, no) = if on_equal {
+                                (taken, other)
+                            } else {
+                                (other, taken)
+                            };
+                            exit = Some(Exit::If {
+                                condition: flag.context("unknown zero flag")?,
+                                yes,
+                                no,
+                            });
+                        }
+                        Op::CmpBranch {
+                            pred,
+                            on_true,
+                            taken,
+                            other,
+                            ..
+                        } => {
+                            let origin = flag_origin.context("unknown comparison origin")?;
+                            let expr = materialize_pred(origin, pred)
+                                .context("cannot materialize derived branch predicate")?;
+                            let output = Binding {
+                                id: bindings.len(),
+                                slot: ZF,
+                                ty: infer(expr)?,
+                            };
+                            bindings.push(output);
+                            body.push(Assign {
+                                output,
+                                source: step.source,
+                                expr,
+                            });
+                            let cond = Use::Def(output.id);
+                            flag = Some(cond);
+                            let (yes, no) = if on_true {
+                                (taken, other)
+                            } else {
+                                (other, taken)
+                            };
+                            exit = Some(Exit::If {
+                                condition: cond,
+                                yes,
+                                no,
+                            });
+                        }
+                        Op::ResultBranch {
+                            word,
+                            on_equal,
+                            taken,
+                            other,
+                        } => {
+                            ensure!(
+                                (clobbered & (1u16 << word.0)) == 0,
+                                "use of call-clobbered register"
+                            );
+                            let output = Binding {
+                                id: bindings.len(),
+                                slot: ZF,
+                                ty: Type::Bool,
+                            };
+                            bindings.push(output);
+                            body.push(Assign {
+                                output,
+                                source: step.source,
+                                expr: Op::IsZero(state[word.0 as usize]),
+                            });
+                            flag = None;
+                            flag_origin = None;
+                            let (yes, no) = if on_equal {
+                                (taken, other)
+                            } else {
+                                (other, taken)
+                            };
+                            exit = Some(Exit::If {
+                                condition: Use::Def(output.id),
+                                yes,
+                                no,
+                            });
+                        }
+                        Op::ResultBranch64 {
+                            word,
+                            on_equal,
+                            taken,
+                            other,
+                        } => {
+                            ensure!(
+                                (clobbered & (1u16 << word.0)) == 0,
+                                "use of call-clobbered register"
+                            );
+                            let output = Binding {
+                                id: bindings.len(),
+                                slot: ZF,
+                                ty: Type::Bool,
+                            };
+                            bindings.push(output);
+                            body.push(Assign {
+                                output,
+                                source: step.source,
+                                expr: Op::EqualImm64(state[word.0 as usize], 0),
+                            });
+                            flag = None;
+                            flag_origin = None;
+                            let (yes, no) = if on_equal {
+                                (taken, other)
+                            } else {
+                                (other, taken)
+                            };
+                            exit = Some(Exit::If {
+                                condition: Use::Def(output.id),
+                                yes,
+                                no,
+                            });
+                        }
+                        Op::SignBranch64 {
+                            word,
+                            on_negative,
+                            taken,
+                            other,
+                        } => {
+                            ensure!(
+                                (clobbered & (1u16 << word.0)) == 0,
+                                "use of call-clobbered register"
+                            );
+                            let output = Binding {
+                                id: bindings.len(),
+                                slot: ZF,
+                                ty: Type::Bool,
+                            };
+                            bindings.push(output);
+                            body.push(Assign {
+                                output,
+                                source: step.source,
+                                expr: Op::SignLtZero64(state[word.0 as usize]),
+                            });
+                            flag = None;
+                            flag_origin = None;
+                            let (yes, no) = if on_negative {
+                                (taken, other)
+                            } else {
+                                (other, taken)
+                            };
+                            exit = Some(Exit::If {
+                                condition: Use::Def(output.id),
+                                yes,
+                                no,
+                            });
+                        }
+                        Op::OverflowBranch {
+                            on_overflow,
+                            taken,
+                            other,
+                            ..
+                        } => {
+                            let Some(prev) = body.last() else {
+                                bail!("missing multiplication");
+                            };
+                            let Op::Mul64(a, b) = prev.expr else {
+                                bail!("missing Mul64 before overflow branch");
+                            };
+                            let output = Binding {
+                                id: bindings.len(),
+                                slot: ZF,
+                                ty: Type::Bool,
+                            };
+                            bindings.push(output);
+                            body.push(Assign {
+                                output,
+                                source: step.source,
+                                expr: Op::MulOverflow64(a, b),
+                            });
+                            flag = None;
+                            flag_origin = None;
+                            let (yes, no) = if on_overflow {
+                                (taken, other)
+                            } else {
+                                (other, taken)
+                            };
+                            exit = Some(Exit::If {
+                                condition: Use::Def(output.id),
+                                yes,
+                                no,
+                            });
+                        }
+                        Op::BorrowBranch {
+                            on_borrow,
+                            taken,
+                            other,
+                            ..
+                        } => {
+                            let Some(prev) = body.last() else {
+                                bail!("missing subtraction");
+                            };
+                            let Op::Sub32(x, y) = prev.expr else {
+                                bail!("missing subtraction");
+                            };
+                            let output = Binding {
+                                id: bindings.len(),
+                                slot: ZF,
+                                ty: Type::Bool,
+                            };
+                            bindings.push(output);
+                            body.push(Assign {
+                                output,
+                                source: step.source,
+                                expr: Op::Borrow32(Use::Def(prev.output.id), x, y),
+                            });
+                            flag = None;
+                            flag_origin = None;
+                            let (yes, no) = if on_borrow {
+                                (taken, other)
+                            } else {
+                                (other, taken)
+                            };
+                            exit = Some(Exit::If {
+                                condition: Use::Def(output.id),
+                                yes,
+                                no,
+                            });
+                        }
+                        Op::Opaque(_) => bail!("opaque path"),
+                        raw => {
+                            let slot = step.destination.context("missing output")?;
+                            let raw = match raw {
+                                Op::StackInput { offset, width } => {
+                                    let (base, _) = stack
+                                        .load(offset, width)
+                                        .context("no common stack definition")?;
+                                    Op::Reload {
+                                        offset,
+                                        base,
+                                        source: stack::slot(base)
+                                            .context("invalid stack offset")?,
+                                        width,
+                                    }
+                                }
+                                other => other,
+                            };
+                            check_loop_write(&cycles, start, raw, slot)?;
+                            ensure!(
+                                stack.accept(raw, Some(slot), bindings.len()),
+                                "ambiguous stack access"
+                            );
+                            let self_zero_32 =
+                                matches!(raw, Op::Xor32(a, b) | Op::Sub32(a, b) if a == b);
+                            let self_zero_64 =
+                                matches!(raw, Op::Xor64(a, b) | Op::Sub64(a, b) if a == b);
+                            let self_zero = self_zero_32 || self_zero_64;
+                            let mut valid = true;
+                            let mut clobbered_use = false;
+                            let expr = if let Op::SetByte {
+                                dst,
+                                cond: ZF,
+                                invert,
+                                pred: Some(pred),
+                            } = raw
+                            {
+                                let cmp = flag.context("missing comparison for derived setcc")?;
+                                let Some(FlagOrigin::Cmp64(lhs, rhs)) = flag_origin else {
+                                    bail!("derived setcc requires 64-bit register comparison");
+                                };
+                                if dst.0 < 16 && (clobbered & (1u16 << dst.0)) != 0 {
+                                    bail!("use of call-clobbered register");
+                                }
+                                let dst_use = state
+                                    .get(dst.0 as usize)
+                                    .copied()
+                                    .context("unknown register")?;
+                                Op::SetByteCmp64 {
+                                    dst: dst_use,
+                                    cmp,
+                                    lhs,
+                                    rhs,
+                                    pred,
+                                    invert,
+                                }
+                            } else if let Op::SelectPred64 {
+                                cond: ZF,
+                                pred,
+                                invert,
+                                yes,
+                                no,
+                            } = raw
+                            {
+                                let cmp = flag.context("missing comparison for derived cmov")?;
+                                let Some(FlagOrigin::Cmp64(lhs, rhs)) = flag_origin else {
+                                    bail!("derived cmov requires 64-bit register comparison");
+                                };
+                                if (yes.0 < 16 && (clobbered & (1u16 << yes.0)) != 0)
+                                    || (no.0 < 16 && (clobbered & (1u16 << no.0)) != 0)
+                                {
+                                    bail!("use of call-clobbered register");
+                                }
+                                let yes_use = state
+                                    .get(yes.0 as usize)
+                                    .copied()
+                                    .context("unknown register")?;
+                                let no_use = state
+                                    .get(no.0 as usize)
+                                    .copied()
+                                    .context("unknown register")?;
+                                Op::SelectCmp64 {
+                                    cmp,
+                                    lhs,
+                                    rhs,
+                                    pred,
+                                    invert,
+                                    yes: yes_use,
+                                    no: no_use,
+                                }
+                            } else if self_zero
+                                && slot.0 < 16
+                                && (clobbered & (1u16 << slot.0)) != 0
+                            {
+                                if self_zero_64 {
+                                    Op::Constant64(0)
+                                } else {
+                                    Op::Constant32(0)
+                                }
+                            } else {
+                                raw.map(|s| {
+                                    if s == ZF
+                                        && matches!(
+                                            raw,
+                                            Op::Select32(..)
+                                                | Op::Select64(..)
+                                                | Op::SetByte { .. }
+                                                | Op::BorrowMask64(..)
+                                        )
+                                    {
+                                        return flag.unwrap_or_else(|| {
+                                            valid = false;
+                                            Use::Input(s)
+                                        });
+                                    }
+                                    if !self_zero && s.0 < 16 && (clobbered & (1u16 << s.0)) != 0 {
+                                        clobbered_use = true;
+                                    }
+                                    state.get(s.0 as usize).copied().unwrap_or_else(|| {
+                                        valid = false;
+                                        Use::Input(s)
+                                    })
+                                })
+                            };
+                            ensure!(!clobbered_use, "use of call-clobbered register");
+                            ensure!(valid, "unknown register");
+                            let output = Binding {
+                                id: bindings.len(),
+                                slot,
+                                ty: infer(expr)?,
+                            };
+                            let value = Use::Def(output.id);
+                            if raw.flags_unknown()
+                                && !(matches!(raw, Op::Select32(..))
+                                    && body.last().is_some_and(|prev| {
+                                        matches!(prev.expr, Op::IndexedEqualReg { .. })
+                                    }))
+                            {
+                                flag = None;
+                                flag_origin = None;
+                            }
+                            if slot == ZF {
+                                flag = Some(value);
+                                flag_origin = flag_origin_from_expr(expr);
+                            } else {
+                                if slot.0 < 16 {
+                                    clobbered &= !(1u16 << slot.0);
+                                }
+                                if matches!(
+                                    expr,
+                                    Op::Mul64(..) | Op::Div64(..) | Op::Quotient32(..)
+                                ) {
+                                    clobbered |= 1u16 << 2;
+                                }
+                                *state
+                                    .get_mut(slot.0 as usize)
+                                    .context("invalid destination")? = value;
+                            }
+                            if frame.stack_escaped && raw.is_memory_write() {
+                                stack.invalidate_all();
+                            }
+                            bindings.push(output);
+                            body.push(Assign {
+                                output,
+                                source: step.source,
+                                expr,
+                            });
+                        }
                     }
-                    if frame.stack_escaped && raw.is_memory_write() {
-                        stack.invalidate_all();
-                    }
-                    bindings.push(output);
-                    body.push(Assign {
-                        output,
-                        source: step.source,
-                        expr,
-                    });
-                }
-            }
+                    Ok(())
+                })(),
+                step.source.va,
+            )?;
         }
 
         let exit = exit
             .or_else(|| children[&start].first().copied().map(Exit::Next))
-            .context("missing block exit")?;
+            .ok_or_else(|| diagnostics::stop_at(end.va, "missing block exit"))?;
         index.insert(start, nodes.len());
         outputs.insert(start, state);
         clobbered_out.insert(start, clobbered);
@@ -1221,7 +1293,16 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
         }
     }
 
-    ensure!(nodes.len() == caller_set.len(), "unreachable caller block");
+    if nodes.len() != caller_set.len() {
+        let missing = caller_set
+            .iter()
+            .find(|va| !index.contains_key(*va))
+            .copied();
+        return Err(match missing {
+            Some(va) => diagnostics::stop_at(va, "unreachable caller block"),
+            None => diagnostics::stop_no_site("unreachable caller block"),
+        });
+    }
     let mut program = Program {
         call: None,
         extra_calls: vec![],
@@ -1487,10 +1568,9 @@ fn lift_caller_block(
             len: line.bytes.len() as u8,
         };
         let mut ins = Decoder::with_ip(64, &line.bytes, line.va, DecoderOptions::NONE).decode();
-        ensure!(
-            !ins.is_invalid() && ins.len() == line.bytes.len(),
-            "source width mismatch"
-        );
+        if ins.is_invalid() || ins.len() != line.bytes.len() {
+            return Err(diagnostics::stop_at(line.va, "source width mismatch"));
+        }
         let (destination, raw) =
             if ins.code() == Code::Endbr64 && line.bytes == [0xf3, 0x0f, 0x1e, 0xfa] {
                 if graph.functions.contains_key(&line.va) {

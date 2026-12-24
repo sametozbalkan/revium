@@ -258,6 +258,7 @@ impl Workbench {
             graph,
             traces,
             flow,
+            ..
         } = report;
         let selected = log
             .selection
