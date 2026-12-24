@@ -1,0 +1,281 @@
+{
+  "suite": "r4.18.4",
+  "revium": "target\\r4183-baseline-revium.exe",
+  "platform": "win32",
+  "summary": {
+    "passed_groups": 5,
+    "total_groups": 9,
+    "all_passed": false
+  },
+  "groups": {
+    "diag_masked_opaque": {
+      "passed": false,
+      "errors": [
+        "diagnostics: missing 'diagnostics' object on explain --json report"
+      ],
+      "metrics": {
+        "explain": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 57.16,
+          "peak_rss_mib": 6.188,
+          "cache_state": null
+        },
+        "diagnostics": null
+      }
+    },
+    "diag_nonreturn_and_returning_pair": {
+      "passed": false,
+      "errors": [
+        "nonret: diagnostics: missing 'diagnostics' object on explain --json report",
+        "returning: diagnostics: missing 'diagnostics' object on explain --json report"
+      ],
+      "metrics": {
+        "nonret": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 59.454,
+          "peak_rss_mib": 6.23,
+          "cache_state": null
+        },
+        "returning": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 58.512,
+          "peak_rss_mib": 6.223,
+          "cache_state": null
+        },
+        "nonret_diagnostics": null,
+        "returning_diagnostics": null
+      }
+    },
+    "diag_unresolved_and_direct": {
+      "passed": false,
+      "errors": [
+        "indirect: diagnostics: missing 'diagnostics' object on explain --json report",
+        "direct: diagnostics: missing 'diagnostics' object on explain --json report"
+      ],
+      "metrics": {
+        "indirect": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 53.829,
+          "peak_rss_mib": 6.211,
+          "cache_state": null
+        },
+        "direct": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 59.095,
+          "peak_rss_mib": 6.207,
+          "cache_state": null
+        },
+        "indirect_diagnostics": null,
+        "direct_diagnostics": null
+      }
+    },
+    "p01_p02_coordinates_and_names": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "info": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 62.136,
+          "peak_rss_mib": 6.133,
+          "cache_state": null
+        },
+        "bss_map": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 55.17,
+          "peak_rss_mib": 6.168,
+          "cache_state": null
+        },
+        "stripped_listing": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 58.989,
+          "peak_rss_mib": 6.207,
+          "cache_state": null
+        }
+      }
+    },
+    "p03_p06_project_durability_and_edits": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "import1": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 76.744,
+          "peak_rss_mib": 7.465,
+          "cache_state": null
+        },
+        "verify": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 43.475,
+          "peak_rss_mib": 6.875,
+          "cache_state": null
+        },
+        "backup": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 50.909,
+          "peak_rss_mib": 6.91,
+          "cache_state": null
+        }
+      }
+    },
+    "p04_p05_structure_and_pe": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "elf_structure": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 54.123,
+          "peak_rss_mib": 6.227,
+          "cache_state": null
+        },
+        "elf_xrefs": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 51.186,
+          "peak_rss_mib": 6.227,
+          "cache_state": null
+        },
+        "pe_explain": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 53.523,
+          "peak_rss_mib": 6.219,
+          "cache_state": null
+        }
+      }
+    },
+    "p07_p08_semantics_and_types": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "p07_explain": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 59.499,
+          "peak_rss_mib": 6.219,
+          "cache_state": null
+        },
+        "p08_explain": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 58.66,
+          "peak_rss_mib": 6.211,
+          "cache_state": null
+        }
+      }
+    },
+    "p09_mcp_parity": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "native_info": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 54.308,
+          "peak_rss_mib": 6.176,
+          "cache_state": null
+        },
+        "native_pseudocode": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 53.36,
+          "peak_rss_mib": 6.215,
+          "cache_state": null
+        }
+      },
+      "mcp_mode": "extensions_disabled",
+      "mcp_skipped_reason": "binary built without --features extensions"
+    },
+    "cache_and_budget_controls": {
+      "passed": false,
+      "errors": [
+        "analysis_version: SQLite analysis_cache recorded [13], expected [14]",
+        "analysis_version=13: expected cache=miss after invalidation, got cache=hit"
+      ],
+      "metrics": {
+        "cold": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 63.469,
+          "peak_rss_mib": 8.098,
+          "cache_state": "miss"
+        },
+        "warm": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 41.662,
+          "peak_rss_mib": 7.078,
+          "cache_state": "hit"
+        },
+        "no_cache": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 59.789,
+          "peak_rss_mib": 8.039,
+          "cache_state": "bypass"
+        },
+        "schema": {
+          "user_version": 5,
+          "tables": [
+            "analysis_cache",
+            "artifact",
+            "artifact_chunk",
+            "edit",
+            "event",
+            "large_artifact",
+            "snapshot"
+          ],
+          "analysis_cache_columns": [
+            "input_sha256",
+            "debug_sha256",
+            "recipe_hash",
+            "analysis_version",
+            "schema_version",
+            "query_kind",
+            "scope",
+            "flags_hash",
+            "payload",
+            "payload_sha256",
+            "last_used"
+          ],
+          "analysis_cache_rows": 1,
+          "analysis_versions": [
+            13
+          ]
+        },
+        "stale_version": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 39.515,
+          "peak_rss_mib": 7.074,
+          "cache_state": "hit"
+        },
+        "corrupt_payload": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 62.635,
+          "peak_rss_mib": 8.102,
+          "cache_state": "corrupt"
+        },
+        "corrupt_elf": {
+          "ok": false,
+          "rc": 1,
+          "elapsed_ms": 54.396,
+          "peak_rss_mib": 6.199,
+          "cache_state": null
+        }
+      }
+    }
+  }
+}

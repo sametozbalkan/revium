@@ -1,0 +1,135 @@
+{
+  "suite": "r4.18.4",
+  "expected_analysis_version": 14,
+  "budgets": {
+    "corrupt_reject_max_ms": 5000.0,
+    "corrupt_reject_max_rss_mib": 128.0,
+    "query_max_ms": 10000.0
+  },
+  "groups": {
+    "diag_masked_opaque": {
+      "file": "diag_masked_opaque.elf",
+      "sha256": "c27f5790ca05784df1d88147ed566ce5b99b00024c18f75aa1f687d1ef0cded7",
+      "caller_va": 4198400,
+      "callee_va": 4198416,
+      "opaque_va": 4198407,
+      "expected_flow": "Partial",
+      "expected_first_reason": "local listing only, callees not expanded",
+      "expected_first_site": null,
+      "expected_abi_site": 4198407
+    },
+    "diag_nonreturn_and_returning_pair": {
+      "file": "diag_nonreturn_and_returning.elf",
+      "sha256": "1666a76010b24e71eb82d14207454d497ecb9aa61df59777e4099a571524bdb8",
+      "plt_thunks": {
+        "__stack_chk_fail": 4202496,
+        "helper_ret": 4202512
+      },
+      "caller_nonret_va": 4202752,
+      "call_chk_va": 4202753,
+      "neighbor_va": 4202758,
+      "neighbor_ret_va": 4202763,
+      "caller_returning_va": 4202768,
+      "call_helper_va": 4202771,
+      "returning_ret_va": 4202779,
+      "nonreturn_expected_flow": "Partial",
+      "nonreturn_expected_abi_site": 4202763,
+      "returning_expected_flow": "Ready",
+      "returning_expected_resolved_by": "abi_calls"
+    },
+    "diag_unresolved_and_direct": {
+      "file": "diag_unresolved_and_direct.elf",
+      "sha256": "2471d17ceca2d6c117cd6e8899db21a05288ca58d1e84b33b69b7f8d40354b82",
+      "indirect_va": 4198400,
+      "jmp_va": 4198400,
+      "direct_va": 4198416,
+      "direct_add_imm": 7,
+      "direct_expected_flow": "Ready",
+      "direct_expected_resolved_by": "direct",
+      "indirect_expected_flow": "Partial",
+      "indirect_expected_summary_reason": "no direct calls to summarize",
+      "indirect_expected_summary_site": null,
+      "indirect_expected_abi_site": 4198400
+    },
+    "p01_p02_coordinates_and_names": {
+      "named_file": "p01_p02_named.elf",
+      "named_sha256": "9dca6703c448f21d58e173248761111432a2f5a5c2f3b08bfba226a58f3ddc76",
+      "stripped_file": "p01_p02_stripped.elf",
+      "stripped_sha256": "169760fd3c1b6875bbef3056059f3a78c006529e6c9230ce3c4b12d68a8311db",
+      "code_va": 4198400,
+      "code_file_offset": 4096,
+      "rodata_va": 4202496,
+      "rodata_field_value": 40,
+      "data_va": 4206592,
+      "bss_va": 4206600,
+      "bss_size": 256,
+      "duplicate_leaf": "helper",
+      "qualified_names": [
+        "ns_a::helper",
+        "ns_b::helper"
+      ],
+      "symbol_vas": {
+        "ns_a::helper": 4198400,
+        "ns_b::helper": 4198416
+      }
+    },
+    "p03_p06_project_durability_and_edits": {
+      "fixture_file": "diag_unresolved_and_direct.elf",
+      "va": 4198416,
+      "expected_add_imm": 7
+    },
+    "p04_p05_structure_and_pe": {
+      "elf_file": "p04_structure_xrefs.elf",
+      "elf_sha256": "f82a5c486f9a1301fe0a93aec99ab19d73105d8cf48606a3850137460f05ffd2",
+      "caller_va": 4198400,
+      "call_site_va": 4198404,
+      "callee_va": 4198416,
+      "gap_va": 4198410,
+      "pe_file": "p05_stripped.exe",
+      "pe_sha256": "e9498d30b83c00256ece505e33729f2c358eaaa3208269301ae3e4ff675eb569",
+      "pe_entry_va": 5368713216,
+      "pe_add_imm": 25
+    },
+    "p07_p08_semantics_and_types": {
+      "file": "p07_p08_semantics_types.elf",
+      "sha256": "99e006dad2f50be724cc416c1dbe45350664c69204bc7c0985e6966c4d9087d3",
+      "p07_field_va": 4198400,
+      "p07_add_imm": 40,
+      "p07_vectors": [
+        {
+          "rdi_word0": 0,
+          "expected": 40
+        },
+        {
+          "rdi_word0": 12,
+          "expected": 52
+        },
+        {
+          "rdi_word0": 4294967294,
+          "expected": 38
+        }
+      ],
+      "p07_ambig_va": 4198416,
+      "p08_va": 4198432,
+      "p08_opaque_va": 4198437
+    },
+    "p09_mcp_parity": {
+      "fixture_file": "diag_unresolved_and_direct.elf",
+      "va": 4198416,
+      "expected_add_imm": 7
+    },
+    "cache_and_budget_controls": {
+      "fixture_file": "diag_unresolved_and_direct.elf",
+      "va": 4198416,
+      "expected_schema_version": 5,
+      "expected_analysis_version": 14,
+      "stale_analysis_version": 13,
+      "corrupt_elf": {
+        "file": "corrupt_huge_ptload.elf",
+        "size": 8192,
+        "sha256": "cab992a35a43c2ea814e8c10083af4194649cd52a811fe95b4c604cb21486294",
+        "expect_error": true
+      }
+    }
+  }
+}
