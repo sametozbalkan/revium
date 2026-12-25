@@ -1,0 +1,741 @@
+//! Independent validation of derived SSA `Program` invariants.
+use super::super::{
+    FrameOp, Op, Slot,
+    ir::ZF,
+    stack::{COUNT, Slots},
+};
+use super::{
+    Binding, Exit, MAX_FLOW_BLOCKS, MAX_FLOW_INSNS, MAX_JUMP_TABLE_CASES, MAX_LOOP_CALL_ITERS,
+    Program, Type, Use, cycle, diagnostics, infer, intersection, loop_calls, mem_validate,
+};
+use anyhow::{Context, Result, bail, ensure};
+use std::collections::{BTreeMap as Map, BTreeSet as Set};
+
+fn check_use(v: Use, at: &Set<u64>, defs: &Map<usize, (u64, Binding)>) -> Result<(Slot, Type)> {
+    match v {
+        Use::Input(r) => {
+            if super::super::stack::is_xmm(r) {
+                Ok((r, Type::Float64))
+            } else {
+                ensure!(r.0 < 16, "invalid input");
+                Ok((r, Type::Word32))
+            }
+        }
+        Use::Def(id) => {
+            let (owner, def) = defs.get(&id).context("undefined value")?;
+            ensure!(at.contains(owner), "non-dominating definition");
+            Ok((def.slot, def.ty))
+        }
+    }
+}
+
+fn apply_frame_op(fop: FrameOp, after: i64, stack: &mut Slots, clobbered: &mut u16) {
+    match fop {
+        FrameOp::Release => stack.invalidate_below(after),
+        FrameOp::Restore(r) => {
+            if r < 16 {
+                *clobbered |= 1u16 << r;
+            }
+        }
+        FrameOp::PopScratch(r) => {
+            stack.invalidate_below(after);
+            if r < 16 {
+                *clobbered |= 1u16 << r;
+            }
+        }
+        _ => {}
+    }
+}
+
+impl Program {
+    // Check uses independently against the end of their predecessor, never
+    // against a sibling branch or a future definition in the current block.
+    pub fn validate(&self) -> Result<()> {
+        ensure!(!self.nodes.is_empty(), "empty program");
+        ensure!(
+            self.nodes.len() <= MAX_FLOW_BLOCKS
+                && self.nodes.iter().map(|n| n.body.len()).sum::<usize>() <= MAX_FLOW_INSNS,
+            "program exceeds region limits"
+        );
+        let mut parents: Map<_, Set<u64>> =
+            self.nodes.iter().map(|n| (n.start, Set::new())).collect();
+        ensure!(parents.len() == self.nodes.len(), "duplicate block");
+        for n in &self.nodes {
+            for to in n.exit.successors() {
+                ensure!(
+                    parents
+                        .get_mut(&to)
+                        .context("missing successor")?
+                        .insert(n.start),
+                    "duplicate predecessor"
+                );
+            }
+        }
+        let cycles = cycle::schedule_cancellable(
+            &mut parents,
+            self.nodes[0].start,
+            MAX_FLOW_BLOCKS,
+            &|| false,
+        )?;
+        let loop_fp = loop_calls::analyze_program(&self.nodes, &cycles, MAX_LOOP_CALL_ITERS)?;
+        let mut used_defs = Set::<usize>::new();
+        for n in &self.nodes {
+            for p in &n.phis {
+                for v in p.incoming.values() {
+                    if let Use::Def(id) = *v {
+                        used_defs.insert(id);
+                    }
+                }
+            }
+            for a in &n.body {
+                a.expr.map(|v| {
+                    if let Use::Def(id) = v {
+                        used_defs.insert(id);
+                    }
+                });
+            }
+            if let Exit::If {
+                condition: Use::Def(id),
+                ..
+            } = &n.exit
+            {
+                used_defs.insert(*id);
+            } else if let Exit::Switch {
+                selector: Use::Def(id),
+                ..
+            } = &n.exit
+            {
+                used_defs.insert(*id);
+            }
+        }
+        let mut definitions = Map::<usize, (u64, Binding)>::new();
+        let mut zf_exprs = Map::<usize, Op<Use>>::new();
+        let mut outputs = Map::<u64, [Use; COUNT]>::new();
+        let mut clobbered_out = Map::<u64, u16>::new();
+        let mut xmm_clobbered_out = Map::<u64, u16>::new();
+        let mut remainder_unknown_out = Map::<u64, bool>::new();
+        let mut zf_out = Map::<u64, Option<Use>>::new();
+        let mut index = Map::new();
+        let mut memory = Map::new();
+        let has_region_writes = self.nodes.iter().flat_map(|b| &b.body).any(|a| {
+            matches!(
+                a.expr,
+                Op::WriteField32 { .. }
+                    | Op::WriteField64 { .. }
+                    | Op::FloatFieldStore { .. }
+                    | Op::Store32 { .. }
+                    | Op::ReadLe32 { .. }
+                    | Op::TableByte { .. }
+                    | Op::TableByte16 { .. }
+                    | Op::TableWord { .. }
+                    | Op::TableWord4 { .. }
+                    | Op::CallResult { .. }
+            )
+        });
+        for (i, n) in self.nodes.iter().enumerate() {
+            let (
+                dom,
+                mut state,
+                mut clobbered,
+                mut xmm_clobbered,
+                mut remainder_unknown,
+                mut zf,
+                mut stack,
+            ) = diagnostics::at_site(
+                (|| -> Result<_> {
+                    let pred = &parents[&n.start];
+                    ensure!(pred.is_empty() == (i == 0), "bad entry");
+                    let mut dom = intersection(pred, &self.nodes, &index)?;
+                    dom.insert(n.start);
+                    ensure!(dom == n.dominators, "invalid dominators");
+                    let mut state: [Use; COUNT] =
+                        std::array::from_fn(|i| Use::Input(Slot(i as u8)));
+                    let mut clobbered = pred.iter().fold(0u16, |acc, p| {
+                        acc | clobbered_out.get(p).copied().unwrap_or(0)
+                    });
+                    let mut xmm_clobbered = pred.iter().fold(0u16, |acc, p| {
+                        acc | xmm_clobbered_out.get(p).copied().unwrap_or(0)
+                    });
+                    let loop_at_header = cycles.iter().find(|c| c.header == n.start);
+                    if let Some(c) = loop_at_header {
+                        clobbered |= loop_fp.backedge_gpr_clobbers(c);
+                        xmm_clobbered |= loop_fp.backedge_xmm_clobbers(c);
+                    }
+                    if let Some(first) = pred.first() {
+                        state = outputs[first];
+                    }
+                    let mut slots = Set::new();
+                    let mut all_pred = pred.clone();
+                    if let Some(c) = loop_at_header {
+                        all_pred.extend(&c.latches);
+                    }
+                    for p in &n.phis {
+                        ensure!(
+                            p.output.slot.0 < 16
+                                && slots.insert(p.output.slot.0)
+                                && all_pred.len() >= 2
+                                && p.incoming.keys().eq(all_pred.iter()),
+                            "invalid phi predecessors"
+                        );
+                        ensure!(p.output.id == definitions.len(), "noncanonical merge id");
+                        let slot = p.output.slot.0 as usize;
+                        for (from, v) in &p.incoming {
+                            if !pred.contains(from) {
+                                continue;
+                            }
+                            ensure!(outputs[from][slot] == *v, "stale phi input");
+                            let (in_slot, in_ty) =
+                                check_use(*v, &self.nodes[index[from]].dominators, &definitions)?;
+                            ensure!(
+                                in_slot == p.output.slot
+                                    && (in_ty == p.output.ty
+                                        || (p.output.ty == Type::Wide64
+                                            && matches!(in_ty, Type::Word32 | Type::Wide64))),
+                                "invalid phi type or slot"
+                            );
+                        }
+                        state[slot] = Use::Def(p.output.id);
+                        ensure!(
+                            definitions
+                                .insert(p.output.id, (n.start, p.output))
+                                .is_none(),
+                            "duplicate definition"
+                        );
+                    }
+                    let remainder_unknown = pred
+                        .iter()
+                        .any(|p| remainder_unknown_out.get(p).copied().unwrap_or(false));
+                    ensure!(
+                        !remainder_unknown || !slots.contains(&2),
+                        "unmodeled remainder merge"
+                    );
+                    for parent in pred {
+                        for (i, item) in outputs[parent].iter().take(16).enumerate() {
+                            ensure!(
+                                (remainder_unknown && i == 2)
+                                    || (clobbered & (1u16 << i)) != 0
+                                    || slots.contains(&(i as u8))
+                                    || *item == state[i],
+                                "missing merge"
+                            );
+                        }
+                        for x in 0..16usize {
+                            let slot = super::super::stack::XMM_BASE as usize + x;
+                            ensure!(
+                                (xmm_clobbered & (1u16 << x)) != 0
+                                    || slots.contains(&(slot as u8))
+                                    || outputs[parent][slot] == state[slot],
+                                "missing merge"
+                            );
+                        }
+                    }
+                    let zf = if pred.len() == 1 {
+                        zf_out.get(pred.first().unwrap()).copied().flatten()
+                    } else {
+                        None
+                    };
+                    let mut stack = Slots::merge(pred.iter().map(|p| &memory[p]));
+                    if let Some(c) = loop_at_header
+                        && loop_fp.backedge_stack_escaped(c)
+                    {
+                        stack.invalidate_all();
+                    }
+                    Ok((
+                        dom,
+                        state,
+                        clobbered,
+                        xmm_clobbered,
+                        remainder_unknown,
+                        zf,
+                        stack,
+                    ))
+                })(),
+                n.start,
+            )?;
+            let mut quotient_in_block = false;
+            let mut frame_idx = 0usize;
+            for (pos, ins) in n.body.iter().enumerate() {
+                diagnostics::at_site(
+                    (|| -> Result<()> {
+                        while frame_idx < n.frame.len() && n.frame[frame_idx].0.va < ins.source.va {
+                            let (_, fop, after) = n.frame[frame_idx];
+                            ensure!(
+                                !cycles.iter().any(|c| c.members.contains(&n.start)),
+                                "frame operation inside loop"
+                            );
+                            apply_frame_op(fop, after, &mut stack, &mut clobbered);
+                            frame_idx += 1;
+                        }
+                        ensure!(
+                            ins.output.id == definitions.len(),
+                            "noncanonical definition id"
+                        );
+                        ensure!(
+                            ins.source.len > 0
+                                && ins.source.len <= 15
+                                && ins.source.va >= n.start
+                                && ins.source.va <= n.end.va
+                                && (pos == 0 || n.body[pos - 1].source.va < ins.source.va),
+                            "invalid instruction order"
+                        );
+                        if let Op::IsZero(v) = ins.expr {
+                            ensure!(
+                                pos > 0
+                                    && pos + 1 == n.body.len()
+                                    && matches!(
+                                        n.body[pos - 1].expr,
+                                        Op::SubImmediate(..) | Op::AndImmediate(..)
+                                    )
+                                    && v == Use::Def(n.body[pos - 1].output.id)
+                                    && matches!(n.exit,Exit::If{condition,..} if condition==Use::Def(ins.output.id)),
+                                "invalid arithmetic guard"
+                            );
+                        }
+                        if let Op::MulOverflow64(a, b) = ins.expr {
+                            let prev = pos
+                                .checked_sub(1)
+                                .map(|i| &n.body[i])
+                                .context("missing Mul64 before overflow branch")?;
+                            ensure!(
+                                prev.expr == Op::Mul64(a, b)
+                                    && prev.source.va.checked_add(u64::from(prev.source.len))
+                                        == Some(ins.source.va)
+                                    && pos + 1 == n.body.len()
+                                    && matches!(n.exit, Exit::If { condition, .. } if condition == Use::Def(ins.output.id)),
+                                "invalid MulOverflow64 predicate"
+                            );
+                        }
+                        if let Op::SetByteCmp64 { cmp, lhs, rhs, .. }
+                        | Op::SelectCmp64 { cmp, lhs, rhs, .. } = ins.expr
+                        {
+                            let Use::Def(cid) = cmp else {
+                                bail!("derived cmp consumer missing comparison def");
+                            };
+                            let pair = zf_exprs.get(&cid).copied().and_then(cmp64_operands);
+                            ensure!(
+                                zf == Some(cmp) && pair == Some((lhs, rhs)),
+                                "derived cmp consumer operands do not match active comparison"
+                            );
+                        }
+                        // These derived values may refer to the overwritten input of
+                        // the producer, but only through its exact checked operands.
+                        if let Op::Borrow32(d, x, y) | Op::ScaledRemainder32(d, x, y, _) = ins.expr
+                        {
+                            let prev = pos
+                                .checked_sub(1)
+                                .map(|i| &n.body[i])
+                                .context("missing paired operation")?;
+                            ensure!(
+                                d == Use::Def(prev.output.id)
+                                    && prev.source.va.checked_add(u64::from(prev.source.len))
+                                        == Some(ins.source.va),
+                                "nonadjacent paired operation"
+                            );
+                            match ins.expr {
+                                Op::Borrow32(..) => ensure!(
+                                    prev.expr == Op::Sub32(x, y)
+                                        && pos + 1 == n.body.len()
+                                        && matches!(n.exit,Exit::If{condition,..} if condition==Use::Def(ins.output.id)),
+                                    "invalid borrow predicate"
+                                ),
+                                Op::ScaledRemainder32(_, _, _, k) => ensure!(
+                                    ins.output.slot == Slot(2)
+                                        && matches!(k, 2 | 3 | 5 | 9)
+                                        && matches!(prev.expr,Op::Quotient32(a,_,b) if a==x && b==y),
+                                    "invalid remainder projection"
+                                ),
+                                _ => unreachable!(),
+                            }
+                        }
+                        let self_zero = matches!(
+                            ins.expr,
+                            Op::Xor32(a, b) | Op::Xor64(a, b) | Op::Sub32(a, b) | Op::Sub64(a, b)
+                                if a == b
+                        );
+                        let mut operands = vec![];
+                        ins.expr.map(|v| operands.push(v));
+                        for (i, v) in operands.into_iter().enumerate() {
+                            let (slot, ty) = check_use(v, &dom, &definitions)?;
+                            if i > 0
+                                && matches!(ins.expr, Op::Borrow32(..) | Op::ScaledRemainder32(..))
+                            {
+                                continue;
+                            }
+                            if matches!(ins.expr, Op::MulOverflow64(..)) {
+                                continue;
+                            }
+                            if matches!(ins.expr, Op::SetByteCmp64 { .. }) && matches!(i, 1..=3) {
+                                continue;
+                            }
+                            if matches!(ins.expr, Op::SelectCmp64 { .. }) && matches!(i, 0..=2) {
+                                continue;
+                            }
+                            ensure!(
+                                self_zero || !remainder_unknown || slot != Slot(2),
+                                "unmodeled division or multiplication remainder"
+                            );
+                            ensure!(
+                                self_zero || slot.0 >= 16 || (clobbered & (1u16 << slot.0)) == 0,
+                                "use of call-clobbered register"
+                            );
+                            ensure!(
+                                !super::super::stack::is_xmm(slot)
+                                    || (xmm_clobbered
+                                        & (1u16 << (slot.0 - super::super::stack::XMM_BASE)))
+                                        == 0,
+                                "use of call-clobbered xmm register"
+                            );
+                            if i == 0
+                                && matches!(
+                                    ins.expr,
+                                    Op::Select32(..) | Op::Select64(..) | Op::BorrowMask64(..)
+                                )
+                                && slot == ZF
+                            {
+                                ensure!(
+                                    ty == Type::Bool && zf == Some(v),
+                                    "stale select condition"
+                                );
+                                if let Use::Def(cid) = v
+                                    && let Some(&zexpr) = zf_exprs.get(&cid)
+                                {
+                                    ensure!(
+                                        !zexpr.is_float_cmp() && !zexpr.is_bit_test(),
+                                        "select or borrow cannot consume float or bit-test flags"
+                                    );
+                                }
+                                continue;
+                            }
+                            if i == 1 && matches!(ins.expr, Op::SetByte { pred: None, .. }) {
+                                ensure!(
+                                    ty == Type::Bool && slot == ZF && zf == Some(v),
+                                    "stale setcc condition"
+                                );
+                                if let Use::Def(cid) = v
+                                    && let Some(&zexpr) = zf_exprs.get(&cid)
+                                {
+                                    ensure!(
+                                        !zexpr.is_float_cmp(),
+                                        "setcc cannot consume float cmp flags"
+                                    );
+                                }
+                                continue;
+                            }
+                            if matches!(
+                                ins.expr,
+                                Op::SetByte { pred: Some(_), .. } | Op::SelectPred64 { .. }
+                            ) {
+                                bail!("trace-only derived predicate op in Program");
+                            }
+                            if matches!(ins.expr, Op::Upper32(..) | Op::CopyWide(..)) {
+                                ensure!(ty == Type::Wide64, "missing wide product");
+                            }
+                            ensure!(
+                                ty != Type::Bool && state.get(slot.0 as usize) == Some(&v),
+                                "stale or non-word operand"
+                            );
+                        }
+                        if matches!(ins.expr, Op::ScaledRemainder32(..))
+                            || ins.output.slot == Slot(2)
+                        {
+                            remainder_unknown = false;
+                        }
+                        if matches!(ins.expr, Op::Quotient32(..)) {
+                            quotient_in_block = true;
+                            remainder_unknown = true;
+                        } else if matches!(ins.expr, Op::Mul64(..) | Op::Div64(..)) {
+                            remainder_unknown = true;
+                        }
+                        let raw = ins.expr.map(|v| match v {
+                            Use::Input(r) => r,
+                            Use::Def(id) => definitions[&id].1.slot,
+                        });
+                        if let Op::SelectBelow32(x, y, _, old) = ins.expr {
+                            let prev = pos
+                                .checked_sub(1)
+                                .map(|i| &n.body[i])
+                                .context("missing previous selection")?;
+                            ensure!(
+                                matches!(prev.expr,Op::Select32(Use::Def(c),_,_) if n.body[..pos-1].iter().any(|a|a.output.id==c && a.expr==Op::UnsignedLe32(x,y)))
+                                    && prev.output.slot != ins.output.slot
+                                    && state.get(ins.output.slot.0 as usize) == Some(&old),
+                                "invalid second comparison consumer"
+                            );
+                        }
+                        if let Op::InsertLow(dst, ..) = raw {
+                            ensure!(dst == ins.output.slot, "invalid partial write");
+                        }
+                        if let Op::Quotient32(lo, hi, d) | Op::Div64(lo, hi, d) = raw {
+                            ensure!(
+                                lo == Slot(0) && hi == Slot(2) && !matches!(d.0, 0 | 2 | 4 | 16..),
+                                "invalid division operands"
+                            );
+                        }
+                        check_loop_write(&cycles, n.start, raw, ins.output.slot)?;
+                        if loop_calls::is_pointer_memory_op(ins.expr)
+                            && cycles.iter().any(|c| {
+                                c.members.contains(&n.start)
+                                    && loop_fp
+                                        .by_header
+                                        .get(&c.header)
+                                        .is_some_and(|s| s.has_unverified_call)
+                            })
+                        {
+                            bail!("pointer memory access inside loop with unverified ABI call");
+                        }
+                        if let Op::CallResult { arg_count, .. } = ins.expr {
+                            ensure!(
+                                ins.output.slot == Slot(0) && arg_count <= 4,
+                                "invalid summarized call"
+                            );
+                        }
+                        mem_validate::validate_abi_call(
+                            ins.expr,
+                            ins.output,
+                            n.start,
+                            &cycles,
+                            &definitions,
+                        )?;
+                        mem_validate::validate_memory_op(ins.expr, &definitions)?;
+                        if let Some((base, offset, bits)) = ins.expr.field() {
+                            let max_offset = 65_536 - (bits / 8).max(4);
+                            let valid_base = match base {
+                                Use::Input(Slot(0..=3 | 6..=15)) => true,
+                                Use::Def(id) => definitions.get(&id).is_some_and(|(_, b)| {
+                                    b.slot != Slot(4)
+                                        && b.slot.0 < 16
+                                        && matches!(b.ty, Type::Wide64 | Type::Address64)
+                                }),
+                                _ => false,
+                            };
+                            ensure!(
+                                valid_base && offset <= max_offset,
+                                "field base changed or memory conflicts"
+                            );
+                        }
+                        let _ = has_region_writes;
+                        ensure!(
+                            stack.accept(raw, Some(ins.output.slot), ins.output.id),
+                            "invalid memory use"
+                        );
+                        ensure!(
+                            infer(ins.expr)? == ins.output.ty
+                                && (ins.output.slot == ZF) == (ins.output.ty == Type::Bool),
+                            "incorrect type"
+                        );
+                        let value = Use::Def(ins.output.id);
+                        if ins.expr.flags_unknown()
+                            && !(matches!(ins.expr, Op::Select32(..))
+                                && pos > 0
+                                && matches!(n.body[pos - 1].expr, Op::IndexedEqualReg { .. }))
+                        {
+                            zf = None;
+                        }
+                        if let Op::CallResult { clobbered_mask, .. } = ins.expr {
+                            clobbered = (clobbered | clobbered_mask) & !(1u16 << 0);
+                        } else if let Op::AbiCall {
+                            clobbered_mask,
+                            xmm_clobbered_mask,
+                            fp_return,
+                            ..
+                        } = ins.expr
+                        {
+                            clobbered = (clobbered | clobbered_mask)
+                                & if fp_return.is_none() {
+                                    !(1u16 << 0)
+                                } else {
+                                    u16::MAX
+                                };
+                            xmm_clobbered = (xmm_clobbered | xmm_clobbered_mask)
+                                & if fp_return.is_some() {
+                                    !(1u16 << 0)
+                                } else {
+                                    u16::MAX
+                                };
+                        } else if ins.output.slot.0 < 16 {
+                            clobbered &= !(1u16 << ins.output.slot.0);
+                        } else if super::super::stack::is_xmm(ins.output.slot) {
+                            xmm_clobbered &=
+                                !(1u16 << (ins.output.slot.0 - super::super::stack::XMM_BASE));
+                        }
+                        if ins.output.slot == ZF {
+                            zf = Some(value);
+                            zf_exprs.insert(ins.output.id, ins.expr);
+                        } else {
+                            *state
+                                .get_mut(ins.output.slot.0 as usize)
+                                .context("invalid slot")? = value;
+                        }
+                        ensure!(
+                            definitions
+                                .insert(ins.output.id, (n.start, ins.output))
+                                .is_none(),
+                            "duplicate definition"
+                        );
+                        Ok(())
+                    })(),
+                    ins.source.va,
+                )?;
+            }
+            while frame_idx < n.frame.len() {
+                let (_, fop, after) = n.frame[frame_idx];
+                if cycles.iter().any(|c| c.members.contains(&n.start)) {
+                    return Err(diagnostics::stop_at(
+                        n.frame[frame_idx].0.va,
+                        "frame operation inside loop",
+                    ));
+                }
+                apply_frame_op(fop, after, &mut stack, &mut clobbered);
+                frame_idx += 1;
+            }
+            diagnostics::at_site(
+                (|| -> Result<()> {
+                    match &n.exit {
+                        Exit::If { condition, .. } => ensure!(
+                            Some(*condition) == zf
+                                && check_use(*condition, &dom, &definitions)? == (ZF, Type::Bool),
+                            "invalid condition"
+                        ),
+                        Exit::Switch {
+                            selector,
+                            default,
+                            cases,
+                            table,
+                            source,
+                            clobbered_mask,
+                            ..
+                        } => {
+                            let (sel_slot, sel_ty) = check_use(*selector, &dom, &definitions)?;
+                            ensure!(
+                                sel_slot.0 < 16
+                                    && sel_ty != Type::Bool
+                                    && (clobbered & (1u16 << sel_slot.0)) == 0
+                                    && state.get(sel_slot.0 as usize) == Some(selector),
+                                "invalid switch selector"
+                            );
+                            ensure!(
+                                cases.len() >= 2 && cases.len() <= MAX_JUMP_TABLE_CASES,
+                                "switch case count out of bounds"
+                            );
+                            ensure!(
+                                table.len > 0
+                                    && source.len > 0
+                                    && source.va >= n.start
+                                    && source.va <= n.end.va,
+                                "invalid switch span"
+                            );
+                            ensure!(parents.contains_key(default), "missing switch default");
+                            let mut seen_keys = Set::new();
+                            for (idx, &(k, target)) in cases.iter().enumerate() {
+                                ensure!(
+                                    k == idx as u32 && seen_keys.insert(k),
+                                    "switch keys must be dense 0..cases.len()"
+                                );
+                                ensure!(parents.contains_key(&target), "missing switch target");
+                            }
+                            // Dispatch instructions write scratch GPRs (e.g. table base / offset)
+                            // after reading the selector; propagate those clobbers to successors.
+                            clobbered |= *clobbered_mask;
+                        }
+                        Exit::Return(Some(v)) => {
+                            let v = *v;
+                            let (ret_slot, _) = check_use(v, &dom, &definitions)?;
+                            let gpr_live =
+                                !matches!(state[0], Use::Input(_)) && (clobbered & 1) == 0;
+                            let xmm_live = !matches!(
+                                state[super::super::stack::XMM_BASE as usize],
+                                Use::Input(_)
+                            ) && (xmm_clobbered & 1) == 0;
+                            let gpr_consumed =
+                                matches!(state[0], Use::Def(id) if used_defs.contains(&id));
+                            let ok_gpr = gpr_live && v == state[0] && ret_slot == Slot(0);
+                            let ok_xmm = xmm_live
+                                && (!gpr_live || gpr_consumed)
+                                && v == state[super::super::stack::XMM_BASE as usize]
+                                && ret_slot == Slot(super::super::stack::XMM_BASE);
+                            ensure!(
+                                matches!(v, Use::Def(_)) && (ok_gpr || ok_xmm),
+                                "invalid exit observation"
+                            );
+                        }
+                        Exit::Return(None) => {
+                            let gpr_live =
+                                !matches!(state[0], Use::Input(_)) && (clobbered & 1) == 0;
+                            let xmm_live = !matches!(
+                                state[super::super::stack::XMM_BASE as usize],
+                                Use::Input(_)
+                            ) && (xmm_clobbered & 1) == 0;
+                            ensure!(!gpr_live && !xmm_live, "missing exit observation");
+                        }
+                        Exit::NoReturn => ensure!(
+                            n.body.last().is_some_and(|a| matches!(
+                                a.expr,
+                                Op::AbiCall { noreturn: true, .. }
+                            )),
+                            "invalid noreturn exit"
+                        ),
+                        Exit::Trap => ensure!(
+                            n.end.len >= 2 && n.body.last().is_none_or(|a| a.source.va < n.end.va),
+                            "invalid trap exit"
+                        ),
+                        _ => (),
+                    }
+                    Ok(())
+                })(),
+                n.end.va,
+            )?;
+            memory.insert(n.start, stack);
+            outputs.insert(n.start, state);
+            clobbered_out.insert(n.start, clobbered);
+            xmm_clobbered_out.insert(n.start, xmm_clobbered);
+            remainder_unknown_out.insert(n.start, remainder_unknown || quotient_in_block);
+            zf_out.insert(n.start, zf);
+            index.insert(n.start, i);
+        }
+        self.validate_bounded_reads_and_division()?;
+        self.validate_call()?;
+        mem_validate::validate_loops(&self.nodes, &cycles, &index, &outputs, &definitions)?;
+        Ok(())
+    }
+}
+
+fn cmp64_operands(expr: Op<Use>) -> Option<(Use, Use)> {
+    match expr {
+        Op::Equal64(a, b)
+        | Op::SignedLt64(a, b)
+        | Op::SignedLe64(a, b)
+        | Op::UnsignedLt64(a, b)
+        | Op::UnsignedLe64(a, b)
+        | Op::SubSignLtZero64(a, b) => Some((a, b)),
+        _ => None,
+    }
+}
+
+// A value written before a loop is invariant only if no path around the
+// back edge can change its storage or the stack base.
+pub(in crate::semantics::flow) fn check_loop_write(
+    cycles: &[cycle::Cycle],
+    start: u64,
+    raw: Op<Slot>,
+    slot: Slot,
+) -> Result<()> {
+    ensure!(
+        !(slot == Slot(4)
+            || matches!(
+                raw,
+                Op::Store32 { .. }
+                    | Op::Store64 { .. }
+                    | Op::StackRmw64 { .. }
+                    | Op::FloatStoreStack { .. }
+                    | Op::PushArg { .. }
+                    | Op::Frame { .. }
+            ))
+            || !cycles.iter().any(|c| c.members.contains(&start)),
+        "stack mutation inside loop"
+    );
+    ensure!(
+        !(super::super::stack::is_xmm(slot) && cycles.iter().any(|c| c.members.contains(&start))),
+        "unsupported XMM write in loop"
+    );
+    Ok(())
+}
