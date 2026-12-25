@@ -1,0 +1,159 @@
+{
+  "suite": "r4.18.10",
+  "cli": "target\\r4189-baseline-revium.exe",
+  "platform": "win32",
+  "compiler_check": "gcc.EXE",
+  "summary": {
+    "passed_groups": 1,
+    "total_groups": 10,
+    "all_passed": false
+  },
+  "groups": {
+    "compound_and_short_circuit": {
+      "passed": false,
+      "errors": [
+        "elf_and_two_guards: expected compound '&&' short-circuit condition in --c-like",
+        "elf_and_two_guards: c-valid --json g1_compound_and.elf@0x402000: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "elf_and_three_guards: expected compound '&&' short-circuit condition in --c-like",
+        "elf_and_three_guards: c-valid --json g1_compound_and.elf@0x402011: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "elf_and_side_effect_no_fold: c-valid --json g1_compound_and.elf@0x402027: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "pe_and_two_guards: expected compound '&&' short-circuit condition in --c-like",
+        "pe_and_two_guards: c-valid --json g1_compound_and.exe@0x140001000: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'."
+      ],
+      "compiler_check": "gcc.EXE",
+      "cc_details": {}
+    },
+    "compound_or_and_nan_safety": {
+      "passed": false,
+      "errors": [
+        "elf_or_two_guards: expected compound '||' short-circuit condition in --c-like",
+        "elf_or_two_guards: c-valid --json g2_compound_or_nan.elf@0x402000: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "elf_fp_ucomisd_ja_nan: c-valid --json g2_compound_or_nan.elf@0x402013: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "elf_fp_comisd_jbe_nan: c-valid --json g2_compound_or_nan.elf@0x402022: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "pe_or_two_guards: expected compound '||' short-circuit condition in --c-like",
+        "pe_or_two_guards: c-valid --json g2_compound_or_nan.exe@0x140001000: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "pe_fp_comisd_jbe_nan: c-valid --json g2_compound_or_nan.exe@0x140001013: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'."
+      ],
+      "compiler_check": "gcc.EXE",
+      "cc_details": {}
+    },
+    "canonical_loop_structuring": {
+      "passed": false,
+      "errors": [
+        "elf_for_counted_sum: expected canonical 'for (init; cond; step)' header",
+        "elf_for_counted_sum: c-valid --json g3_canonical_loops.elf@0x402000: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "elf_for_mem2reg_sum: expected canonical 'for (init; cond; step)' header",
+        "elf_for_mem2reg_sum: c-valid --json g3_canonical_loops.elf@0x402010: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "elf_while_pretest: c-valid --json g3_canonical_loops.elf@0x402042: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "elf_dowhile_posttest: expected post-test 'do { ... } while (cond)' loop",
+        "elf_dowhile_posttest: c-valid --json g3_canonical_loops.elf@0x402050: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "pe_for_counted_sum: expected canonical 'for (init; cond; step)' header",
+        "pe_for_counted_sum: c-valid --json g3_canonical_loops.exe@0x140001000: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'."
+      ],
+      "compiler_check": "gcc.EXE",
+      "cc_details": {}
+    },
+    "temp_copy_cast_simplification": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "elf_arith_chain": {
+          "temp_decls": 0,
+          "casts": 0
+        },
+        "elf_bitmask_blend": {
+          "temp_decls": 0,
+          "casts": 0
+        },
+        "elf_redundant_copy_chain": {
+          "temp_decls": 0,
+          "casts": 0
+        }
+      }
+    },
+    "clean_switch_and_ifelse": {
+      "passed": false,
+      "errors": [
+        "elf_dense_switch_abs64: emitted spurious 'goto' in switch",
+        "elf_dense_switch_abs64: c-valid --json g5_switch_ifelse.elf@0x402000: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "elf_dense_switch_rel32: emitted spurious 'goto' in switch",
+        "elf_dense_switch_rel32: c-valid --json g5_switch_ifelse.elf@0x40202f: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "elf_nested_ifelse_chain: c-valid --json g5_switch_ifelse.elf@0x40205f: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "pe_nested_ifelse_chain: c-valid --json g5_switch_ifelse.exe@0x140001000: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'."
+      ],
+      "compiler_check": "gcc.EXE",
+      "cc_details": {}
+    },
+    "valid_c99_emission": {
+      "passed": false,
+      "errors": [
+        "elf_arith_loop_c99: plain --c-valid failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> -",
+        "elf_arith_loop_c99: c-valid --json g6_valid_c99.elf@0x402100: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "elf_struct_field_rw: plain --c-valid failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> -",
+        "elf_struct_field_rw: c-valid --json g6_valid_c99.elf@0x402113: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "elf_rodata_const_add: plain --c-valid failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> -",
+        "elf_rodata_const_add: c-valid --json g6_valid_c99.elf@0x40211b: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "elf_switch_c99: plain --c-valid failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> -",
+        "elf_switch_c99: c-valid --json g6_valid_c99.elf@0x402124: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "elf_fp_double_c99: plain --c-valid failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> -",
+        "elf_fp_double_c99: c-valid --json g6_valid_c99.elf@0x402153: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "elf_canary_c99: plain --c-valid failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> -",
+        "elf_canary_c99: c-valid --json g6_valid_c99.elf@0x40215c: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "pe_arith_loop_c99: plain --c-valid failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> -",
+        "pe_arith_loop_c99: c-valid --json g6_valid_c99.exe@0x140001000: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'."
+      ],
+      "compiler_check": "gcc.EXE",
+      "cc_details": {}
+    },
+    "callees_phis_and_overlay_sanitization": {
+      "passed": false,
+      "errors": [
+        "elf_caller_with_direct_callee: c-valid --json g7_callees_overlay.elf@0x402004: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "elf_diamond_mem2reg_phi: c-valid --json g7_callees_overlay.elf@0x40201a: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "pe_diamond_mem2reg_phi: c-valid --json g7_callees_overlay.exe@0x140001000: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "g7_overlay: g7 overlay c-valid --json: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe inspect pseudocode --start <START> --c-like\n\nFor more information, try '--help'."
+      ]
+    },
+    "c_valid_fail_closed_negatives": {
+      "passed": false,
+      "errors": [
+        "neg_opaque_insn: c-valid --json g8_fail_closed.elf@0x402100: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "neg_indirect_call: c-valid --json g8_fail_closed.elf@0x402105: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "neg_rodata_write: c-valid --json g8_fail_closed.elf@0x40210b: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "neg_escaped_stack: c-valid --json g8_fail_closed.elf@0x40211e: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "pe_neg_escaped_stack: c-valid --json g8_fail_closed.exe@0x140001000: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'."
+      ]
+    },
+    "span_provenance_and_determinism": {
+      "passed": false,
+      "errors": [
+        "elf_and_two_guards: c-valid elf_and_two_guards: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "pe_and_two_guards: c-valid pe_and_two_guards: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "elf_or_two_guards: c-valid elf_or_two_guards: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "elf_for_counted_sum: c-valid elf_for_counted_sum: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "pe_for_counted_sum: c-valid pe_for_counted_sum: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "elf_arith_chain: c-valid elf_arith_chain: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "elf_dense_switch_abs64: c-valid elf_dense_switch_abs64: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'."
+      ]
+    },
+    "mcp_parity_and_version_gate": {
+      "passed": false,
+      "errors": [
+        "g10: analysis_versions=[19], expected >= 20",
+        "g10_ready: c-valid --json g10_mcp_cvalid.elf@0x402100: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "g10_pe_ready: c-valid --json g10_mcp_cvalid.exe@0x140001000: command failed (rc=2): error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> pseudocode --start <START> --c-like\n\nFor more information, try '--help'.",
+        "mcp: prepare --c-valid failed: error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> prepare --start <START> --c-like <DESTINATION>\n\nFor more information",
+        "mcp: prepare --c-valid failed: error: unexpected argument '--c-valid' found\n\n  tip: a similar argument exists: '--c-like'\n\nUsage: r4189-baseline-revium.exe <FILE> prepare --start <START> --c-like <DESTINATION>\n\nFor more information"
+      ],
+      "metrics": {
+        "schema": {
+          "user_version": 5,
+          "analysis_versions": [
+            19
+          ]
+        }
+      },
+      "mcp_mode": "live_stdio"
+    }
+  }
+}

@@ -1,0 +1,1116 @@
+{
+  "suite": "r4.18.10",
+  "contract": {
+    "schema_version": 5,
+    "min_analysis_version": 20,
+    "groups_count": 10
+  },
+  "groups": {
+    "compound_and_short_circuit": {
+      "elf_file": "g1_compound_and.elf",
+      "elf_sha256": "2a062e6bf3537e8c1c9168b408a04cb69db638896d408da1f7de149d9091b256",
+      "pe_file": "g1_compound_and.exe",
+      "pe_sha256": "e65c976bf4a3a9f0e1b2ac0606f0874e8f691e46bf4a758f1cb74f6c99432868",
+      "elf_functions": {
+        "elf_and_two_guards": {
+          "va": 4202496,
+          "size": 17,
+          "expected_flow": "Ready",
+          "require_and_fold": true,
+          "c_harness": "int2",
+          "vectors": [
+            {
+              "args": [
+                5,
+                3
+              ],
+              "expected": 8
+            },
+            {
+              "args": [
+                0,
+                3
+              ],
+              "expected": 0
+            },
+            {
+              "args": [
+                4294967294,
+                3
+              ],
+              "expected": 0
+            },
+            {
+              "args": [
+                5,
+                10
+              ],
+              "expected": 0
+            },
+            {
+              "args": [
+                1,
+                9
+              ],
+              "expected": 10
+            }
+          ]
+        },
+        "elf_and_three_guards": {
+          "va": 4202513,
+          "size": 22,
+          "expected_flow": "Ready",
+          "require_and_fold": true,
+          "c_harness": "int3",
+          "vectors": [
+            {
+              "args": [
+                1,
+                2,
+                50
+              ],
+              "expected": 42
+            },
+            {
+              "args": [
+                0,
+                2,
+                50
+              ],
+              "expected": 0
+            },
+            {
+              "args": [
+                1,
+                4294967295,
+                50
+              ],
+              "expected": 0
+            },
+            {
+              "args": [
+                1,
+                2,
+                100
+              ],
+              "expected": 0
+            }
+          ]
+        },
+        "elf_and_side_effect_no_fold": {
+          "va": 4202535,
+          "size": 24,
+          "expected_flow": "Ready",
+          "forbid_fold_across_store_const": 77,
+          "c_harness": "int2_ptr_out",
+          "vectors": [
+            {
+              "args": [
+                5,
+                3
+              ],
+              "init_mem": 0,
+              "expected": 1,
+              "expected_mem": 77
+            },
+            {
+              "args": [
+                5,
+                20
+              ],
+              "init_mem": 0,
+              "expected": 0,
+              "expected_mem": 77
+            },
+            {
+              "args": [
+                4294967295,
+                3
+              ],
+              "init_mem": 0,
+              "expected": 0,
+              "expected_mem": 0
+            }
+          ]
+        }
+      },
+      "pe_functions": {
+        "pe_and_two_guards": {
+          "va": 5368713216,
+          "size": 17,
+          "expected_flow": "Ready",
+          "require_and_fold": true,
+          "c_harness": "int2",
+          "vectors": [
+            {
+              "args": [
+                5,
+                3
+              ],
+              "expected": 8
+            },
+            {
+              "args": [
+                4294967295,
+                3
+              ],
+              "expected": 0
+            },
+            {
+              "args": [
+                5,
+                10
+              ],
+              "expected": 0
+            },
+            {
+              "args": [
+                2,
+                8
+              ],
+              "expected": 10
+            }
+          ]
+        }
+      }
+    },
+    "compound_or_and_nan_safety": {
+      "elf_file": "g2_compound_or_nan.elf",
+      "elf_sha256": "2113441975bc8cc4d3138bceb813af6b0431ba134edf8fc82218ecf1c2d19754",
+      "pe_file": "g2_compound_or_nan.exe",
+      "pe_sha256": "be2f6c89acff1e727f5ad9fcf2c7f5d52ceb87bfa7825db99e41f98ea958d4e4",
+      "elf_functions": {
+        "elf_or_two_guards": {
+          "va": 4202496,
+          "size": 19,
+          "expected_flow": "Ready",
+          "require_or_fold": true,
+          "c_harness": "int2",
+          "vectors": [
+            {
+              "args": [
+                0,
+                5
+              ],
+              "expected": 10
+            },
+            {
+              "args": [
+                5,
+                0
+              ],
+              "expected": 10
+            },
+            {
+              "args": [
+                0,
+                0
+              ],
+              "expected": 10
+            },
+            {
+              "args": [
+                3,
+                4
+              ],
+              "expected": 7
+            }
+          ]
+        },
+        "elf_fp_ucomisd_ja_nan": {
+          "va": 4202515,
+          "size": 15,
+          "expected_flow": "Ready",
+          "nan_safety": "ordered_gt",
+          "c_harness": "fp2_u32",
+          "vectors": [
+            {
+              "args": [
+                "2.5",
+                "1.0"
+              ],
+              "expected": 1
+            },
+            {
+              "args": [
+                "1.0",
+                "2.5"
+              ],
+              "expected": 0
+            },
+            {
+              "args": [
+                "1.0",
+                "1.0"
+              ],
+              "expected": 0
+            },
+            {
+              "args": [
+                "NAN",
+                "1.0"
+              ],
+              "expected": 0
+            },
+            {
+              "args": [
+                "1.0",
+                "NAN"
+              ],
+              "expected": 0
+            }
+          ]
+        },
+        "elf_fp_comisd_jbe_nan": {
+          "va": 4202530,
+          "size": 15,
+          "expected_flow": "Ready",
+          "nan_safety": "negated_ordered_gt",
+          "c_harness": "fp2_u32",
+          "vectors": [
+            {
+              "args": [
+                "2.5",
+                "1.0"
+              ],
+              "expected": 1
+            },
+            {
+              "args": [
+                "1.0",
+                "2.5"
+              ],
+              "expected": 0
+            },
+            {
+              "args": [
+                "1.0",
+                "1.0"
+              ],
+              "expected": 0
+            },
+            {
+              "args": [
+                "NAN",
+                "1.0"
+              ],
+              "expected": 0
+            },
+            {
+              "args": [
+                "1.0",
+                "NAN"
+              ],
+              "expected": 0
+            }
+          ]
+        }
+      },
+      "pe_functions": {
+        "pe_or_two_guards": {
+          "va": 5368713216,
+          "size": 19,
+          "expected_flow": "Ready",
+          "require_or_fold": true,
+          "c_harness": "int2",
+          "vectors": [
+            {
+              "args": [
+                0,
+                5
+              ],
+              "expected": 10
+            },
+            {
+              "args": [
+                5,
+                0
+              ],
+              "expected": 10
+            },
+            {
+              "args": [
+                3,
+                4
+              ],
+              "expected": 7
+            }
+          ]
+        },
+        "pe_fp_comisd_jbe_nan": {
+          "va": 5368713235,
+          "size": 15,
+          "expected_flow": "Ready",
+          "nan_safety": "negated_ordered_gt",
+          "c_harness": "fp2_u32",
+          "vectors": [
+            {
+              "args": [
+                "2.5",
+                "1.0"
+              ],
+              "expected": 1
+            },
+            {
+              "args": [
+                "NAN",
+                "1.0"
+              ],
+              "expected": 0
+            },
+            {
+              "args": [
+                "1.0",
+                "NAN"
+              ],
+              "expected": 0
+            }
+          ]
+        }
+      }
+    },
+    "canonical_loop_structuring": {
+      "elf_file": "g3_canonical_loops.elf",
+      "elf_sha256": "83fb62d06b9b41dddd9bbbfc1874ca4e1b553aa5da9a56d0314b018dec7a8ace",
+      "pe_file": "g3_canonical_loops.exe",
+      "pe_sha256": "3bba304d8c38d0d4414e163bad19dea82f65f107013809da1dbe09f081463167",
+      "elf_functions": {
+        "elf_for_counted_sum": {
+          "va": 4202496,
+          "size": 16,
+          "expected_flow": "Ready",
+          "expected_loop_kind": "for",
+          "forbid_while_true_break": true,
+          "c_harness": "int1",
+          "vectors": [
+            {
+              "args": [
+                0
+              ],
+              "expected": 0
+            },
+            {
+              "args": [
+                1
+              ],
+              "expected": 0
+            },
+            {
+              "args": [
+                5
+              ],
+              "expected": 10
+            },
+            {
+              "args": [
+                10
+              ],
+              "expected": 45
+            },
+            {
+              "args": [
+                4294967293
+              ],
+              "expected": 0
+            }
+          ]
+        },
+        "elf_for_mem2reg_sum": {
+          "va": 4202512,
+          "size": 50,
+          "expected_flow": "Ready",
+          "expected_loop_kind": "for",
+          "forbid_while_true_break": true,
+          "c_harness": "int1",
+          "vectors": [
+            {
+              "args": [
+                0
+              ],
+              "expected": 0
+            },
+            {
+              "args": [
+                5
+              ],
+              "expected": 10
+            },
+            {
+              "args": [
+                10
+              ],
+              "expected": 45
+            },
+            {
+              "args": [
+                4294967295
+              ],
+              "expected": 0
+            }
+          ]
+        },
+        "elf_while_pretest": {
+          "va": 4202562,
+          "size": 14,
+          "expected_flow": "Ready",
+          "expected_loop_kind": "while",
+          "forbid_while_true_break": true,
+          "c_harness": "int1",
+          "vectors": [
+            {
+              "args": [
+                0
+              ],
+              "expected": 0
+            },
+            {
+              "args": [
+                4294967294
+              ],
+              "expected": 0
+            },
+            {
+              "args": [
+                1
+              ],
+              "expected": 1
+            },
+            {
+              "args": [
+                5
+              ],
+              "expected": 9
+            },
+            {
+              "args": [
+                6
+              ],
+              "expected": 12
+            }
+          ]
+        },
+        "elf_dowhile_posttest": {
+          "va": 4202576,
+          "size": 13,
+          "expected_flow": "Ready",
+          "expected_loop_kind": "do_while",
+          "forbid_while_true_break": true,
+          "c_harness": "int1",
+          "vectors": [
+            {
+              "args": [
+                0
+              ],
+              "expected": 1
+            },
+            {
+              "args": [
+                4294967291
+              ],
+              "expected": 1
+            },
+            {
+              "args": [
+                1
+              ],
+              "expected": 1
+            },
+            {
+              "args": [
+                5
+              ],
+              "expected": 5
+            }
+          ]
+        }
+      },
+      "pe_functions": {
+        "pe_for_counted_sum": {
+          "va": 5368713216,
+          "size": 16,
+          "expected_flow": "Ready",
+          "expected_loop_kind": "for",
+          "forbid_while_true_break": true,
+          "c_harness": "int1",
+          "vectors": [
+            {
+              "args": [
+                0
+              ],
+              "expected": 0
+            },
+            {
+              "args": [
+                4
+              ],
+              "expected": 6
+            },
+            {
+              "args": [
+                10
+              ],
+              "expected": 45
+            }
+          ]
+        }
+      }
+    },
+    "temp_copy_cast_simplification": {
+      "elf_file": "g4_temp_copy_cast.elf",
+      "elf_sha256": "e94aefc702926828b327a26ad03fc79672458c2f646038638ae5fa6a1012b316",
+      "elf_functions": {
+        "elf_arith_chain": {
+          "va": 4202496,
+          "size": 22,
+          "expected_flow": "Ready",
+          "max_temp_decls": 2,
+          "max_redundant_casts": 2,
+          "c_harness": "int2",
+          "vectors": [
+            {
+              "args": [
+                1,
+                2
+              ],
+              "expected": 28
+            },
+            {
+              "args": [
+                0,
+                511
+              ],
+              "expected": 1011
+            },
+            {
+              "args": [
+                10,
+                7
+              ],
+              "expected": 93
+            }
+          ]
+        },
+        "elf_bitmask_blend": {
+          "va": 4202518,
+          "size": 21,
+          "expected_flow": "Ready",
+          "max_temp_decls": 2,
+          "max_redundant_casts": 2,
+          "c_harness": "int2",
+          "vectors": [
+            {
+              "args": [
+                43981,
+                4660
+              ],
+              "expected": 6980
+            },
+            {
+              "args": [
+                0,
+                0
+              ],
+              "expected": 7
+            }
+          ]
+        },
+        "elf_redundant_copy_chain": {
+          "va": 4202539,
+          "size": 11,
+          "expected_flow": "Ready",
+          "max_temp_decls": 1,
+          "max_redundant_casts": 1,
+          "c_harness": "int2",
+          "vectors": [
+            {
+              "args": [
+                10,
+                20
+              ],
+              "expected": 30
+            },
+            {
+              "args": [
+                4294967295,
+                2
+              ],
+              "expected": 1
+            }
+          ]
+        }
+      }
+    },
+    "clean_switch_and_ifelse": {
+      "elf_file": "g5_switch_ifelse.elf",
+      "elf_sha256": "0d14c9e8b9df0ae8bb9d172934579cdf80ca6e562dc28fd62abea5779572d05e",
+      "pe_file": "g5_switch_ifelse.exe",
+      "pe_sha256": "8e10e7cd6882d1eab674642642f40cef52b1a69b532fa93d7adde5a7d0eb1173",
+      "elf_functions": {
+        "elf_dense_switch_abs64": {
+          "va": 4202496,
+          "size": 47,
+          "expected_flow": "Ready",
+          "case_keys": [
+            10,
+            11,
+            12,
+            13
+          ],
+          "forbid_goto": true,
+          "c_harness": "int1",
+          "vectors": [
+            {
+              "args": [
+                10
+              ],
+              "expected": 101
+            },
+            {
+              "args": [
+                11
+              ],
+              "expected": 102
+            },
+            {
+              "args": [
+                12
+              ],
+              "expected": 103
+            },
+            {
+              "args": [
+                13
+              ],
+              "expected": 104
+            },
+            {
+              "args": [
+                9
+              ],
+              "expected": 999
+            },
+            {
+              "args": [
+                14
+              ],
+              "expected": 999
+            }
+          ]
+        },
+        "elf_dense_switch_rel32": {
+          "va": 4202543,
+          "size": 48,
+          "expected_flow": "Ready",
+          "case_keys": [
+            5,
+            6,
+            7
+          ],
+          "forbid_goto": true,
+          "c_harness": "int1",
+          "vectors": [
+            {
+              "args": [
+                5
+              ],
+              "expected": 501
+            },
+            {
+              "args": [
+                6
+              ],
+              "expected": 502
+            },
+            {
+              "args": [
+                7
+              ],
+              "expected": 503
+            },
+            {
+              "args": [
+                4
+              ],
+              "expected": 888
+            },
+            {
+              "args": [
+                8
+              ],
+              "expected": 888
+            }
+          ]
+        },
+        "elf_nested_ifelse_chain": {
+          "va": 4202591,
+          "size": 39,
+          "expected_flow": "Ready",
+          "require_else_if": true,
+          "forbid_goto": true,
+          "c_harness": "int1",
+          "vectors": [
+            {
+              "args": [
+                1
+              ],
+              "expected": 11
+            },
+            {
+              "args": [
+                2
+              ],
+              "expected": 22
+            },
+            {
+              "args": [
+                3
+              ],
+              "expected": 33
+            },
+            {
+              "args": [
+                9
+              ],
+              "expected": 44
+            }
+          ]
+        }
+      },
+      "pe_functions": {
+        "pe_nested_ifelse_chain": {
+          "va": 5368713216,
+          "size": 39,
+          "expected_flow": "Ready",
+          "require_else_if": true,
+          "forbid_goto": true,
+          "c_harness": "int1",
+          "vectors": [
+            {
+              "args": [
+                1
+              ],
+              "expected": 11
+            },
+            {
+              "args": [
+                2
+              ],
+              "expected": 22
+            },
+            {
+              "args": [
+                3
+              ],
+              "expected": 33
+            },
+            {
+              "args": [
+                0
+              ],
+              "expected": 44
+            }
+          ]
+        }
+      }
+    },
+    "valid_c99_emission": {
+      "elf_file": "g6_valid_c99.elf",
+      "elf_sha256": "907a97fcec4b4733ef30bd99f0016d8ff4eac7b1113f9d2f78cabe7d37f6dadf",
+      "pe_file": "g6_valid_c99.exe",
+      "pe_sha256": "fd7525e589030502f83a899d9ea50d893c3e0c3b6cf9aa3b7826adf5df9a7725",
+      "elf_functions": {
+        "elf_arith_loop_c99": {
+          "va": 4202752,
+          "size": 19,
+          "expected_flow": "Ready",
+          "c_harness": "int1",
+          "vectors": [
+            {
+              "args": [
+                0
+              ],
+              "expected": 3
+            },
+            {
+              "args": [
+                5
+              ],
+              "expected": 13
+            },
+            {
+              "args": [
+                10
+              ],
+              "expected": 48
+            }
+          ]
+        },
+        "elf_struct_field_rw": {
+          "va": 4202771,
+          "size": 8,
+          "expected_flow": "Ready",
+          "c_harness": "struct_rw",
+          "vectors": [
+            {
+              "f0": 10,
+              "f4": 99,
+              "arg2": 5,
+              "expected": 15,
+              "expected_f4": 15
+            },
+            {
+              "f0": 100,
+              "f4": 0,
+              "arg2": 23,
+              "expected": 123,
+              "expected_f4": 123
+            }
+          ]
+        },
+        "elf_rodata_const_add": {
+          "va": 4202779,
+          "size": 9,
+          "expected_flow": "Ready",
+          "c_harness": "compile_only"
+        },
+        "elf_switch_c99": {
+          "va": 4202788,
+          "size": 47,
+          "expected_flow": "Ready",
+          "c_harness": "int1",
+          "vectors": [
+            {
+              "args": [
+                10
+              ],
+              "expected": 201
+            },
+            {
+              "args": [
+                12
+              ],
+              "expected": 203
+            },
+            {
+              "args": [
+                0
+              ],
+              "expected": 999
+            }
+          ]
+        },
+        "elf_fp_double_c99": {
+          "va": 4202835,
+          "size": 9,
+          "expected_flow": "Ready",
+          "c_harness": "fp3_fp",
+          "vectors": [
+            {
+              "args": [
+                "1.5",
+                "2.5",
+                "3.0"
+              ],
+              "expected": 12.0
+            },
+            {
+              "args": [
+                "-2.0",
+                "5.0",
+                "0.5"
+              ],
+              "expected": 1.5
+            }
+          ]
+        },
+        "elf_canary_c99": {
+          "va": 4202844,
+          "size": 54,
+          "expected_flow": "Ready",
+          "c_harness": "compile_only"
+        }
+      },
+      "pe_functions": {
+        "pe_arith_loop_c99": {
+          "va": 5368713216,
+          "size": 19,
+          "expected_flow": "Ready",
+          "c_harness": "int1",
+          "vectors": [
+            {
+              "args": [
+                0
+              ],
+              "expected": 3
+            },
+            {
+              "args": [
+                5
+              ],
+              "expected": 13
+            },
+            {
+              "args": [
+                10
+              ],
+              "expected": 48
+            }
+          ]
+        }
+      }
+    },
+    "callees_phis_and_overlay_sanitization": {
+      "elf_file": "g7_callees_overlay.elf",
+      "elf_sha256": "3490fe42cc2decf397302c6fe1865631e5d84a4f5818a3937a16c35eb3ba8fdd",
+      "pe_file": "g7_callees_overlay.exe",
+      "pe_sha256": "74e9b6f83cf4b97937dd0a78c36d51b22fd6f9e29fff8e430ee762888a970763",
+      "elf_functions": {
+        "elf_leaf_helper": {
+          "va": 4202496,
+          "size": 4
+        },
+        "elf_caller_with_direct_callee": {
+          "va": 4202500,
+          "size": 22,
+          "expected_flow": "Ready",
+          "callee_va": 4202496
+        },
+        "elf_diamond_mem2reg_phi": {
+          "va": 4202522,
+          "size": 41,
+          "expected_flow": "Ready",
+          "c_harness": "int1",
+          "vectors": [
+            {
+              "args": [
+                11
+              ],
+              "expected": 53
+            },
+            {
+              "args": [
+                10
+              ],
+              "expected": 17
+            },
+            {
+              "args": [
+                3
+              ],
+              "expected": 10
+            }
+          ]
+        }
+      },
+      "pe_functions": {
+        "pe_diamond_mem2reg_phi": {
+          "va": 5368713216,
+          "size": 46,
+          "expected_flow": "Ready",
+          "c_harness": "int1",
+          "vectors": [
+            {
+              "args": [
+                11
+              ],
+              "expected": 53
+            },
+            {
+              "args": [
+                10
+              ],
+              "expected": 17
+            }
+          ]
+        }
+      }
+    },
+    "c_valid_fail_closed_negatives": {
+      "elf_file": "g8_fail_closed.elf",
+      "elf_sha256": "a3cb7df85ef735141a6a02b360cb3de76c0c608ae45ff4c9b41d8cf14d198645",
+      "pe_file": "g8_fail_closed.exe",
+      "pe_sha256": "e014646ed839af070c58945e81e726d3ef4f674281bb3bad7afb5ce7f55caefb",
+      "elf_functions": {
+        "neg_opaque_insn": {
+          "va": 4202752,
+          "size": 5,
+          "expected_flow": "Partial"
+        },
+        "neg_indirect_call": {
+          "va": 4202757,
+          "size": 6,
+          "expected_flow": "Partial"
+        },
+        "neg_rodata_write": {
+          "va": 4202763,
+          "size": 19,
+          "expected_flow": "Partial"
+        },
+        "neg_escaped_stack": {
+          "va": 4202782,
+          "size": 29,
+          "expected_flow": "Partial"
+        }
+      },
+      "pe_functions": {
+        "pe_neg_escaped_stack": {
+          "va": 5368713216,
+          "size": 32,
+          "expected_flow": "Partial"
+        }
+      }
+    },
+    "span_provenance_and_determinism": {
+      "targets": [
+        {
+          "file": "g1_compound_and.elf",
+          "name": "elf_and_two_guards",
+          "va": 4202496
+        },
+        {
+          "file": "g1_compound_and.exe",
+          "name": "pe_and_two_guards",
+          "va": 5368713216
+        },
+        {
+          "file": "g2_compound_or_nan.elf",
+          "name": "elf_or_two_guards",
+          "va": 4202496
+        },
+        {
+          "file": "g3_canonical_loops.elf",
+          "name": "elf_for_counted_sum",
+          "va": 4202496
+        },
+        {
+          "file": "g3_canonical_loops.exe",
+          "name": "pe_for_counted_sum",
+          "va": 5368713216
+        },
+        {
+          "file": "g4_temp_copy_cast.elf",
+          "name": "elf_arith_chain",
+          "va": 4202496
+        },
+        {
+          "file": "g5_switch_ifelse.elf",
+          "name": "elf_dense_switch_abs64",
+          "va": 4202496
+        }
+      ]
+    },
+    "mcp_parity_and_version_gate": {
+      "elf_file": "g10_mcp_cvalid.elf",
+      "elf_sha256": "d27217bec61dc83b357be2c73c7ec0694851ed91079e476fa369e69c22ef9dee",
+      "pe_file": "g10_mcp_cvalid.exe",
+      "pe_sha256": "2c3fa6b45c0ba541bb7cc3d3cd02f6b943f06c0a49537a84be694f883c4b7b68",
+      "min_analysis_version": 20,
+      "ready_va": 4202752,
+      "ready_size": 30,
+      "partial_va": 4202782,
+      "partial_size": 29,
+      "pe_ready_va": 5368713216,
+      "pe_ready_size": 17
+    }
+  }
+}
