@@ -1,0 +1,175 @@
+{
+  "suite": "r4.18.9",
+  "cli": "target\\r4188-baseline-revium.exe",
+  "platform": "win32",
+  "summary": {
+    "passed_groups": 2,
+    "total_groups": 10,
+    "all_passed": false
+  },
+  "groups": {
+    "stack_ssa_acyclic_and_diamond": {
+      "passed": false,
+      "errors": [
+        "elf_functions:elf_o0_diamond_stack_ssa: expected Ready, got Partial ({'Partial': 'opaque effect at 0x402008'})"
+      ]
+    },
+    "stack_ssa_loops": {
+      "passed": false,
+      "errors": [
+        "elf_o0_loop_stack_ssa: expected Ready, got Partial ({'Partial': 'opaque effect at 0x40200c'})",
+        "elf_o2_loop_spill_across_call: expected Ready, got Partial ({'Partial': 'requires distinct direct arithmetic leaves in a straight-line caller'})"
+      ]
+    },
+    "stack_ssa_fail_closed_negatives": {
+      "passed": true,
+      "errors": []
+    },
+    "stack_canary_visible_proven": {
+      "passed": false,
+      "errors": [
+        "elf_canary_rbp_sub: expected Ready, got Partial ({'Partial': 'requires distinct direct arithmetic leaves in a straight-line caller'})",
+        "elf_canary_rsp_xor: expected Ready, got Partial ({'Partial': 'requires distinct direct arithmetic leaves in a straight-line caller'})"
+      ]
+    },
+    "stack_canary_negatives": {
+      "passed": true,
+      "errors": []
+    },
+    "simd_zero_init_and_negatives": {
+      "passed": false,
+      "errors": [
+        "elf_simd_zero_struct_movdqu: expected Ready, got Partial ({'Partial': 'opaque effect at 0x402000'})",
+        "elf_simd_zero_stack_movdqa: expected Ready, got Partial ({'Partial': 'opaque effect at 0x402016'})"
+      ]
+    },
+    "biased_nopie_ro_jump_tables": {
+      "passed": false,
+      "errors": [
+        "elf_nopie_biased_abs64_switch: Switch case keys=[0, 1, 2, 3], expected shifted keys [10, 11, 12, 13]",
+        "elf_nopie_biased_abs64_switch: C-like missing shifted 'case 10:'",
+        "elf_nopie_biased_abs64_switch: C-like missing shifted 'case 11:'",
+        "elf_nopie_biased_abs64_switch: C-like missing shifted 'case 12:'",
+        "elf_nopie_biased_abs64_switch: C-like missing shifted 'case 13:'",
+        "elf_pic_biased_rel32_switch: expected Ready, got Partial ({'Partial': 'opaque effect at 0x402045'})"
+      ]
+    },
+    "scalar_compiler_idioms": {
+      "passed": false,
+      "errors": [
+        "elf_cmovns: expected Ready, got Partial ({'Partial': 'opaque effect at 0x40201d'})",
+        "elf_cmovg_cmove: expected Ready, got Partial ({'Partial': 'opaque effect at 0x402035'})",
+        "elf_cmp16_test16: expected Ready, got Partial ({'Partial': 'opaque effect at 0x402039'})",
+        "elf_comisd_ja: expected Ready, got Partial ({'Partial': 'opaque effect at 0x402056'})",
+        "elf_comiss_ja: expected Ready, got Partial ({'Partial': 'opaque effect at 0x402068'})"
+      ]
+    },
+    "combined_real_world_and_tamper": {
+      "passed": false,
+      "errors": [
+        "elf_combined_real_world: expected Ready, got Partial ({'Partial': 'requires distinct direct arithmetic leaves in a straight-line caller'})",
+        "elf_combined_real_world: expected Ready, got Partial ({'Partial': 'requires distinct direct arithmetic leaves in a straight-line caller'})",
+        "pe_combined_real_world: expected Ready, got Partial ({'Partial': 'opaque effect at 0x140001004'})",
+        "cache: analysis_versions=[18], expected [19]",
+        "cache: stale analysis_version=18 expected miss, got hit"
+      ],
+      "metrics": {
+        "cold": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 123.49,
+          "cache_state": "miss"
+        },
+        "warm": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 98.898,
+          "cache_state": "hit"
+        },
+        "no_cache": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 128.241,
+          "cache_state": "bypass"
+        },
+        "schema": {
+          "user_version": 5,
+          "tables": [
+            "analysis_cache",
+            "artifact",
+            "artifact_chunk",
+            "edit",
+            "event",
+            "large_artifact",
+            "snapshot"
+          ],
+          "analysis_cache_columns": [
+            "input_sha256",
+            "debug_sha256",
+            "recipe_hash",
+            "analysis_version",
+            "schema_version",
+            "query_kind",
+            "scope",
+            "flags_hash",
+            "payload",
+            "payload_sha256",
+            "last_used"
+          ],
+          "analysis_versions": [
+            18
+          ]
+        },
+        "stale": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 99.714,
+          "cache_state": "hit"
+        }
+      }
+    },
+    "cli_mcp_parity_and_separation": {
+      "passed": false,
+      "errors": [
+        "g10: analysis_versions=[18], expected [19]",
+        "g10_ready: expected Ready, got Partial",
+        "g10_ready: Ready report MUST NOT populate partial_pseudocode",
+        "g10_ready: CLI --c-like produced zero parseable pseudocode rows",
+        "g10_ready: MCP get_listing(pseudocode) returned zero records",
+        "mcp_partial: expected UNSUPPORTED error text, got 'INVALID_ARGUMENTS'",
+        "mcp_partial: get_listing(representation='partial_pseudocode') returned error: [{'type': 'text', 'text': 'INVALID_ARGUMENTS'}]"
+      ],
+      "metrics": {
+        "schema": {
+          "user_version": 5,
+          "tables": [
+            "analysis_cache",
+            "artifact",
+            "artifact_chunk",
+            "edit",
+            "event",
+            "large_artifact",
+            "snapshot"
+          ],
+          "analysis_cache_columns": [
+            "input_sha256",
+            "debug_sha256",
+            "recipe_hash",
+            "analysis_version",
+            "schema_version",
+            "query_kind",
+            "scope",
+            "flags_hash",
+            "payload",
+            "payload_sha256",
+            "last_used"
+          ],
+          "analysis_versions": [
+            18
+          ]
+        }
+      },
+      "mcp_mode": "live_stdio"
+    }
+  }
+}
