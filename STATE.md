@@ -7,12 +7,12 @@
 
 | Dimension | Status |
 |---|---|
-| **Published (`origin/prod`)** | **R4.18.6 — Instruction semantics** ([docs/47-r4186.md](docs/47-r4186.md), impl `ced2444`); `ANALYSIS_VERSION = 16`, SQLite schema `v5`, [Apache-2.0](LICENSE), `unsafe_code = "forbid"`, zero new Cargo dependencies since R4.15.6. |
-| **Active local branch** | **`r4.18.7`** (off `prod` `fc18f4f`) — **R4.18.7 — Complex control flow** ([docs/48-r4187.md](docs/48-r4187.md)) complete & verified locally on Windows and Ubuntu/WSL2 (`ANALYSIS_VERSION = 17`, SQLite schema `v5`); awaiting explicit user authorization to merge/push to `prod`. |
+| **Published (`origin/prod`)** | **R4.18.7 — Complex control flow** ([docs/48-r4187.md](docs/48-r4187.md), impl `d2c44f2`); `ANALYSIS_VERSION = 17`, SQLite schema `v5`, [Apache-2.0](LICENSE), `unsafe_code = "forbid"`, zero new Cargo dependencies since R4.15.6. |
+| **Active local branch** | Clean `prod` / `r4.18.7` in sync with `origin`; next milestone is **R4.18.8 — Data and type recovery** (with optional pre-R4.18.8 god-file refactoring pass). |
 | **Operating model** | Updated 25 December 2026 in [CODEX.md#agent-collaboration](CODEX.md#agent-collaboration): Architect / Integrator + `Gemini Helium (High)` workers + `Gemini Neon (High)` adversarial review in a 4-phase workflow. |
 | **Deferred / unstarted** | First local [DecBench baseline](ROADMAP.md#decbench-baseline) deferred until after R4 completes (before R5). External SDK author trial pending. **R5 has not started.** |
 
-## Active local milestone — R4.18.7 (`r4.18.7`, awaiting merge/push authorization)
+## Latest published milestone — R4.18.7 (`origin/prod`, impl `d2c44f2`)
 
 Implemented cleanly from `prod` (`fc18f4f`) under the 4-phase operating model ([CODEX.md#agent-collaboration](CODEX.md#agent-collaboration)) with zero new Cargo dependencies, `unsafe_code = "forbid"`, SQLite schema `v5` unchanged, and `ANALYSIS_VERSION` bumped `16 → 17`. Full record: [docs/48-r4187.md](docs/48-r4187.md).
 
@@ -23,7 +23,7 @@ Implemented cleanly from `prod` (`fc18f4f`) under the 4-phase operating model ([
   - **Windows x86-64 (`rustc 1.99.0`):** `cargo fmt --check` & strict Clippy (default & `--all-features`) passed (0 warnings); **453/453** all-features tests passed (1 ignored); [evaluation/r4187/results.json](evaluation/r4187/results.json) **`10/10`** (`17/17` `--self-test`, live stdio MCP parity for Ready + Partial, mixed Group 9: `whole_function_ready = 2`, `partial_with_linked_pseudocode = 2` disjoint); `bench` **21/21**, `r49` **18/18**; prior scorers R4.16 **20/20**, R4.17 **24/24** (`62/62`), R4.18 **24/24** (`148/148`), R4.18 Bridge **18/18** — 0 regressions; frozen R4.18.5 **9/10** & R4.18.6 **9/10** (only intentional `ANALYSIS_VERSION` → `17`).
   - **Ubuntu/WSL2 x86-64 (`rustc 1.93.1`, `gcc 15.2.0`):** Release `cargo test` **353/353** passed; R4.18.7 **`10/10`** (`--allow-no-extensions`); R4.18.1 **10/10**, R4.18.2 **7/7**, R4.18.3 **8/8**, frozen R4.18.6 **9/10** (only `ANALYSIS_VERSION` `16 → 17`); **48-row C/C++/Rust compiler replay**: **46/48 SSA correct, 0 incorrect** (`22/24` R4.8, `24/24` R4.9) and **36/48 printed C-like correct, 0 incorrect, 10 unscored**.
 
-## Latest published milestone — R4.18.6 (`origin/prod`, impl `ced2444`)
+## Previous published milestone — R4.18.6 (`ced2444`)
 
 Implemented cleanly from `prod` (`7b0caed`) under the 4-phase operating model ([CODEX.md#agent-collaboration](CODEX.md#agent-collaboration)) with zero new Cargo dependencies, `unsafe_code = "forbid"`, SQLite schema `v5` unchanged, and `ANALYSIS_VERSION` bumped `15 → 16`. Full record: [docs/47-r4186.md](docs/47-r4186.md).
 
@@ -92,9 +92,9 @@ Full handoff narratives, measurements, and evidence live in `docs/` and Git hist
 | **R4.18.4** · Diagnostics & reg. | [docs/44-r4184.md](docs/44-r4184.md) | Published (`da8425f`) | Per-strategy `FlowDiagnostics` (`ANALYSIS_VERSION = 14`), per-address bench diffing, P01–P09 automation; 9/9 blind (Win & WSL2); 387 tests. |
 | **R4.18.5** · Boundaries & CFG | [docs/46-r4185.md](docs/46-r4185.md) | Published (`ad130a4`) | `BoundaryIndex`, `ReturnabilityProver`, `Kind::Trap`, tail calls, `.cold` splits (`ANALYSIS_VERSION = 15`); 10/10 blind (Win & WSL2); 399 tests. |
 | **R4.18.6** · Semantics & SSE/FP | [docs/47-r4186.md](docs/47-r4186.md) | Published (`ced2444`) | Narrow/mem `TEST`, 64-bit `movzx`/`movsx`, `TableByte16`/`TableWord4`, masked var-shifts, `BT`, scalar SSE/FP & IEEE-754 `ucomi*`, SysV/Win64 XMM ABI (`ANALYSIS_VERSION = 16`); 10/10 blind (Win & WSL2, 15/15 `--self-test`), 422/324 tests, 46/48 SSA; Iterative analysis **NARROW** (R4.18.8/R4.18.9.1). |
-| **R4.18.7** · Complex control flow | [docs/48-r4187.md](docs/48-r4187.md) | Local `r4.18.7` (verified) | Dynamic `BitSet` dominators `(512/2048)`, `FlowBudget`/cancel, RO jump tables (`ro_pic_rel32`/`ro_rva32`/`ro_abs64`) & `Exit::Switch`, loop-call fixed-point clobber/escape analysis, separate `PartialPseudocode` + CLI `--partial` + MCP `partial_pseudocode` (`ANALYSIS_VERSION = 17`); 10/10 blind (Win & WSL2, 17/17 `--self-test`), 453/353 tests, 46/48 SSA. |
+| **R4.18.7** · Complex control flow | [docs/48-r4187.md](docs/48-r4187.md) | Published (`d2c44f2`) | Dynamic `BitSet` dominators `(512/2048)`, `FlowBudget`/cancel, RO jump tables (`ro_pic_rel32`/`ro_rva32`/`ro_abs64`) & `Exit::Switch`, loop-call fixed-point clobber/escape analysis, separate `PartialPseudocode` + CLI `--partial` + MCP `partial_pseudocode` (`ANALYSIS_VERSION = 17`); 10/10 blind (Win & WSL2, 17/17 `--self-test`), 453/353 tests, 46/48 SSA. |
 
 ## Smallest useful next task
 
-1. Upon explicit user authorization, fast-forward merge `r4.18.7` into `prod` and push `origin/r4.18.7` and `origin/prod`.
-2. Next implementation milestone: branch `r4.18.8` off `prod` and begin [R4.18.8 — Data and type recovery](ROADMAP.md#foundation-work) (pointers to strings, globals, and structures; observed use vs. imported API signatures; plus the narrowed `SummaryStore` → `type_recovery` / multi-call origin slice from the R4.18.6 Iterative analysis study) under the 4-phase workflow in [CODEX.md#agent-collaboration](CODEX.md#agent-collaboration).
+1. Optional structural hygiene pass (if approved): decompose oversized Rust modules (`abi_calls.rs`, `flow.rs`, etc.) with zero behavioral change before expanding data/type recovery.
+2. Branch `r4.18.8` off `prod` and begin [R4.18.8 — Data and type recovery](ROADMAP.md#foundation-work) (pointers to strings, globals, and structures; observed use vs. imported API signatures; plus the narrowed `SummaryStore` → `type_recovery` / multi-call origin slice from the R4.18.6 Iterative analysis study) under the 4-phase workflow in [CODEX.md#agent-collaboration](CODEX.md#agent-collaboration).
