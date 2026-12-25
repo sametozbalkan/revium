@@ -7,8 +7,8 @@
 
 | Dimension | Status |
 |---|---|
-| **Published (`origin/prod`)** | **R4.18.7 — Complex control flow** ([docs/48-r4187.md](docs/48-r4187.md), impl `d2c44f2`); `ANALYSIS_VERSION = 17`, SQLite schema `v5`, [Apache-2.0](LICENSE), `unsafe_code = "forbid"`, zero new Cargo dependencies since R4.15.6. |
-| **Active local branch** | Clean `prod` / `r4.18.7` in sync with `origin`; next milestone is **R4.18.8 — Data and type recovery** (with optional pre-R4.18.8 god-file refactoring pass). |
+| **Published (`origin/prod`)** | **R4.18.7 — Complex control flow** ([docs/48-r4187.md](docs/48-r4187.md), impl `d2c44f2`) + **zero-behavior-change module normalization** (`12ce8ef`, decomposing 7 oversized engine/CLI modules into 36 cohesive files); `ANALYSIS_VERSION = 17`, SQLite schema `v5`, [Apache-2.0](LICENSE), `unsafe_code = "forbid"`, zero new Cargo dependencies since R4.15.6. |
+| **Active local branch** | Clean `prod` in sync with `origin` (plus local revised R4 roadmap update); next milestone is **R4.18.8 — Data, strings, globals and type recovery** under the revised R4.18.8–R4.18.13 sequence. |
 | **Operating model** | Updated 25 December 2026 in [CODEX.md#agent-collaboration](CODEX.md#agent-collaboration): Architect / Integrator + `Gemini Helium (High)` workers + `Gemini Neon (High)` adversarial review in a 4-phase workflow. |
 | **Deferred / unstarted** | First local [DecBench baseline](ROADMAP.md#decbench-baseline) deferred until after R4 completes (before R5). External SDK author trial pending. **R5 has not started.** |
 
@@ -22,6 +22,8 @@ Implemented cleanly from `prod` (`fc18f4f`) under the 4-phase operating model ([
 - **Verified evidence (25 Dec 2026):**
   - **Windows x86-64 (`rustc 1.99.0`):** `cargo fmt --check` & strict Clippy (default & `--all-features`) passed (0 warnings); **453/453** all-features tests passed (1 ignored); [evaluation/r4187/results.json](evaluation/r4187/results.json) **`10/10`** (`17/17` `--self-test`, live stdio MCP parity for Ready + Partial, mixed Group 9: `whole_function_ready = 2`, `partial_with_linked_pseudocode = 2` disjoint); `bench` **21/21**, `r49` **18/18**; prior scorers R4.16 **20/20**, R4.17 **24/24** (`62/62`), R4.18 **24/24** (`148/148`), R4.18 Bridge **18/18** — 0 regressions; frozen R4.18.5 **9/10** & R4.18.6 **9/10** (only intentional `ANALYSIS_VERSION` → `17`).
   - **Ubuntu/WSL2 x86-64 (`rustc 1.93.1`, `gcc 15.2.0`):** Release `cargo test` **353/353** passed; R4.18.7 **`10/10`** (`--allow-no-extensions`); R4.18.1 **10/10**, R4.18.2 **7/7**, R4.18.3 **8/8**, frozen R4.18.6 **9/10** (only `ANALYSIS_VERSION` `16 → 17`); **48-row C/C++/Rust compiler replay**: **46/48 SSA correct, 0 incorrect** (`22/24` R4.8, `24/24` R4.9) and **36/48 printed C-like correct, 0 incorrect, 10 unscored**.
+  - **Paired GCC 15.2.0 stripped Lua 5.4.7 + minigzip/zlib 1.3.1 progression sweep (837 functions, 25 Dec 2026):** `R4.18.3` **304/837** (36.3%, `0` partial_linked) → `R4.18.5` **345/837** (+41) → `R4.18.6` **378/837** (+33) → `R4.18.7` **384/837** (+80 net over R4.18.3, 45.9% linked, `0` errors/timeouts) **plus 453/453 (100%) partial functions with valid source-linked `partial_pseudocode`**. Top remaining partial stops: `354` opaque (~120+ GCC `mov reg, fs:[0x28]` stack canaries, ~25+ 16-byte `pxor`/`movdqu` zero-init, negative field offsets, 16-bit ops, `call rax`), `39` unresolved edges (biased/`-no-pie` jump tables), `25` loop pointer alias barriers.
+  - **Post-R4.18.7 module normalization (`12ce8ef`):** Zero-behavior-change split of 7 oversized files (`abi_calls.rs`, `flow.rs`, `summaries.rs`, `ir.rs`, `llil.rs`, `jump_table.rs`, `render.rs`) into 36 cohesive modules (`0` production files >1,000 lines in `revium-analysis`); re-verified green on Windows (**453/453**, Clippy `-D warnings`, R4.18.7 **`10/10`**) and WSL2 (**353/353**, R4.18.7 **`10/10`**).
 
 ## Previous published milestone — R4.18.6 (`ced2444`)
 
@@ -51,7 +53,7 @@ Implemented on `r4.18.5` off `da8425f` (`022dee5`, published `ad130a4`; full rec
   - **Hash-pinned GCC 13.3.0 840-entry sweep (`target/r410/{lua,minigzip}`):** Cached binaries are absent on this Windows/WSL2 host (GCC 15.2.0); re-running to record snapshot 05 and measure R4.18.4/R4.18.5 gains on the `132` `__stack_chk_fail@plt` / `.cold` / tail-call rows remains pending.
   - **Cross-host coverage:** macOS arm64 re-verification (R4.18.4–R4.18.5 and original R1–R4 three-host target); standalone Linux (non-WSL) verification.
   - **Clients, scale & extensions:** Node MCP client parity check (R4.16–R4.18.5 verified with Python live stdio MCP); chunked `>64 MiB` desktop/MCP parity; independent [external SDK author trial](sdk/README.md#external-author-trial) (E4).
-  - **Hardening & preview gates:** Host isolation and OS sandbox enforcement ([R4.18.11](ROADMAP.md#foundation-work)), continuous malformed-input fuzzing, clean installs, accessibility, interactive user studies, and [MCP-only agent grading](docs/07-evaluation.md#mcp-only-agent-trials) (R5.5).
+  - **Hardening & preview gates:** Host isolation and OS sandbox enforcement ([R4.18.13](ROADMAP.md#foundation-work)), continuous malformed-input fuzzing, clean installs, accessibility, interactive user studies, and [MCP-only agent grading](docs/07-evaluation.md#mcp-only-agent-trials) (R5.5).
   - **Long-term open items:** Project name clearance, long-term UI stack & library evolution, hardware access, and R6 expansion (AArch64, Mach-O, third-party providers, separate runtime context).
 
 ## Completed milestone ledger (`R0` – `R4.18.6`)
@@ -96,5 +98,8 @@ Full handoff narratives, measurements, and evidence live in `docs/` and Git hist
 
 ## Smallest useful next task
 
-1. Optional structural hygiene pass (if approved): decompose oversized Rust modules (`abi_calls.rs`, `flow.rs`, etc.) with zero behavioral change before expanding data/type recovery.
-2. Branch `r4.18.8` off `prod` and begin [R4.18.8 — Data and type recovery](ROADMAP.md#foundation-work) (pointers to strings, globals, and structures; observed use vs. imported API signatures; plus the narrowed `SummaryStore` → `type_recovery` / multi-call origin slice from the R4.18.6 Iterative analysis study) under the 4-phase workflow in [CODEX.md#agent-collaboration](CODEX.md#agent-collaboration).
+Branch `r4.18.8` off `prod` (after `/compact`) and execute the revised R4 sequence in [ROADMAP.md#foundation-work](ROADMAP.md#foundation-work) under the 4-phase workflow ([CODEX.md#agent-collaboration](CODEX.md#agent-collaboration)):
+
+1. **R4.18.8 · Data, strings, globals & type recovery** (pointers to strings, globals, and structures including negative field offsets; observed use vs. imported API signatures; narrowed `SummaryStore` → `type_recovery` / multi-call origin slice).
+2. **R4.18.9 · Local stack SSA (`mem2reg`) & real-world compiler idioms** (non-escaped `[rbp-off]`/`[rsp+off]` promotion including inside loops for `-O0`/`-O2`, visible proven `fs:[0x28]` stack canary, 16-byte `pxor`/`movdqu` zero-init, biased/`-no-pie` jump tables, observed 16-bit/`cmov`/`setcc`/`comisd` ops).
+3. **R4.18.10 · Readability, structuring & valid C99 emission (`--c-valid`)** → **R4.18.11 · Batch analysis (`decompile-all`) & full sweep** → **R4.18.12 · Graph & desktop** → **R4.18.13 · Worker isolation** → **R4.19 + first local DecBench baseline**.
