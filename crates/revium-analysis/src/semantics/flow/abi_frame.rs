@@ -1,13 +1,16 @@
 //! Caller-only ABI frame and stack-escape analyzer for `abi_calls.rs`.
 //!
-//! Tracks `rsp` deltas across caller-only CFG paths, pairs callee-saved
-//! `push`/`pop` saves, recognizes `sub/add rsp, imm` allocations and outgoing
-//! stack arguments (`push r64` / `push imm`), normalizes `[rsp+disp]` to
-//! entry-relative offsets, and strictly detects escaping stack pointers
-//! (`lea reg, [rsp+off]`, `mov reg, rsp`).
+//! Tracks `rsp` deltas and established `rbp` frame pointers across caller-only
+//! CFG paths, pairs callee-saved `push`/`pop`/`leave` saves, recognizes
+//! `sub/add rsp, imm` allocations and outgoing stack arguments (`push r64` /
+//! `push imm`), normalizes `[rsp+disp]` and `[rbp+disp]` to entry-relative
+//! offsets, and strictly detects escaping/indexed stack pointers (`lea reg,
+//! [rsp/rbp+off]`, `mov reg, rsp`, indexed `[rsp/rbp+idx*s+disp]`).
 use super::super::FrameOp;
 use crate::structure::{Kind, Structure};
-use iced_x86::{Code, Decoder, DecoderOptions, Instruction, OpKind, Register};
+use iced_x86::{
+    Code, Decoder, DecoderOptions, Instruction, InstructionInfoFactory, OpAccess, OpKind, Register,
+};
 use std::collections::{BTreeMap as Map, BTreeSet as Set, VecDeque};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,6 +36,8 @@ pub(super) struct AbiFramePlan {
     pub actions: Map<u64, StackAction>,
     /// Entry-relative RSP offset (`sp_delta + disp`) for `[rsp + disp]` memory operands.
     pub normalized_slots: Map<u64, i32>,
+    /// Instruction VAs where `rbp` holds an active established frame pointer (`st.bp.is_some()`).
+    pub bp_active_vas: Set<u64>,
     /// True if ANY caller instruction computes/leaks a stack address (`lea [rsp+..]`, `mov reg, rsp`).
     pub stack_escaped: bool,
     /// True if every exit path returns with `sp_delta == 0` and balanced saves.
@@ -59,7 +64,15 @@ fn is_callee_saved(r: Register, pe: bool) -> bool {
 #[derive(Clone, Default, PartialEq, Eq)]
 struct FrameState {
     sp: i64,
-    saves: Vec<(i64, Register)>,
+    bp: Option<i64>,
+    saves: Vec<(i64, Register, Option<i64>)>,
+}
+
+fn writes_access(access: OpAccess) -> bool {
+    matches!(
+        access,
+        OpAccess::Write | OpAccess::CondWrite | OpAccess::ReadWrite | OpAccess::ReadCondWrite
+    )
 }
 
 impl AbiFramePlan {
@@ -76,6 +89,7 @@ impl AbiFramePlan {
         let mut entry_states: Map<u64, FrameState> = Map::new();
         entry_states.insert(graph.root, FrameState::default());
         let mut queue = VecDeque::from([graph.root]);
+        let mut factory = InstructionInfoFactory::new();
 
         let mut plan = AbiFramePlan {
             balanced: true,
@@ -96,55 +110,134 @@ impl AbiFramePlan {
                     return plan;
                 }
 
-                // Detect stack pointer escaping into any GPR (`lea [rsp+..]`, `mov reg, rsp/esp`,
-                // `push rsp`, `xchg reg, rsp/esp`, or ALU reading rsp/esp into another register).
-                let leaks_rsp = (matches!(ins.code(), Code::Lea_r64_m | Code::Lea_r32_m)
-                    && (ins.memory_base() == Register::RSP || ins.memory_index() == Register::RSP))
-                    || (matches!(
+                let bp_active = st.bp.is_some();
+                if bp_active {
+                    plan.bp_active_vas.insert(va);
+                }
+                let plain = !ins.has_lock_prefix()
+                    && !ins.has_segment_prefix()
+                    && !ins.has_rep_prefix()
+                    && !ins.has_repne_prefix();
+                // M3: Check ALL used registers (including sub-registers like `ebp`, `esp`,
+                // `bp`, `sp`, ALU operands, `cmov*`, `xchg`, `push rbp` while active, etc.)
+                // for any stack-pointer or active frame-pointer escape.
+                let is_fp_setup = plain
+                    && matches!(ins.code(), Code::Mov_rm64_r64 | Code::Mov_r64_rm64)
+                    && ins.op0_kind() == OpKind::Register
+                    && ins.op1_kind() == OpKind::Register
+                    && ins.op0_register() == Register::RBP
+                    && ins.op1_register() == Register::RSP;
+                let is_fp_teardown = plain
+                    && matches!(ins.code(), Code::Mov_rm64_r64 | Code::Mov_r64_rm64)
+                    && ins.op0_kind() == OpKind::Register
+                    && ins.op1_kind() == OpKind::Register
+                    && ins.op0_register() == Register::RSP
+                    && ins.op1_register() == Register::RBP;
+                let is_allowed_rsp_op = plain
+                    && (matches!(
                         ins.code(),
-                        Code::Mov_r64_rm64
-                            | Code::Mov_rm64_r64
-                            | Code::Mov_r32_rm32
-                            | Code::Mov_rm32_r32
-                    ) && ins.op1_kind() == OpKind::Register
-                        && matches!(ins.op1_register(), Register::RSP | Register::ESP))
-                    || (matches!(ins.code(), Code::Push_r64)
+                        Code::Push_r64
+                            | Code::Pushq_imm8
+                            | Code::Pushq_imm32
+                            | Code::Pop_r64
+                            | Code::Call_rel32_64
+                            | Code::Call_rm64
+                            | Code::Retnq
+                            | Code::Leaveq
+                            | Code::Sub_rm64_imm8
+                            | Code::Sub_rm64_imm32
+                            | Code::Add_rm64_imm8
+                            | Code::Add_rm64_imm32
+                    ) && !(ins.code() == Code::Push_r64
                         && ins.op0_kind() == OpKind::Register
-                        && ins.op0_register() == Register::RSP)
-                    || (ins.mnemonic() == iced_x86::Mnemonic::Xchg
-                        && (matches!(ins.op0_register(), Register::RSP | Register::ESP)
-                            || matches!(ins.op1_register(), Register::RSP | Register::ESP)))
-                    || (ins.op0_kind() == OpKind::Register
-                        && !matches!(ins.op0_register(), Register::RSP | Register::ESP)
-                        && ins.op_count() >= 2
-                        && ins.op1_kind() == OpKind::Register
-                        && matches!(ins.op1_register(), Register::RSP | Register::ESP));
+                        && ins.op0_register() == Register::RSP))
+                    || is_fp_setup
+                    || is_fp_teardown;
+                let info_escape = factory.info(&ins);
+                let is_plain_mem_base = |r: Register| {
+                    plain
+                        && !matches!(ins.code(), Code::Lea_r64_m | Code::Lea_r32_m)
+                        && ins.memory_base() == r
+                        && ins.memory_index() == Register::None
+                        && !(ins.op0_kind() == OpKind::Register
+                            && ins.op0_register().full_register() == r)
+                        && !(ins.op1_kind() == OpKind::Register
+                            && ins.op1_register().full_register() == r)
+                };
+                let reads_access = |access: OpAccess| {
+                    matches!(
+                        access,
+                        OpAccess::Read
+                            | OpAccess::CondRead
+                            | OpAccess::ReadWrite
+                            | OpAccess::ReadCondWrite
+                    )
+                };
+                let reads_rsp_register = info_escape.used_registers().iter().any(|u| {
+                    u.register().full_register() == Register::RSP && reads_access(u.access())
+                });
+                let reads_active_bp_register = bp_active
+                    && info_escape.used_registers().iter().any(|u| {
+                        u.register().full_register() == Register::RBP && reads_access(u.access())
+                    });
+                let leaks_rsp =
+                    (reads_rsp_register && !is_allowed_rsp_op && !is_plain_mem_base(Register::RSP))
+                        || (reads_active_bp_register
+                            && !is_fp_teardown
+                            && !(plain && ins.code() == Code::Leaveq)
+                            && !is_plain_mem_base(Register::RBP))
+                        || (matches!(ins.code(), Code::Lea_r64_m | Code::Lea_r32_m)
+                            && (ins.memory_base() == Register::RSP
+                                || ins.memory_index() == Register::RSP
+                                || (bp_active
+                                    && (ins.memory_base() == Register::RBP
+                                        || ins.memory_index() == Register::RBP))))
+                        || (ins.memory_index() != Register::None
+                            && (ins.memory_base() == Register::RSP
+                                || (bp_active && ins.memory_base() == Register::RBP)))
+                        || (matches!(ins.code(), Code::Push_r64)
+                            && ins.op0_kind() == OpKind::Register
+                            && (ins.op0_register() == Register::RSP
+                                || (bp_active && ins.op0_register() == Register::RBP)));
                 if leaks_rsp {
                     plan.stack_escaped = true;
                 }
 
                 let before = st.sp;
-                let plain = !ins.has_lock_prefix()
-                    && !ins.has_segment_prefix()
-                    && !ins.has_rep_prefix()
-                    && !ins.has_repne_prefix();
 
-                // Normalize `[rsp + disp]` memory operands to entry-relative offset.
-                // SysV AMD64 allows a 128-byte red zone below `rsp`; Win64 has NO red zone
-                // (`disp` must be `>= 0`, i.e., `entry_off >= st.sp`).
+                // Normalize `[rsp + disp]` and established `[rbp + disp]` memory operands
+                // to entry-relative offsets. SysV AMD64 allows a 128-byte red zone below
+                // `rsp`; Win64 has NO red zone (`entry_off >= st.sp`).
                 if plain
-                    && ins.memory_base() == Register::RSP
                     && ins.memory_index() == Register::None
                     && !matches!(ins.code(), Code::Lea_r64_m | Code::Lea_r32_m)
                 {
-                    let disp = ins.memory_displacement64() as i64;
-                    let valid_disp = if pe { disp >= 0 } else { disp >= -128 };
-                    if valid_disp
-                        && let Some(entry_off) = st.sp.checked_add(disp)
-                        && let Ok(off32) = i32::try_from(entry_off)
-                        && (-128..=-1).contains(&off32)
-                    {
-                        plan.normalized_slots.insert(va, off32);
+                    let base_sp = match ins.memory_base() {
+                        Register::RSP => Some(st.sp),
+                        Register::RBP => st.bp,
+                        _ => None,
+                    };
+                    if let Some(base_val) = base_sp {
+                        let disp = ins.memory_displacement64() as i64;
+                        let valid_disp = if pe {
+                            base_val.checked_add(disp).is_some_and(|e| e >= st.sp)
+                        } else {
+                            base_val.checked_add(disp).is_some_and(|e| e >= st.sp - 128)
+                        };
+                        let size = ins.memory_size().size() as i64;
+                        if valid_disp
+                            && let Some(entry_off) = base_val.checked_add(disp)
+                            && let Some(entry_end) = entry_off.checked_add(size.max(1))
+                            && entry_end <= 0
+                            && !st
+                                .saves
+                                .iter()
+                                .any(|&(s, _, _)| s < entry_end && entry_off < s + 8)
+                            && let Ok(off32) = i32::try_from(entry_off)
+                            && (-128..=-1).contains(&off32)
+                        {
+                            plan.normalized_slots.insert(va, off32);
+                        }
                     }
                 }
 
@@ -153,7 +246,7 @@ impl AbiFramePlan {
                         let r = ins.op0_register();
                         st.sp -= 8;
                         if is_callee_saved(r, pe) && st.saves.len() < 16 {
-                            st.saves.push((st.sp, r));
+                            st.saves.push((st.sp, r, st.bp));
                             plan.actions.insert(
                                 va,
                                 StackAction::Frame {
@@ -184,8 +277,14 @@ impl AbiFramePlan {
                     }
                     Code::Pop_r64 if plain && ins.op0_register() != Register::RSP => {
                         let r = ins.op0_register();
-                        if st.saves.last().copied() == Some((st.sp, r)) {
+                        if let Some(&(slot, saved_r, saved_bp)) = st.saves.last()
+                            && slot == st.sp
+                            && saved_r == r
+                        {
                             st.saves.pop();
+                            if r == Register::RBP {
+                                st.bp = saved_bp;
+                            }
                             st.sp += 8;
                             plan.actions.insert(
                                 va,
@@ -197,7 +296,10 @@ impl AbiFramePlan {
                             );
                         } else if !is_callee_saved(r, pe)
                             && st.sp < 0
-                            && !st.saves.last().is_some_and(|(slot, _)| *slot < st.sp + 8)
+                            && !st
+                                .saves
+                                .last()
+                                .is_some_and(|(slot, _, _)| *slot < st.sp + 8)
                         {
                             // Caller-saved scratch pop cleaning up a pushed stack arg
                             // without crossing any active callee-saved slot.
@@ -214,6 +316,102 @@ impl AbiFramePlan {
                             plan.fail(va, "unbalanced caller frame: unmatched pop");
                             return plan;
                         }
+                    }
+                    Code::Leaveq if plain => {
+                        let Some(target_bp) = st.bp else {
+                            plan.fail(
+                                va,
+                                "unbalanced caller frame: unknown frame pointer at leave",
+                            );
+                            return plan;
+                        };
+                        if target_bp < st.sp
+                            || target_bp > 0
+                            || st
+                                .saves
+                                .last()
+                                .is_some_and(|(slot, _, _)| *slot < target_bp)
+                        {
+                            plan.fail(
+                                va,
+                                "unbalanced caller frame: leave crosses callee-saved slot",
+                            );
+                            return plan;
+                        }
+                        st.sp = target_bp;
+                        let Some(&(slot, saved_r, saved_bp)) = st.saves.last() else {
+                            plan.fail(va, "unbalanced caller frame: leave without saved rbp");
+                            return plan;
+                        };
+                        if slot != st.sp || saved_r != Register::RBP {
+                            plan.fail(va, "unbalanced caller frame: mismatched rbp at leave");
+                            return plan;
+                        }
+                        st.saves.pop();
+                        st.bp = saved_bp;
+                        st.sp += 8;
+                        plan.actions.insert(
+                            va,
+                            StackAction::Frame {
+                                action: FrameOp::Restore(Register::RBP.number() as u8),
+                                before,
+                                after: st.sp,
+                            },
+                        );
+                    }
+                    Code::Mov_rm64_r64 | Code::Mov_r64_rm64
+                        if plain
+                            && ins.op0_kind() == OpKind::Register
+                            && ins.op1_kind() == OpKind::Register
+                            && ins.op0_register() == Register::RBP
+                            && ins.op1_register() == Register::RSP =>
+                    {
+                        st.bp = Some(st.sp);
+                        plan.actions.insert(
+                            va,
+                            StackAction::Frame {
+                                action: FrameOp::Establish,
+                                before,
+                                after: st.sp,
+                            },
+                        );
+                    }
+                    Code::Mov_rm64_r64 | Code::Mov_r64_rm64
+                        if plain
+                            && ins.op0_kind() == OpKind::Register
+                            && ins.op1_kind() == OpKind::Register
+                            && ins.op0_register() == Register::RSP
+                            && ins.op1_register() == Register::RBP =>
+                    {
+                        let Some(target_bp) = st.bp else {
+                            plan.fail(
+                                va,
+                                "unbalanced caller frame: unknown frame pointer at release",
+                            );
+                            return plan;
+                        };
+                        if target_bp < st.sp
+                            || target_bp > 0
+                            || st
+                                .saves
+                                .last()
+                                .is_some_and(|(slot, _, _)| *slot < target_bp)
+                        {
+                            plan.fail(
+                                va,
+                                "unbalanced caller frame: release crosses callee-saved slot",
+                            );
+                            return plan;
+                        }
+                        st.sp = target_bp;
+                        plan.actions.insert(
+                            va,
+                            StackAction::Frame {
+                                action: FrameOp::Release,
+                                before,
+                                after: st.sp,
+                            },
+                        );
                     }
                     Code::Sub_rm64_imm8 | Code::Sub_rm64_imm32
                         if plain && ins.op0_register() == Register::RSP =>
@@ -251,7 +449,7 @@ impl AbiFramePlan {
                         }
                         st.sp += imm;
                         // Ensure release did not cross an unrestored callee-saved slot.
-                        if st.saves.last().is_some_and(|(slot, _)| *slot < st.sp) {
+                        if st.saves.last().is_some_and(|(slot, _, _)| *slot < st.sp) {
                             plan.fail(
                                 va,
                                 "unbalanced caller frame: release crosses callee-saved slot",
@@ -267,7 +465,19 @@ impl AbiFramePlan {
                             },
                         );
                     }
-                    _ => {}
+                    _ => {
+                        // Any other write to RBP (e.g. `mov rbp, fs:[0x28]` scratch use)
+                        // invalidates the tracked frame pointer.
+                        if st.bp.is_some() {
+                            let info = factory.info(&ins);
+                            if info.used_registers().iter().any(|u| {
+                                writes_access(u.access())
+                                    && u.register().full_register() == Register::RBP
+                            }) {
+                                st.bp = None;
+                            }
+                        }
+                    }
                 }
             }
 
@@ -310,18 +520,39 @@ impl AbiFramePlan {
         plan
     }
 
-    /// Rewrite `[rsp + disp]` to entry-relative offset if normalized by this plan.
+    /// Rewrite `[rsp + disp]` or established `[rbp + disp]` to entry-relative `[rsp + off]`.
+    /// Fails closed (`false`) whenever an active-frame `[rbp + ...]` access is indexed
+    /// or not present in `normalized_slots` (never letting it fall through to `Field*`).
     pub(super) fn normalize(&self, va: u64, ins: &mut Instruction) -> bool {
-        if ins.memory_base() != Register::RSP
-            || ins.memory_index() != Register::None
-            || matches!(ins.code(), Code::Lea_r64_m | Code::Lea_r32_m)
-        {
+        if matches!(ins.code(), Code::Lea_r64_m | Code::Lea_r32_m) {
             return true;
         }
-        let Some(&slot) = self.normalized_slots.get(&va) else {
-            return false;
-        };
-        ins.set_memory_displacement64(slot as u64);
-        true
+        match ins.memory_base() {
+            Register::RSP => {
+                if ins.memory_index() != Register::None {
+                    return false;
+                }
+                let Some(&slot) = self.normalized_slots.get(&va) else {
+                    return false;
+                };
+                ins.set_memory_displacement64(slot as u64);
+                true
+            }
+            Register::RBP => {
+                if self.bp_active_vas.contains(&va) {
+                    if ins.memory_index() != Register::None {
+                        return false;
+                    }
+                    let Some(&slot) = self.normalized_slots.get(&va) else {
+                        return false;
+                    };
+                    ins.set_memory_base(Register::RSP);
+                    ins.set_memory_displacement64(slot as u64);
+                    return true;
+                }
+                true
+            }
+            _ => true,
+        }
     }
 }

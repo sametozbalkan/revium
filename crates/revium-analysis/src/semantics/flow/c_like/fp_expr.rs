@@ -186,6 +186,12 @@ pub(super) fn render(
         FloatCmp32 { pred, lhs, rhs } | FloatCmp64 { pred, lhs, rhs } => {
             fmt_fp_pred(pred, &raw(lhs), &raw(rhs))
         }
+        FloatCmpConst32 {
+            pred, lhs, bits, ..
+        } => fmt_fp_pred(pred, &raw(lhs), &fmt_f32(bits)),
+        FloatCmpConst64 {
+            pred, lhs, bits, ..
+        } => fmt_fp_pred(pred, &raw(lhs), &fmt_f64(bits)),
         _ => return None,
     })
 }
@@ -196,12 +202,18 @@ pub(super) fn render_negated(
     _word: &impl Fn(Use) -> String,
     raw: &impl Fn(Use) -> String,
 ) -> Option<String> {
-    let (pred, lhs, rhs) = match op {
-        Op::FloatCmp32 { pred, lhs, rhs } | Op::FloatCmp64 { pred, lhs, rhs } => (pred, lhs, rhs),
+    let (pred, a, b) = match op {
+        Op::FloatCmp32 { pred, lhs, rhs } | Op::FloatCmp64 { pred, lhs, rhs } => {
+            (pred, raw(lhs), raw(rhs))
+        }
+        Op::FloatCmpConst32 {
+            pred, lhs, bits, ..
+        } => (pred, raw(lhs), fmt_f32(bits)),
+        Op::FloatCmpConst64 {
+            pred, lhs, bits, ..
+        } => (pred, raw(lhs), fmt_f64(bits)),
         _ => return None,
     };
-    let a = raw(lhs);
-    let b = raw(rhs);
     Some(match pred {
         FloatPred::Gt => format!("!({a} > {b})"),
         FloatPred::Ge => format!("!({a} >= {b})"),

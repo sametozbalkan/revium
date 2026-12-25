@@ -840,6 +840,7 @@ fn tampered_jump_table_is_rejected_by_verify_sources() -> Result<()> {
         default_va: report.graph.root,
         targets: vec![0xdead_0000, 0xdead_0004],
         provenance: "ro_pic_rel32".into(),
+        base_key: 0,
     });
     assert!(
         report.verify_sources(&bytes).is_err(),

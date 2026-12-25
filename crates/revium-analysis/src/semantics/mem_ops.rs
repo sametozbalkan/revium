@@ -54,9 +54,38 @@ fn rmw_op(m: Mnemonic) -> Option<MemRmwOp> {
         Mnemonic::Add => MemRmwOp::Add,
         Mnemonic::Sub => MemRmwOp::Sub,
         Mnemonic::Xor => MemRmwOp::Xor,
+        Mnemonic::And => MemRmwOp::And,
+        Mnemonic::Or => MemRmwOp::Or,
         Mnemonic::Shr => MemRmwOp::Shr,
         _ => return None,
     })
+}
+
+/// Strictly match an ELF64 x86-64 GCC `-fstack-protector` TLS canary access:
+/// `mov`/`sub`/`xor <r64>, qword ptr fs:[0x28]`. Rejects PE32+, non-`fs`
+/// segments, offsets != `0x28`, base/index registers, writes, narrow widths,
+/// `rsp` destination, and `lock`/`rep`/`repne` prefixes.
+pub(super) fn is_elf64_stack_canary_insn(i: &Instruction, pe: bool) -> bool {
+    !pe && !i.has_lock_prefix()
+        && !i.has_rep_prefix()
+        && !i.has_repne_prefix()
+        && i.has_segment_prefix()
+        && i.segment_prefix() == Register::FS
+        && i.op1_kind() == OpKind::Memory
+        && i.memory_base() == Register::None
+        && i.memory_index() == Register::None
+        && i.memory_displacement64() == 0x28
+        && matches!(
+            i.memory_size(),
+            iced_x86::MemorySize::UInt64 | iced_x86::MemorySize::Int64
+        )
+        && i.op0_kind() == OpKind::Register
+        && i.op0_register().is_gpr64()
+        && i.op0_register() != Register::RSP
+        && matches!(
+            i.code(),
+            Code::Mov_r64_rm64 | Code::Sub_r64_rm64 | Code::Xor_r64_rm64
+        )
 }
 
 fn imm_for_op(i: &Instruction, op_idx: u32) -> Option<u64> {
@@ -76,17 +105,49 @@ fn imm_for_op(i: &Instruction, op_idx: u32) -> Option<u64> {
 
 /// Lift extended memory operations, 64-bit stack spills, RIP-relative globals,
 /// static `.rodata` table loads, and R4.18.2-verified import call/tail slots.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn lift(
     image: &Image<'_>,
     i: &Instruction,
+    trace: &Trace,
     slots: &stack::Slots,
     external_stack: bool,
     allow_rbp_base: bool,
     allow_stack64: bool,
     import_slots: &BTreeMap<u64, String>,
 ) -> Option<(Option<Slot>, Op<Slot>)> {
+    let pe = image.header.is_none();
+    // 0. Visible, non-pure ELF64 GCC `-fstack-protector` TLS canary read/check (`fs:[0x28]` only).
+    if is_elf64_stack_canary_insn(i, pe) {
+        let dst = slot(i.op0_register());
+        let op = match i.code() {
+            Code::Mov_r64_rm64 => Op::ReadStackCanary,
+            Code::Sub_r64_rm64 => Op::SubStackCanary(dst),
+            Code::Xor_r64_rm64 => Op::XorStackCanary(dst),
+            _ => unreachable!(),
+        };
+        return Some((Some(dst), op));
+    }
     if !plain(i) {
         return None;
+    }
+    // Emit `ResultBranch64` for `je`/`jne` immediately after `SubStackCanary`/`XorStackCanary`.
+    if matches!(
+        i.code(),
+        Code::Je_rel8_64 | Code::Jne_rel8_64 | Code::Je_rel32_64 | Code::Jne_rel32_64
+    ) && let Some(last) = trace.steps.last()
+        && matches!(last.raw, Op::SubStackCanary(..) | Op::XorStackCanary(..))
+        && let Some(word) = last.destination
+    {
+        return Some((
+            None,
+            Op::ResultBranch64 {
+                word,
+                on_equal: matches!(i.code(), Code::Je_rel8_64 | Code::Je_rel32_64),
+                taken: i.near_branch_target(),
+                other: i.next_ip(),
+            },
+        ));
     }
 
     // 1. Verified indirect import call / tail-jump through RIP-relative GOT/IAT slot.
@@ -117,8 +178,11 @@ pub(super) fn lift(
         }
     }
 
-    // 2. 64-bit stack spills and stack RMW on normalized RSP offsets `[-128, -8]`.
+    // 2. 32-bit and 64-bit stack spills, RMW, and compares on normalized RSP offsets `[-128, -4]`.
     if i.memory_base() == Register::RSP && i.memory_index() == Register::None {
+        if let Some(res) = lift_stack32(i, slots, external_stack) {
+            return Some(res);
+        }
         return allow_stack64.then(|| lift_stack64(i, slots, external_stack))?;
     }
 
@@ -221,6 +285,121 @@ pub(super) fn lift(
         return lift_indexed(i, base, disp);
     }
     lift_field(i, base, disp)
+}
+
+fn lift_stack32(
+    i: &Instruction,
+    slots: &stack::Slots,
+    external_stack: bool,
+) -> Option<(Option<Slot>, Op<Slot>)> {
+    let offset = i32::try_from(i.memory_displacement64() as i64).ok()?;
+    if !(-128..=-4).contains(&offset) {
+        return None;
+    }
+    let out_slot = stack::slot(offset)?;
+    let slot_ready = || match slots.load(offset, Width::Word) {
+        Some((base, _)) => base == offset,
+        None => external_stack && slots.is_clean(),
+    };
+    match i.code() {
+        Code::Mov_rm32_imm32 if i.op0_kind() == OpKind::Memory => Some((
+            Some(out_slot),
+            Op::StoreImm32 {
+                offset,
+                value: i.immediate32(),
+            },
+        )),
+        Code::Add_rm32_r32
+        | Code::Sub_rm32_r32
+        | Code::And_rm32_r32
+        | Code::Or_rm32_r32
+        | Code::Xor_rm32_r32
+            if i.op0_kind() == OpKind::Memory
+                && i.op1_register().is_gpr32()
+                && i.op1_register() != Register::ESP
+                && slot_ready() =>
+        {
+            let op = rmw_op(i.mnemonic())?;
+            Some((
+                Some(out_slot),
+                Op::StackRmw32 {
+                    op,
+                    offset,
+                    prev: out_slot,
+                    rhs: slot(i.op1_register()),
+                },
+            ))
+        }
+        Code::Add_rm32_imm8
+        | Code::Add_rm32_imm32
+        | Code::Sub_rm32_imm8
+        | Code::Sub_rm32_imm32
+        | Code::And_rm32_imm8
+        | Code::And_rm32_imm32
+        | Code::Or_rm32_imm8
+        | Code::Or_rm32_imm32
+        | Code::Xor_rm32_imm8
+        | Code::Xor_rm32_imm32
+            if i.op0_kind() == OpKind::Memory && slot_ready() =>
+        {
+            let op = rmw_op(i.mnemonic())?;
+            let imm = imm_for_op(i, 1)? as u32;
+            Some((
+                Some(out_slot),
+                Op::StackRmwImm32 {
+                    op,
+                    offset,
+                    prev: out_slot,
+                    imm,
+                },
+            ))
+        }
+        Code::Add_r32_rm32
+        | Code::Sub_r32_rm32
+        | Code::And_r32_rm32
+        | Code::Or_r32_rm32
+        | Code::Xor_r32_rm32
+            if i.op1_kind() == OpKind::Memory
+                && i.op0_register().is_gpr32()
+                && i.op0_register() != Register::ESP
+                && slot_ready() =>
+        {
+            let op = rmw_op(i.mnemonic())?;
+            let dst = slot(i.op0_register());
+            Some((
+                Some(dst),
+                Op::StackBinOp32 {
+                    op,
+                    dst,
+                    offset,
+                    source: out_slot,
+                },
+            ))
+        }
+        Code::Cmp_rm32_imm8 | Code::Cmp_rm32_imm32
+            if i.op0_kind() == OpKind::Memory && slot_ready() =>
+        {
+            let imm = imm_for_op(i, 1)? as u32;
+            Some((Some(ZF), Op::EqualImmediate(out_slot, imm)))
+        }
+        Code::Cmp_r32_rm32
+            if i.op1_kind() == OpKind::Memory
+                && i.op0_register().is_gpr32()
+                && i.op0_register() != Register::ESP
+                && slot_ready() =>
+        {
+            Some((Some(ZF), Op::Equal32(slot(i.op0_register()), out_slot)))
+        }
+        Code::Cmp_rm32_r32
+            if i.op0_kind() == OpKind::Memory
+                && i.op1_register().is_gpr32()
+                && i.op1_register() != Register::ESP
+                && slot_ready() =>
+        {
+            Some((Some(ZF), Op::Equal32(out_slot, slot(i.op1_register()))))
+        }
+        _ => None,
+    }
 }
 
 fn lift_stack64(

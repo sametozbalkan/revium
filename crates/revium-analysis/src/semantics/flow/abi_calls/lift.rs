@@ -86,7 +86,7 @@ pub(super) fn lift_caller_blocks(
             ),
             va,
         )?;
-        if !trace.valid() {
+        if !trace.valid() && !(skip_vas.is_some() && trace.steps.is_empty() && trace.skipped == 0) {
             return Err(diagnostics::stop_at(va, "invalid caller trace"));
         }
         for step in &trace.steps {
@@ -287,6 +287,7 @@ pub(super) fn lower_raw_step(
     start: u64,
     cycles: &[cycle::Cycle],
     stack_escaped: bool,
+    promotable: &Map<u8, stack::SlotAccess>,
     stack: &mut stack::Slots,
     state: &mut [Use; stack::COUNT],
     clobbered: &mut u16,
@@ -321,9 +322,9 @@ pub(super) fn lower_raw_step(
         }
         other => other,
     };
-    check_loop_write(cycles, start, raw, slot)?;
+    check_loop_write(cycles, start, raw, slot, promotable)?;
     ensure!(
-        stack.accept(raw, Some(slot), bindings.len()),
+        stack.accept_ssa(raw, Some(slot), bindings.len()),
         "ambiguous stack access"
     );
     let self_zero_32 = matches!(raw, Op::Xor32(a, b) | Op::Sub32(a, b) if a == b);
@@ -391,6 +392,40 @@ pub(super) fn lower_raw_step(
             yes: yes_use,
             no: no_use,
         }
+    } else if let Op::SelectPredCmp32 {
+        cond: ZF,
+        pred,
+        invert,
+        yes,
+        no,
+    } = raw
+    {
+        let cmp = flag.context("missing comparison for derived cmov32")?;
+        let Some(FlagOrigin::Cmp32(lhs, rhs)) = *flag_origin else {
+            bail!("derived cmov32 requires 32-bit register comparison");
+        };
+        if (yes.0 < 16 && (*clobbered & (1u16 << yes.0)) != 0)
+            || (no.0 < 16 && (*clobbered & (1u16 << no.0)) != 0)
+        {
+            bail!("use of call-clobbered register");
+        }
+        let yes_use = state
+            .get(yes.0 as usize)
+            .copied()
+            .context("unknown register")?;
+        let no_use = state
+            .get(no.0 as usize)
+            .copied()
+            .context("unknown register")?;
+        Op::SelectCmp32 {
+            cmp,
+            lhs,
+            rhs,
+            pred,
+            invert,
+            yes: yes_use,
+            no: no_use,
+        }
     } else if self_zero && slot.0 < 16 && (*clobbered & (1u16 << slot.0)) != 0 {
         if self_zero_64 {
             Op::Constant64(0)
@@ -402,7 +437,11 @@ pub(super) fn lower_raw_step(
             if s == ZF
                 && matches!(
                     raw,
-                    Op::Select32(..) | Op::Select64(..) | Op::SetByte { .. } | Op::BorrowMask64(..)
+                    Op::Select32(..)
+                        | Op::Select64(..)
+                        | Op::SelectPred32 { .. }
+                        | Op::SetByte { .. }
+                        | Op::BorrowMask64(..)
                 )
             {
                 return flag.unwrap_or_else(|| {

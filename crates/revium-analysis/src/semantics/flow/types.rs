@@ -240,6 +240,8 @@ pub(in crate::semantics::flow) fn infer(expr: Op<Use>) -> Result<Type> {
         | Op::BitTestReg64(..)
         | Op::FloatCmp32 { .. }
         | Op::FloatCmp64 { .. }
+        | Op::FloatCmpConst32 { .. }
+        | Op::FloatCmpConst64 { .. }
         | Op::Borrow32(..)
         | Op::IsZero(..) => Ok(Type::Bool),
         Op::FloatCopy32(..)
@@ -325,6 +327,9 @@ pub(in crate::semantics::flow) fn infer(expr: Op<Use>) -> Result<Type> {
         | Op::Store64 { .. }
         | Op::StackRmw64 { .. }
         | Op::StackBinOp64 { .. }
+        | Op::ReadStackCanary
+        | Op::SubStackCanary(..)
+        | Op::XorStackCanary(..)
         | Op::PushArg { .. }
         | Op::SetByte { .. }
         | Op::SetByteCmp64 { .. }
@@ -399,6 +404,15 @@ pub(in crate::semantics::flow) fn infer(expr: Op<Use>) -> Result<Type> {
         | Op::ShiftArith32(_, 0..=31)
         | Op::WriteField32 { .. }
         | Op::Store32 { .. }
+        | Op::StoreImm32 { .. }
+        | Op::StackRmw32 { .. }
+        | Op::StackRmwImm32 { .. }
+        | Op::StackBinOp32 { .. }
+        | Op::ZeroFillField16 { .. }
+        | Op::ZeroFillStack16 { .. }
+        | Op::SelectPred32 { .. }
+        | Op::SelectPredCmp32 { .. }
+        | Op::SelectCmp32 { .. }
         | Op::Reload { .. }
         | Op::Sub32(..)
         | Op::Xor32(..) => Ok(Type::Word32),

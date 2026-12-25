@@ -364,6 +364,24 @@ impl Report {
                         format!("Low word of {}", display::slot(source)),
                     )
                 }
+                Op::ZeroFillField16 { base, offset } => {
+                    action = "Write";
+                    (
+                        "Field",
+                        128,
+                        format!("{} + {offset:#x}", display::slot(base)),
+                        "Zero-fill 16 bytes (SIMD)".into(),
+                    )
+                }
+                Op::ZeroFillStack16 { offset } => {
+                    action = "Write";
+                    (
+                        "Stack",
+                        128,
+                        format!("{base_reg} {offset:+}"),
+                        "Zero-fill 16 bytes (SIMD)".into(),
+                    )
+                }
                 Op::StackInput { offset, width } | Op::Reload { offset, width, .. } => {
                     signed = matches!(width, Width::I8 | Width::I16);
                     let detail = match op {

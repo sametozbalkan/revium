@@ -607,4 +607,75 @@ pub enum Op<T> {
         taken: u64,
         other: u64,
     },
+    // R4.18.9 visible, non-pure ELF64 stack-canary ops (`fs:[0x28]` only).
+    ReadStackCanary,
+    SubStackCanary(T),
+    XorStackCanary(T),
+    // R4.18.9 32-bit local stack ops (explicit `prev` on RMW for loop SSA & deps).
+    StoreImm32 {
+        offset: i32,
+        value: u32,
+    },
+    StackRmw32 {
+        op: MemRmwOp,
+        offset: i32,
+        prev: T,
+        rhs: T,
+    },
+    StackRmwImm32 {
+        op: MemRmwOp,
+        offset: i32,
+        prev: T,
+        imm: u32,
+    },
+    StackBinOp32 {
+        op: MemRmwOp,
+        dst: T,
+        offset: i32,
+        source: T,
+    },
+    // R4.18.9 16-byte SIMD zero-initialization ops.
+    ZeroFillField16 {
+        base: T,
+        offset: i32,
+    },
+    ZeroFillStack16 {
+        offset: i32,
+    },
+    // R4.18.9 scalar compiler idioms.
+    SelectPred32 {
+        pred: T,
+        yes: T,
+        no: T,
+    },
+    /// Trace-level 32-bit `cmovcc r32` consuming a distinct predicate from an already-consumed `cmp`.
+    SelectPredCmp32 {
+        cond: T,
+        pred: CmpPred,
+        invert: bool,
+        yes: T,
+        no: T,
+    },
+    /// Program-level 32-bit `cmovcc r32` consuming a distinct predicate from an already-consumed 32-bit `cmp`.
+    SelectCmp32 {
+        cmp: T,
+        lhs: T,
+        rhs: T,
+        pred: CmpPred,
+        invert: bool,
+        yes: T,
+        no: T,
+    },
+    FloatCmpConst32 {
+        pred: FloatPred,
+        lhs: T,
+        span: Span,
+        bits: u32,
+    },
+    FloatCmpConst64 {
+        pred: FloatPred,
+        lhs: T,
+        span: Span,
+        bits: u64,
+    },
 }

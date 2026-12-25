@@ -121,7 +121,6 @@ fn reject_one_path_clobbers_and_loop_memory() -> Result<()> {
     let load = [0x8b, 0x44, 0x24, 0xf8, 0xc3];
     for arm in [
         &[0x89, 0x74, 0x24, 0xfa][..],
-        &[0x89, 0x74, 0x24, 0xf8],
         &[0x89, 0xfc],
         &[0x8b, 0x05, 0xf2, 0xff, 0xff, 0xff],
     ] {
@@ -137,12 +136,29 @@ fn reject_one_path_clobbers_and_loop_memory() -> Result<()> {
         r.verify_sources(&bytes)?;
         assert!(matches!(r.flow, Flow::Partial(_)));
     }
+    // Since R4.18.9 mem2reg promotes non-escaped uniform-width diamond stack slots,
+    // verify the same-offset `[rsp-8]` branch store now yields Ready with a stack Phi.
+    {
+        let arm = &[0x89, 0x74, 0x24, 0xf8][..];
+        let code = [
+            store.as_slice(),
+            &[0x39, 0xf7, 0x75, arm.len() as u8],
+            arm,
+            &load,
+        ]
+        .concat();
+        let bytes = arithmetic(false, &code);
+        let r = Image::parse(&bytes)?.explain(None)?;
+        r.verify_sources(&bytes)?;
+        assert!(matches!(r.flow, Flow::Ready(_)));
+    }
     for code in [
         [
             store.as_slice(),
-            &[0x85, 0xf6, 0x74, 6],
+            &[0x85, 0xf6, 0x74, 8],
+            &[0x89, 0x74, 0x24, 0xfa],
             &store,
-            &[0xeb, 0xf6],
+            &[0xeb, 0xf4],
             &load,
         ]
         .concat(),

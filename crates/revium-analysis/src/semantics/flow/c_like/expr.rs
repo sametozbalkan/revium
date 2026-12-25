@@ -559,6 +559,46 @@ pub(super) fn render(
             raw(source),
             i64::from(offset) - i64::from(base)
         ),
+        ReadStackCanary => "read_stack_canary(fs:[0x28])".into(),
+        SubStackCanary(v) => format!("sub_stack_canary({}, fs:[0x28])", raw(v)),
+        XorStackCanary(v) => format!("xor_stack_canary({}, fs:[0x28])", raw(v)),
+        StoreImm32 { offset, value } => format!("store_le32(rsp{offset:+}, {value}u)"),
+        StackRmw32 {
+            op, offset, rhs, ..
+        } => format!(
+            "store_le32(rsp{offset:+}, read_le32(rsp{offset:+}) {} {})",
+            rmw_sym(op),
+            word(rhs)
+        ),
+        StackRmwImm32 {
+            op, offset, imm, ..
+        } => format!(
+            "store_le32(rsp{offset:+}, read_le32(rsp{offset:+}) {} {imm:#x}u)",
+            rmw_sym(op)
+        ),
+        StackBinOp32 {
+            op, dst, source, ..
+        } => format!("({} {} {})", word(dst), rmw_sym(op), word(source)),
+        ZeroFillField16 { base, offset } => {
+            format!("zero_init({}, 16)", fmt_addr(&raw(base), offset))
+        }
+        ZeroFillStack16 { offset } => format!("zero_init(stack[{offset:+}], 16)"),
+        SelectPred32 { pred, yes, no } => {
+            format!("({} ? {} : {})", raw(pred), word(yes), word(no))
+        }
+        SelectCmp32 {
+            lhs,
+            rhs,
+            pred,
+            invert,
+            yes,
+            no,
+            ..
+        } => {
+            let cond = fmt_cmp_pred(&word(lhs), &word(rhs), 32, pred);
+            let cond = if invert { format!("!{cond}") } else { cond };
+            format!("({cond} ? {} : {})", word(yes), word(no))
+        }
         _ => unreachable!("only verified assignments have expressions"),
     }
 }

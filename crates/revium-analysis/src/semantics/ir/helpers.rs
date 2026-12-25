@@ -47,6 +47,7 @@ impl<T: Copy> Op<T> {
                         | Self::TestFieldReg { .. }
                         | Self::FloatFieldLoad { .. }
                         | Self::FloatFieldStore { .. }
+                        | Self::ZeroFillField16 { .. }
                         | Self::Quotient32(..)
                         | Self::Div64(..)
                         | Self::ScaleRemainder(..)
@@ -64,7 +65,13 @@ impl<T: Copy> Op<T> {
     }
 
     pub fn is_float_cmp(self) -> bool {
-        matches!(self, Self::FloatCmp32 { .. } | Self::FloatCmp64 { .. })
+        matches!(
+            self,
+            Self::FloatCmp32 { .. }
+                | Self::FloatCmp64 { .. }
+                | Self::FloatCmpConst32 { .. }
+                | Self::FloatCmpConst64 { .. }
+        )
     }
 
     pub fn wide_effect(self) -> bool {
@@ -120,6 +127,9 @@ impl<T: Copy> Op<T> {
                 | Self::RotateRightVar64(..)
                 | Self::FloatFromInt { src_wide: true, .. }
                 | Self::FloatTruncToInt { dst_wide: true, .. }
+                | Self::ReadStackCanary
+                | Self::SubStackCanary(..)
+                | Self::XorStackCanary(..)
         )
     }
     pub fn wide_predicate(self) -> bool {
@@ -163,6 +173,11 @@ impl<T: Copy> Op<T> {
                 | Self::FieldRmw { .. }
                 | Self::IndexedStore { .. }
                 | Self::FloatFieldStore { .. }
+                | Self::ZeroFillField16 { .. }
+                | Self::ZeroFillStack16 { .. }
+                | Self::StoreImm32 { .. }
+                | Self::StackRmw32 { .. }
+                | Self::StackRmwImm32 { .. }
                 | Self::PushArg { .. }
         )
     }
@@ -227,6 +242,8 @@ impl<T: Copy> Op<T> {
                 | Self::BitTestReg64(..)
                 | Self::FloatCmp32 { .. }
                 | Self::FloatCmp64 { .. }
+                | Self::FloatCmpConst32 { .. }
+                | Self::FloatCmpConst64 { .. }
         )
     }
     pub fn field(self) -> Option<(T, u32, u32)> {
@@ -313,6 +330,7 @@ impl<T: Copy> Op<T> {
             } => Some((base, offset, width.bits())),
             Self::SignedField32To64 { base, offset }
             | Self::FieldUnsignedLtImm32 { base, offset, .. } => Some((base, offset, 32)),
+            Self::ZeroFillField16 { base, offset } => Some((base, offset, 128)),
             _ => None,
         }
     }
@@ -361,7 +379,6 @@ impl<T: Copy> Op<T> {
                 | Self::ByteLogic32(..)
                 | Self::Quotient32(..)
                 | Self::SelectBelow32(..)
-                | Self::Select32(..)
                 | Self::Neg32(..)
                 | Self::XorImmediate(..)
                 | Self::OrImmediate(..)
@@ -397,6 +414,13 @@ impl<T: Copy> Op<T> {
                 }
                 | Self::StackRmw64 { .. }
                 | Self::StackBinOp64 { .. }
+                | Self::StackRmw32 { .. }
+                | Self::StackRmwImm32 { .. }
+                | Self::StackBinOp32 { .. }
+                | Self::SubStackCanary(..)
+                | Self::XorStackCanary(..)
+                | Self::FloatCmpConst32 { .. }
+                | Self::FloatCmpConst64 { .. }
                 | Self::BorrowMask64(..)
                 | Self::Mul64(..)
                 | Self::MulImm64(..)

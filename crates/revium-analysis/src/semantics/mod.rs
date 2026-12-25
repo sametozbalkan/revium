@@ -222,6 +222,20 @@ impl Report {
                         "float32 constant evidence mismatch"
                     );
                 }
+                if let Op::FloatCmpConst32 { span, bits, .. } = step.raw {
+                    let expected = bits.to_le_bytes();
+                    ensure!(
+                        span.len == 4
+                            && read_span(span.file, 4).as_deref() == Some(expected.as_slice())
+                            && self
+                                .graph
+                                .data
+                                .get(&span.va)
+                                .is_none_or(|line| line.file == span.file
+                                    && line.bytes.starts_with(&expected)),
+                        "float32 cmp constant evidence mismatch"
+                    );
+                }
                 if let Op::FloatConst64 { span, bits } | Op::FloatBinConst64 { span, bits, .. } =
                     step.raw
                 {
@@ -236,6 +250,20 @@ impl Report {
                                 .is_some_and(|line| line.file == span.file
                                     && line.bytes.starts_with(&expected[..4])),
                         "float64 constant evidence mismatch"
+                    );
+                }
+                if let Op::FloatCmpConst64 { span, bits, .. } = step.raw {
+                    let expected = bits.to_le_bytes();
+                    ensure!(
+                        span.len == 8
+                            && read_span(span.file, 8).as_deref() == Some(expected.as_slice())
+                            && self
+                                .graph
+                                .data
+                                .get(&span.va)
+                                .is_none_or(|line| line.file == span.file
+                                    && line.bytes.starts_with(&expected[..4])),
+                        "float64 cmp constant evidence mismatch"
                     );
                 }
                 if let Op::ReadLe32 { span, bytes: word } = step.raw {
@@ -302,6 +330,28 @@ impl Report {
                     ensure!(
                         matches!(backing, DataBacking::RwFile | DataBacking::ZeroFill),
                         "WriteRip64 target is not writable data"
+                    );
+                }
+                Op::ReadStackCanary | Op::SubStackCanary(..) | Op::XorStackCanary(..) => {
+                    let pe = image.header.is_none();
+                    let raw_bytes = read_span(step.source.file, usize::from(step.source.len))
+                        .ok_or_else(|| anyhow::anyhow!("missing stack canary source bytes"))?;
+                    let ins =
+                        Decoder::with_ip(64, &raw_bytes, step.source.va, DecoderOptions::NONE)
+                            .decode();
+                    let expected_code = match step.raw {
+                        Op::ReadStackCanary => Code::Mov_r64_rm64,
+                        Op::SubStackCanary(..) => Code::Sub_r64_rm64,
+                        Op::XorStackCanary(..) => Code::Xor_r64_rm64,
+                        _ => unreachable!(),
+                    };
+                    ensure!(
+                        !pe && !ins.is_invalid()
+                            && ins.len() == raw_bytes.len()
+                            && mem_ops::is_elf64_stack_canary_insn(&ins, pe)
+                            && ins.code() == expected_code,
+                        "invalid or tampered stack canary instruction at {:#x}",
+                        step.source.va
                     );
                 }
                 _ => {}
@@ -617,12 +667,47 @@ impl Image<'_> {
                 None
             }
         });
+        let flag_raw = flag.and_then(|f| match f {
+            Value::Definition(id) => trace.steps.get(id).map(|s| s.raw),
+            Value::Input(_) => None,
+        });
         let flag_is_special = matches!(
-            flag.and_then(|f| match f {
-                Value::Definition(id) => trace.steps.get(id).map(|s| s.raw),
-                Value::Input(_) => None,
-            }),
+            flag_raw,
             Some(raw) if raw.is_bit_test() || raw.is_float_cmp()
+        );
+        // M7: Only allow `je`/`jne` in `self.lift` when `flag` is an unmutated
+        // equality/zero predicate (never `<`, `<=`, `SignLtZero`, or non-`Eq`).
+        let known_zero = matches!(
+            flag_raw,
+            Some(
+                Op::Equal32(..)
+                    | Op::EqualImmediate(..)
+                    | Op::Equal64(..)
+                    | Op::EqualImm64(..)
+                    | Op::Test32(..)
+                    | Op::Test64(..)
+                    | Op::TestImm32(..)
+                    | Op::TestImm64(..)
+                    | Op::TestNarrow(..)
+                    | Op::TestNarrowImm(..)
+                    | Op::TestByte(..)
+                    | Op::MaskedZero(..)
+                    | Op::FieldEqualImm32 { .. }
+                    | Op::FieldEqualImm64 { .. }
+                    | Op::FieldEqualImmNarrow { .. }
+                    | Op::FieldEqualImmSignedOff { .. }
+                    | Op::FieldEqualReg {
+                        cmp: ir::CmpPred::Eq,
+                        ..
+                    }
+                    | Op::IndexedEqualImm { .. }
+                    | Op::IndexedEqualReg {
+                        cmp: ir::CmpPred::Eq,
+                        ..
+                    }
+                    | Op::TestFieldImm { sign: false, .. }
+                    | Op::TestFieldReg { sign: false, .. }
+            )
         );
         self.table_read(ins, trace)
             .or_else(|| arithmetic::special(ins, trace, words, flag))
@@ -632,6 +717,7 @@ impl Image<'_> {
                 mem_ops::lift(
                     self,
                     ins,
+                    trace,
                     slots,
                     external_stack,
                     allow_rbp_base,
@@ -644,7 +730,7 @@ impl Image<'_> {
                 if flag_is_special {
                     return None;
                 }
-                let res = self.lift(ins, flag.is_some(), slots, external_stack, previous_result);
+                let res = self.lift(ins, known_zero, slots, external_stack, previous_result);
                 (!matches!(res.1, Op::Opaque(_))).then_some(res)
             })
             .or_else(|| {
@@ -671,9 +757,7 @@ impl Image<'_> {
                     allow_stack64,
                 )
             })
-            .unwrap_or_else(|| {
-                self.lift(ins, flag.is_some(), slots, external_stack, previous_result)
-            })
+            .unwrap_or_else(|| self.lift(ins, known_zero, slots, external_stack, previous_result))
     }
 
     fn lift(

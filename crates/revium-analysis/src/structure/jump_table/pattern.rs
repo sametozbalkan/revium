@@ -35,11 +35,16 @@ struct ComputedTarget {
 #[derive(Clone)]
 struct CmpOrigin {
     zero_ext64: bool,
+    bounded_bits: u8,
     vas: BTreeSet<u64>,
 }
 
 fn is_high_byte_reg(r: Register) -> bool {
     matches!(r, Register::AH | Register::BH | Register::CH | Register::DH)
+}
+
+fn is_low_byte_reg(r: Register) -> bool {
+    r.is_gpr8() && !is_high_byte_reg(r)
 }
 
 fn is_write_access(access: OpAccess) -> bool {
@@ -62,34 +67,150 @@ fn gpr_family(r: Register) -> Option<u8> {
 }
 
 fn is_harmless_pad(ins: &Instruction) -> bool {
-    matches!(
-        ins.code(),
-        Code::Nopw | Code::Nopd | Code::Nopq | Code::Endbr64 | Code::Endbr32
-    )
+    !ins.has_lock_prefix()
+        && !ins.has_segment_prefix()
+        && matches!(
+            ins.code(),
+            Code::Nopw | Code::Nopd | Code::Nopq | Code::Endbr64 | Code::Endbr32
+        )
 }
 
-fn parse_unsigned_cmp_imm(ins: &Instruction) -> Option<(u8, bool, u64)> {
-    if ins.op0_kind() != OpKind::Register {
+fn parse_unsigned_cmp_imm(ins: &Instruction) -> Option<(u8, bool, u8, u64)> {
+    if ins.has_lock_prefix() || ins.has_segment_prefix() || ins.op0_kind() != OpKind::Register {
         return None;
     }
     let reg = ins.op0_register();
+    if is_high_byte_reg(reg) {
+        return None;
+    }
     let fam = gpr_family(reg)?;
-    let imm = match (ins.code(), ins.op1_kind()) {
+    let (bits, imm) = match (ins.code(), ins.op1_kind()) {
+        (Code::Cmp_AL_imm8 | Code::Cmp_rm8_imm8, OpKind::Immediate8) if is_low_byte_reg(reg) => {
+            (8u8, u64::from(ins.immediate8()))
+        }
+        (Code::Cmp_rm16_imm8, OpKind::Immediate8to16) if reg.is_gpr16() => {
+            (16u8, u64::from(ins.immediate8to16() as u16))
+        }
+        (Code::Cmp_AX_imm16 | Code::Cmp_rm16_imm16, OpKind::Immediate16) if reg.is_gpr16() => {
+            (16u8, u64::from(ins.immediate16()))
+        }
         (Code::Cmp_rm32_imm8, OpKind::Immediate8to32) if reg.is_gpr32() => {
-            u64::from(ins.immediate8to32() as u32)
+            (32u8, u64::from(ins.immediate8to32() as u32))
         }
         (Code::Cmp_rm32_imm32 | Code::Cmp_EAX_imm32, OpKind::Immediate32) if reg.is_gpr32() => {
-            u64::from(ins.immediate32())
+            (32u8, u64::from(ins.immediate32()))
         }
         (Code::Cmp_rm64_imm8, OpKind::Immediate8to64) if reg.is_gpr64() => {
-            ins.immediate8to64() as u64
+            (64u8, ins.immediate8to64() as u64)
         }
         (Code::Cmp_rm64_imm32 | Code::Cmp_RAX_imm32, OpKind::Immediate32to64) if reg.is_gpr64() => {
-            ins.immediate32to64() as u64
+            (64u8, ins.immediate32to64() as u64)
         }
         _ => return None,
     };
-    Some((fam, reg.is_gpr64(), imm))
+    Some((fam, reg.is_gpr64(), bits, imm))
+}
+
+/// Detect an immediate constant bias subtracting `base_key` from `selector_fam`
+/// immediately before `cmp`:
+/// - `sub r32/r64, imm` -> `base_key = imm`
+/// - `add r32/r64, -imm` -> `base_key = imm`
+/// - `lea r32/r64, [src - imm]` -> `base_key = imm`, `pre_bias_fam = src`
+fn parse_index_bias(ins: &Instruction, selector_fam: u8, cmp_bits: u8) -> Option<(u32, u8, bool)> {
+    if ins.has_lock_prefix() || ins.has_segment_prefix() {
+        return None;
+    }
+    if ins.op0_kind() != OpKind::Register {
+        return None;
+    }
+    let dst = ins.op0_register();
+    let dst_fam = gpr_family(dst)?;
+    if dst_fam != selector_fam {
+        return None;
+    }
+    // Reject partial-register width mismatch for 16-bit cmp.
+    if cmp_bits == 16 && !dst.is_gpr16() {
+        return None;
+    }
+    match ins.code() {
+        Code::Sub_rm32_imm8 if dst.is_gpr32() && cmp_bits == 32 => {
+            let imm = ins.immediate8to32() as u32;
+            (imm != 0).then_some((imm, dst_fam, true))
+        }
+        Code::Sub_rm32_imm32 | Code::Sub_EAX_imm32 if dst.is_gpr32() && cmp_bits == 32 => {
+            let imm = ins.immediate32();
+            (imm != 0).then_some((imm, dst_fam, true))
+        }
+        Code::Sub_rm64_imm8 if dst.is_gpr64() && cmp_bits == 64 => {
+            let imm = u32::try_from(ins.immediate8to64()).ok()?;
+            (imm != 0).then_some((imm, dst_fam, false))
+        }
+        Code::Sub_rm64_imm32 | Code::Sub_RAX_imm32 if dst.is_gpr64() && cmp_bits == 64 => {
+            let imm = u32::try_from(ins.immediate32to64()).ok()?;
+            (imm != 0).then_some((imm, dst_fam, false))
+        }
+        Code::Add_rm32_imm8 if dst.is_gpr32() && cmp_bits == 32 => {
+            let s = i64::from(ins.immediate8to32());
+            if s >= 0 {
+                return None;
+            }
+            let base = u32::try_from(-s).ok()?;
+            (base != 0).then_some((base, dst_fam, true))
+        }
+        Code::Add_rm32_imm32 | Code::Add_EAX_imm32 if dst.is_gpr32() && cmp_bits == 32 => {
+            let s = i64::from(ins.immediate32() as i32);
+            if s >= 0 {
+                return None;
+            }
+            let base = u32::try_from(-s).ok()?;
+            (base != 0).then_some((base, dst_fam, true))
+        }
+        Code::Add_rm64_imm8 if dst.is_gpr64() && cmp_bits == 64 => {
+            let s = ins.immediate8to64();
+            if s >= 0 {
+                return None;
+            }
+            let base = u32::try_from(s.checked_neg()?).ok()?;
+            (base != 0).then_some((base, dst_fam, false))
+        }
+        Code::Add_rm64_imm32 | Code::Add_RAX_imm32 if dst.is_gpr64() && cmp_bits == 64 => {
+            let s = ins.immediate32to64();
+            if s >= 0 {
+                return None;
+            }
+            let base = u32::try_from(s.checked_neg()?).ok()?;
+            (base != 0).then_some((base, dst_fam, false))
+        }
+        Code::Lea_r32_m
+            if dst.is_gpr32()
+                && cmp_bits == 32
+                && ins.memory_base() != Register::None
+                && ins.memory_index() == Register::None =>
+        {
+            let src_fam = gpr_family(ins.memory_base())?;
+            let disp = ins.memory_displacement64() as i32 as i64;
+            if disp >= 0 {
+                return None;
+            }
+            let base = u32::try_from(-disp).ok()?;
+            (base != 0).then_some((base, src_fam, true))
+        }
+        Code::Lea_r64_m
+            if dst.is_gpr64()
+                && cmp_bits == 64
+                && ins.memory_base() != Register::None
+                && ins.memory_index() == Register::None =>
+        {
+            let src_fam = gpr_family(ins.memory_base())?;
+            let disp = ins.memory_displacement64() as i64;
+            if disp >= 0 {
+                return None;
+            }
+            let base = u32::try_from(disp.checked_neg()?).ok()?;
+            (base != 0).then_some((base, src_fam, false))
+        }
+        _ => None,
+    }
 }
 
 fn parse_unsigned_bound_jcc(ins: &Instruction) -> Option<(bool, u64)> {
@@ -203,13 +324,52 @@ pub(crate) fn analyze_dispatch_pattern(
     let (bound_cmp_va, cmp_ins) = rev_chain[cmp_rev_idx];
     let (bound_jcc_va, jcc_ins) = rev_chain[jcc_rev_idx];
 
-    let (selector_fam, selector_is_64, imm) = parse_unsigned_cmp_imm(&cmp_ins)?;
+    let (selector_fam, selector_is_64, cmp_bits, imm) = parse_unsigned_cmp_imm(&cmp_ins)?;
     let (is_ja, default_va) = parse_unsigned_bound_jcc(&jcc_ins)?;
     let case_count_u64 = if is_ja { imm.checked_add(1)? } else { imm };
     if !(2..=MAX_JUMP_TABLE_CASES as u64).contains(&case_count_u64) {
         return None;
     }
     let case_count = case_count_u64 as u32;
+
+    // Look back immediately before `bound_cmp_va` (skipping up to 2 harmless pads)
+    // for a constant index bias (`sub`/`add -imm`/`lea [src - imm]`).
+    let mut bound_bias_va = None;
+    let mut base_key = 0u32;
+    let mut pre_bias_fam = None;
+    let mut bias_zero_ext64 = false;
+    let mut scan_va = bound_cmp_va;
+    let mut pads_seen = 0usize;
+    while pads_seen <= 2 {
+        let Some((&prev_va, prev_line)) = lines.range(..scan_va).next_back() else {
+            break;
+        };
+        if prev_va.checked_add(prev_line.bytes.len() as u64) != Some(scan_va) {
+            break;
+        }
+        let Some(prev_ins) = decode_line(prev_va, prev_line) else {
+            break;
+        };
+        if prev_ins.flow_control() != FlowControl::Next {
+            break;
+        }
+        if is_harmless_pad(&prev_ins) {
+            scan_va = prev_va;
+            pads_seen += 1;
+            continue;
+        }
+        if let Some((key, src_fam, zext)) = parse_index_bias(&prev_ins, selector_fam, cmp_bits)
+            && key.checked_add(case_count - 1).is_some()
+        {
+            bound_bias_va = Some(prev_va);
+            base_key = key;
+            pre_bias_fam = Some(src_fam);
+            // A 32-bit `sub`/`add`/`lea` zero-extends into 64 bits ONLY when the
+            // compare itself is 32-bit; for 8-bit `cmp al`, require `movzx`.
+            bias_zero_ext64 = zext && cmp_bits == 32;
+        }
+        break;
+    }
 
     // Dispatch instructions lie strictly after `ja`/`jae` up to and including `branch_va`.
     let dispatch: Vec<(u64, Instruction)> =
@@ -224,7 +384,8 @@ pub(crate) fn analyze_dispatch_pattern(
     let mut origins: [Option<CmpOrigin>; 16] = std::array::from_fn(|_| None);
     let mut info_factory = InstructionInfoFactory::new();
     origins[selector_fam as usize] = Some(CmpOrigin {
-        zero_ext64: selector_is_64,
+        zero_ext64: selector_is_64 || bias_zero_ext64,
+        bounded_bits: cmp_bits,
         vas: BTreeSet::new(),
     });
 
@@ -331,14 +492,15 @@ pub(crate) fn analyze_dispatch_pattern(
                 );
                 loaded[dst] = entry;
             }
-            // `movsxd r64, r32` (preserves value since selector <= 63 < 2^31)
+            // `movsxd r64, r32` (preserves value ONLY when the bound covers >= 32 bits)
             Code::Movsxd_r64_rm32
                 if ins.op0_kind() == OpKind::Register && ins.op1_kind() == OpKind::Register =>
             {
                 let dst = gpr_family(ins.op0_register())? as usize;
                 let src = gpr_family(ins.op1_register())? as usize;
                 let new_origin = origins[src].as_ref().map(|o| CmpOrigin {
-                    zero_ext64: true,
+                    zero_ext64: o.bounded_bits >= 32,
+                    bounded_bits: o.bounded_bits,
                     vas: {
                         let mut v = o.vas.clone();
                         v.insert(va);
@@ -407,8 +569,13 @@ pub(crate) fn analyze_dispatch_pattern(
                 let src = gpr_family(ins.op1_register())? as usize;
                 let is_64 = matches!(ins.code(), Code::Mov_r64_rm64 | Code::Mov_rm64_r64);
                 let new_origin = origins[src].as_ref().map(|o| CmpOrigin {
-                    // Any 32-bit GPR write implicitly zero-extends to 64 bits on x86-64.
-                    zero_ext64: !is_64 || o.zero_ext64,
+                    // A 32-bit GPR copy zero-extends to 64 bits ONLY when the bound covers >= 32 bits.
+                    zero_ext64: if is_64 {
+                        o.zero_ext64
+                    } else {
+                        o.bounded_bits >= 32
+                    },
+                    bounded_bits: o.bounded_bits,
                     vas: {
                         let mut v = o.vas.clone();
                         v.insert(va);
@@ -488,8 +655,15 @@ pub(crate) fn analyze_dispatch_pattern(
                     continue;
                 }
                 let src = gpr_family(src_reg)? as usize;
+                let ext_bits = if matches!(ins.code(), Code::Movzx_r32_rm8 | Code::Movzx_r64_rm8) {
+                    8u8
+                } else {
+                    16u8
+                };
                 let new_origin = origins[src].as_ref().map(|o| CmpOrigin {
-                    zero_ext64: true,
+                    // Only prove zero-ext64 when the `movzx` width is <= the bounded compare width.
+                    zero_ext64: ext_bits <= o.bounded_bits,
+                    bounded_bits: o.bounded_bits,
                     vas: {
                         let mut v = o.vas.clone();
                         v.insert(va);
@@ -552,7 +726,14 @@ pub(crate) fn analyze_dispatch_pattern(
     }
 
     // Match the terminating indirect jump.
-    if branch_ins.code() != Code::Jmp_rm64 {
+    if branch_ins.code() != Code::Jmp_rm64 || branch_ins.has_lock_prefix() {
+        return None;
+    }
+    // Reject non-NOTRACK segment prefixes (`FS`, `GS`, `ES`, `SS`, `CS`).
+    // Allow `DS` (`0x3E`) ONLY on indirect memory `jmp qword ptr [...]` as CET `notrack`.
+    if branch_ins.has_segment_prefix()
+        && !(branch_ins.op0_kind() == OpKind::Memory && branch_ins.segment_prefix() == Register::DS)
+    {
         return None;
     }
     match branch_ins.op0_kind() {
@@ -562,9 +743,12 @@ pub(crate) fn analyze_dispatch_pattern(
                 let mut dispatch_vas = ct.vas;
                 dispatch_vas.insert(branch_va);
                 return Some(DispatchMatch {
+                    bound_bias_va,
                     bound_cmp_va,
                     bound_jcc_va,
                     selector_fam,
+                    pre_bias_fam,
+                    base_key,
                     case_count,
                     default_va,
                     table_va: ct.table_va,
@@ -580,9 +764,12 @@ pub(crate) fn analyze_dispatch_pattern(
                 let mut dispatch_vas = le.vas;
                 dispatch_vas.insert(branch_va);
                 return Some(DispatchMatch {
+                    bound_bias_va,
                     bound_cmp_va,
                     bound_jcc_va,
                     selector_fam,
+                    pre_bias_fam,
+                    base_key,
                     case_count,
                     default_va,
                     table_va: le.table_va,
@@ -608,9 +795,12 @@ pub(crate) fn analyze_dispatch_pattern(
                 &origins,
             )?;
             Some(DispatchMatch {
+                bound_bias_va,
                 bound_cmp_va,
                 bound_jcc_va,
                 selector_fam,
+                pre_bias_fam,
+                base_key,
                 case_count,
                 default_va,
                 table_va: le.table_va,

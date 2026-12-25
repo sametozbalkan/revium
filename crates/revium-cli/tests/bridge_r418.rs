@@ -495,9 +495,9 @@ fn cli_zero_call_bridge_positive_and_contrary_controls() {
             ],
         ),
         (
-            "neg_fs_canary.elf",
+            "neg_fs_tls_other.elf",
             false,
-            &[0x64, 0x48, 0x8b, 0x04, 0x25, 0x28, 0, 0, 0, 0xc3],
+            &[0x64, 0x48, 0x8b, 0x04, 0x25, 0x30, 0, 0, 0, 0xc3],
         ),
         ("neg_indirect_call.elf", false, &[0xff, 0xd0, 0xc3]),
         (
@@ -518,7 +518,7 @@ fn cli_zero_call_bridge_positive_and_contrary_controls() {
 
 #[test]
 fn project_sqlite_persistence_replay_and_overlay_r418() {
-    assert_eq!(ANALYSIS_VERSION, 18);
+    assert_eq!(ANALYSIS_VERSION, 19);
     let dir = tempfile::tempdir().unwrap();
     let (code, _, _) = elf_plt_branch_code();
     let fixture = dir.path().join("plt_bridge.elf");

@@ -869,6 +869,72 @@ pub(super) fn expression_with<T: Copy>(
             if on_true { "" } else { "!" },
             read(cmp)
         ),
+        ReadStackCanary => "read_stack_canary(fs:[0x28])".into(),
+        SubStackCanary(v) => format!("sub_stack_canary({}, fs:[0x28])", read(v)),
+        XorStackCanary(v) => format!("xor_stack_canary({}, fs:[0x28])", read(v)),
+        StoreImm32 { offset, value } => format!("store_le32(rsp{offset:+}, {value}u32)"),
+        StackRmw32 {
+            op, offset, rhs, ..
+        } => format!(
+            "store_le32(rsp{offset:+}, read_le32(rsp{offset:+}) {op:?} {})",
+            word(rhs)
+        ),
+        StackRmwImm32 {
+            op, offset, imm, ..
+        } => format!("store_le32(rsp{offset:+}, read_le32(rsp{offset:+}) {op:?} {imm:#x}u32)"),
+        StackBinOp32 {
+            op, dst, source, ..
+        } => format!("({} {op:?} {})", word(dst), word(source)),
+        ZeroFillField16 { base, offset } => {
+            format!("zero_init({} + {offset:#x}, 16)", read(base))
+        }
+        ZeroFillStack16 { offset } => format!("zero_init(stack[{offset:+}], 16)"),
+        SelectPred32 { pred, yes, no } => {
+            format!("({} ? {} : {})", read(pred), word(yes), word(no))
+        }
+        SelectPredCmp32 {
+            cond,
+            pred,
+            invert,
+            yes,
+            no,
+        } => {
+            let neg = if invert { "!" } else { "" };
+            format!(
+                "({neg}{pred:?}({}) ? {} : {})",
+                read(cond),
+                word(yes),
+                word(no)
+            )
+        }
+        SelectCmp32 {
+            lhs,
+            rhs,
+            pred,
+            invert,
+            yes,
+            no,
+            ..
+        } => {
+            let neg = if invert { "!" } else { "" };
+            format!(
+                "({neg}{pred:?}({}, {}) ? {} : {})",
+                word(lhs),
+                word(rhs),
+                word(yes),
+                word(no)
+            )
+        }
+        FloatCmpConst32 {
+            pred, lhs, bits, ..
+        } => {
+            format!("fcmp32_{pred:?}({}, {})", read(lhs), f32::from_bits(bits))
+        }
+        FloatCmpConst64 {
+            pred, lhs, bits, ..
+        } => {
+            format!("fcmp64_{pred:?}({}, {})", read(lhs), f64::from_bits(bits))
+        }
     }
 }
 
@@ -955,6 +1021,11 @@ impl Step {
                 if matches!(
                     self.raw,
                     Op::Store32 { .. }
+                        | Op::StoreImm32 { .. }
+                        | Op::StackRmw32 { .. }
+                        | Op::StackRmwImm32 { .. }
+                        | Op::ZeroFillField16 { .. }
+                        | Op::ZeroFillStack16 { .. }
                         | Op::WriteField32 { .. }
                         | Op::WriteField64 { .. }
                         | Op::WriteRip32 { .. }

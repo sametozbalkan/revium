@@ -1048,7 +1048,7 @@ def _mcp_exchange_listing(
         for rep in representations:
             send({
                 "jsonrpc": "2.0", "id": req_id, "method": "tools/call",
-                "params": {"name": "get_listing", "arguments": {"view": view_id, "snapshot": snap, "representation": rep, "limit": 200}},
+                "params": {"name": "get_listing", "arguments": {"view": view_id, "snapshot": snap, "representation": rep, "limit": 100}},
             })
             responses[rep] = recv().get("result", {})
             req_id += 1

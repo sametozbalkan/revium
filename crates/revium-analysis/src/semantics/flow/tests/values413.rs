@@ -166,7 +166,30 @@ fn two_unsigned_selections_need_unchanged_operands() {
     }
     let mut altered = code;
     altered[6] = 0xf7;
-    partial(&altered);
+    // Since R4.18.9 SSA `SelectCmp32` captures immutable `cmp` operands at the
+    // compare site, overwriting `esi` in `cmovbe esi, edi` no longer prevents
+    // sound lowering; verify `SelectBelow32` is NOT emitted and `SelectCmp32`
+    // retains the original `cmp` inputs.
+    let p_alt = ready(&arithmetic(false, &altered));
+    assert!(
+        !p_alt
+            .nodes
+            .iter()
+            .flat_map(|n| &n.body)
+            .any(|a| matches!(a.expr, Op::SelectBelow32(..))),
+        "SelectBelow32 must not be emitted when cmp operand esi was overwritten"
+    );
+    assert!(
+        p_alt.nodes.iter().flat_map(|n| &n.body).any(|a| matches!(
+            a.expr,
+            Op::SelectCmp32 {
+                lhs: Use::Input(Slot(7)),
+                rhs: Use::Input(Slot(6)),
+                ..
+            }
+        )),
+        "SelectCmp32 must preserve original cmp operands before esi overwrite"
+    );
     let p = ready(&arithmetic(
         false,
         &[0x89, 0xf8, 0x83, 0xff, 0xff, 0x0f, 0x43, 0xc6, 0xc3],

@@ -72,6 +72,7 @@ pub(crate) fn is_pointer_memory_op<T: Copy>(op: Op<T>) -> bool {
             | Op::TestFieldReg { .. }
             | Op::FloatFieldLoad { .. }
             | Op::FloatFieldStore { .. }
+            | Op::ZeroFillField16 { .. }
             | Op::ReadRip64 { .. }
             | Op::ReadRip32 { .. }
             | Op::WriteRip32 { .. }
@@ -292,15 +293,32 @@ pub(crate) fn analyze_program(
     // stack slot). When no stack address escapes, private caller-local stack
     // spills (e.g. `mov [rsp+8], rbx` saved across a loop calling an unverified
     // ABI function and restored at epilogue) remain valid.
+    let has_establish = nodes.iter().any(|n| {
+        n.frame
+            .iter()
+            .any(|&(_, fop, _)| matches!(fop, super::super::FrameOp::Establish))
+    });
+    let bp_def_ids: Set<usize> = nodes
+        .iter()
+        .flat_map(|n| n.body.iter())
+        .filter(|a| a.output.slot == super::Slot(5))
+        .map(|a| a.output.id)
+        .collect();
     let program_stack_escaped = nodes.iter().any(|n| {
         n.body.iter().any(|ins| {
-            let mut reads_rsp = false;
+            let mut escapes = false;
             ins.expr.map(|u| {
                 if matches!(u, super::Use::Input(super::Slot(4))) {
-                    reads_rsp = true;
+                    escapes = true;
+                }
+                if has_establish
+                    && (matches!(u, super::Use::Input(super::Slot(5)))
+                        || matches!(u, super::Use::Def(id) if bp_def_ids.contains(&id)))
+                {
+                    escapes = true;
                 }
             });
-            reads_rsp || ins.output.slot == super::Slot(4)
+            escapes || ins.output.slot == super::Slot(4)
         })
     });
 

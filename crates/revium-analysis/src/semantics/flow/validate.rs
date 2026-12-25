@@ -31,6 +31,9 @@ fn check_use(v: Use, at: &Set<u64>, defs: &Map<usize, (u64, Binding)>) -> Result
 
 fn apply_frame_op(fop: FrameOp, after: i64, stack: &mut Slots, clobbered: &mut u16) {
     match fop {
+        FrameOp::Establish => {
+            *clobbered |= 1u16 << 5;
+        }
         FrameOp::Release => stack.invalidate_below(after),
         FrameOp::Restore(r) => {
             if r < 16 {
@@ -109,6 +112,7 @@ impl Program {
             }
         }
         let mut definitions = Map::<usize, (u64, Binding)>::new();
+        let mut all_exprs = Map::<usize, Op<Use>>::new();
         let mut zf_exprs = Map::<usize, Op<Use>>::new();
         let mut outputs = Map::<u64, [Use; COUNT]>::new();
         let mut clobbered_out = Map::<u64, u16>::new();
@@ -117,6 +121,41 @@ impl Program {
         let mut zf_out = Map::<u64, Option<Use>>::new();
         let mut index = Map::new();
         let mut memory = Map::new();
+        let has_establish = self.nodes.iter().any(|n| {
+            n.frame
+                .iter()
+                .any(|&(_, fop, _)| matches!(fop, FrameOp::Establish))
+        });
+        let bp_def_ids: Set<usize> = self
+            .nodes
+            .iter()
+            .flat_map(|n| n.body.iter())
+            .filter(|a| a.output.slot == Slot(5))
+            .map(|a| a.output.id)
+            .collect();
+        let program_stack_escaped = self.nodes.iter().any(|n| {
+            n.body.iter().any(|ins| {
+                let mut escapes = false;
+                ins.expr.map(|u| {
+                    if matches!(u, Use::Input(Slot(4))) {
+                        escapes = true;
+                    }
+                    if has_establish
+                        && (matches!(u, Use::Input(Slot(5)))
+                            || matches!(u, Use::Def(id) if bp_def_ids.contains(&id)))
+                    {
+                        escapes = true;
+                    }
+                });
+                escapes || ins.output.slot == Slot(4)
+            })
+        });
+        let promotable = super::super::stack::promotable_slots(
+            self.nodes
+                .iter()
+                .flat_map(|n| n.body.iter().map(|a| a.expr)),
+            program_stack_escaped,
+        );
         let has_region_writes = self.nodes.iter().flat_map(|b| &b.body).any(|a| {
             matches!(
                 a.expr,
@@ -169,9 +208,35 @@ impl Program {
                     if let Some(c) = loop_at_header {
                         all_pred.extend(&c.latches);
                     }
+                    let mut stack = Slots::merge(pred.iter().map(|p| &memory[p]));
+                    if let Some(c) = loop_at_header
+                        && loop_fp.backedge_stack_escaped(c)
+                    {
+                        stack.invalidate_all();
+                    }
+                    // M4: At a loop header, invalidate any stack slot written inside the
+                    // loop body that does NOT have a header Phi so stale pre-loop values
+                    // cannot survive into the loop body or exit.
+                    if let Some(c) = loop_at_header {
+                        let phi_slots: Set<u8> = n.phis.iter().map(|p| p.output.slot.0).collect();
+                        for member_va in &c.members {
+                            if let Some(mn) = self.nodes.iter().find(|nd| nd.start == *member_va) {
+                                for a in &mn.body {
+                                    if super::super::stack::is_stack_slot(a.output.slot)
+                                        && !phi_slots.contains(&a.output.slot.0)
+                                        && let Some(acc) =
+                                            super::super::stack::stack_access_of(a.expr)
+                                    {
+                                        stack.invalidate_range(acc.offset, acc.width);
+                                    }
+                                }
+                            }
+                        }
+                    }
                     for p in &n.phis {
+                        let is_stack = super::super::stack::is_stack_slot(p.output.slot);
                         ensure!(
-                            p.output.slot.0 < 16
+                            (p.output.slot.0 < 16 || is_stack)
                                 && slots.insert(p.output.slot.0)
                                 && all_pred.len() >= 2
                                 && p.incoming.keys().eq(all_pred.iter()),
@@ -179,6 +244,25 @@ impl Program {
                         );
                         ensure!(p.output.id == definitions.len(), "noncanonical merge id");
                         let slot = p.output.slot.0 as usize;
+                        if is_stack {
+                            let acc = promotable
+                                .get(&p.output.slot.0)
+                                .context("non-promotable stack phi")?;
+                            ensure!(
+                                stack.is_clean()
+                                    && pred
+                                        .iter()
+                                        .all(|pr| memory[pr].has_exact(acc.offset, acc.width)),
+                                "uninitialized or escaped stack phi"
+                            );
+                            let expected_ty = match acc.ty_kind {
+                                super::super::stack::SlotTypeKind::Word32 => Type::Word32,
+                                super::super::stack::SlotTypeKind::Wide64 => Type::Wide64,
+                                super::super::stack::SlotTypeKind::Float32 => Type::Float32,
+                                super::super::stack::SlotTypeKind::Float64 => Type::Float64,
+                            };
+                            ensure!(p.output.ty == expected_ty, "invalid stack phi type");
+                        }
                         for (from, v) in &p.incoming {
                             if !pred.contains(from) {
                                 continue;
@@ -195,6 +279,9 @@ impl Program {
                             );
                         }
                         state[slot] = Use::Def(p.output.id);
+                        if is_stack && let Some(acc) = promotable.get(&p.output.slot.0) {
+                            stack.seed_phi(acc.offset, acc.width, p.output.id);
+                        }
                         ensure!(
                             definitions
                                 .insert(p.output.id, (n.start, p.output))
@@ -234,12 +321,6 @@ impl Program {
                     } else {
                         None
                     };
-                    let mut stack = Slots::merge(pred.iter().map(|p| &memory[p]));
-                    if let Some(c) = loop_at_header
-                        && loop_fp.backedge_stack_escaped(c)
-                    {
-                        stack.invalidate_all();
-                    }
                     Ok((
                         dom,
                         state,
@@ -317,6 +398,16 @@ impl Program {
                                 "derived cmp consumer operands do not match active comparison"
                             );
                         }
+                        if let Op::SelectCmp32 { cmp, lhs, rhs, .. } = ins.expr {
+                            let Use::Def(cid) = cmp else {
+                                bail!("derived cmp32 consumer missing comparison def");
+                            };
+                            let pair = zf_exprs.get(&cid).copied().and_then(cmp32_operands);
+                            ensure!(
+                                zf == Some(cmp) && pair == Some((lhs, rhs)),
+                                "derived cmp32 consumer operands do not match active comparison"
+                            );
+                        }
                         // These derived values may refer to the overwritten input of
                         // the producer, but only through its exact checked operands.
                         if let Op::Borrow32(d, x, y) | Op::ScaledRemainder32(d, x, y, _) = ins.expr
@@ -367,7 +458,9 @@ impl Program {
                             if matches!(ins.expr, Op::SetByteCmp64 { .. }) && matches!(i, 1..=3) {
                                 continue;
                             }
-                            if matches!(ins.expr, Op::SelectCmp64 { .. }) && matches!(i, 0..=2) {
+                            if matches!(ins.expr, Op::SelectCmp64 { .. } | Op::SelectCmp32 { .. })
+                                && matches!(i, 0..=2)
+                            {
                                 continue;
                             }
                             ensure!(
@@ -385,6 +478,13 @@ impl Program {
                                         == 0,
                                 "use of call-clobbered xmm register"
                             );
+                            if i == 0 && matches!(ins.expr, Op::SelectPred32 { .. }) && slot == ZF {
+                                ensure!(
+                                    ty == Type::Bool && zf == Some(v),
+                                    "stale select predicate condition"
+                                );
+                                continue;
+                            }
                             if i == 0
                                 && matches!(
                                     ins.expr,
@@ -423,7 +523,9 @@ impl Program {
                             }
                             if matches!(
                                 ins.expr,
-                                Op::SetByte { pred: Some(_), .. } | Op::SelectPred64 { .. }
+                                Op::SetByte { pred: Some(_), .. }
+                                    | Op::SelectPred64 { .. }
+                                    | Op::SelectPredCmp32 { .. }
                             ) {
                                 bail!("trace-only derived predicate op in Program");
                             }
@@ -471,7 +573,7 @@ impl Program {
                                 "invalid division operands"
                             );
                         }
-                        check_loop_write(&cycles, n.start, raw, ins.output.slot)?;
+                        check_loop_write(&cycles, n.start, raw, ins.output.slot, &promotable)?;
                         if loop_calls::is_pointer_memory_op(ins.expr)
                             && cycles.iter().any(|c| {
                                 c.members.contains(&n.start)
@@ -496,7 +598,7 @@ impl Program {
                             &cycles,
                             &definitions,
                         )?;
-                        mem_validate::validate_memory_op(ins.expr, &definitions)?;
+                        mem_validate::validate_memory_op(ins.expr, &definitions, &all_exprs)?;
                         if let Some((base, offset, bits)) = ins.expr.field() {
                             let max_offset = 65_536 - (bits / 8).max(4);
                             let valid_base = match base {
@@ -515,7 +617,7 @@ impl Program {
                         }
                         let _ = has_region_writes;
                         ensure!(
-                            stack.accept(raw, Some(ins.output.slot), ins.output.id),
+                            stack.accept_ssa(raw, Some(ins.output.slot), ins.output.id),
                             "invalid memory use"
                         );
                         ensure!(
@@ -572,6 +674,7 @@ impl Program {
                                 .is_none(),
                             "duplicate definition"
                         );
+                        all_exprs.insert(ins.output.id, ins.expr);
                         Ok(())
                     })(),
                     ins.source.va,
@@ -608,9 +711,8 @@ impl Program {
                             let (sel_slot, sel_ty) = check_use(*selector, &dom, &definitions)?;
                             ensure!(
                                 sel_slot.0 < 16
-                                    && sel_ty != Type::Bool
-                                    && (clobbered & (1u16 << sel_slot.0)) == 0
-                                    && state.get(sel_slot.0 as usize) == Some(selector),
+                                    && matches!(sel_ty, Type::Word32 | Type::Wide64)
+                                    && (clobbered & (1u16 << sel_slot.0)) == 0,
                                 "invalid switch selector"
                             );
                             ensure!(
@@ -625,12 +727,12 @@ impl Program {
                                 "invalid switch span"
                             );
                             ensure!(parents.contains_key(default), "missing switch default");
-                            let mut seen_keys = Set::new();
-                            for (idx, &(k, target)) in cases.iter().enumerate() {
-                                ensure!(
-                                    k == idx as u32 && seen_keys.insert(k),
-                                    "switch keys must be dense 0..cases.len()"
-                                );
+                            if let Err(msg) =
+                                super::switch_lower::validate_switch_keys(cases, None, n.start)
+                            {
+                                bail!("{msg}");
+                            }
+                            for &(_, target) in cases {
                                 ensure!(parents.contains_key(&target), "missing switch target");
                             }
                             // Dispatch instructions write scratch GPRs (e.g. table base / offset)
@@ -711,31 +813,250 @@ fn cmp64_operands(expr: Op<Use>) -> Option<(Use, Use)> {
     }
 }
 
+fn cmp32_operands(expr: Op<Use>) -> Option<(Use, Use)> {
+    match expr {
+        Op::Equal32(a, b)
+        | Op::SignedLt32(a, b)
+        | Op::SignedLe32(a, b)
+        | Op::UnsignedLt32(a, b)
+        | Op::UnsignedLe32(a, b)
+        | Op::SubSignLtZero32(a, b) => Some((a, b)),
+        _ => None,
+    }
+}
+
+/// Unwrap an in-place biased switch selector (`sub reg, base_key` / `add reg, -base_key`)
+/// when `jt.base_key != 0`, recovering the pre-bias `Use` and ensuring case keys carry
+/// the exact `base_key` offset. Searches both the dispatch block `body` and dominating
+/// prior `nodes`, walking through lossless 32/64-bit copy/zero-extend moves only.
+/// Strictly requires `bound_bias_va` match when `base_key != 0`.
+#[allow(clippy::too_many_arguments)]
+pub(in crate::semantics::flow) fn unwrap_biased_switch(
+    graph: &crate::structure::Structure,
+    branch_va: u64,
+    dominators: &Set<u64>,
+    prior_nodes: &[super::Node],
+    body: &[super::Assign],
+    selector: Use,
+    cases: &[(u32, u64)],
+    bound_bias_va: Option<u64>,
+    already_pre_bias: bool,
+) -> Result<(Use, Vec<(u32, u64)>)> {
+    if already_pre_bias {
+        return Ok((selector, cases.to_vec()));
+    }
+    let Some(jt) = graph.jump_tables.iter().find(|t| t.branch_va == branch_va) else {
+        return Ok((selector, cases.to_vec()));
+    };
+    if jt.base_key == 0 {
+        return Ok((selector, cases.to_vec()));
+    }
+    let Some(bias_va) = bound_bias_va else {
+        bail!(
+            "biased switch missing bound_bias_va for base_key {}",
+            jt.base_key
+        );
+    };
+    let Some(&(first_key, _)) = cases.first() else {
+        bail!("empty biased switch cases");
+    };
+    let shifted_cases = if first_key == 0 {
+        let mut out = Vec::with_capacity(cases.len());
+        for &(k, target) in cases {
+            let sk = jt
+                .base_key
+                .checked_add(k)
+                .context("biased switch key overflow")?;
+            out.push((sk, target));
+        }
+        out
+    } else if first_key == jt.base_key {
+        cases.to_vec()
+    } else {
+        bail!(
+            "biased switch first key {first_key} disagrees with base_key {}",
+            jt.base_key
+        );
+    };
+    let find_assign = |id: usize| -> Option<&super::Assign> {
+        if let Some(a) = body.iter().find(|a| a.output.id == id) {
+            return Some(a);
+        }
+        for n in prior_nodes {
+            if dominators.contains(&n.start)
+                && let Some(a) = n.body.iter().find(|a| a.output.id == id)
+            {
+                return Some(a);
+            }
+        }
+        None
+    };
+    let mut cur = selector;
+    for _ in 0..8 {
+        let Use::Def(sel_id) = cur else {
+            bail!(
+                "cannot unwrap biased switch selector for base_key {}",
+                jt.base_key
+            );
+        };
+        let Some(assign) = find_assign(sel_id) else {
+            bail!("biased switch selector definition does not dominate dispatch block");
+        };
+        if assign.source.va == bias_va {
+            match assign.expr {
+                Op::SubImmediate(pre, k) if k == jt.base_key => return Ok((pre, shifted_cases)),
+                Op::SubImm64(pre, k) if k == u64::from(jt.base_key) => {
+                    return Ok((pre, shifted_cases));
+                }
+                Op::AddImmediate(pre, k) if k.wrapping_neg() == jt.base_key => {
+                    return Ok((pre, shifted_cases));
+                }
+                Op::AddImm64(pre, k) if k.wrapping_neg() == u64::from(jt.base_key) => {
+                    return Ok((pre, shifted_cases));
+                }
+                _ => bail!(
+                    "biased switch op at {bias_va:#x} does not match base_key {}",
+                    jt.base_key
+                ),
+            }
+        }
+        match assign.expr {
+            Op::Copy32(inner) | Op::Move64(inner) | Op::CopyWide(inner) => {
+                cur = inner;
+            }
+            _ => bail!(
+                "cannot unwrap biased switch selector op for base_key {}",
+                jt.base_key
+            ),
+        }
+    }
+    bail!(
+        "biased switch selector unwrap depth exceeded for base_key {}",
+        jt.base_key
+    )
+}
+
+// Shared `mem2reg` stack-slot Phi emitter used by all three SSA builders.
+#[allow(clippy::too_many_arguments)]
+pub(in crate::semantics::flow) fn emit_stack_phis(
+    start: u64,
+    preds: &Set<u64>,
+    promotable: &Map<u8, super::super::stack::SlotAccess>,
+    stack_written: &Map<u64, Set<u8>>,
+    outputs: &Map<u64, [Use; COUNT]>,
+    memory: &Map<u64, Slots>,
+    state: &mut [Use; COUNT],
+    stack: &mut Slots,
+    bindings: &mut Vec<Binding>,
+    mut used_defs: Option<&mut Set<usize>>,
+    phis: &mut Vec<super::Phi>,
+) -> Result<()> {
+    if !stack.is_clean() || preds.is_empty() {
+        return Ok(());
+    }
+    for (&slot_u8, &acc) in promotable {
+        let s = Slot(slot_u8);
+        if !preds
+            .iter()
+            .all(|p| memory[p].has_exact(acc.offset, acc.width))
+        {
+            continue;
+        }
+        let slot_idx = slot_u8 as usize;
+        let incoming: Map<_, _> = preds.iter().map(|p| (*p, outputs[p][slot_idx])).collect();
+        let Some(&first) = incoming.values().next() else {
+            continue;
+        };
+        let carried = stack_written
+            .get(&start)
+            .is_some_and(|set| set.contains(&slot_u8));
+        if !carried && incoming.values().all(|v| *v == first) {
+            state[slot_idx] = first;
+            continue;
+        }
+        let expected_ty = match acc.ty_kind {
+            super::super::stack::SlotTypeKind::Word32 => Type::Word32,
+            super::super::stack::SlotTypeKind::Wide64 => Type::Wide64,
+            super::super::stack::SlotTypeKind::Float32 => Type::Float32,
+            super::super::stack::SlotTypeKind::Float64 => Type::Float64,
+        };
+        let compatible = incoming.values().all(|v| match *v {
+            Use::Def(id) => {
+                let t = bindings[id].ty;
+                t == expected_ty
+                    || (expected_ty == Type::Wide64 && matches!(t, Type::Word32 | Type::Wide64))
+            }
+            Use::Input(_) => false,
+        });
+        if !compatible {
+            continue;
+        }
+        let output = Binding {
+            id: bindings.len(),
+            slot: s,
+            ty: expected_ty,
+        };
+        state[slot_idx] = Use::Def(output.id);
+        stack.seed_phi(acc.offset, acc.width, output.id);
+        bindings.push(output);
+        if let Some(used) = used_defs.as_deref_mut() {
+            for v in incoming.values() {
+                if let Use::Def(id) = *v {
+                    used.insert(id);
+                }
+            }
+        }
+        phis.push(super::Phi { output, incoming });
+    }
+    Ok(())
+}
+
 // A value written before a loop is invariant only if no path around the
 // back edge can change its storage or the stack base.
+// Promoted non-escaped, uniform-width, non-overlapping stack slots may be
+// mutated inside a natural loop because their header `Phi` captures the
+// loop-carried state and zero-iteration exit value.
 pub(in crate::semantics::flow) fn check_loop_write(
     cycles: &[cycle::Cycle],
     start: u64,
     raw: Op<Slot>,
     slot: Slot,
+    promotable: &Map<u8, super::super::stack::SlotAccess>,
 ) -> Result<()> {
-    ensure!(
-        !(slot == Slot(4)
-            || matches!(
-                raw,
-                Op::Store32 { .. }
-                    | Op::Store64 { .. }
-                    | Op::StackRmw64 { .. }
-                    | Op::FloatStoreStack { .. }
-                    | Op::PushArg { .. }
-                    | Op::Frame { .. }
-            ))
-            || !cycles.iter().any(|c| c.members.contains(&start)),
-        "stack mutation inside loop"
-    );
-    ensure!(
-        !(super::super::stack::is_xmm(slot) && cycles.iter().any(|c| c.members.contains(&start))),
-        "unsupported XMM write in loop"
-    );
+    let in_loop = cycles.iter().any(|c| c.members.contains(&start));
+    if in_loop {
+        let promoted_ok = match raw {
+            Op::Store32 { offset, .. }
+            | Op::StoreImm32 { offset, .. }
+            | Op::StackRmw32 { offset, .. }
+            | Op::StackRmwImm32 { offset, .. }
+            | Op::Store64 { offset, .. } => {
+                super::super::stack::slot(offset).is_some_and(|s| promotable.contains_key(&s.0))
+            }
+            _ => false,
+        };
+        ensure!(
+            !(slot == Slot(4)
+                || (!promoted_ok
+                    && matches!(
+                        raw,
+                        Op::Store32 { .. }
+                            | Op::Store64 { .. }
+                            | Op::StoreImm32 { .. }
+                            | Op::StackRmw32 { .. }
+                            | Op::StackRmwImm32 { .. }
+                            | Op::StackRmw64 { .. }
+                            | Op::FloatStoreStack { .. }
+                            | Op::ZeroFillStack16 { .. }
+                            | Op::PushArg { .. }
+                            | Op::Frame { .. }
+                    ))),
+            "stack mutation inside loop"
+        );
+        ensure!(
+            !super::super::stack::is_xmm(slot),
+            "unsupported XMM write in loop"
+        );
+    }
     Ok(())
 }

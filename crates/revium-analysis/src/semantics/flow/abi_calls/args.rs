@@ -81,7 +81,8 @@ pub(super) fn infer_fp_return_from_resume(traces: &Map<u64, Trace>, resume: u64)
                 | Op::FloatConvert {
                     dst_double: true, ..
                 }
-                | Op::FloatCmp32 { .. } => FpType::Float32,
+                | Op::FloatCmp32 { .. }
+                | Op::FloatCmpConst32 { .. } => FpType::Float32,
                 _ => FpType::Float64,
             });
         }

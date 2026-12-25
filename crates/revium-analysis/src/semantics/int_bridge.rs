@@ -105,12 +105,24 @@ pub(super) fn lift(
         return None;
     }
 
-    // Narrow register comparisons (`cmp r16, r16`, `cmp r8, r8`, `cmp r8/r16, imm`, `test r8, r8`).
+    // Narrow register comparisons (`cmp r16, r16/imm`, `cmp r8, r8/imm`, `test r8, r8`).
     match i.code() {
         Cmp_rm16_r16 | Cmp_r16_rm16 if dst.is_gpr16() && src.is_gpr16() => {
             return Some((
                 Some(ZF),
                 Op::CompareNarrow(slot(dst), slot(src), Narrow::Half),
+            ));
+        }
+        Cmp_rm16_imm8 if i.op0_kind() == OpKind::Register && dst.is_gpr16() => {
+            return Some((
+                Some(ZF),
+                Op::CompareNarrowImm(slot(dst), i.immediate8to16() as u16, Narrow::Half),
+            ));
+        }
+        Cmp_AX_imm16 | Cmp_rm16_imm16 if i.op0_kind() == OpKind::Register && dst.is_gpr16() => {
+            return Some((
+                Some(ZF),
+                Op::CompareNarrowImm(slot(dst), i.immediate16(), Narrow::Half),
             ));
         }
         Cmp_rm8_r8 | Cmp_r8_rm8 if low_byte(dst) && low_byte(src) => {
@@ -183,20 +195,114 @@ pub(super) fn lift(
                 Op::SelectNonZero64(sbb_reg, slot(yes), slot(no)),
             ));
         }
+        // Walk back across adjacent `cmovcc` steps (`Select32`/`Select64`/`SelectPred32`),
+        // which do not modify RFLAGS in hardware, to locate an active cmp/test.
         let eff_flag = flag.or_else(|| {
-            // Second adjacent `cmovcc` sharing an `IndexedEqualReg` predicate (e.g. `pqdownheap`).
-            if trace.steps.len() >= 2
-                && matches!(trace.steps.last().unwrap().raw, Op::Select32(c, ..) if c == ZF)
-                && matches!(
-                    trace.steps[trace.steps.len() - 2].raw,
-                    Op::IndexedEqualReg { .. }
-                )
-            {
-                Some(Value::Definition(trace.steps.len() - 2))
-            } else {
-                None
+            let mut idx = trace.steps.len();
+            while idx > 0 {
+                let s = &trace.steps[idx - 1];
+                if matches!(
+                    s.raw,
+                    Op::Select32(c, ..)
+                        | Op::Select64(c, ..)
+                        | Op::SelectPred32 { pred: c, .. }
+                        | Op::SelectPredCmp32 { cond: c, .. }
+                        | Op::SelectPred64 { cond: c, .. }
+                        if c == ZF
+                ) || matches!(
+                    s.raw,
+                    Op::Constant32(..)
+                        | Op::Constant64(..)
+                        | Op::Copy32(..)
+                        | Op::Move64(..)
+                        | Op::CopyWide(..)
+                        | Op::Padding
+                        | Op::EntryMarker
+                ) {
+                    idx -= 1;
+                    continue;
+                }
+                if s.destination == Some(ZF)
+                    && matches!(
+                        s.raw,
+                        Op::IndexedEqualReg { .. }
+                            | Op::Equal32(..)
+                            | Op::SignedLt32(..)
+                            | Op::SignedLe32(..)
+                            | Op::UnsignedLt32(..)
+                            | Op::UnsignedLe32(..)
+                            | Op::SubSignLtZero32(..)
+                            | Op::Equal64(..)
+                            | Op::SignedLt64(..)
+                            | Op::SignedLe64(..)
+                            | Op::UnsignedLt64(..)
+                            | Op::UnsignedLe64(..)
+                            | Op::SubSignLtZero64(..)
+                            | Op::FloatCmp32 { .. }
+                            | Op::FloatCmp64 { .. }
+                            | Op::FloatCmpConst32 { .. }
+                            | Op::FloatCmpConst64 { .. }
+                    )
+                {
+                    return Some(Value::Definition(idx - 1));
+                }
+                break;
             }
+            None
         });
+        // Consume scalar FP comparison flags (`(u)comiss`/`(u)comisd`) with IEEE-754
+        // unordered-NaN semantics for `cmova`/`cmovae`/`cmovb`/`cmovbe`/`cmove`/`cmovne`.
+        if let Some(Value::Definition(fid)) = eff_flag
+            && trace.steps.get(fid).is_some_and(|s| {
+                s.destination == Some(ZF)
+                    && matches!(
+                        s.raw,
+                        Op::FloatCmp32 { .. }
+                            | Op::FloatCmp64 { .. }
+                            | Op::FloatCmpConst32 { .. }
+                            | Op::FloatCmpConst64 { .. }
+                    )
+            })
+        {
+            let (fp_pred, positive) = super::sse::ucomi_cc_to_pred(i.condition_code())?;
+            let consumed = already_consumed(trace, fid);
+            let cmp = trace.steps.get_mut(fid)?;
+            let cur_pred = match cmp.raw {
+                Op::FloatCmp32 { pred, .. }
+                | Op::FloatCmp64 { pred, .. }
+                | Op::FloatCmpConst32 { pred, .. }
+                | Op::FloatCmpConst64 { pred, .. } => pred,
+                _ => return None,
+            };
+            if !consumed {
+                fn set_fp_pred<T>(op: &mut Op<T>, fp_pred: super::ir::FloatPred) {
+                    match op {
+                        Op::FloatCmp32 { pred, .. }
+                        | Op::FloatCmp64 { pred, .. }
+                        | Op::FloatCmpConst32 { pred, .. }
+                        | Op::FloatCmpConst64 { pred, .. } => *pred = fp_pred,
+                        _ => {}
+                    }
+                }
+                set_fp_pred(&mut cmp.raw, fp_pred);
+                set_fp_pred(&mut cmp.ssa, fp_pred);
+            } else if cur_pred != fp_pred {
+                return None;
+            }
+            let (yes, no) = if positive { (src, dst) } else { (dst, src) };
+            // 64-bit FP `cmovcc` has no dedicated `SelectPred64` float-flag op yet;
+            // degrade cleanly to `Partial` instead of failing `Trace::valid()`.
+            let op = if dst.is_gpr32() {
+                Op::SelectPred32 {
+                    pred: ZF,
+                    yes: slot(yes),
+                    no: slot(no),
+                }
+            } else {
+                return None;
+            };
+            return Some((Some(slot(dst)), op));
+        }
         match consume_predicate(i.condition_code(), trace, eff_flag, false)? {
             ConsumeResult::ReuseZf(positive) => {
                 let (yes, no) = if positive { (src, dst) } else { (dst, src) };
@@ -213,6 +319,18 @@ pub(super) fn lift(
                 return Some((
                     Some(slot(dst)),
                     Op::SelectPred64 {
+                        cond: ZF,
+                        pred,
+                        invert: !positive,
+                        yes: slot(src),
+                        no: slot(dst),
+                    },
+                ));
+            }
+            ConsumeResult::Derived { pred, positive } if dst.is_gpr32() => {
+                return Some((
+                    Some(slot(dst)),
+                    Op::SelectPredCmp32 {
                         cond: ZF,
                         pred,
                         invert: !positive,
@@ -370,6 +488,8 @@ fn is_cmovcc(c: Code) -> bool {
             | Cmovle_r32_rm32
             | Cmovg_r32_rm32
             | Cmovge_r32_rm32
+            | Cmovs_r32_rm32
+            | Cmovns_r32_rm32
             | Cmove_r64_rm64
             | Cmovne_r64_rm64
             | Cmovb_r64_rm64
@@ -380,6 +500,8 @@ fn is_cmovcc(c: Code) -> bool {
             | Cmovle_r64_rm64
             | Cmovg_r64_rm64
             | Cmovge_r64_rm64
+            | Cmovs_r64_rm64
+            | Cmovns_r64_rm64
     )
 }
 
@@ -413,6 +535,8 @@ fn already_consumed(trace: &Trace, cmp_id: usize) -> bool {
             Op::SetByte { .. }
                 | Op::Select32(..)
                 | Op::Select64(..)
+                | Op::SelectPred32 { .. }
+                | Op::SelectPredCmp32 { .. }
                 | Op::SelectPred64 { .. }
                 | Op::BorrowMask64(ZF)
                 | Op::Branch { .. }
@@ -561,11 +685,17 @@ fn consume_predicate(
         if cur_pred == want_pred {
             return Some(ConsumeResult::ReuseZf(positive));
         }
-        // Multi-consumer 64-bit register comparison: never mutate `cmp` in place;
+        // Multi-consumer 32-bit or 64-bit register comparison: never mutate `cmp` in place;
         // emit a derived predicate referencing the original `cmp` operands.
         if matches!(
             cmp.raw,
-            Equal64(..)
+            Equal32(..)
+                | SignedLt32(..)
+                | SignedLe32(..)
+                | UnsignedLt32(..)
+                | UnsignedLe32(..)
+                | SubSignLtZero32(..)
+                | Equal64(..)
                 | SignedLt64(..)
                 | SignedLe64(..)
                 | UnsignedLt64(..)

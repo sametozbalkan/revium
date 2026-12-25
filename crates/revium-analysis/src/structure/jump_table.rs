@@ -32,6 +32,8 @@ pub struct JumpTable {
     pub table_va: u64,
     pub entry_size: u8,
     pub case_count: u32,
+    #[serde(default)]
+    pub base_key: u32,
     pub default_va: u64,
     pub targets: Vec<u64>,
     pub provenance: String,
@@ -56,9 +58,14 @@ impl EntryKind {
 /// Result of matching a bounded jump-table dispatch sequence against decoded lines.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct DispatchMatch {
+    pub bound_bias_va: Option<u64>,
     pub bound_cmp_va: u64,
     pub bound_jcc_va: u64,
     pub selector_fam: u8,
+    /// Pre-bias GPR family when an explicit `sub`/`add`/`lea` bias precedes `cmp`.
+    /// Differs from `selector_fam` for `lea dst, [src - bias]`.
+    pub pre_bias_fam: Option<u8>,
+    pub base_key: u32,
     pub case_count: u32,
     pub default_va: u64,
     pub table_va: u64,

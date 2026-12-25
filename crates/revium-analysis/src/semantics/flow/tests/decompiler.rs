@@ -152,10 +152,10 @@ fn byte_lanes_preserve_neighbours_and_lea_wraps() {
             );
         }
         // A high-byte OR invalidates the prior comparison. Its flags do
-        // not describe the whole word. A memory destination stays opaque.
+        // not describe the whole word. A segment-prefixed memory destination stays opaque.
         for code in [
             &[0x39, 0xf7, 0x80, 0xcc, 1, 0x74, 1, 0xc3, 0xc3][..],
-            &[0x80, 0x0f, 1, 0xc3],
+            &[0x64, 0x80, 0x0f, 1, 0xc3],
         ] {
             let bytes = arithmetic(pe, code);
             assert!(matches!(

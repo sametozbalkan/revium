@@ -34,6 +34,7 @@ impl Trace {
                         | Op::AbiCall { .. }
                         | Op::SetByteCmp64 { .. }
                         | Op::SelectCmp64 { .. }
+                        | Op::SelectCmp32 { .. }
                 )
                 || matches!(s.raw, Op::BorrowBranch{word,..} if i==0 || self.steps[i-1].destination!=Some(word) || !matches!(self.steps[i-1].raw,Op::Sub32(x,_) if x==word))
                 || matches!(s.raw, Op::OverflowBranch{word,..} if i==0 || self.steps[i-1].destination!=Some(word) || !matches!(self.steps[i-1].raw,Op::Mul64(..)))
@@ -79,17 +80,19 @@ impl Trace {
                 })
                 || matches!(s.raw, Op::RotateImmediate(_, 32..))
                 || matches!(s.raw, Op::ResultBranch{word,..} if i==0 || self.steps[i-1].destination!=Some(word) || !matches!(self.steps[i-1].raw,Op::SubImmediate(..) | Op::AndImmediate(..)))
-                || matches!(s.raw, Op::ResultBranch64{word,..} if i==0 || self.steps[i-1].destination!=Some(word) || !matches!(self.steps[i-1].raw,Op::ShiftArith64(_, 1..) | Op::ShiftRight64(_, 1..) | Op::ShiftLeft64(_, 1..) | Op::SubImm64(..) | Op::Sub64(..) | Op::AddImm64(..) | Op::Add64(..) | Op::AndImm64(..) | Op::And64(..) | Op::Or64(..) | Op::Xor64(..)))
+                || matches!(s.raw, Op::ResultBranch64{word,..} if i==0 || self.steps[i-1].destination!=Some(word) || !matches!(self.steps[i-1].raw,Op::ShiftArith64(_, 1..) | Op::ShiftRight64(_, 1..) | Op::ShiftLeft64(_, 1..) | Op::SubImm64(..) | Op::Sub64(..) | Op::AddImm64(..) | Op::Add64(..) | Op::AndImm64(..) | Op::And64(..) | Op::Or64(..) | Op::Xor64(..) | Op::SubStackCanary(..) | Op::XorStackCanary(..)))
                 || matches!(s.raw, Op::SignBranch64{word,..} if i==0 || self.steps[i-1].destination!=Some(word) || !matches!(self.steps[i-1].raw,Op::Add64(..) | Op::Sub64(..) | Op::AddImm64(..) | Op::SubImm64(..) | Op::And64(..) | Op::Or64(..) | Op::Xor64(..) | Op::ShiftArith64(_, 1..)))
                 || s.raw.is_predicate() != (s.destination == Some(ZF))
                 || matches!(s.raw, Op::TableWord{span,add,..} if span.len!=64 || (add.is_some() && s.destination!=add))
                 || matches!(s.raw, Op::TableWord4{span,add,..} if span.len!=16 || (add.is_some() && s.destination!=add))
                 || matches!(s.raw, Op::TableByte16{span,..} if span.len!=16)
-                || matches!(s.raw, Op::FloatConst32{span,..} | Op::FloatBinConst32{span,..} if span.len!=4)
-                || matches!(s.raw, Op::FloatConst64{span,..} | Op::FloatBinConst64{span,..} if span.len!=8)
+                || matches!(s.raw, Op::FloatConst32{span,..} | Op::FloatBinConst32{span,..} | Op::FloatCmpConst32{span,..} if span.len!=4)
+                || matches!(s.raw, Op::FloatConst64{span,..} | Op::FloatBinConst64{span,..} | Op::FloatCmpConst64{span,..} if span.len!=8)
                 || matches!(s.raw, Op::InsertLow(dst,..) | Op::SetByte{dst,..} if s.destination!=Some(dst))
                 || matches!(s.raw, Op::SetByte{cond,pred,..} if cond!=ZF || last[16].is_none() || (zf_kind==ZfKind::BitTest && pred.is_some()) || zf_kind==ZfKind::FloatCmp)
                 || matches!(s.raw, Op::SelectPred64{cond,yes,no,..} if cond!=ZF || last[16].is_none() || zf_kind!=ZfKind::Normal || yes.0>=16 || no.0>=16)
+                || matches!(s.raw, Op::SelectPredCmp32{cond,yes,no,..} if cond!=ZF || last[16].is_none() || zf_kind!=ZfKind::Normal || yes.0>=16 || no.0>=16)
+                || matches!(s.raw, Op::SelectPred32{pred,yes,no} if pred!=ZF || last[16].is_none() || yes.0>=16 || no.0>=16)
                 || matches!(s.raw, Op::CmpBranch{zero,..} if zero!=ZF || last[16].is_none() || zf_kind!=ZfKind::Normal)
                 || matches!(s.raw, Op::CarryBranch{flag,..} if flag!=ZF || last[16].is_none() || zf_kind!=ZfKind::BitTest)
                 || matches!(s.raw, Op::FloatCmpBranch{cmp,..} if cmp!=ZF || last[16].is_none() || zf_kind!=ZfKind::FloatCmp)

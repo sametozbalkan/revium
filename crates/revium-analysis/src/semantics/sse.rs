@@ -1,12 +1,16 @@
-//! R4.18.6 scalar SSE/FP instruction lifter (`movss`, `movsd`, `xorps`, `xorpd`,
-//! `add`/`sub`/`mul`/`div`, `cvtsi2s*`, `cvtts*2si`, `cvts*2s*`, `ucomis*`).
+//! R4.18.6 + R4.18.9 scalar SSE/FP instruction lifter (`movss`, `movsd`, `xorps`,
+//! `xorpd`, `pxor` self-zero, 16-byte proven-zero stores, `add`/`sub`/`mul`/`div`,
+//! `cvtsi2s*`, `cvtts*2si`, `cvts*2s*`, `ucomis*`, `comis*`).
 //!
 //! Strictly fail-closed:
 //! - Rejects `lock`, segment prefixes (`fs:`, `gs:`, etc.), and non-legacy encodings
-//!   (all VEX/EVEX AVX instructions like `vaddsd`).
-//! - Rejects x87, packed SSE (`addpd`/`addps`/`movapd`/`movups`), MXCSR (`stmxcsr`/
-//!   `ldmxcsr`), and non-FP condition codes after `ucomis*`.
+//!   (all VEX/EVEX AVX instructions like `vaddsd`, `vpxor`, `vmovdqu`).
+//! - Rejects x87, non-zero packed SSE stores, packed SIMD arithmetic (`paddd`,
+//!   `pshufd`, non-self `pxor`), MXCSR, and non-FP condition codes after `(u)comis*`.
+//! - Rejects 16-byte zero stores to RIP-relative, `.rodata`, executable, unmapped,
+//!   or ambiguous backing.
 //! - Never folds `subsd xmm, xmm` or `subss xmm, xmm` to `0.0` (IEEE-754 NaN/Inf soundness).
+use super::data_ref::{DataBacking, classify_va};
 use super::ir::{FloatBinOp, FloatPred, ZF};
 use super::{Op, Slot, Span, Trace, Value, Width, stack};
 use crate::Image;
@@ -74,6 +78,185 @@ fn rodata_bytes<const N: usize>(image: &Image<'_>, va: u64) -> Option<(Span, [u8
         },
         bytes,
     ))
+}
+
+/// Return `true` only when the most recent write/clobber affecting `src` in
+/// `trace.steps` is an explicit SSE all-bits-zero instruction (`pxor`/`xorps`/`xorpd`
+/// self-zero). Any intervening write, call clobber, or unknown input returns `false`.
+fn proven_xmm_zero(trace: &Trace, src: Slot) -> bool {
+    if !stack::is_xmm(src) {
+        return false;
+    }
+    let xmm_idx = src.0 - stack::XMM_BASE;
+    for step in trace.steps.iter().rev() {
+        match step.raw {
+            Op::AbiCall {
+                xmm_clobbered_mask,
+                fp_return,
+                ..
+            } => {
+                if (xmm_idx == 0 && fp_return.is_some())
+                    || (xmm_clobbered_mask & (1u16 << xmm_idx)) != 0
+                {
+                    return false;
+                }
+                continue;
+            }
+            Op::CallResult { .. } => return false,
+            _ => {}
+        }
+        if step.destination == Some(src) {
+            return matches!(step.raw, Op::FloatZero32 | Op::FloatZero64);
+        }
+    }
+    false
+}
+
+/// Resolve an immutable `.rodata` memory operand for either RIP-relative
+/// (`[rip + disp]`) or `-no-pie` absolute (`[disp32]` with no base/index).
+fn rodata_mem_va(ins: &Instruction) -> Option<u64> {
+    if ins.op1_kind() != OpKind::Memory {
+        return None;
+    }
+    if ins.memory_base() == Register::RIP && ins.memory_index() == Register::None {
+        return Some(ins.ip_rel_memory_address());
+    }
+    if ins.memory_base() == Register::None && ins.memory_index() == Register::None {
+        let va = ins.memory_displacement64();
+        return (va != 0).then_some(va);
+    }
+    None
+}
+
+/// Lift a 16-byte SIMD zero-initialization store (`movdqu`/`movdqa`/`movups`/`movaps
+/// [dst], xmmZero`) ONLY when `src` is proven all-bits-zero and `dst` is writable.
+fn lift_zero_store16(
+    image: &Image<'_>,
+    ins: &Instruction,
+    trace: &Trace,
+    allow_stack64: bool,
+) -> Option<(Option<Slot>, Op<Slot>)> {
+    if ins.op0_kind() != OpKind::Memory || ins.op1_kind() != OpKind::Register {
+        return None;
+    }
+    let src = xmm_reg(ins.op1_register())?;
+    if !proven_xmm_zero(trace, src) {
+        return None;
+    }
+    if ins.memory_index() != Register::None {
+        return None;
+    }
+    let base_reg = ins.memory_base();
+    if base_reg == Register::RIP || base_reg == Register::None {
+        return None;
+    }
+    let offset = i32::try_from(ins.memory_displacement64() as i64).ok()?;
+    if base_reg == Register::RSP {
+        if !allow_stack64 || !(-128..=-16).contains(&offset) {
+            return None;
+        }
+        return Some((Some(stack::slot(offset)?), Op::ZeroFillStack16 { offset }));
+    }
+    if !base_reg.is_gpr64() || base_reg == Register::RBP {
+        return None;
+    }
+    if !(-MAX_FIELD_OFFSET..=(MAX_FIELD_OFFSET - 16)).contains(&offset) {
+        return None;
+    }
+    let base = Slot(base_reg.number() as u8);
+    // Chase `base` backwards through copies and constant offsets to catch any
+    // immutable, executable, or unmapped `Address64` backing (fail closed).
+    let mut cur = base;
+    let mut acc_off: i128 = i128::from(offset);
+    let mut hops = 0usize;
+    let mut resolved_va: Option<u64> = None;
+    for step in trace.steps.iter().rev() {
+        if step.destination != Some(cur) {
+            continue;
+        }
+        if hops >= 16 {
+            return None;
+        }
+        hops += 1;
+        match step.raw {
+            Op::Address64(va) => {
+                resolved_va = Some(va);
+                break;
+            }
+            Op::Move64(src) | Op::CopyWide(src) => cur = src,
+            Op::AddImm64(src, d) => {
+                acc_off = acc_off.checked_add(i128::from(d as i64))?;
+                cur = src;
+            }
+            Op::SubImm64(src, d) => {
+                acc_off = acc_off.checked_sub(i128::from(d as i64))?;
+                cur = src;
+            }
+            _ => break,
+        }
+    }
+    if let Some(va) = resolved_va {
+        let target_va = u64::try_from(i128::from(va).checked_add(acc_off)?).ok()?;
+        let (backing, _) = classify_va(image, target_va, 16);
+        if !matches!(backing, DataBacking::RwFile | DataBacking::ZeroFill) {
+            return None;
+        }
+    }
+    Some((
+        Some(stack::FIELD_WRITE),
+        Op::ZeroFillField16 { base, offset },
+    ))
+}
+
+fn lift_cmp_scalar(
+    image: &Image<'_>,
+    ins: &Instruction,
+    double: bool,
+) -> Option<(Option<Slot>, Op<Slot>)> {
+    let lhs = xmm_reg(ins.op0_register())?;
+    if ins.op1_kind() == OpKind::Register {
+        let rhs = xmm_reg(ins.op1_register())?;
+        return Some((
+            Some(ZF),
+            if double {
+                Op::FloatCmp64 {
+                    pred: FloatPred::Ordered,
+                    lhs,
+                    rhs,
+                }
+            } else {
+                Op::FloatCmp32 {
+                    pred: FloatPred::Ordered,
+                    lhs,
+                    rhs,
+                }
+            },
+        ));
+    }
+    let va = rodata_mem_va(ins)?;
+    if double {
+        let (span, bytes) = rodata_bytes::<8>(image, va)?;
+        Some((
+            Some(ZF),
+            Op::FloatCmpConst64 {
+                pred: FloatPred::Ordered,
+                lhs,
+                span,
+                bits: u64::from_le_bytes(bytes),
+            },
+        ))
+    } else {
+        let (span, bytes) = rodata_bytes::<4>(image, va)?;
+        Some((
+            Some(ZF),
+            Op::FloatCmpConst32 {
+                pred: FloatPred::Ordered,
+                lhs,
+                span,
+                bits: u32::from_le_bytes(bytes),
+            },
+        ))
+    }
 }
 
 fn field_base_and_disp(ins: &Instruction, double: bool) -> Option<(Slot, i32)> {
@@ -298,7 +481,13 @@ pub(super) fn lift(
         let (pred, on_true) = ucomi_cc_to_pred(ins.condition_code())?;
         let cmp = trace.steps.get(index)?;
         if cmp.destination != Some(ZF)
-            || !matches!(cmp.raw, Op::FloatCmp32 { .. } | Op::FloatCmp64 { .. })
+            || !matches!(
+                cmp.raw,
+                Op::FloatCmp32 { .. }
+                    | Op::FloatCmp64 { .. }
+                    | Op::FloatCmpConst32 { .. }
+                    | Op::FloatCmpConst64 { .. }
+            )
         {
             return None;
         }
@@ -358,7 +547,7 @@ pub(super) fn lift(
         Divss_xmm_xmmm32 => lift_bin_scalar(image, ins, FloatBinOp::Div, false),
         Divsd_xmm_xmmm64 => lift_bin_scalar(image, ins, FloatBinOp::Div, true),
 
-        // Self-zero idiom ONLY (`xorps xmm, xmm` / `xorpd xmm, xmm`).
+        // Self-zero idiom ONLY (`xorps xmm, xmm` / `xorpd xmm, xmm` / `pxor xmm, xmm`).
         Xorps_xmm_xmmm128
             if ins.op0_kind() == OpKind::Register
                 && ins.op1_kind() == OpKind::Register
@@ -366,12 +555,17 @@ pub(super) fn lift(
         {
             Some((Some(xmm_reg(ins.op0_register())?), Op::FloatZero32))
         }
-        Xorpd_xmm_xmmm128
+        Xorpd_xmm_xmmm128 | Pxor_xmm_xmmm128
             if ins.op0_kind() == OpKind::Register
                 && ins.op1_kind() == OpKind::Register
                 && ins.op0_register() == ins.op1_register() =>
         {
             Some((Some(xmm_reg(ins.op0_register())?), Op::FloatZero64))
+        }
+
+        // 16-byte proven-zero SIMD stores (`movdqu`/`movdqa`/`movups`/`movaps [dst], xmmZero`).
+        Movdqu_xmmm128_xmm | Movdqa_xmmm128_xmm | Movups_xmmm128_xmm | Movaps_xmmm128_xmm => {
+            lift_zero_store16(image, ins, trace, allow_stack64)
         }
 
         // Scalar integer <-> float conversions.
@@ -454,23 +648,10 @@ pub(super) fn lift(
             },
         )),
 
-        // Scalar unordered floating-point comparisons (`ucomiss` / `ucomisd`).
-        Ucomiss_xmm_xmmm32 if ins.op1_kind() == OpKind::Register => Some((
-            Some(ZF),
-            Op::FloatCmp32 {
-                pred: FloatPred::Ordered,
-                lhs: xmm_reg(ins.op0_register())?,
-                rhs: xmm_reg(ins.op1_register())?,
-            },
-        )),
-        Ucomisd_xmm_xmmm64 if ins.op1_kind() == OpKind::Register => Some((
-            Some(ZF),
-            Op::FloatCmp64 {
-                pred: FloatPred::Ordered,
-                lhs: xmm_reg(ins.op0_register())?,
-                rhs: xmm_reg(ins.op1_register())?,
-            },
-        )),
+        // Scalar floating-point comparisons (`ucomiss`/`ucomisd`/`comiss`/`comisd`),
+        // accepting register RHS or immutable `.rodata` memory RHS.
+        Ucomiss_xmm_xmmm32 | Comiss_xmm_xmmm32 => lift_cmp_scalar(image, ins, false),
+        Ucomisd_xmm_xmmm64 | Comisd_xmm_xmmm64 => lift_cmp_scalar(image, ins, true),
 
         _ => None,
     }

@@ -222,6 +222,17 @@ impl Program {
                 }
             }
         }
+        let stack_escaped = traces.values().any(|t| {
+            t.steps.iter().any(|s| {
+                let mut reads_rsp = false;
+                s.raw.map(|r| reads_rsp |= r == Slot(4));
+                reads_rsp || s.destination == Some(Slot(4))
+            })
+        });
+        let promotable = super::super::stack::promotable_slots(
+            traces.values().flat_map(|t| t.steps.iter().map(|s| s.raw)),
+            stack_escaped,
+        );
         let mut todo = Set::from([graph.root]);
         let mut nodes = vec![];
         let mut index = Map::new();
@@ -311,6 +322,19 @@ impl Program {
                 }
                 phis.push(Phi { output, incoming });
             }
+            super::validate::emit_stack_phis(
+                start,
+                preds,
+                &promotable,
+                &written,
+                &outputs,
+                &memory,
+                &mut state,
+                &mut stack,
+                &mut bindings,
+                Some(&mut used_defs),
+                &mut phis,
+            )?;
             let mut flag = None;
             let mut flag_is_bt = false;
             let mut flag_is_fp = false;
@@ -472,6 +496,40 @@ impl Program {
                                     ) if p != pred => {
                                         Some((fid, Op::FloatCmp64 { pred, lhs, rhs }))
                                     }
+                                    (
+                                        Some(Use::Def(fid)),
+                                        Some(Op::FloatCmpConst32 {
+                                            pred: p,
+                                            lhs,
+                                            span,
+                                            bits,
+                                        }),
+                                    ) if p != pred => Some((
+                                        fid,
+                                        Op::FloatCmpConst32 {
+                                            pred,
+                                            lhs,
+                                            span,
+                                            bits,
+                                        },
+                                    )),
+                                    (
+                                        Some(Use::Def(fid)),
+                                        Some(Op::FloatCmpConst64 {
+                                            pred: p,
+                                            lhs,
+                                            span,
+                                            bits,
+                                        }),
+                                    ) if p != pred => Some((
+                                        fid,
+                                        Op::FloatCmpConst64 {
+                                            pred,
+                                            lhs,
+                                            span,
+                                            bits,
+                                        },
+                                    )),
                                     _ => None,
                                 };
                                 let condition = if let Some((fid, new_expr)) = rewrite {
@@ -582,9 +640,9 @@ impl Program {
                                     }
                                     other => other,
                                 };
-                                check_loop_write(&cycles, start, raw, slot)?;
+                                check_loop_write(&cycles, start, raw, slot, &promotable)?;
                                 ensure!(
-                                    stack.accept(raw, Some(slot), bindings.len()),
+                                    stack.accept_ssa(raw, Some(slot), bindings.len()),
                                     "ambiguous stack access"
                                 );
                                 let mut valid = true;
@@ -594,6 +652,7 @@ impl Program {
                                             raw,
                                             Op::Select32(..)
                                                 | Op::Select64(..)
+                                                | Op::SelectPred32 { .. }
                                                 | Op::SetByte { .. }
                                                 | Op::BorrowMask64(..)
                                         )
@@ -660,7 +719,18 @@ impl Program {
             }
             let exit = if let Some((s, default_edge)) = sw {
                 ensure!(s.selector_reg.0 < 16, "invalid switch selector register");
-                let selector = state[s.selector_reg.0 as usize];
+                let raw_selector = state[s.selector_reg.0 as usize];
+                let (selector, cases) = super::validate::unwrap_biased_switch(
+                    graph,
+                    s.source.va,
+                    &dominators,
+                    &nodes,
+                    &body,
+                    raw_selector,
+                    &s.cases,
+                    s.bound_bias_va,
+                    s.already_pre_bias,
+                )?;
                 if let Use::Def(id) = selector {
                     used_defs.insert(id);
                 }
@@ -674,7 +744,7 @@ impl Program {
                 Exit::Switch {
                     selector,
                     default: s.default,
-                    cases: s.cases.clone(),
+                    cases,
                     table: s.table,
                     source: s.source,
                     clobbered_mask: s.clobbered_regs,

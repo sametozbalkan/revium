@@ -83,7 +83,14 @@ pub(super) fn special(
         }
         // A second unsigned selection may use the stricter ordering of
         // the same inputs. Prove both inputs still have their original values.
-        Cmovb_r32_rm32 if dst.is_gpr32() && src.is_gpr32() && predicate.is_none() => {
+        Cmovb_r32_rm32
+            if dst.is_gpr32()
+                && src.is_gpr32()
+                && trace.steps.last().is_some_and(|p| {
+                    matches!(p.ssa, Select32(Value::Definition(i), _, _)
+                        if matches!(trace.steps.get(i).map(|s| s.raw), Some(UnsignedLe32(..))))
+                }) =>
+        {
             let previous = trace.steps.last()?;
             let Select32(Value::Definition(i), _, _) = previous.ssa else {
                 return None;
@@ -114,6 +121,17 @@ pub(super) fn special(
             let Value::Definition(index) = predicate? else {
                 return None;
             };
+            // M7: Do NOT rewrite a comparison in place if an earlier instruction
+            // already consumed its ZF flag (e.g. `cmp edi, esi; cmove; cmovg`).
+            if trace.steps.get(index + 1..).is_some_and(|rest| {
+                rest.iter().any(|s| {
+                    let mut reads_zf = false;
+                    s.raw.map(|r| reads_zf |= r == ir::ZF);
+                    reads_zf
+                })
+            }) {
+                return None;
+            }
             let cmp = trace.steps.get_mut(index)?;
             let signed = matches!(
                 ins.code(),

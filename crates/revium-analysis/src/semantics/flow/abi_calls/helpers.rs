@@ -42,6 +42,8 @@ pub(super) enum FlagOrigin {
     BitTestReg64(Use, Use),
     FloatCmp32(Use, Use),
     FloatCmp64(Use, Use),
+    FloatCmpConst32(Use, Span, u32),
+    FloatCmpConst64(Use, Span, u64),
     FieldReg {
         base: Use,
         offset: i32,
@@ -127,6 +129,12 @@ pub(super) fn flag_origin_from_expr(expr: Op<Use>) -> Option<FlagOrigin> {
         BitTestReg64(a, bit) => FlagOrigin::BitTestReg64(a, bit),
         FloatCmp32 { lhs, rhs, .. } => FlagOrigin::FloatCmp32(lhs, rhs),
         FloatCmp64 { lhs, rhs, .. } => FlagOrigin::FloatCmp64(lhs, rhs),
+        FloatCmpConst32 {
+            lhs, span, bits, ..
+        } => FlagOrigin::FloatCmpConst32(lhs, span, bits),
+        FloatCmpConst64 {
+            lhs, span, bits, ..
+        } => FlagOrigin::FloatCmpConst64(lhs, span, bits),
         FieldEqualReg {
             base,
             offset,
@@ -307,7 +315,10 @@ pub(super) fn materialize_pred(origin: FlagOrigin, pred: CmpPred) -> Option<Op<U
             CmpPred::UnsignedLt => BitTestReg64(a, bit),
             _ => return None,
         },
-        FlagOrigin::FloatCmp32(..) | FlagOrigin::FloatCmp64(..) => return None,
+        FlagOrigin::FloatCmp32(..)
+        | FlagOrigin::FloatCmp64(..)
+        | FlagOrigin::FloatCmpConst32(..)
+        | FlagOrigin::FloatCmpConst64(..) => return None,
         FlagOrigin::FieldReg {
             base,
             offset,
@@ -347,6 +358,18 @@ pub(super) fn materialize_fp_pred(origin: FlagOrigin, pred: FloatPred) -> Option
     match origin {
         FlagOrigin::FloatCmp32(lhs, rhs) => Some(Op::FloatCmp32 { pred, lhs, rhs }),
         FlagOrigin::FloatCmp64(lhs, rhs) => Some(Op::FloatCmp64 { pred, lhs, rhs }),
+        FlagOrigin::FloatCmpConst32(lhs, span, bits) => Some(Op::FloatCmpConst32 {
+            pred,
+            lhs,
+            span,
+            bits,
+        }),
+        FlagOrigin::FloatCmpConst64(lhs, span, bits) => Some(Op::FloatCmpConst64 {
+            pred,
+            lhs,
+            span,
+            bits,
+        }),
         _ => None,
     }
 }
@@ -367,7 +390,10 @@ pub(super) fn lower_inherited_jcc_node(
         .ok_or_else(|| diagnostics::stop_at(jcc_span.va, "unknown inherited branch condition"))?;
     let (expr, on_true) = if matches!(
         origin,
-        FlagOrigin::FloatCmp32(..) | FlagOrigin::FloatCmp64(..)
+        FlagOrigin::FloatCmp32(..)
+            | FlagOrigin::FloatCmp64(..)
+            | FlagOrigin::FloatCmpConst32(..)
+            | FlagOrigin::FloatCmpConst64(..)
     ) {
         let (pred, on_true) = sse::ucomi_cc_to_pred(cc).ok_or_else(|| {
             diagnostics::stop_at(jcc_span.va, "unsupported inherited float condition")
@@ -518,7 +544,10 @@ pub(super) fn lower_branch_step(
                     && let Some(idx) = body.iter().position(|a| a.output.id == fid)
                     && matches!(
                         body[idx].expr,
-                        Op::FloatCmp32 { .. } | Op::FloatCmp64 { .. }
+                        Op::FloatCmp32 { .. }
+                            | Op::FloatCmp64 { .. }
+                            | Op::FloatCmpConst32 { .. }
+                            | Op::FloatCmpConst64 { .. }
                     )
                 {
                     body[idx].expr = expr;

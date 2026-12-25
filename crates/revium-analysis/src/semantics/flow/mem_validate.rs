@@ -79,6 +79,37 @@ fn validate_base(base: Use, definitions: &Map<usize, (u64, Binding)>, allow_addr
     }
 }
 
+/// M9: Chase `base` backward through pure copy/pointer-arithmetic ops (up to 16
+/// hops) and return `true` if any origin is a static `Address64` (e.g. `.rodata`).
+fn originates_from_address64(
+    mut base: Use,
+    definitions: &Map<usize, (u64, Binding)>,
+    exprs: &Map<usize, Op<Use>>,
+) -> bool {
+    for _ in 0..16 {
+        let Use::Def(id) = base else {
+            return false;
+        };
+        if definitions
+            .get(&id)
+            .is_some_and(|(_, b)| b.ty == Type::Address64)
+        {
+            return true;
+        }
+        match exprs.get(&id).copied() {
+            Some(Op::Address64(_)) => return true,
+            Some(
+                Op::Move64(inner)
+                | Op::CopyWide(inner)
+                | Op::AddImm64(inner, _)
+                | Op::SubImm64(inner, _),
+            ) => base = inner,
+            _ => return false,
+        }
+    }
+    true
+}
+
 /// Validate memory-accessing ops beyond legacy single-write fields.
 /// Pointer-chased bases, negative/wide struct offsets (up to 65536), indexed
 /// loads/stores, and ordered memory writes are accepted while keeping strict
@@ -86,6 +117,7 @@ fn validate_base(base: Use, definitions: &Map<usize, (u64, Binding)>, allow_addr
 pub(super) fn validate_memory_op(
     expr: Op<Use>,
     definitions: &Map<usize, (u64, Binding)>,
+    exprs: &Map<usize, Op<Use>>,
 ) -> Result<()> {
     match expr {
         Op::SignedField32To64 { base, offset }
@@ -217,6 +249,14 @@ pub(super) fn validate_memory_op(
                 "float field access out of bounds"
             );
         }
+        Op::ZeroFillField16 { base, offset } => {
+            ensure!(
+                validate_base(base, definitions, false)
+                    && !originates_from_address64(base, definitions, exprs)
+                    && (-65_536..=65_520).contains(&offset),
+                "16-byte zero-fill field access out of bounds"
+            );
+        }
         Op::TestFieldImm {
             base, offset, bits, ..
         }
@@ -271,7 +311,9 @@ pub(super) fn validate_loops(
             }
             for ins in &n.body {
                 if ins.output.slot != ZF
-                    && (ins.output.slot.0 < 16 || super::super::stack::is_xmm(ins.output.slot))
+                    && (ins.output.slot.0 < 16
+                        || super::super::stack::is_xmm(ins.output.slot)
+                        || super::super::stack::is_stack_slot(ins.output.slot))
                 {
                     loop_written.insert(ins.output.slot.0);
                 }
@@ -324,7 +366,9 @@ pub(super) fn validate_loops(
         let check_loop_use = |v: Use| -> bool {
             match v {
                 Use::Input(r) => {
-                    (r.0 < 16 && loop_written.contains(&r.0) && !phis.contains(&r.0))
+                    ((r.0 < 16 || super::super::stack::is_stack_slot(r))
+                        && loop_written.contains(&r.0)
+                        && !phis.contains(&r.0))
                         || (super::super::stack::is_xmm(r)
                             && (loop_written.contains(&r.0)
                                 || (loop_xmm_clobbered
@@ -340,7 +384,9 @@ pub(super) fn validate_loops(
                         return false;
                     }
                     let r = b.slot;
-                    (r.0 < 16 && loop_written.contains(&r.0) && !phis.contains(&r.0))
+                    ((r.0 < 16 || super::super::stack::is_stack_slot(r))
+                        && loop_written.contains(&r.0)
+                        && !phis.contains(&r.0))
                         || (super::super::stack::is_xmm(r)
                             && (loop_written.contains(&r.0)
                                 || (loop_xmm_clobbered
@@ -372,7 +418,9 @@ pub(super) fn validate_loops(
                     if matches!(ins.expr, Op::SetByteCmp64 { .. }) && matches!(i, 1..=3) {
                         continue;
                     }
-                    if matches!(ins.expr, Op::SelectCmp64 { .. }) && matches!(i, 0..=2) {
+                    if matches!(ins.expr, Op::SelectCmp64 { .. } | Op::SelectCmp32 { .. })
+                        && matches!(i, 0..=2)
+                    {
                         continue;
                     }
                     ensure!(!check_loop_use(v), "missing recurrence");
@@ -395,14 +443,19 @@ pub(super) fn validate_loops(
                     bail!("missing loop definition")
                 };
                 let (owner, b) = definitions.get(&id).context("missing loop value")?;
+                let ok_ty = if super::super::stack::is_stack_slot(out.slot) {
+                    b.ty == out.ty
+                        || (out.ty == Type::Wide64 && matches!(b.ty, Type::Word32 | Type::Wide64))
+                } else {
+                    (b.ty == out.ty
+                        || (out.ty == Type::Wide64 && matches!(b.ty, Type::Word32 | Type::Wide64)))
+                        && matches!(out.ty, Type::Word32 | Type::Wide64)
+                };
                 ensure!(
                     v == phi.incoming[&last]
                         && latch.dominators.contains(owner)
                         && b.slot == out.slot
-                        && (b.ty == out.ty
-                            || (out.ty == Type::Wide64
-                                && matches!(b.ty, Type::Word32 | Type::Wide64)))
-                        && matches!(out.ty, Type::Word32 | Type::Wide64),
+                        && ok_ty,
                     "invalid loop input"
                 );
             }

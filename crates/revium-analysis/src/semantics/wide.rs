@@ -96,6 +96,8 @@ fn consume(cc: C, t: &mut Trace, flag: Option<Value>) -> Option<bool> {
             Op::SetByte { .. }
                 | Op::Select32(..)
                 | Op::Select64(..)
+                | Op::SelectPred32 { .. }
+                | Op::SelectPredCmp32 { .. }
                 | Op::SelectPred64 { .. }
                 | Op::BorrowMask64(ir::ZF)
                 | Op::Branch { .. }

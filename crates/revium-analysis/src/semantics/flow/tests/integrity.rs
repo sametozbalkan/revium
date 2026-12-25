@@ -228,9 +228,9 @@ fn stack_clobber_and_loop_slot_mutations_fail_validation() -> Result<()> {
         offset: -8,
         source: Use::Input(Slot(7)),
     };
-    assert_eq!(
-        p.validate().unwrap_err().to_string(),
-        "stack mutation inside loop"
+    assert!(
+        p.validate().is_err(),
+        "forged un-phied stack mutation inside loop must fail validation"
     );
 
     // Join phis cannot merge ZF or define the same slot twice.

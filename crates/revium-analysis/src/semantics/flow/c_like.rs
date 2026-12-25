@@ -400,8 +400,18 @@ impl View {
                     .field_override(slot, i64::from(offset), self.pe),
                 _ => None,
             });
-            if !n.frame.is_empty() && matches!(op, Op::Store32 { .. }) {
-                text = text.replacen("rsp", "entry_rsp", 1);
+            if !n.frame.is_empty()
+                && matches!(
+                    op,
+                    Op::Store32 { .. }
+                        | Op::Store64 { .. }
+                        | Op::StoreImm32 { .. }
+                        | Op::StackRmw32 { .. }
+                        | Op::StackRmwImm32 { .. }
+                        | Op::ZeroFillStack16 { .. }
+                )
+            {
+                text = text.replace("rsp", "entry_rsp");
             }
             let mut sites = self.plan.evidence[&id].clone();
             if matches!(op, Op::Borrow32(..) | Op::ScaledRemainder32(..)) {
@@ -422,9 +432,14 @@ impl View {
             if let Op::Reload {
                 source: Use::Def(store),
                 ..
+            }
+            | Op::StackBinOp32 {
+                source: Use::Def(store),
+                ..
             } = op
+                && let Some(ev) = self.plan.evidence.get(&store)
             {
-                sites.extend_from_slice(&self.plan.evidence[&store]);
+                sites.extend_from_slice(ev);
             }
             sites.sort_unstable_by_key(|s| s.va);
             sites.dedup();
@@ -482,8 +497,17 @@ impl View {
                     | Op::AbiCall { .. }
                     | Op::Store32 { .. }
                     | Op::Store64 { .. }
+                    | Op::StoreImm32 { .. }
+                    | Op::StackRmw32 { .. }
+                    | Op::StackRmwImm32 { .. }
+                    | Op::StackBinOp32 { .. }
                     | Op::StackRmw64 { .. }
                     | Op::StackBinOp64 { .. }
+                    | Op::ZeroFillField16 { .. }
+                    | Op::ZeroFillStack16 { .. }
+                    | Op::ReadStackCanary
+                    | Op::SubStackCanary(..)
+                    | Op::XorStackCanary(..)
                     | Op::Reload { .. }
             );
             // Move only a pure single-use tree within the defining block.
@@ -496,6 +520,8 @@ impl View {
                         | Op::Select64(..)
                         | Op::SelectBelow32(..)
                         | Op::SelectCmp64 { .. }
+                        | Op::SelectCmp32 { .. }
+                        | Op::SelectPred32 { .. }
                         | Op::SelectNonZero64(..)
                         | Op::Address64(..)
                 )

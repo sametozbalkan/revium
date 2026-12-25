@@ -109,6 +109,26 @@ pub(super) fn build_abi_program_budget_cancellable(
         loop_analysis.written,
     );
 
+    let mut stack_written = Map::<u64, Set<u8>>::new();
+    for c in &cycles {
+        let slots = stack_written.entry(c.header).or_default();
+        for start in &c.members {
+            if let Some(tr) = traces.get(start) {
+                for s in &tr.steps {
+                    if let Some(r) = s.destination
+                        && stack::is_stack_slot(r)
+                    {
+                        slots.insert(r.0);
+                    }
+                }
+            }
+        }
+    }
+    let promotable = stack::promotable_slots(
+        traces.values().flat_map(|t| t.steps.iter().map(|s| s.raw)),
+        frame.stack_escaped,
+    );
+
     // 6. Emit caller-only SSA nodes with strict clobber and stack-escape tracking.
     let mut todo = Set::from([graph.root]);
     let mut nodes = Vec::new();
@@ -214,6 +234,19 @@ pub(super) fn build_abi_program_budget_cancellable(
             }
             phis.push(Phi { output, incoming });
         }
+        super::super::validate::emit_stack_phis(
+            start,
+            preds,
+            &promotable,
+            &stack_written,
+            &outputs,
+            &memory,
+            &mut state,
+            &mut stack,
+            &mut bindings,
+            Some(&mut used_defs),
+            &mut phis,
+        )?;
 
         let mut flag = if preds.len() == 1 {
             flag_out.get(preds.first().unwrap()).copied().flatten()
@@ -264,13 +297,16 @@ pub(super) fn build_abi_program_budget_cancellable(
         let trace = &traces[&start];
         let sw = switches.get(&start);
         let in_loop = cycles.iter().any(|c| c.members.contains(&start));
-        let end = sw.map(|(s, _)| s.source).unwrap_or(
-            trace
-                .steps
-                .last()
-                .ok_or_else(|| diagnostics::stop_at(start, "missing terminator"))?
-                .source,
-        );
+        let end = match sw {
+            Some((s, _)) => s.source,
+            None => {
+                trace
+                    .steps
+                    .last()
+                    .ok_or_else(|| diagnostics::stop_at(start, "missing terminator"))?
+                    .source
+            }
+        };
         let mut exit = None;
 
         for step in &trace.steps {
@@ -280,6 +316,9 @@ pub(super) fn build_abi_program_budget_cancellable(
                         Op::Frame { action, after, .. } => {
                             ensure!(!in_loop, "frame operation inside loop");
                             match action {
+                                FrameOp::Establish => {
+                                    clobbered |= 1u16 << 5;
+                                }
                                 FrameOp::Release => stack.invalidate_below(after),
                                 FrameOp::Restore(r) => {
                                     if r < 16 {
@@ -440,6 +479,7 @@ pub(super) fn build_abi_program_budget_cancellable(
                                 start,
                                 &cycles,
                                 frame.stack_escaped,
+                                &promotable,
                                 &mut stack,
                                 &mut state,
                                 &mut clobbered,
@@ -463,7 +503,18 @@ pub(super) fn build_abi_program_budget_cancellable(
                 s.selector_reg.0 < 16 && (clobbered & (1u16 << s.selector_reg.0)) == 0,
                 "invalid or clobbered switch selector register"
             );
-            let selector = state[s.selector_reg.0 as usize];
+            let raw_selector = state[s.selector_reg.0 as usize];
+            let (selector, cases) = super::super::validate::unwrap_biased_switch(
+                graph,
+                s.source.va,
+                &dominators,
+                &nodes,
+                &body,
+                raw_selector,
+                &s.cases,
+                s.bound_bias_va,
+                s.already_pre_bias,
+            )?;
             if let Use::Def(id) = selector {
                 used_defs.insert(id);
             }
@@ -475,7 +526,7 @@ pub(super) fn build_abi_program_budget_cancellable(
             Exit::Switch {
                 selector,
                 default: s.default,
-                cases: s.cases.clone(),
+                cases,
                 table: s.table,
                 source: s.source,
                 clobbered_mask: s.clobbered_regs,

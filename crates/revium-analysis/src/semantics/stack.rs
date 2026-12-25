@@ -13,10 +13,157 @@ pub(super) fn xmm_slot(n: u8) -> Option<Slot> {
 pub(super) fn is_xmm(s: Slot) -> bool {
     (XMM_BASE..XMM_BASE + 16).contains(&s.0)
 }
+pub(super) fn is_stack_slot(s: Slot) -> bool {
+    (17..=141).contains(&s.0)
+}
 pub(super) fn slot(offset: i32) -> Option<Slot> {
     (-128..=-4)
         .contains(&offset)
         .then(|| Slot((145 + offset) as u8))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum SlotTypeKind {
+    Word32,
+    Wide64,
+    Float32,
+    Float64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct SlotAccess {
+    pub offset: i32,
+    pub width: i32,
+    pub ty_kind: SlotTypeKind,
+}
+
+/// Extract normalized stack-slot range metadata for an `Op`, if any.
+pub(super) fn stack_access_of<T: Copy>(op: Op<T>) -> Option<SlotAccess> {
+    match op {
+        Op::Store32 { offset, .. }
+        | Op::StoreImm32 { offset, .. }
+        | Op::StackRmw32 { offset, .. }
+        | Op::StackRmwImm32 { offset, .. }
+        | Op::StackBinOp32 { offset, .. } => Some(SlotAccess {
+            offset,
+            width: 4,
+            ty_kind: SlotTypeKind::Word32,
+        }),
+        Op::Store64 { offset, .. }
+        | Op::StackRmw64 { offset, .. }
+        | Op::StackBinOp64 { offset, .. } => Some(SlotAccess {
+            offset,
+            width: 8,
+            ty_kind: SlotTypeKind::Wide64,
+        }),
+        Op::FloatStoreStack { offset, double, .. }
+        | Op::FloatReloadStack { offset, double, .. } => Some(SlotAccess {
+            offset,
+            width: if double { 8 } else { 4 },
+            ty_kind: if double {
+                SlotTypeKind::Float64
+            } else {
+                SlotTypeKind::Float32
+            },
+        }),
+        Op::Reload { offset, width, .. } | Op::StackInput { offset, width } => Some(SlotAccess {
+            offset,
+            width: width.size(),
+            ty_kind: if width == Width::Qword {
+                SlotTypeKind::Wide64
+            } else {
+                SlotTypeKind::Word32
+            },
+        }),
+        Op::ZeroFillStack16 { offset } => Some(SlotAccess {
+            offset,
+            width: 16,
+            ty_kind: SlotTypeKind::Wide64,
+        }),
+        _ => None,
+    }
+}
+
+/// True if two half-open byte intervals `[a.offset, a.offset + a.width)` and
+/// `[b.offset, b.offset + b.width)` overlap.
+fn overlaps(a: SlotAccess, b: SlotAccess) -> bool {
+    let a0 = i64::from(a.offset);
+    let a1 = a0 + i64::from(a.width);
+    let b0 = i64::from(b.offset);
+    let b1 = b0 + i64::from(b.width);
+    a0 < b1 && b0 < a1
+}
+
+/// Compute the set of strictly promotable stack slots (`mem2reg`) for a region.
+///
+/// A slot is promotable ONLY when:
+/// - `!stack_escaped`
+/// - `offset` maps to `Slot(17..=141)` and `offset + width <= 0` and `width <= 8`
+/// - No `StackRmw64` (implicit read) or `ZeroFillStack16` touches its bytes
+/// - Every access overlapping its byte range has the exact same `(offset, width, ty_kind)`.
+pub(super) fn promotable_slots<T: Copy>(
+    ops: impl IntoIterator<Item = Op<T>>,
+    stack_escaped: bool,
+) -> std::collections::BTreeMap<u8, SlotAccess> {
+    let mut out = std::collections::BTreeMap::new();
+    if stack_escaped {
+        return out;
+    }
+    let mut accesses = Vec::new();
+    let mut banned = std::collections::BTreeSet::new();
+    for op in ops {
+        if let Some(acc) = stack_access_of(op) {
+            if matches!(
+                op,
+                Op::StackRmw64 { .. } | Op::ZeroFillStack16 { .. } | Op::FloatStoreStack { .. }
+            ) {
+                banned.insert((acc.offset, acc.width));
+            }
+            // Reject narrow partial reloads/inputs (width < 4) from promotion.
+            if acc.width < 4 {
+                banned.insert((acc.offset, acc.width));
+            }
+            accesses.push(acc);
+        }
+    }
+    for &a in &accesses {
+        if a.width > 8
+            || a.width < 4
+            || banned.contains(&(a.offset, a.width))
+            || i64::from(a.offset) + i64::from(a.width) > 0
+        {
+            continue;
+        }
+        let Some(s) = slot(a.offset) else {
+            continue;
+        };
+        if !is_stack_slot(s) {
+            continue;
+        }
+        let conflict = accesses
+            .iter()
+            .any(|&b| overlaps(a, b) && (a != b || banned.contains(&(b.offset, b.width))));
+        if !conflict {
+            out.insert(s.0, a);
+        }
+    }
+    out
+}
+
+/// Independent check for `Program::validate()`: verify a candidate stack slot `s`
+/// is non-overlapping, uniform-width, and free of implicit-read RMW/16-byte ops.
+#[allow(dead_code)]
+pub(super) fn is_promotable_slot_in<T: Copy>(
+    s: Slot,
+    ops: &[Op<T>],
+    stack_escaped: bool,
+) -> Option<SlotAccess> {
+    if stack_escaped || !is_stack_slot(s) {
+        return None;
+    }
+    promotable_slots(ops.iter().copied(), stack_escaped)
+        .get(&s.0)
+        .copied()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -85,6 +232,25 @@ impl Slots {
     fn store(&mut self, offset: i32, definition: usize) {
         self.store_sized(offset, 4, definition);
     }
+    pub(super) fn is_clean(&self) -> bool {
+        !self.moved && !self.file
+    }
+    pub(super) fn has_exact(&self, offset: i32, width: i32) -> bool {
+        !self.moved
+            && !self.file
+            && self
+                .entries
+                .iter()
+                .any(|&(base, sz, _)| base == offset && sz == width)
+    }
+    pub(super) fn seed_phi(&mut self, offset: i32, width: i32, definition: usize) {
+        let end = i64::from(offset) + i64::from(width);
+        self.entries.retain(|&(start, sz, _)| {
+            let s_end = i64::from(start) + i64::from(sz);
+            s_end <= i64::from(offset) || i64::from(start) >= end
+        });
+        self.entries.push((offset, width, definition));
+    }
     pub(super) fn load(&self, offset: i32, width: Width) -> Option<(i32, usize)> {
         self.entries
             .iter()
@@ -102,9 +268,33 @@ impl Slots {
         self.entries
             .retain(|&(start, _, _)| i64::from(start) >= limit);
     }
+    pub(super) fn invalidate_range(&mut self, offset: i32, width: i32) {
+        let end = i64::from(offset) + i64::from(width);
+        self.entries.retain(|&(start, sz, _)| {
+            let s_end = i64::from(start) + i64::from(sz);
+            s_end <= i64::from(offset) || i64::from(start) >= end
+        });
+    }
     // A write to ESP also changes RSP. No tracked slot may survive it.
     // Unknown memory aliasing between file-relative reads and stack stores stops propagation.
     pub(super) fn accept(&mut self, op: Op<Slot>, dest: Option<Slot>, i: usize) -> bool {
+        self.accept_inner(op, dest, i, false)
+    }
+
+    /// Strict SSA acceptance for `Program` builders and `Program::validate()`:
+    /// requires an exact 4-byte definition in `entries` for `StackRmw32`,
+    /// `StackRmwImm32`, `StackBinOp32`, and stack-slot comparisons.
+    pub(super) fn accept_ssa(&mut self, op: Op<Slot>, dest: Option<Slot>, i: usize) -> bool {
+        self.accept_inner(op, dest, i, true)
+    }
+
+    fn accept_inner(
+        &mut self,
+        op: Op<Slot>,
+        dest: Option<Slot>,
+        i: usize,
+        require_defined: bool,
+    ) -> bool {
         if dest == Some(Slot(4)) {
             self.moved = true;
             self.entries.clear();
@@ -160,6 +350,11 @@ impl Slots {
         if let Op::WriteRip32 { va, src } | Op::WriteRip64 { va, src } = op {
             return dest == Some(FIELD_WRITE) && va != 0 && src.0 < 16;
         }
+        if let Op::ZeroFillField16 { base, offset } = op {
+            return dest == Some(FIELD_WRITE)
+                && matches!(base.0, 0..=3 | 5..=15)
+                && (-65_536..=65_520).contains(&offset);
+        }
         if matches!(
             op,
             Op::FieldWriteNarrow { .. }
@@ -174,8 +369,12 @@ impl Slots {
             op,
             Op::Store32 { .. }
                 | Op::Store64 { .. }
+                | Op::StoreImm32 { .. }
+                | Op::StackRmw32 { .. }
+                | Op::StackRmwImm32 { .. }
                 | Op::StackRmw64 { .. }
                 | Op::FloatStoreStack { .. }
+                | Op::ZeroFillStack16 { .. }
         ) && dest.is_some_and(|s| s.0 > 16 && !is_xmm(s))
         {
             return false;
@@ -208,9 +407,29 @@ impl Slots {
         } else if dest.is_some_and(is_xmm) {
             return false;
         }
+        let stack_cmp_ok = |s: Slot| {
+            is_stack_slot(s)
+                && matches!(
+                    op,
+                    Op::EqualImmediate(..)
+                        | Op::Equal32(..)
+                        | Op::SignedLtImmediate(..)
+                        | Op::SignedLeImmediate(..)
+                        | Op::UnsignedLtImmediate(..)
+                        | Op::UnsignedLeImmediate(..)
+                        | Op::SignedLt32(..)
+                        | Op::SignedLe32(..)
+                        | Op::UnsignedLt32(..)
+                        | Op::UnsignedLe32(..)
+                        | Op::Test32(..)
+                        | Op::TestImm32(..)
+                        | Op::SubSignLtZero32(..)
+                )
+        };
         let mut valid = true;
         op.map(|s| {
             valid &= s.0 < 16
+                || stack_cmp_ok(s)
                 || matches!(
                     op,
                     Op::Branch { .. }
@@ -220,8 +439,14 @@ impl Slots {
                         | Op::Reload { .. }
                         | Op::FloatReloadStack { .. }
                         | Op::StackBinOp64 { .. }
+                        | Op::StackRmw32 { .. }
+                        | Op::StackRmwImm32 { .. }
+                        | Op::StackBinOp32 { .. }
                         | Op::Select32(..)
                         | Op::Select64(..)
+                        | Op::SelectPred32 { .. }
+                        | Op::SelectPredCmp32 { .. }
+                        | Op::SelectCmp32 { .. }
                         | Op::SelectPred64 { .. }
                         | Op::SelectCmp64 { .. }
                         | Op::SetByte { .. }
@@ -242,6 +467,8 @@ impl Slots {
                             | Op::FloatConvert { .. }
                             | Op::FloatCmp32 { .. }
                             | Op::FloatCmp64 { .. }
+                            | Op::FloatCmpConst32 { .. }
+                            | Op::FloatCmpConst64 { .. }
                             | Op::AbiCall { .. }
                     ));
             s
@@ -250,11 +477,39 @@ impl Slots {
             return false;
         }
         match op {
-            Op::Store32 { offset, .. } => {
+            Op::Store32 { offset, .. } | Op::StoreImm32 { offset, .. } => {
                 if self.moved || self.file || slot(offset).is_none() || dest != slot(offset) {
                     return false;
                 }
                 self.store_sized(offset, 4, i);
+            }
+            Op::StackRmw32 { offset, prev, .. } | Op::StackRmwImm32 { offset, prev, .. } => {
+                if self.moved
+                    || self.file
+                    || slot(offset).is_none()
+                    || dest != slot(offset)
+                    || prev != slot(offset).unwrap()
+                    || (require_defined && !self.has_exact(offset, 4))
+                    || self.entries.iter().any(|&(b, sz, _)| {
+                        let end = i64::from(offset) + 4;
+                        let bend = i64::from(b) + i64::from(sz);
+                        b < end as i32 && offset < bend as i32 && (b != offset || sz != 4)
+                    })
+                {
+                    return false;
+                }
+                self.store_sized(offset, 4, i);
+            }
+            Op::ZeroFillStack16 { offset } => {
+                if self.moved
+                    || self.file
+                    || offset > -16
+                    || slot(offset).is_none()
+                    || dest != slot(offset)
+                {
+                    return false;
+                }
+                self.store_sized(offset, 16, i);
             }
             Op::Store64 { offset, .. } => {
                 if self.moved
@@ -329,6 +584,47 @@ impl Slots {
                         .load(offset, Width::Qword)
                         .is_some_and(|(b, _)| b == base && slot(b) == Some(source));
             }
+            Op::StackBinOp32 { offset, source, .. } => {
+                return !self.moved
+                    && !self.file
+                    && slot(offset) == Some(source)
+                    && (!require_defined || self.has_exact(offset, 4))
+                    && !self.entries.iter().any(|&(b, sz, _)| {
+                        let end = i64::from(offset) + 4;
+                        let bend = i64::from(b) + i64::from(sz);
+                        b < end as i32 && offset < bend as i32 && (b != offset || sz != 4)
+                    });
+            }
+            Op::EqualImmediate(..)
+            | Op::Equal32(..)
+            | Op::SignedLtImmediate(..)
+            | Op::SignedLeImmediate(..)
+            | Op::UnsignedLtImmediate(..)
+            | Op::UnsignedLeImmediate(..)
+            | Op::SignedLt32(..)
+            | Op::SignedLe32(..)
+            | Op::UnsignedLt32(..)
+            | Op::UnsignedLe32(..)
+            | Op::Test32(..)
+            | Op::TestImm32(..)
+            | Op::SubSignLtZero32(..) => {
+                let mut ok = true;
+                op.map(|s| {
+                    if is_stack_slot(s) {
+                        let offset = i32::from(s.0) - 145;
+                        ok &= !self.moved
+                            && !self.file
+                            && (!require_defined || self.has_exact(offset, 4))
+                            && !self.entries.iter().any(|&(b, sz, _)| {
+                                let end = i64::from(offset) + 4;
+                                let bend = i64::from(b) + i64::from(sz);
+                                b < end as i32 && offset < bend as i32 && (b != offset || sz != 4)
+                            });
+                    }
+                    s
+                });
+                return ok;
+            }
             Op::StackInput { offset, width } => {
                 return !self.file && !self.moved && offset >= -128 && offset <= -width.size();
             }
@@ -352,7 +648,10 @@ impl Slots {
             | Op::FloatCmp64 { lhs: a, rhs: b, .. } => {
                 return is_xmm(a) && is_xmm(b);
             }
-            Op::FloatBinConst32 { lhs, .. } | Op::FloatBinConst64 { lhs, .. } => {
+            Op::FloatBinConst32 { lhs, .. }
+            | Op::FloatBinConst64 { lhs, .. }
+            | Op::FloatCmpConst32 { lhs, .. }
+            | Op::FloatCmpConst64 { lhs, .. } => {
                 return is_xmm(lhs);
             }
             Op::FloatFieldLoad {

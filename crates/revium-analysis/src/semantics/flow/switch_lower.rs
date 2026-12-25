@@ -27,6 +27,12 @@ pub(crate) struct LoweredSwitch {
     /// if split across two blocks (so the builder knows where the selector came from).
     #[allow(dead_code)]
     pub bound_check_va: Option<u64>,
+    /// VA of the verified index-bias instruction (`sub`/`add -imm`/`lea [src - imm]`)
+    /// preceding `bound_cmp_va`, when `jt.base_key != 0`.
+    pub bound_bias_va: Option<u64>,
+    /// `true` when `selector_reg` already refers to the pre-bias source register
+    /// (e.g. `lea dst, [src - bias]` with `src != dst`) and `cases` are already shifted.
+    pub already_pre_bias: bool,
 }
 
 fn gpr_family(r: Register) -> Option<u8> {
@@ -53,6 +59,55 @@ fn is_read_access(access: OpAccess) -> bool {
         access,
         OpAccess::Read | OpAccess::CondRead | OpAccess::ReadWrite | OpAccess::ReadCondWrite
     )
+}
+
+/// Validate switch case keys for `Program::validate()` and `validate_switch_exit()`.
+/// Keys must be contiguous ascending `base..base + cases.len()` without duplicates
+/// or `u32` overflow. When `graph` is supplied, `base` must also match the matching
+/// verified `JumpTable.base_key` (or `0` when the selector remained post-bias).
+pub(crate) fn validate_switch_keys(
+    cases: &[(u32, u64)],
+    graph: Option<&Structure>,
+    node_start: u64,
+) -> std::result::Result<(), String> {
+    let Some(&(base_key, _)) = cases.first() else {
+        return Err("switch case count out of bounds".into());
+    };
+    if cases.len() < 2 {
+        return Err("switch case count out of bounds".into());
+    }
+    if base_key.checked_add((cases.len() - 1) as u32).is_none() {
+        return Err("switch case keys overflow u32".into());
+    }
+    let mut seen_keys = BTreeSet::new();
+    for (idx, &(k, _)) in cases.iter().enumerate() {
+        let Some(expected) = base_key.checked_add(idx as u32) else {
+            return Err("switch case keys overflow u32".into());
+        };
+        if k != expected || !seen_keys.insert(k) {
+            return Err(format!(
+                "non-sequential switch case label {k} at index {idx} (expected {expected})"
+            ));
+        }
+    }
+    if let Some(g) = graph {
+        let targets: Vec<u64> = cases.iter().map(|&(_, t)| t).collect();
+        let matched = g.jump_tables.iter().find(|jt| {
+            jt.branch_va >= node_start
+                && jt.case_count as usize == cases.len()
+                && jt.targets == targets
+        });
+        if let Some(jt) = matched
+            && base_key != jt.base_key
+            && (jt.base_key != 0 || base_key != 0)
+        {
+            return Err(format!(
+                "switch base key {base_key} disagrees with jump table base_key {}",
+                jt.base_key
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Match a verified `JumpTable` in `graph.jump_tables` whose `branch_va` belongs to
@@ -83,6 +138,7 @@ pub(crate) fn match_block_switch(
     let m = analyze_dispatch_pattern(branch_va, &graph.lines, is_pe, None, false)?;
     if m.table_va != jt.table_va
         || m.case_count != jt.case_count
+        || m.base_key != jt.base_key
         || m.default_va != jt.default_va
         || m.provenance != jt.provenance
         || m.entry_kind.entry_size() != jt.entry_size
@@ -96,8 +152,14 @@ pub(crate) fn match_block_switch(
         return None;
     }
 
-    // M3: Reject any side-entry bypassing the dominating `cmp`/`ja` check.
-    if has_side_entry(graph, m.bound_cmp_va, m.bound_jcc_va, branch_va) {
+    // M3: Reject any side-entry bypassing the dominating bias/`cmp`/`ja` check.
+    if has_side_entry(
+        graph,
+        m.bound_bias_va,
+        m.bound_cmp_va,
+        m.bound_jcc_va,
+        branch_va,
+    ) {
         return None;
     }
     if block_start != m.bound_cmp_va {
@@ -185,16 +247,43 @@ pub(crate) fn match_block_switch(
     }
 
     let bound_check_va = (!block_set.contains(&m.bound_cmp_va)).then_some(m.bound_cmp_va);
+    // Use pre-bias selector + shifted case keys when the pre-bias register is distinct
+    // from the biased register (e.g. `lea dst, [src - bias]` with `src != dst`, so `src`
+    // remains live in `state` at `branch_va`). For in-place `sub reg, bias`, keep the
+    // post-bias register in `state` with `0..N` keys so `switch (selector)` stays
+    // mathematically sound and satisfies `validate.rs:613`.
+    let use_shifted_keys = jt.base_key != 0
+        && m.pre_bias_fam.is_some_and(|pre| {
+            pre != m.selector_fam
+                && (clobbered_regs & (1u16 << pre)) == 0
+                && !dispatch_vas.iter().any(|&va| {
+                    graph.lines.get(&va).is_some_and(|line| {
+                        let ins =
+                            Decoder::with_ip(64, &line.bytes, va, DecoderOptions::NONE).decode();
+                        !ins.is_invalid()
+                            && info_factory.info(&ins).used_registers().iter().any(|ur| {
+                                is_write_access(ur.access())
+                                    && gpr_family(ur.register()) == Some(pre)
+                            })
+                    })
+                })
+        });
+    let (selector_reg, base_key, already_pre_bias) = if use_shifted_keys {
+        (Slot(m.pre_bias_fam.unwrap()), jt.base_key, true)
+    } else {
+        (Slot(m.selector_fam), 0u32, false)
+    };
+    let bound_bias_va = (jt.base_key != 0).then_some(m.bound_bias_va).flatten();
     let cases = jt
         .targets
         .iter()
         .copied()
         .enumerate()
-        .map(|(i, target)| (i as u32, target))
-        .collect();
+        .map(|(i, target)| base_key.checked_add(i as u32).map(|k| (k, target)))
+        .collect::<Option<Vec<_>>>()?;
 
     Some(LoweredSwitch {
-        selector_reg: Slot(m.selector_fam),
+        selector_reg,
         default: jt.default_va,
         cases,
         table,
@@ -203,6 +292,8 @@ pub(crate) fn match_block_switch(
         clobbered_regs,
         clobbers_flags,
         bound_check_va,
+        bound_bias_va,
+        already_pre_bias,
     })
 }
 
@@ -228,11 +319,8 @@ pub(crate) fn validate_switch_exit(
         "switch case count {} out of bounds (2..={case_cap})",
         cases.len()
     );
-    for (i, &(label, _)) in cases.iter().enumerate() {
-        ensure!(
-            label as usize == i,
-            "non-sequential switch case label {label} at index {i}"
-        );
+    if let Err(msg) = validate_switch_keys(cases, Some(graph), node_start) {
+        anyhow::bail!("{msg}");
     }
 
     let jt = graph
@@ -240,6 +328,12 @@ pub(crate) fn validate_switch_exit(
         .iter()
         .find(|t| t.branch_va == source.va)
         .context("switch exit missing verified jump table")?;
+    ensure!(
+        cases[0].0 == jt.base_key,
+        "switch base key {} disagrees with verified jump table base_key {}",
+        cases[0].0,
+        jt.base_key
+    );
     let branch_line = graph
         .lines
         .get(&source.va)

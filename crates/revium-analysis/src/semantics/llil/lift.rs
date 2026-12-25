@@ -250,7 +250,9 @@ fn try_lift_kind(ins: &Instruction) -> Option<LlilKind> {
     use Mnemonic::*;
 
     let mnem = ins.mnemonic();
-    if matches!(mnem, Nop) {
+    if matches!(mnem, Nop)
+        || (ins.code() == Code::Xchg_r16_AX && ins.op0_register() == Register::AX)
+    {
         return Some(LlilKind::Nop);
     }
     if ins.code() == Code::Endbr64 {

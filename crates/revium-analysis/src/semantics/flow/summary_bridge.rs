@@ -369,6 +369,18 @@ pub(super) fn build_with_summaries_budget_cancellable(
         }
     }
 
+    let stack_escaped = traces.values().any(|t| {
+        t.steps.iter().any(|s| {
+            let mut reads_rsp = false;
+            s.raw.map(|r| reads_rsp |= r == Slot(4));
+            reads_rsp || s.destination == Some(Slot(4))
+        })
+    });
+    let promotable = stack::promotable_slots(
+        traces.values().flat_map(|t| t.steps.iter().map(|s| s.raw)),
+        stack_escaped,
+    );
+
     let mut todo = Set::from([graph.root]);
     let mut nodes = Vec::new();
     let mut index = Map::new();
@@ -459,6 +471,19 @@ pub(super) fn build_with_summaries_budget_cancellable(
             bindings.push(output);
             phis.push(Phi { output, incoming });
         }
+        super::validate::emit_stack_phis(
+            start,
+            preds,
+            &promotable,
+            &written,
+            &outputs,
+            &memory,
+            &mut state,
+            &mut stack,
+            &mut bindings,
+            None,
+            &mut phis,
+        )?;
 
         let mut flag = None;
         let mut body: Vec<Assign> = Vec::new();
@@ -685,14 +710,21 @@ pub(super) fn build_with_summaries_budget_cancellable(
                                 }
                                 other => other,
                             };
-                            check_loop_write(&cycles, start, raw, slot)?;
+                            check_loop_write(&cycles, start, raw, slot, &promotable)?;
                             ensure!(
-                                stack.accept(raw, Some(slot), bindings.len()),
+                                stack.accept_ssa(raw, Some(slot), bindings.len()),
                                 "ambiguous stack access"
                             );
                             let mut valid = true;
                             let expr = raw.map(|s| {
-                                if s == ZF && matches!(raw, Op::Select32(..) | Op::Select64(..)) {
+                                if s == ZF
+                                    && matches!(
+                                        raw,
+                                        Op::Select32(..)
+                                            | Op::Select64(..)
+                                            | Op::SelectPred32 { .. }
+                                    )
+                                {
                                     return flag.unwrap_or_else(|| {
                                         valid = false;
                                         Use::Input(s)
@@ -754,7 +786,18 @@ pub(super) fn build_with_summaries_budget_cancellable(
                 s.selector_reg.0 < 16 && (clobbered & (1u16 << s.selector_reg.0)) == 0,
                 "invalid or clobbered switch selector register"
             );
-            let selector = state[s.selector_reg.0 as usize];
+            let raw_selector = state[s.selector_reg.0 as usize];
+            let (selector, cases) = super::validate::unwrap_biased_switch(
+                graph,
+                s.source.va,
+                &dominators,
+                &nodes,
+                &body,
+                raw_selector,
+                &s.cases,
+                s.bound_bias_va,
+                s.already_pre_bias,
+            )?;
             clobbered |= s.clobbered_regs;
             if s.clobbers_flags {
                 flag = None;
@@ -763,7 +806,7 @@ pub(super) fn build_with_summaries_budget_cancellable(
             Exit::Switch {
                 selector,
                 default: s.default,
-                cases: s.cases.clone(),
+                cases,
                 table: s.table,
                 source: s.source,
                 clobbered_mask: s.clobbered_regs,

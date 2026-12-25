@@ -132,6 +132,7 @@ pub(crate) fn recover_jump_table_ctx(
         table_va: m.table_va,
         entry_size,
         case_count: m.case_count,
+        base_key: m.base_key,
         default_va: m.default_va,
         targets,
         provenance: m.provenance.into(),
@@ -158,6 +159,12 @@ pub(crate) fn verify_jump_table_bytes(
     ensure!(
         (2..=MAX_JUMP_TABLE_CASES as u32).contains(&table.case_count),
         "jump table case_count out of bounds: {}",
+        table.case_count
+    );
+    ensure!(
+        table.base_key.checked_add(table.case_count - 1).is_some(),
+        "jump table base_key {} overflows case_count {}",
+        table.base_key,
         table.case_count
     );
     ensure!(
@@ -226,13 +233,38 @@ pub(crate) fn verify_jump_table_bytes(
 }
 
 /// Returns `true` if any non-`Data` control-flow edge enters the interior of
-/// `(bound_cmp_va..=branch_va)` bypassing the dominating `cmp`/`ja` check.
+/// `(bound_bias_va.unwrap_or(bound_cmp_va)..=branch_va)` bypassing the dominating
+/// bias/`cmp`/`ja` check.
 pub(crate) fn has_side_entry(
     graph: &Structure,
+    bound_bias_va: Option<u64>,
     bound_cmp_va: u64,
     bound_jcc_va: u64,
     branch_va: u64,
 ) -> bool {
+    if let Some(bias_va) = bound_bias_va {
+        let mut prev_va = bias_va;
+        for (&va, _) in graph
+            .lines
+            .range((Excluded(bias_va), Included(bound_cmp_va)))
+        {
+            let incoming: Vec<_> = graph
+                .incoming(va)
+                .filter(|e| e.kind != Kind::Data)
+                .collect();
+            if incoming.len() != 1
+                || incoming[0].kind != Kind::Next
+                || incoming[0].from != prev_va
+                || incoming[0].to != Some(va)
+            {
+                return true;
+            }
+            prev_va = va;
+        }
+        if prev_va != bound_cmp_va {
+            return true;
+        }
+    }
     let mut prev_va = bound_cmp_va;
     // 1. Any instruction strictly after `bound_cmp_va` up to and including `bound_jcc_va`
     //    must only be reached via fall-through from the preceding instruction in the sequence.
@@ -292,7 +324,13 @@ pub(crate) fn has_side_entry_for_branch(
     let Some(m) = analyze_dispatch_pattern(branch_va, &graph.lines, is_pe, pe_base, true) else {
         return true;
     };
-    has_side_entry(graph, m.bound_cmp_va, m.bound_jcc_va, branch_va)
+    has_side_entry(
+        graph,
+        m.bound_bias_va,
+        m.bound_cmp_va,
+        m.bound_jcc_va,
+        branch_va,
+    )
 }
 
 /// Validate jump tables recorded in a [`Structure`] against immutable bytes,
@@ -329,6 +367,7 @@ pub(crate) fn verify_structure_jump_tables(
         ensure!(
             m.table_va == table.table_va
                 && m.case_count == table.case_count
+                && m.base_key == table.base_key
                 && m.default_va == table.default_va
                 && m.provenance == table.provenance
                 && m.entry_kind.entry_size() == table.entry_size,
@@ -336,7 +375,13 @@ pub(crate) fn verify_structure_jump_tables(
             table.branch_va
         );
         ensure!(
-            !has_side_entry(graph, m.bound_cmp_va, m.bound_jcc_va, table.branch_va),
+            !has_side_entry(
+                graph,
+                m.bound_bias_va,
+                m.bound_cmp_va,
+                m.bound_jcc_va,
+                table.branch_va
+            ),
             "jump table at {:#x} has side-entry bypassing bound check",
             table.branch_va
         );

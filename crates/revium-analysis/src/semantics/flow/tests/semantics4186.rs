@@ -1039,9 +1039,9 @@ fn unknown_effects_fail_closed_as_partial() -> Result<()> {
         ("addpd (packed SSE)", &[0x66, 0x0f, 0x58, 0xc1, 0xc3]),
         ("stmxcsr (MXCSR)", &[0x0f, 0xae, 0x1f, 0xc3]),
         (
-            "fs:[0x28] stack canary",
+            "fs:[0x30] unsupported TLS offset",
             &[
-                0x64, 0x48, 0x8b, 0x04, 0x25, 0x28, 0x00, 0x00, 0x00, 0x31, 0xc0, 0xc3,
+                0x64, 0x48, 0x8b, 0x04, 0x25, 0x30, 0x00, 0x00, 0x00, 0x31, 0xc0, 0xc3,
             ],
         ),
     ];
@@ -1959,7 +1959,22 @@ fn m9_m10_wide_cvtsi2sd_signature_and_program_validate_tampers() -> Result<()> {
                 start: 0x1ff0,
                 dominators: Set::from([0x1ff0]),
                 phis: vec![],
-                body: vec![],
+                body: if with_float_store {
+                    vec![Assign {
+                        output: Binding {
+                            id: 2,
+                            slot: Slot(141),
+                            ty: Type::Word32,
+                        },
+                        source: sp(0x1ff0, 0xf0, 4),
+                        expr: Op::Store32 {
+                            offset: -4,
+                            source: Use::Input(Slot(7)),
+                        },
+                    }]
+                } else {
+                    vec![]
+                },
                 exit: Exit::Next(0x2000),
                 end: sp(0x1ff0, 0xf0, 1),
             },

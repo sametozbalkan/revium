@@ -1,0 +1,137 @@
+{
+  "suite": "r4.18.9",
+  "cli": "target\\release\\revium.exe",
+  "platform": "win32",
+  "summary": {
+    "passed_groups": 10,
+    "total_groups": 10,
+    "all_passed": true
+  },
+  "groups": {
+    "stack_ssa_acyclic_and_diamond": {
+      "passed": true,
+      "errors": []
+    },
+    "stack_ssa_loops": {
+      "passed": true,
+      "errors": []
+    },
+    "stack_ssa_fail_closed_negatives": {
+      "passed": true,
+      "errors": []
+    },
+    "stack_canary_visible_proven": {
+      "passed": true,
+      "errors": []
+    },
+    "stack_canary_negatives": {
+      "passed": true,
+      "errors": []
+    },
+    "simd_zero_init_and_negatives": {
+      "passed": true,
+      "errors": []
+    },
+    "biased_nopie_ro_jump_tables": {
+      "passed": true,
+      "errors": []
+    },
+    "scalar_compiler_idioms": {
+      "passed": true,
+      "errors": []
+    },
+    "combined_real_world_and_tamper": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "cold": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 138.827,
+          "cache_state": "miss"
+        },
+        "warm": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 105.626,
+          "cache_state": "hit"
+        },
+        "no_cache": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 123.334,
+          "cache_state": "bypass"
+        },
+        "schema": {
+          "user_version": 5,
+          "tables": [
+            "analysis_cache",
+            "artifact",
+            "artifact_chunk",
+            "edit",
+            "event",
+            "large_artifact",
+            "snapshot"
+          ],
+          "analysis_cache_columns": [
+            "input_sha256",
+            "debug_sha256",
+            "recipe_hash",
+            "analysis_version",
+            "schema_version",
+            "query_kind",
+            "scope",
+            "flags_hash",
+            "payload",
+            "payload_sha256",
+            "last_used"
+          ],
+          "analysis_versions": [
+            19
+          ]
+        },
+        "stale": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 122.974,
+          "cache_state": "miss"
+        }
+      }
+    },
+    "cli_mcp_parity_and_separation": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "schema": {
+          "user_version": 5,
+          "tables": [
+            "analysis_cache",
+            "artifact",
+            "artifact_chunk",
+            "edit",
+            "event",
+            "large_artifact",
+            "snapshot"
+          ],
+          "analysis_cache_columns": [
+            "input_sha256",
+            "debug_sha256",
+            "recipe_hash",
+            "analysis_version",
+            "schema_version",
+            "query_kind",
+            "scope",
+            "flags_hash",
+            "payload",
+            "payload_sha256",
+            "last_used"
+          ],
+          "analysis_versions": [
+            19
+          ]
+        }
+      },
+      "mcp_mode": "live_stdio"
+    }
+  }
+}

@@ -239,6 +239,12 @@ impl Program {
                     mark(x, true, &mut f32_uses, &mut f64_uses);
                     mark(y, true, &mut f32_uses, &mut f64_uses);
                 }
+                Op::FloatCmpConst32 { lhs: x, .. } => {
+                    mark(x, true, &mut f32_uses, &mut f64_uses);
+                }
+                Op::FloatCmpConst64 { lhs: x, .. } => {
+                    mark(x, false, &mut f32_uses, &mut f64_uses);
+                }
                 Op::FloatCopy64(x)
                 | Op::FloatBinConst64 { lhs: x, .. }
                 | Op::FloatFieldStore {

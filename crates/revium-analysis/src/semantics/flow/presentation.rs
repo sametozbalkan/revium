@@ -79,6 +79,16 @@ impl Context<'_> {
             if let Op::Reload {
                 source: Use::Def(id),
                 ..
+            }
+            | Op::StackBinOp32 {
+                source: Use::Def(id),
+                ..
+            }
+            | Op::StackRmw32 {
+                prev: Use::Def(id), ..
+            }
+            | Op::StackRmwImm32 {
+                prev: Use::Def(id), ..
             } = a.expr
                 && let Some(span) = self.stores.get(&id)
             {
@@ -276,7 +286,16 @@ impl Program {
             .nodes
             .iter()
             .flat_map(|n| &n.body)
-            .filter(|a| matches!(a.expr, Op::Store32 { .. }))
+            .filter(|a| {
+                matches!(
+                    a.expr,
+                    Op::Store32 { .. }
+                        | Op::Store64 { .. }
+                        | Op::StoreImm32 { .. }
+                        | Op::StackRmw32 { .. }
+                        | Op::StackRmwImm32 { .. }
+                )
+            })
             .map(|a| (a.output.id, a.source))
             .collect();
         let addresses = self

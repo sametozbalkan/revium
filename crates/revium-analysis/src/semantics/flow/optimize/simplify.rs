@@ -65,6 +65,14 @@ pub(super) fn is_pure(op: Op<Use>) -> bool {
             | Op::FieldLoadExt64 { .. }
             | Op::TableByte16 { .. }
             | Op::TableWord4 { .. }
+            | Op::ReadStackCanary
+            | Op::SubStackCanary(..)
+            | Op::XorStackCanary(..)
+            | Op::StoreImm32 { .. }
+            | Op::StackRmw32 { .. }
+            | Op::StackRmwImm32 { .. }
+            | Op::ZeroFillField16 { .. }
+            | Op::ZeroFillStack16 { .. }
     )
 }
 

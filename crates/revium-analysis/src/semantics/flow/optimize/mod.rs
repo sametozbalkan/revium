@@ -263,9 +263,16 @@ fn can_rewrite_operands(op: Op<Use>) -> bool {
             | Op::IsZero(..)
             | Op::MulOverflow64(..)
             | Op::StackBinOp64 { .. }
+            | Op::StackRmw32 { .. }
+            | Op::StackRmwImm32 { .. }
+            | Op::StackBinOp32 { .. }
+            | Op::SubStackCanary(..)
+            | Op::XorStackCanary(..)
             | Op::SetByte { .. }
             | Op::SetByteCmp64 { .. }
             | Op::SelectCmp64 { .. }
+            | Op::SelectPredCmp32 { .. }
+            | Op::SelectCmp32 { .. }
             | Op::BorrowMask64(..)
     )
 }
