@@ -34,6 +34,9 @@ pub(super) fn identity(op: Op<Use>) -> Op<Use> {
         ShiftArith32(x, 0) => Copy32(x),
         AndImm64(_, 0) => Constant64(0),
         OrImm64(_, u64::MAX) => Constant64(u64::MAX),
+        // IEEE-754 soundness: NEVER fold `fsub x, x` to `0.0` (NaN - NaN = NaN, Inf - Inf = NaN)
+        // or fold any floating-point arithmetic across rounding/exception modes.
+        FloatBin32(..) | FloatBin64(..) | FloatBinConst32 { .. } | FloatBinConst64 { .. } => op,
         _ => op,
     }
 }

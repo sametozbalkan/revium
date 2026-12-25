@@ -82,6 +82,16 @@ impl Program {
             UnsignedLt64(..) | UnsignedLe64(..) => "Unsigned 64-bit comparison",
             Test64(..) | Equal64(..) => "64-bit zero or equality test",
             Field64 { .. } | WriteField64 { .. } => "Little-endian 64-bit access",
+            FloatFromInt {
+                src_wide,
+                dst_double,
+                ..
+            } => match (src_wide, dst_double) {
+                (true, true) => "Signed 64-bit integer to double",
+                (true, false) => "Signed 64-bit integer to float",
+                (false, true) => "Signed 32-bit integer to double",
+                (false, false) => "Signed 32-bit integer to float",
+            },
             op if op.wide_effect() => "64-bit integer",
             Product64(..) | CopyWide(..) => "64-bit product",
             TableWord { .. } | ReadLe32 { .. } => "Little-endian 32-bit word",
@@ -160,6 +170,10 @@ impl Program {
                         wide.insert(r.0);
                     }
                 }
+            } else if let Op::FloatFromInt { src, src_wide, .. } = a.expr {
+                if src_wide && let Use::Input(r) = src {
+                    wide.insert(r.0);
+                }
             } else if a.expr.wide_effect() || a.expr.wide_predicate() {
                 a.expr.map(|v| {
                     if let Use::Input(r) = v {
@@ -169,6 +183,79 @@ impl Program {
             }
         }
         wide
+    }
+
+    /// Return XMM input slots that are observed strictly as 32-bit `float` (never `double`).
+    pub(crate) fn float32_only_inputs(&self) -> Set<u8> {
+        let mut f32_uses = Set::new();
+        let mut f64_uses = Set::new();
+        let mark = |u: Use, is_f32: bool, f32_uses: &mut Set<u8>, f64_uses: &mut Set<u8>| {
+            if let Use::Input(r) = u
+                && super::super::stack::is_xmm(r)
+            {
+                if is_f32 {
+                    f32_uses.insert(r.0);
+                } else {
+                    f64_uses.insert(r.0);
+                }
+            }
+        };
+        for a in self.nodes.iter().flat_map(|n| &n.body) {
+            match a.expr {
+                Op::FloatCopy32(x)
+                | Op::FloatBinConst32 { lhs: x, .. }
+                | Op::FloatFieldStore {
+                    source: x,
+                    double: false,
+                    ..
+                }
+                | Op::FloatStoreStack {
+                    source: x,
+                    double: false,
+                    ..
+                }
+                | Op::FloatTruncToInt {
+                    src: x,
+                    src_double: false,
+                    ..
+                }
+                | Op::FloatConvert {
+                    src: x,
+                    dst_double: true,
+                } => mark(x, true, &mut f32_uses, &mut f64_uses),
+                Op::FloatBin32(_, x, y) | Op::FloatCmp32 { lhs: x, rhs: y, .. } => {
+                    mark(x, true, &mut f32_uses, &mut f64_uses);
+                    mark(y, true, &mut f32_uses, &mut f64_uses);
+                }
+                Op::FloatCopy64(x)
+                | Op::FloatBinConst64 { lhs: x, .. }
+                | Op::FloatFieldStore {
+                    source: x,
+                    double: true,
+                    ..
+                }
+                | Op::FloatStoreStack {
+                    source: x,
+                    double: true,
+                    ..
+                }
+                | Op::FloatTruncToInt {
+                    src: x,
+                    src_double: true,
+                    ..
+                }
+                | Op::FloatConvert {
+                    src: x,
+                    dst_double: false,
+                } => mark(x, false, &mut f32_uses, &mut f64_uses),
+                Op::FloatBin64(_, x, y) | Op::FloatCmp64 { lhs: x, rhs: y, .. } => {
+                    mark(x, false, &mut f32_uses, &mut f64_uses);
+                    mark(y, false, &mut f32_uses, &mut f64_uses);
+                }
+                _ => {}
+            }
+        }
+        f32_uses.difference(&f64_uses).copied().collect()
     }
 
     /// Summarize observed low words and possible pointers under the chosen ABI.
@@ -213,6 +300,8 @@ impl Program {
                     Some(Type::Word32) => "eax word32",
                     Some(Type::Wide64) => "rax word64",
                     Some(Type::Address64) => "rax address64",
+                    Some(Type::Float32) => "xmm0 float32",
+                    Some(Type::Float64) => "xmm0 float64",
                     _ => "?",
                 }),
                 Exit::Return(_) => Some("?"),

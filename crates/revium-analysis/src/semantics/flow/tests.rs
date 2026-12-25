@@ -2,6 +2,7 @@ mod boundaries4185;
 mod bridge418;
 mod diagnostics4184;
 mod frames414;
+mod semantics4186;
 mod wide415;
 use super::super::support::preview::{arithmetic, diamond, local_word, sum_loop};
 use super::*;

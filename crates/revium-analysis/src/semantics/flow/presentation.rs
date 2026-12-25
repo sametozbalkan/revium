@@ -19,6 +19,8 @@ pub(super) fn label(b: Binding) -> String {
         Type::Wide64 => "u64",
         Type::Address64 => "address64",
         Type::Bool => "bool",
+        Type::Float32 => "f32",
+        Type::Float64 => "f64",
     };
     format!("v{}: {ty}", b.id)
 }
@@ -95,7 +97,7 @@ impl Context<'_> {
         }
     }
 }
-fn exit(n: &Node, addresses: &Set<usize>) -> SourceRow {
+fn exit(n: &Node, addresses: &Set<usize>, floats: &Set<usize>) -> SourceRow {
     let text = match n.exit {
         Exit::If { condition, yes, no } => {
             format!("if {} goto {yes:#x} else goto {no:#x}", name(condition))
@@ -103,7 +105,9 @@ fn exit(n: &Node, addresses: &Set<usize>) -> SourceRow {
         Exit::Next(v) => format!("goto {v:#x}"),
         Exit::Return(None) => "return".into(),
         Exit::Return(Some(v)) => {
-            let reg = if matches!(v, Use::Def(id) if addresses.contains(&id)) {
+            let reg = if matches!(v, Use::Def(id) if floats.contains(&id)) {
+                "xmm0"
+            } else if matches!(v, Use::Def(id) if addresses.contains(&id)) {
                 "rax"
             } else {
                 "eax"
@@ -280,6 +284,17 @@ impl Program {
             })
             .filter_map(|b| matches!(b.ty, Type::Address64 | Type::Wide64).then_some(b.id))
             .collect();
+        let floats = self
+            .nodes
+            .iter()
+            .flat_map(|n| {
+                n.phis
+                    .iter()
+                    .map(|p| p.output)
+                    .chain(n.body.iter().map(|a| a.output))
+            })
+            .filter_map(|b| matches!(b.ty, Type::Float32 | Type::Float64).then_some(b.id))
+            .collect();
         let context = Context {
             stores: &stores,
             addresses: &addresses,
@@ -298,7 +313,7 @@ impl Program {
                 ));
             }
             context.assignments(&mut out, &tail[0], 0);
-            out.push(exit(&tail[0], &addresses));
+            out.push(exit(&tail[0], &addresses, &floats));
             return out;
         }
         if structured && let Some(plan) = self.loop_plan() {
@@ -328,7 +343,7 @@ impl Program {
                 format!("if {neg}{} {{", name(plan.condition)),
             ));
             context.assignments(&mut out, plan.tail, 2);
-            let mut ret = exit(plan.tail, &addresses);
+            let mut ret = exit(plan.tail, &addresses, &floats);
             ret.depth = 2;
             out.push(ret);
             out.push(row(1, plan.body.end, "}".into()));
@@ -383,7 +398,7 @@ impl Program {
                 text: "}".into(),
             });
             context.assignments(&mut out, d.join, 0);
-            out.push(exit(d.join, &addresses));
+            out.push(exit(d.join, &addresses, &floats));
             return out;
         }
         let used = structured.then(|| self.live_inputs());
@@ -424,7 +439,7 @@ impl Program {
                 });
             }
             context.assignments(&mut out, n, 0);
-            out.push(exit(n, &addresses));
+            out.push(exit(n, &addresses, &floats));
         }
         out
     }

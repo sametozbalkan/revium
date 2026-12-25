@@ -417,6 +417,7 @@ fn already_consumed(trace: &Trace, cmp_id: usize) -> bool {
                 | Op::BorrowMask64(ZF)
                 | Op::Branch { .. }
                 | Op::CmpBranch { .. }
+                | Op::CarryBranch { .. }
         )
     })
 }
@@ -433,6 +434,11 @@ fn existing_pred(raw: Op<Slot>) -> Option<CmpPred> {
         | Test32(..)
         | Test64(..)
         | TestImm32(..)
+        | TestImm64(..)
+        | TestNarrow(..)
+        | TestNarrowImm(..)
+        | TestFieldImm { sign: false, .. }
+        | TestFieldReg { sign: false, .. }
         | TestByte(..)
         | MaskedZero(..)
         | FieldEqualImm32 { .. }
@@ -454,9 +460,16 @@ fn existing_pred(raw: Op<Slot>) -> Option<CmpPred> {
         UnsignedLe32(..) | UnsignedLe64(..) | UnsignedLeImmediate(..) | UnsignedLeImm64(..) => {
             CmpPred::UnsignedLe
         }
-        SubSignLtZero32(..) | SubSignLtZero64(..) | SignLtZero32(..) | SignLtZero64(..) => {
-            CmpPred::SubSignNeg
-        }
+        SubSignLtZero32(..)
+        | SubSignLtZero64(..)
+        | SignLtZero32(..)
+        | SignLtZero64(..)
+        | TestNarrowSign(..)
+        | TestNarrowImmSign(..)
+        | TestImm32Sign(..)
+        | TestImm64Sign(..)
+        | TestFieldImm { sign: true, .. }
+        | TestFieldReg { sign: true, .. } => CmpPred::SubSignNeg,
         FieldEqualReg { cmp, .. } | IndexedEqualReg { cmp, .. } => cmp,
         _ => return None,
     })
@@ -571,28 +584,130 @@ fn consume_predicate(
     }
 
     match (cmp.raw, cmp.ssa) {
-        (Test32(x, y), Test32(a, _b)) if x == y && is_branch => match want_pred {
-            CmpPred::SubSignNeg | CmpPred::SignedLt => {
-                (cmp.raw, cmp.ssa) = (SignLtZero32(x), SignLtZero32(a));
-                Some(ConsumeResult::ReuseZf(positive))
+        (Test32(x, y), Test32(a, _b))
+            if x == y && (is_branch || want_pred == CmpPred::SubSignNeg) =>
+        {
+            match want_pred {
+                CmpPred::SubSignNeg | CmpPred::SignedLt => {
+                    (cmp.raw, cmp.ssa) = (SignLtZero32(x), SignLtZero32(a));
+                    Some(ConsumeResult::ReuseZf(positive))
+                }
+                CmpPred::SignedLe if is_branch => {
+                    (cmp.raw, cmp.ssa) = (SignedLeImmediate(x, 0), SignedLeImmediate(a, 0));
+                    Some(ConsumeResult::ReuseZf(positive))
+                }
+                _ => None,
             }
-            CmpPred::SignedLe => {
-                (cmp.raw, cmp.ssa) = (SignedLeImmediate(x, 0), SignedLeImmediate(a, 0));
-                Some(ConsumeResult::ReuseZf(positive))
+        }
+        (Test64(x, y), Test64(a, _b))
+            if x == y && (is_branch || want_pred == CmpPred::SubSignNeg) =>
+        {
+            match want_pred {
+                CmpPred::SubSignNeg | CmpPred::SignedLt => {
+                    (cmp.raw, cmp.ssa) = (SignLtZero64(x), SignLtZero64(a));
+                    Some(ConsumeResult::ReuseZf(positive))
+                }
+                CmpPred::SignedLe if is_branch => {
+                    (cmp.raw, cmp.ssa) = (SignedLeImm64(x, 0), SignedLeImm64(a, 0));
+                    Some(ConsumeResult::ReuseZf(positive))
+                }
+                _ => None,
             }
-            _ => None,
-        },
-        (Test64(x, y), Test64(a, _b)) if x == y && is_branch => match want_pred {
-            CmpPred::SubSignNeg | CmpPred::SignedLt => {
-                (cmp.raw, cmp.ssa) = (SignLtZero64(x), SignLtZero64(a));
-                Some(ConsumeResult::ReuseZf(positive))
-            }
-            CmpPred::SignedLe => {
-                (cmp.raw, cmp.ssa) = (SignedLeImm64(x, 0), SignedLeImm64(a, 0));
-                Some(ConsumeResult::ReuseZf(positive))
-            }
-            _ => None,
-        },
+        }
+        (TestByte(x, y), TestByte(a, b)) if want_pred == CmpPred::SubSignNeg => {
+            (cmp.raw, cmp.ssa) = (
+                TestNarrowSign(x, y, Narrow::Byte),
+                TestNarrowSign(a, b, Narrow::Byte),
+            );
+            Some(ConsumeResult::ReuseZf(positive))
+        }
+        (TestNarrow(x, y, w), TestNarrow(a, b, _)) if want_pred == CmpPred::SubSignNeg => {
+            (cmp.raw, cmp.ssa) = (TestNarrowSign(x, y, w), TestNarrowSign(a, b, w));
+            Some(ConsumeResult::ReuseZf(positive))
+        }
+        (TestNarrowImm(x, k, w), TestNarrowImm(a, b, _)) if want_pred == CmpPred::SubSignNeg => {
+            (cmp.raw, cmp.ssa) = (TestNarrowImmSign(x, k, w), TestNarrowImmSign(a, b, w));
+            Some(ConsumeResult::ReuseZf(positive))
+        }
+        (MaskedZero(x, m), MaskedZero(a, _)) if want_pred == CmpPred::SubSignNeg => {
+            (cmp.raw, cmp.ssa) = (
+                TestNarrowImmSign(x, u16::from(m), Narrow::Byte),
+                TestNarrowImmSign(a, u16::from(m), Narrow::Byte),
+            );
+            Some(ConsumeResult::ReuseZf(positive))
+        }
+        (TestImm32(x, k), TestImm32(a, b)) if want_pred == CmpPred::SubSignNeg => {
+            (cmp.raw, cmp.ssa) = (TestImm32Sign(x, k), TestImm32Sign(a, b));
+            Some(ConsumeResult::ReuseZf(positive))
+        }
+        (TestImm64(x, k), TestImm64(a, b)) if want_pred == CmpPred::SubSignNeg => {
+            (cmp.raw, cmp.ssa) = (TestImm64Sign(x, k), TestImm64Sign(a, b));
+            Some(ConsumeResult::ReuseZf(positive))
+        }
+        (
+            TestFieldImm {
+                base,
+                offset,
+                bits,
+                imm,
+                sign: false,
+            },
+            TestFieldImm {
+                base: sb,
+                offset: so,
+                bits: sbits,
+                imm: simm,
+                sign: false,
+            },
+        ) if want_pred == CmpPred::SubSignNeg => {
+            cmp.raw = TestFieldImm {
+                base,
+                offset,
+                bits,
+                imm,
+                sign: true,
+            };
+            cmp.ssa = TestFieldImm {
+                base: sb,
+                offset: so,
+                bits: sbits,
+                imm: simm,
+                sign: true,
+            };
+            Some(ConsumeResult::ReuseZf(positive))
+        }
+        (
+            TestFieldReg {
+                base,
+                offset,
+                bits,
+                reg,
+                sign: false,
+            },
+            TestFieldReg {
+                base: sb,
+                offset: so,
+                bits: sbits,
+                reg: sreg,
+                sign: false,
+            },
+        ) if want_pred == CmpPred::SubSignNeg => {
+            cmp.raw = TestFieldReg {
+                base,
+                offset,
+                bits,
+                reg,
+                sign: true,
+            };
+            cmp.ssa = TestFieldReg {
+                base: sb,
+                offset: so,
+                bits: sbits,
+                reg: sreg,
+                sign: true,
+            };
+            Some(ConsumeResult::ReuseZf(positive))
+        }
         (Equal32(x, y), Equal32(a, b)) => {
             (cmp.raw, cmp.ssa) = match want_pred {
                 CmpPred::SignedLt => (SignedLt32(x, y), SignedLt32(a, b)),

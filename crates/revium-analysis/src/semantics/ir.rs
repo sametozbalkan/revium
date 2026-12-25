@@ -121,6 +121,44 @@ pub enum CmpPred {
     SubSignNeg,
 }
 
+fn is_zero_u8(v: &u8) -> bool {
+    *v == 0
+}
+
+fn is_zero_u16(v: &u16) -> bool {
+    *v == 0
+}
+
+/// Scalar floating-point value width used in R4.18.6 `Op::AbiCall` and `flow::Type`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FpType {
+    Float32,
+    Float64,
+}
+
+/// Scalar IEEE-754 floating-point binary arithmetic operation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FloatBinOp {
+    Add,
+    Sub,
+    Mul,
+    Div,
+}
+
+/// IEEE-754 floating-point comparison predicate derived from `ucomiss`/`ucomisd`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FloatPred {
+    Gt,
+    Ge,
+    LtOrUnordered,
+    LeOrUnordered,
+    EqOrUnordered,
+    NeOrOrdered,
+    Unordered,
+    Ordered,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Narrow {
     Byte,
@@ -267,6 +305,12 @@ pub enum Op<T> {
         tail: bool,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         noreturn: bool,
+        #[serde(default, skip_serializing_if = "is_zero_u8")]
+        fp_args: u8,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fp_return: Option<FpType>,
+        #[serde(default, skip_serializing_if = "is_zero_u16")]
+        xmm_clobbered_mask: u16,
     },
     /// Trace-level architectural hardware trap (`ud2` or Win64 `int 0x29`).
     Trap,
@@ -285,6 +329,12 @@ pub enum Op<T> {
         offset: i32,
     },
     FieldLoadSignedOff {
+        base: T,
+        offset: i32,
+        bits: u8,
+        signed: bool,
+    },
+    FieldLoadExt64 {
         base: T,
         offset: i32,
         bits: u8,
@@ -566,6 +616,139 @@ pub enum Op<T> {
     Jump(u64),
     Return,
     Opaque(Stop),
+    // R4.18.6 integer, narrow `test`, extension, bounded table, var-shift, and `bt` ops.
+    TestNarrow(T, T, Narrow),
+    TestNarrowSign(T, T, Narrow),
+    TestNarrowImm(T, u16, Narrow),
+    TestNarrowImmSign(T, u16, Narrow),
+    TestImm32Sign(T, u32),
+    TestImm64(T, u64),
+    TestImm64Sign(T, u64),
+    TestFieldImm {
+        base: T,
+        offset: i32,
+        bits: u8,
+        imm: u64,
+        sign: bool,
+    },
+    TestFieldReg {
+        base: T,
+        offset: i32,
+        bits: u8,
+        reg: T,
+        sign: bool,
+    },
+    ZeroExtend64(T, Narrow),
+    SignExtend64(T, Narrow),
+    TableByte16 {
+        base: T,
+        index: T,
+        span: Span,
+        bytes: [u8; 16],
+    },
+    TableWord4 {
+        base: T,
+        index: T,
+        span: Span,
+        words: [u32; 4],
+        add: Option<T>,
+    },
+    ShiftLeftVar32(T, T),
+    ShiftRightVar32(T, T),
+    ShiftArithVar32(T, T),
+    ShiftArithVar64(T, T),
+    RotateLeftVar64(T, T),
+    RotateRightVar64(T, T),
+    BitTestImm32(T, u8),
+    BitTestImm64(T, u8),
+    BitTestReg32(T, T),
+    BitTestReg64(T, T),
+    CarryBranch {
+        flag: T,
+        on_carry: bool,
+        taken: u64,
+        other: u64,
+    },
+    // R4.18.6 scalar SSE / IEEE-754 floating-point ops.
+    FloatCopy32(T),
+    FloatCopy64(T),
+    FloatZero32,
+    FloatZero64,
+    FloatConst32 {
+        span: Span,
+        bits: u32,
+    },
+    FloatConst64 {
+        span: Span,
+        bits: u64,
+    },
+    FloatBin32(FloatBinOp, T, T),
+    FloatBin64(FloatBinOp, T, T),
+    FloatBinConst32 {
+        op: FloatBinOp,
+        lhs: T,
+        span: Span,
+        bits: u32,
+    },
+    FloatBinConst64 {
+        op: FloatBinOp,
+        lhs: T,
+        span: Span,
+        bits: u64,
+    },
+    FloatFieldLoad {
+        base: T,
+        offset: i32,
+        double: bool,
+    },
+    FloatFieldStore {
+        base: T,
+        offset: i32,
+        source: T,
+        double: bool,
+    },
+    FloatStoreStack {
+        offset: i32,
+        source: T,
+        double: bool,
+    },
+    FloatReloadStack {
+        offset: i32,
+        base: i32,
+        source: T,
+        double: bool,
+    },
+    FloatFromInt {
+        src: T,
+        src_wide: bool,
+        dst_double: bool,
+    },
+    FloatTruncToInt {
+        src: T,
+        src_double: bool,
+        dst_wide: bool,
+    },
+    FloatConvert {
+        src: T,
+        dst_double: bool,
+    },
+    FloatCmp32 {
+        pred: FloatPred,
+        lhs: T,
+        rhs: T,
+    },
+    FloatCmp64 {
+        pred: FloatPred,
+        lhs: T,
+        rhs: T,
+    },
+    FloatCmpBranch {
+        cmp: T,
+        pred: FloatPred,
+        on_true: bool,
+        taken: u64,
+        other: u64,
+    },
 }
 
 impl<T: Copy> Op<T> {
@@ -591,6 +774,7 @@ impl<T: Copy> Op<T> {
                         | Self::FieldBinOpReg { .. }
                         | Self::SignedField32To64 { .. }
                         | Self::FieldLoadSignedOff { .. }
+                        | Self::FieldLoadExt64 { .. }
                         | Self::FieldWriteNarrow { .. }
                         | Self::FieldWriteImm { .. }
                         | Self::FieldRmw { .. }
@@ -605,10 +789,28 @@ impl<T: Copy> Op<T> {
                         | Self::PushArg { .. }
                         | Self::CallResult { .. }
                         | Self::AbiCall { .. }
+                        | Self::TestFieldImm { .. }
+                        | Self::TestFieldReg { .. }
+                        | Self::FloatFieldLoad { .. }
+                        | Self::FloatFieldStore { .. }
                         | Self::Quotient32(..)
                         | Self::Div64(..)
                         | Self::ScaleRemainder(..)
                 ))
+    }
+
+    pub fn is_bit_test(self) -> bool {
+        matches!(
+            self,
+            Self::BitTestImm32(..)
+                | Self::BitTestImm64(..)
+                | Self::BitTestReg32(..)
+                | Self::BitTestReg64(..)
+        )
+    }
+
+    pub fn is_float_cmp(self) -> bool {
+        matches!(self, Self::FloatCmp32 { .. } | Self::FloatCmp64 { .. })
     }
 
     pub fn wide_effect(self) -> bool {
@@ -637,6 +839,7 @@ impl<T: Copy> Op<T> {
                 | Self::WriteField64 { .. }
                 | Self::SignedField32To64 { .. }
                 | Self::FieldLoadSignedOff { bits: 64, .. }
+                | Self::FieldLoadExt64 { .. }
                 | Self::FieldBinOpReg { bits: 64, .. }
                 | Self::IndexedLoad { bits: 64, .. }
                 | Self::ReadRip64 { .. }
@@ -654,6 +857,13 @@ impl<T: Copy> Op<T> {
                 | Self::Mul64(..)
                 | Self::MulImm64(..)
                 | Self::Div64(..)
+                | Self::ZeroExtend64(..)
+                | Self::SignExtend64(..)
+                | Self::ShiftArithVar64(..)
+                | Self::RotateLeftVar64(..)
+                | Self::RotateRightVar64(..)
+                | Self::FloatFromInt { src_wide: true, .. }
+                | Self::FloatTruncToInt { dst_wide: true, .. }
         )
     }
     pub fn wide_predicate(self) -> bool {
@@ -676,6 +886,12 @@ impl<T: Copy> Op<T> {
                 | Self::MulOverflow64(..)
                 | Self::FieldEqualReg { bits: 64, .. }
                 | Self::IndexedEqualReg { bits: 64, .. }
+                | Self::TestImm64(..)
+                | Self::TestImm64Sign(..)
+                | Self::TestFieldImm { bits: 64, .. }
+                | Self::TestFieldReg { bits: 64, .. }
+                | Self::BitTestImm64(..)
+                | Self::BitTestReg64(..)
         )
     }
     pub fn is_memory_write(self) -> bool {
@@ -687,6 +903,7 @@ impl<T: Copy> Op<T> {
                 | Self::FieldWriteImm { .. }
                 | Self::FieldRmw { .. }
                 | Self::IndexedStore { .. }
+                | Self::FloatFieldStore { .. }
                 | Self::PushArg { .. }
         )
     }
@@ -735,6 +952,21 @@ impl<T: Copy> Op<T> {
                 | Self::NotZero32(..)
                 | Self::NotZero64(..)
                 | Self::MulOverflow64(..)
+                | Self::TestNarrow(..)
+                | Self::TestNarrowSign(..)
+                | Self::TestNarrowImm(..)
+                | Self::TestNarrowImmSign(..)
+                | Self::TestImm32Sign(..)
+                | Self::TestImm64(..)
+                | Self::TestImm64Sign(..)
+                | Self::TestFieldImm { .. }
+                | Self::TestFieldReg { .. }
+                | Self::BitTestImm32(..)
+                | Self::BitTestImm64(..)
+                | Self::BitTestReg32(..)
+                | Self::BitTestReg64(..)
+                | Self::FloatCmp32 { .. }
+                | Self::FloatCmp64 { .. }
         )
     }
     pub fn field(self) -> Option<(T, u32, u32)> {
@@ -942,6 +1174,9 @@ impl<T: Copy> Op<T> {
                 import_name,
                 tail,
                 noreturn,
+                fp_args,
+                fp_return,
+                xmm_clobbered_mask,
             } => {
                 let mut mapped = [None, None, None, None, None, None];
                 for i in 0..usize::from(arg_count).min(6) {
@@ -958,6 +1193,9 @@ impl<T: Copy> Op<T> {
                     import_name,
                     tail,
                     noreturn,
+                    fp_args,
+                    fp_return,
+                    xmm_clobbered_mask,
                 }
             }
             Self::Trap => Op::Trap,
@@ -985,6 +1223,17 @@ impl<T: Copy> Op<T> {
                 bits,
                 signed,
             } => Op::FieldLoadSignedOff {
+                base: read(base),
+                offset,
+                bits,
+                signed,
+            },
+            Self::FieldLoadExt64 {
+                base,
+                offset,
+                bits,
+                signed,
+            } => Op::FieldLoadExt64 {
                 base: read(base),
                 offset,
                 bits,
@@ -1385,6 +1634,201 @@ impl<T: Copy> Op<T> {
             Self::Jump(va) => Op::Jump(va),
             Self::Return => Op::Return,
             Self::Opaque(why) => Op::Opaque(why),
+            Self::TestNarrow(a, b, w) => Op::TestNarrow(read(a), read(b), w),
+            Self::TestNarrowSign(a, b, w) => Op::TestNarrowSign(read(a), read(b), w),
+            Self::TestNarrowImm(a, k, w) => Op::TestNarrowImm(read(a), k, w),
+            Self::TestNarrowImmSign(a, k, w) => Op::TestNarrowImmSign(read(a), k, w),
+            Self::TestImm32Sign(a, k) => Op::TestImm32Sign(read(a), k),
+            Self::TestImm64(a, k) => Op::TestImm64(read(a), k),
+            Self::TestImm64Sign(a, k) => Op::TestImm64Sign(read(a), k),
+            Self::TestFieldImm {
+                base,
+                offset,
+                bits,
+                imm,
+                sign,
+            } => Op::TestFieldImm {
+                base: read(base),
+                offset,
+                bits,
+                imm,
+                sign,
+            },
+            Self::TestFieldReg {
+                base,
+                offset,
+                bits,
+                reg,
+                sign,
+            } => Op::TestFieldReg {
+                base: read(base),
+                offset,
+                bits,
+                reg: read(reg),
+                sign,
+            },
+            Self::ZeroExtend64(x, w) => Op::ZeroExtend64(read(x), w),
+            Self::SignExtend64(x, w) => Op::SignExtend64(read(x), w),
+            Self::TableByte16 {
+                base,
+                index,
+                span,
+                bytes,
+            } => Op::TableByte16 {
+                base: read(base),
+                index: read(index),
+                span,
+                bytes,
+            },
+            Self::TableWord4 {
+                base,
+                index,
+                span,
+                words,
+                add,
+            } => Op::TableWord4 {
+                base: read(base),
+                index: read(index),
+                span,
+                words,
+                add: add.map(read),
+            },
+            Self::ShiftLeftVar32(x, c) => Op::ShiftLeftVar32(read(x), read(c)),
+            Self::ShiftRightVar32(x, c) => Op::ShiftRightVar32(read(x), read(c)),
+            Self::ShiftArithVar32(x, c) => Op::ShiftArithVar32(read(x), read(c)),
+            Self::ShiftArithVar64(x, c) => Op::ShiftArithVar64(read(x), read(c)),
+            Self::RotateLeftVar64(x, c) => Op::RotateLeftVar64(read(x), read(c)),
+            Self::RotateRightVar64(x, c) => Op::RotateRightVar64(read(x), read(c)),
+            Self::BitTestImm32(x, bit) => Op::BitTestImm32(read(x), bit),
+            Self::BitTestImm64(x, bit) => Op::BitTestImm64(read(x), bit),
+            Self::BitTestReg32(x, bit) => Op::BitTestReg32(read(x), read(bit)),
+            Self::BitTestReg64(x, bit) => Op::BitTestReg64(read(x), read(bit)),
+            Self::CarryBranch {
+                flag,
+                on_carry,
+                taken,
+                other,
+            } => Op::CarryBranch {
+                flag: read(flag),
+                on_carry,
+                taken,
+                other,
+            },
+            Self::FloatCopy32(x) => Op::FloatCopy32(read(x)),
+            Self::FloatCopy64(x) => Op::FloatCopy64(read(x)),
+            Self::FloatZero32 => Op::FloatZero32,
+            Self::FloatZero64 => Op::FloatZero64,
+            Self::FloatConst32 { span, bits } => Op::FloatConst32 { span, bits },
+            Self::FloatConst64 { span, bits } => Op::FloatConst64 { span, bits },
+            Self::FloatBin32(op, lhs, rhs) => Op::FloatBin32(op, read(lhs), read(rhs)),
+            Self::FloatBin64(op, lhs, rhs) => Op::FloatBin64(op, read(lhs), read(rhs)),
+            Self::FloatBinConst32 {
+                op,
+                lhs,
+                span,
+                bits,
+            } => Op::FloatBinConst32 {
+                op,
+                lhs: read(lhs),
+                span,
+                bits,
+            },
+            Self::FloatBinConst64 {
+                op,
+                lhs,
+                span,
+                bits,
+            } => Op::FloatBinConst64 {
+                op,
+                lhs: read(lhs),
+                span,
+                bits,
+            },
+            Self::FloatFieldLoad {
+                base,
+                offset,
+                double,
+            } => Op::FloatFieldLoad {
+                base: read(base),
+                offset,
+                double,
+            },
+            Self::FloatFieldStore {
+                base,
+                offset,
+                source,
+                double,
+            } => Op::FloatFieldStore {
+                base: read(base),
+                offset,
+                source: read(source),
+                double,
+            },
+            Self::FloatStoreStack {
+                offset,
+                source,
+                double,
+            } => Op::FloatStoreStack {
+                offset,
+                source: read(source),
+                double,
+            },
+            Self::FloatReloadStack {
+                offset,
+                base,
+                source,
+                double,
+            } => Op::FloatReloadStack {
+                offset,
+                base,
+                source: read(source),
+                double,
+            },
+            Self::FloatFromInt {
+                src,
+                src_wide,
+                dst_double,
+            } => Op::FloatFromInt {
+                src: read(src),
+                src_wide,
+                dst_double,
+            },
+            Self::FloatTruncToInt {
+                src,
+                src_double,
+                dst_wide,
+            } => Op::FloatTruncToInt {
+                src: read(src),
+                src_double,
+                dst_wide,
+            },
+            Self::FloatConvert { src, dst_double } => Op::FloatConvert {
+                src: read(src),
+                dst_double,
+            },
+            Self::FloatCmp32 { pred, lhs, rhs } => Op::FloatCmp32 {
+                pred,
+                lhs: read(lhs),
+                rhs: read(rhs),
+            },
+            Self::FloatCmp64 { pred, lhs, rhs } => Op::FloatCmp64 {
+                pred,
+                lhs: read(lhs),
+                rhs: read(rhs),
+            },
+            Self::FloatCmpBranch {
+                cmp,
+                pred,
+                on_true,
+                taken,
+                other,
+            } => Op::FloatCmpBranch {
+                cmp: read(cmp),
+                pred,
+                on_true,
+                taken,
+                other,
+            },
         }
     }
     pub fn ends_region(&self) -> bool {
@@ -1399,6 +1843,8 @@ impl<T: Copy> Op<T> {
                 | Self::Trap
                 | Self::Branch { .. }
                 | Self::CmpBranch { .. }
+                | Self::CarryBranch { .. }
+                | Self::FloatCmpBranch { .. }
                 | Self::BorrowBranch { .. }
                 | Self::OverflowBranch { .. }
                 | Self::ResultBranch { .. }
@@ -1420,8 +1866,11 @@ impl<T: Copy> Op<T> {
                 | Self::RotateImmediate(..)
                 | Self::RotateLeft32(..)
                 | Self::RotateRight32(..)
+                | Self::RotateLeftVar64(..)
+                | Self::RotateRightVar64(..)
                 | Self::Product64(..)
                 | Self::TableWord { add: Some(_), .. }
+                | Self::TableWord4 { add: Some(_), .. }
                 | Self::Upper32(..)
                 | Self::ByteLogic32(..)
                 | Self::Quotient32(..)
@@ -1439,8 +1888,12 @@ impl<T: Copy> Op<T> {
                 | Self::ShiftLeft64(..)
                 | Self::ShiftRight64(..)
                 | Self::ShiftArith64(..)
+                | Self::ShiftLeftVar32(..)
+                | Self::ShiftRightVar32(..)
+                | Self::ShiftArithVar32(..)
                 | Self::ShiftRightVar64(..)
                 | Self::ShiftLeftVar64(..)
+                | Self::ShiftArithVar64(..)
                 | Self::And64(..)
                 | Self::Or64(..)
                 | Self::Xor64(..)
@@ -1489,7 +1942,15 @@ impl Trace {
     /// Definitions are numbered by step. Each operand must be the most recent
     /// earlier write to its slot, or a block input if no such write exists.
     pub fn valid(&self) -> bool {
+        #[derive(Clone, Copy, PartialEq, Eq)]
+        enum ZfKind {
+            None,
+            Normal,
+            BitTest,
+            FloatCmp,
+        }
         let mut last = [None; 256];
+        let mut zf_kind = ZfKind::None;
         let mut stack = super::stack::Slots::default();
         for (i, s) in self.steps.iter().enumerate() {
             if !stack.accept(s.raw, s.destination, i)
@@ -1522,6 +1983,17 @@ impl Trace {
                         | Op::ShiftLeft64(_, 64..)
                         | Op::ShiftRight64(_, 64..)
                         | Op::ShiftArith64(_, 64..)
+                        | Op::BitTestImm32(_, 32..)
+                        | Op::BitTestImm64(_, 64..)
+                )
+                || matches!(
+                    s.raw,
+                    Op::TestFieldImm { bits, .. } | Op::TestFieldReg { bits, .. }
+                        if !matches!(bits, 8 | 16 | 32 | 64)
+                )
+                || matches!(
+                    s.raw,
+                    Op::FieldLoadExt64 { bits, .. } if !matches!(bits, 8 | 16)
                 )
                 || s.raw.field().is_some_and(|(base, offset, bits)| {
                     offset > 65536 - (bits / 8).max(4) || matches!(base.0, 4 | 16..)
@@ -1532,16 +2004,22 @@ impl Trace {
                 || matches!(s.raw, Op::SignBranch64{word,..} if i==0 || self.steps[i-1].destination!=Some(word) || !matches!(self.steps[i-1].raw,Op::Add64(..) | Op::Sub64(..) | Op::AddImm64(..) | Op::SubImm64(..) | Op::And64(..) | Op::Or64(..) | Op::Xor64(..) | Op::ShiftArith64(_, 1..)))
                 || s.raw.is_predicate() != (s.destination == Some(ZF))
                 || matches!(s.raw, Op::TableWord{span,add,..} if span.len!=64 || (add.is_some() && s.destination!=add))
+                || matches!(s.raw, Op::TableWord4{span,add,..} if span.len!=16 || (add.is_some() && s.destination!=add))
+                || matches!(s.raw, Op::TableByte16{span,..} if span.len!=16)
+                || matches!(s.raw, Op::FloatConst32{span,..} | Op::FloatBinConst32{span,..} if span.len!=4)
+                || matches!(s.raw, Op::FloatConst64{span,..} | Op::FloatBinConst64{span,..} if span.len!=8)
                 || matches!(s.raw, Op::InsertLow(dst,..) | Op::SetByte{dst,..} if s.destination!=Some(dst))
-                || matches!(s.raw, Op::SetByte{cond,..} if cond!=ZF || last[16].is_none())
-                || matches!(s.raw, Op::SelectPred64{cond,yes,no,..} if cond!=ZF || last[16].is_none() || yes.0>=16 || no.0>=16)
-                || matches!(s.raw, Op::CmpBranch{zero,..} if zero!=ZF || last[16].is_none())
-                || matches!(s.raw, Op::BorrowMask64(cond) if (cond==ZF && last[16].is_none()) || (cond!=ZF && (i==0 || !matches!(self.steps[i-1].raw, Op::Neg32(..) | Op::Neg64(..)) || self.steps[i-1].destination != Some(cond))))
+                || matches!(s.raw, Op::SetByte{cond,pred,..} if cond!=ZF || last[16].is_none() || (zf_kind==ZfKind::BitTest && pred.is_some()) || zf_kind==ZfKind::FloatCmp)
+                || matches!(s.raw, Op::SelectPred64{cond,yes,no,..} if cond!=ZF || last[16].is_none() || zf_kind!=ZfKind::Normal || yes.0>=16 || no.0>=16)
+                || matches!(s.raw, Op::CmpBranch{zero,..} if zero!=ZF || last[16].is_none() || zf_kind!=ZfKind::Normal)
+                || matches!(s.raw, Op::CarryBranch{flag,..} if flag!=ZF || last[16].is_none() || zf_kind!=ZfKind::BitTest)
+                || matches!(s.raw, Op::FloatCmpBranch{cmp,..} if cmp!=ZF || last[16].is_none() || zf_kind!=ZfKind::FloatCmp)
+                || matches!(s.raw, Op::BorrowMask64(cond) if (cond==ZF && (last[16].is_none() || zf_kind!=ZfKind::Normal)) || (cond!=ZF && (i==0 || !matches!(self.steps[i-1].raw, Op::Neg32(..) | Op::Neg64(..)) || self.steps[i-1].destination != Some(cond))))
                 || matches!(s.raw, Op::TableByte{span,..} if span.len!=4)
                 || matches!(s.raw, Op::Quotient32(lo,hi,d) if lo!=Slot(0) || hi!=Slot(2) || matches!(d.0,0|2|4|16..) || s.destination!=Some(lo))
                 || matches!(s.raw, Op::Div64(lo,hi,d) if lo!=Slot(0) || hi!=Slot(2) || matches!(d.0,0|2|4|16..) || s.destination!=Some(lo))
-                || matches!(s.raw, Op::Select32(c,a,b)|Op::Select64(c,a,b) if c!=ZF || (last[16].is_none() && !(i>=2 && matches!(self.steps[i-1].raw, Op::Select32(..)) && matches!(self.steps[i-2].raw, Op::IndexedEqualReg{..}))) || a.0>=16 || b.0>=16)
-                || matches!(s.raw, Op::Branch{zero,..} if zero!=ZF || last[16].is_none())
+                || matches!(s.raw, Op::Select32(c,a,b)|Op::Select64(c,a,b) if c!=ZF || ((last[16].is_none() || zf_kind!=ZfKind::Normal) && !(i>=2 && matches!(self.steps[i-1].raw, Op::Select32(..)) && matches!(self.steps[i-2].raw, Op::IndexedEqualReg{..}))) || a.0>=16 || b.0>=16)
+                || matches!(s.raw, Op::Branch{zero,..} if zero!=ZF || last[16].is_none() || zf_kind!=ZfKind::Normal)
                 || (s.raw.ends_region()
                     || matches!(s.raw, Op::EntryMarker | Op::Padding | Op::Frame { .. }))
                     != s.destination.is_none()
@@ -1554,9 +2032,19 @@ impl Trace {
             }
             if s.raw.flags_unknown() {
                 last[16] = None;
+                zf_kind = ZfKind::None;
             }
             if let Some(slot) = s.destination {
-                last[slot.0 as usize] = Some(Value::Definition(i))
+                last[slot.0 as usize] = Some(Value::Definition(i));
+                if slot == ZF {
+                    zf_kind = if s.raw.is_bit_test() {
+                        ZfKind::BitTest
+                    } else if s.raw.is_float_cmp() {
+                        ZfKind::FloatCmp
+                    } else {
+                        ZfKind::Normal
+                    };
+                }
             }
         }
         !self.steps.is_empty()

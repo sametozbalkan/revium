@@ -359,6 +359,23 @@ fn lift_field(i: &Instruction, base: Slot, disp: i32) -> Option<(Option<Slot>, O
                     },
                 ));
             }
+            Movzx_r64_rm8 | Movzx_r64_rm16 | Movsx_r64_rm8 | Movsx_r64_rm16 if dst.is_gpr64() => {
+                let bits = if matches!(i.code(), Movzx_r64_rm8 | Movsx_r64_rm8) {
+                    8
+                } else {
+                    16
+                };
+                let signed = matches!(i.code(), Movsx_r64_rm8 | Movsx_r64_rm16);
+                return Some((
+                    Some(slot(dst)),
+                    Op::FieldLoadExt64 {
+                        base,
+                        offset: disp,
+                        bits,
+                        signed,
+                    },
+                ));
+            }
             // Reg-mem ALU: `add/sub/xor reg, [base + disp]` (32b or 64b only — 8b preserves high 56 bits).
             _ if matches!(i.mnemonic(), Mnemonic::Add | Mnemonic::Sub | Mnemonic::Xor)
                 && (dst.is_gpr32() || dst.is_gpr64()) =>
@@ -519,6 +536,49 @@ fn lift_field(i: &Instruction, base: Slot, disp: i32) -> Option<(Option<Slot>, O
                         }
                         _ => {}
                     }
+                }
+            }
+            Mnemonic::Test => {
+                let bits = mem_width_bits(i)?;
+                if i.op1_kind() == OpKind::Register && src.full_register() != Register::RSP {
+                    let valid = match bits {
+                        8 => low_byte(src),
+                        16 => src.is_gpr16(),
+                        32 => src.is_gpr32(),
+                        64 => src.is_gpr64(),
+                        _ => false,
+                    };
+                    if valid {
+                        return Some((
+                            Some(ZF),
+                            Op::TestFieldReg {
+                                base,
+                                offset: disp,
+                                bits,
+                                reg: slot(src),
+                                sign: false,
+                            },
+                        ));
+                    }
+                }
+                if let Some(raw_imm) = imm_for_op(i, 1) {
+                    let imm = match bits {
+                        8 => u64::from(raw_imm as u8),
+                        16 => u64::from(raw_imm as u16),
+                        32 => u64::from(raw_imm as u32),
+                        64 => raw_imm,
+                        _ => return None,
+                    };
+                    return Some((
+                        Some(ZF),
+                        Op::TestFieldImm {
+                            base,
+                            offset: disp,
+                            bits,
+                            imm,
+                            sign: false,
+                        },
+                    ));
                 }
             }
             m if rmw_op(m).is_some() => {

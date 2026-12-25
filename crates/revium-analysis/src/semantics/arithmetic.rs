@@ -216,13 +216,12 @@ impl Image<'_> {
         self.word_at(va)
     }
 
-    pub(super) fn word_table_at(&self, va: u64) -> Option<(Span, [u32; 16])> {
-        const LEN: u8 = 64;
-        let mapping = self.table_mapping(va, u64::from(LEN))?;
+    fn rodata_span(&self, va: u64, len: u8) -> Option<Span> {
+        let mapping = self.table_mapping(va, u64::from(len))?;
         let Backing::File(file) = mapping.backing(Va(va))? else {
             return None;
         };
-        let end = file.0.checked_add(u64::from(LEN))?;
+        let end = file.0.checked_add(u64::from(len))?;
         if end > mapping.file_start().0 + mapping.file_size()
             || self.segments.iter().map(|s| &s.mapping).any(|other| {
                 let start = other.file_start().0;
@@ -234,11 +233,36 @@ impl Image<'_> {
         {
             return None;
         }
-        let span = Span {
+        Some(Span {
             va,
             file: file.0,
-            len: LEN,
-        };
+            len,
+        })
+    }
+
+    pub(super) fn table16_at(&self, va: u64) -> Option<(Span, [u8; 16])> {
+        let span = self.rodata_span(va, 16)?;
+        let raw = self.bytes.get_slice(span.file, span.len as usize)?;
+        let bytes: [u8; 16] = raw.try_into().ok()?;
+        Some((span, bytes))
+    }
+
+    pub(super) fn word_table4_at(&self, va: u64) -> Option<(Span, [u32; 4])> {
+        let span = self.rodata_span(va, 16)?;
+        let mut words = [0; 4];
+        for (word, bytes) in words.iter_mut().zip(
+            self.bytes
+                .get_slice(span.file, span.len as usize)?
+                .as_chunks::<4>()
+                .0,
+        ) {
+            *word = u32::from_le_bytes(*bytes);
+        }
+        Some((span, words))
+    }
+
+    pub(super) fn word_table_at(&self, va: u64) -> Option<(Span, [u32; 16])> {
+        let span = self.rodata_span(va, 64)?;
         let mut words = [0; 16];
         for (word, bytes) in words.iter_mut().zip(
             self.bytes
@@ -283,12 +307,37 @@ impl Image<'_> {
         if matches!(ins.code(), Code::Mov_r32_rm32 | Code::Add_r32_rm32)
             && ins.memory_index_scale() == 4
         {
+            let add = (ins.code() == Code::Add_r32_rm32).then_some(destination);
+            let prior_is_table_word =
+                add.is_some() && matches!(last(destination), Some(Op::TableWord { .. }));
+            let prior_is_table_word4 =
+                add.is_some() && matches!(last(destination), Some(Op::TableWord4 { .. }));
+            if let (
+                Some(Op::Address64(va)),
+                Some(Op::AndImmediate(_, 0..=3) | Op::AndImm64(_, 0..=3)),
+            ) = (last(a), last(b))
+                && !prior_is_table_word
+            {
+                if add.is_some() && !prior_is_table_word4 {
+                    return None;
+                }
+                let (span, words) = self.word_table4_at(va)?;
+                return Some((
+                    Some(destination),
+                    Op::TableWord4 {
+                        base: a,
+                        index: b,
+                        span,
+                        words,
+                        add,
+                    },
+                ));
+            }
             let (Some(Op::Address64(va)), Some(Op::AndImmediate(_, 0..=15))) = (last(a), last(b))
             else {
                 return None;
             };
-            let add = (ins.code() == Code::Add_r32_rm32).then_some(destination);
-            if add.is_some() && !matches!(last(destination), Some(Op::TableWord { .. })) {
+            if add.is_some() && !prior_is_table_word {
                 return None;
             }
             let (span, words) = self.word_table_at(va)?;
@@ -315,6 +364,20 @@ impl Image<'_> {
                 return Some((
                     Some(destination),
                     Op::TableByte {
+                        base,
+                        index,
+                        span,
+                        bytes,
+                    },
+                ));
+            }
+            if let (Some(Op::Address64(va)), Some(Op::AndImmediate(_, 15) | Op::AndImm64(_, 15))) =
+                (last(base), last(index))
+            {
+                let (span, bytes) = self.table16_at(va)?;
+                return Some((
+                    Some(destination),
+                    Op::TableByte16 {
                         base,
                         index,
                         span,

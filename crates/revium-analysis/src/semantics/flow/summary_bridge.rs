@@ -233,6 +233,18 @@ pub(super) fn build_with_summaries(
         let mut stack = Slots::merge(preds.iter().map(|p| &memory[p]));
         if let Some(first) = preds.first() {
             state[17..].copy_from_slice(&outputs[first][17..]);
+            if preds.len() > 1 {
+                for x in 0..16usize {
+                    let slot = stack::XMM_BASE as usize + x;
+                    let first_val = outputs[first][slot];
+                    if preds.iter().any(|p| outputs[p][slot] != first_val) {
+                        return Err(diagnostics::stop_at(
+                            start,
+                            "unsupported divergent XMM register merge",
+                        ));
+                    }
+                }
+            }
         }
         let mut phis = Vec::new();
         let carried = |i: usize| written.get(&start).is_some_and(|s| s.contains(&(i as u8)));

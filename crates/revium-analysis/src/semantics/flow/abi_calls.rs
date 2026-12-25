@@ -15,7 +15,8 @@
 //! - Rejects calls inside natural loops, indirect unresolved calls, segment
 //!   prefixes (`fs:[28h]`), and null traps.
 use super::super::int_bridge;
-use super::super::ir::{CallProvenance, CallSymbol, CmpPred};
+use super::super::ir::{CallProvenance, CallSymbol, CmpPred, FloatPred};
+use super::super::sse;
 use super::abi_frame::{AbiFramePlan, StackAction};
 use super::*;
 use crate::Image;
@@ -33,6 +34,29 @@ enum FlagOrigin {
     CmpNarrowImm(Use, u16, super::super::ir::Narrow),
     Test64(Use, Use),
     Test32(Use, Use),
+    TestImm64(Use, u64),
+    TestImm32(Use, u32),
+    TestNarrow(Use, Use, super::super::ir::Narrow),
+    TestNarrowImm(Use, u16, super::super::ir::Narrow),
+    MaskedZero(Use, u8),
+    TestFieldImm {
+        base: Use,
+        offset: i32,
+        bits: u8,
+        imm: u64,
+    },
+    TestFieldReg {
+        base: Use,
+        offset: i32,
+        bits: u8,
+        reg: Use,
+    },
+    BitTestImm32(Use, u8),
+    BitTestImm64(Use, u8),
+    BitTestReg32(Use, Use),
+    BitTestReg64(Use, Use),
+    FloatCmp32(Use, Use),
+    FloatCmp64(Use, Use),
     FieldReg {
         base: Use,
         offset: i32,
@@ -80,6 +104,44 @@ fn flag_origin_from_expr(expr: Op<Use>) -> Option<FlagOrigin> {
         CompareNarrowImm(a, k, w) => FlagOrigin::CmpNarrowImm(a, k, w),
         Test64(a, b) => FlagOrigin::Test64(a, b),
         Test32(a, b) => FlagOrigin::Test32(a, b),
+        SignLtZero32(a) => FlagOrigin::Test32(a, a),
+        SignLtZero64(a) => FlagOrigin::Test64(a, a),
+        TestByte(a, b) => FlagOrigin::TestNarrow(a, b, super::super::ir::Narrow::Byte),
+        TestImm64(a, k) | TestImm64Sign(a, k) => FlagOrigin::TestImm64(a, k),
+        TestImm32(a, k) | TestImm32Sign(a, k) => FlagOrigin::TestImm32(a, k),
+        TestNarrow(a, b, w) | TestNarrowSign(a, b, w) => FlagOrigin::TestNarrow(a, b, w),
+        TestNarrowImm(a, k, w) | TestNarrowImmSign(a, k, w) => FlagOrigin::TestNarrowImm(a, k, w),
+        MaskedZero(a, m) => FlagOrigin::MaskedZero(a, m),
+        TestFieldImm {
+            base,
+            offset,
+            bits,
+            imm,
+            ..
+        } => FlagOrigin::TestFieldImm {
+            base,
+            offset,
+            bits,
+            imm,
+        },
+        TestFieldReg {
+            base,
+            offset,
+            bits,
+            reg,
+            ..
+        } => FlagOrigin::TestFieldReg {
+            base,
+            offset,
+            bits,
+            reg,
+        },
+        BitTestImm32(a, bit) => FlagOrigin::BitTestImm32(a, bit),
+        BitTestImm64(a, bit) => FlagOrigin::BitTestImm64(a, bit),
+        BitTestReg32(a, bit) => FlagOrigin::BitTestReg32(a, bit),
+        BitTestReg64(a, bit) => FlagOrigin::BitTestReg64(a, bit),
+        FloatCmp32 { lhs, rhs, .. } => FlagOrigin::FloatCmp32(lhs, rhs),
+        FloatCmp64 { lhs, rhs, .. } => FlagOrigin::FloatCmp64(lhs, rhs),
         FieldEqualReg {
             base,
             offset,
@@ -173,6 +235,94 @@ fn materialize_pred(origin: FlagOrigin, pred: CmpPred) -> Option<Op<Use>> {
             _ => return None,
         },
         FlagOrigin::Test64(..) | FlagOrigin::Test32(..) => return None,
+        FlagOrigin::TestImm64(a, k) => match pred {
+            CmpPred::Eq => TestImm64(a, k),
+            CmpPred::SubSignNeg | CmpPred::SignedLt => TestImm64Sign(a, k),
+            _ => return None,
+        },
+        FlagOrigin::TestImm32(a, k) => match pred {
+            CmpPred::Eq => TestImm32(a, k),
+            CmpPred::SubSignNeg | CmpPred::SignedLt => TestImm32Sign(a, k),
+            _ => return None,
+        },
+        FlagOrigin::TestNarrow(a, b, w) => match pred {
+            CmpPred::Eq => TestNarrow(a, b, w),
+            CmpPred::SubSignNeg | CmpPred::SignedLt => TestNarrowSign(a, b, w),
+            _ => return None,
+        },
+        FlagOrigin::TestNarrowImm(a, k, w) => match pred {
+            CmpPred::Eq => TestNarrowImm(a, k, w),
+            CmpPred::SubSignNeg | CmpPred::SignedLt => TestNarrowImmSign(a, k, w),
+            _ => return None,
+        },
+        FlagOrigin::MaskedZero(a, m) => match pred {
+            CmpPred::Eq => MaskedZero(a, m),
+            CmpPred::SubSignNeg | CmpPred::SignedLt => {
+                TestNarrowImmSign(a, u16::from(m), super::super::ir::Narrow::Byte)
+            }
+            _ => return None,
+        },
+        FlagOrigin::TestFieldImm {
+            base,
+            offset,
+            bits,
+            imm,
+        } => match pred {
+            CmpPred::Eq => TestFieldImm {
+                base,
+                offset,
+                bits,
+                imm,
+                sign: false,
+            },
+            CmpPred::SubSignNeg | CmpPred::SignedLt => TestFieldImm {
+                base,
+                offset,
+                bits,
+                imm,
+                sign: true,
+            },
+            _ => return None,
+        },
+        FlagOrigin::TestFieldReg {
+            base,
+            offset,
+            bits,
+            reg,
+        } => match pred {
+            CmpPred::Eq => TestFieldReg {
+                base,
+                offset,
+                bits,
+                reg,
+                sign: false,
+            },
+            CmpPred::SubSignNeg | CmpPred::SignedLt => TestFieldReg {
+                base,
+                offset,
+                bits,
+                reg,
+                sign: true,
+            },
+            _ => return None,
+        },
+        FlagOrigin::BitTestImm32(a, bit) => match pred {
+            CmpPred::UnsignedLt => BitTestImm32(a, bit),
+            _ => return None,
+        },
+        FlagOrigin::BitTestImm64(a, bit) => match pred {
+            CmpPred::UnsignedLt => BitTestImm64(a, bit),
+            _ => return None,
+        },
+        FlagOrigin::BitTestReg32(a, bit) => match pred {
+            CmpPred::UnsignedLt => BitTestReg32(a, bit),
+            _ => return None,
+        },
+        FlagOrigin::BitTestReg64(a, bit) => match pred {
+            CmpPred::UnsignedLt => BitTestReg64(a, bit),
+            _ => return None,
+        },
+        FlagOrigin::FloatCmp32(..) | FlagOrigin::FloatCmp64(..) => return None,
         FlagOrigin::FieldReg {
             base,
             offset,
@@ -206,6 +356,14 @@ fn materialize_pred(origin: FlagOrigin, pred: CmpPred) -> Option<Op<Use>> {
             cmp: pred,
         },
     })
+}
+
+fn materialize_fp_pred(origin: FlagOrigin, pred: FloatPred) -> Option<Op<Use>> {
+    match origin {
+        FlagOrigin::FloatCmp32(lhs, rhs) => Some(Op::FloatCmp32 { pred, lhs, rhs }),
+        FlagOrigin::FloatCmp64(lhs, rhs) => Some(Op::FloatCmp64 { pred, lhs, rhs }),
+        _ => None,
+    }
 }
 
 /// Volatile (caller-saved) register bitmasks (bit `i` = `Slot(i)`).
@@ -471,6 +629,7 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
             None => diagnostics::stop_no_site(reason),
         });
     }
+    fp_abi::check_xmm_callee_saves(graph, &caller_set, pe)?;
 
     // 3. Lift caller-only blocks using the normalized ABI frame plan.
     // Track single-block standalone `jcc` continuations (e.g. `cmp; jb; je` or `js; jg; jle`)
@@ -485,7 +644,7 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
             let ins = Decoder::with_ip(64, &line.bytes, line.va, DecoderOptions::NONE).decode();
             if ins.is_jcc_short_or_near() {
                 let cc = ins.condition_code();
-                if int_bridge::cc_to_pred(cc).is_none() {
+                if int_bridge::cc_to_pred(cc).is_none() && sse::ucomi_cc_to_pred(cc).is_none() {
                     return Err(diagnostics::stop_at(
                         line.va,
                         format!("unsupported inherited jcc condition at {:#x}", line.va),
@@ -570,6 +729,8 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
                 }
                 Op::Branch { taken, other, .. }
                 | Op::CmpBranch { taken, other, .. }
+                | Op::CarryBranch { taken, other, .. }
+                | Op::FloatCmpBranch { taken, other, .. }
                 | Op::BorrowBranch { taken, other, .. }
                 | Op::OverflowBranch { taken, other, .. }
                 | Op::ResultBranch { taken, other, .. }
@@ -646,10 +807,12 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
     let mut index = Map::new();
     let mut outputs = Map::<u64, [Use; COUNT]>::new();
     let mut clobbered_out = Map::<u64, u16>::new();
+    let mut xmm_clobbered_out = Map::<u64, u16>::new();
     let mut flag_out = Map::<u64, Option<Use>>::new();
     let mut flag_origin_out = Map::<u64, Option<FlagOrigin>>::new();
     let mut memory = Map::new();
     let mut bindings = Vec::<Binding>::new();
+    let mut used_defs = Set::<usize>::new();
 
     while let Some(start) = todo.pop_first() {
         let preds = &parents[&start];
@@ -659,9 +822,27 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
         let mut clobbered: u16 = preds.iter().fold(0u16, |acc, p| {
             acc | clobbered_out.get(p).copied().unwrap_or(0)
         });
+        let mut xmm_clobbered: u16 = preds.iter().fold(0u16, |acc, p| {
+            acc | xmm_clobbered_out.get(p).copied().unwrap_or(0)
+        });
         let mut stack = Slots::merge(preds.iter().map(|p| &memory[p]));
         if let Some(first) = preds.first() {
             state[17..].copy_from_slice(&outputs[first][17..]);
+            if preds.len() > 1 {
+                for x in 0..16usize {
+                    if (xmm_clobbered & (1u16 << x)) != 0 {
+                        continue;
+                    }
+                    let slot = stack::XMM_BASE as usize + x;
+                    let first_val = outputs[first][slot];
+                    if preds.iter().any(|p| outputs[p][slot] != first_val) {
+                        return Err(diagnostics::stop_at(
+                            start,
+                            "unsupported divergent XMM register merge",
+                        ));
+                    }
+                }
+            }
         }
         let mut phis = Vec::new();
         let carried = |i: usize| written.get(&start).is_some_and(|s| s.contains(&(i as u8)));
@@ -706,6 +887,11 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
             };
             *value = Use::Def(output.id);
             bindings.push(output);
+            for v in incoming.values() {
+                if let Use::Def(id) = *v {
+                    used_defs.insert(id);
+                }
+            }
             phis.push(Phi { output, incoming });
         }
 
@@ -723,15 +909,32 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
             None
         };
         if let Some(&(jcc_span, cc, taken, other)) = inherited_jcc.get(&start) {
-            let (pred, on_true) = int_bridge::cc_to_pred(cc).ok_or_else(|| {
-                diagnostics::stop_at(jcc_span.va, "unsupported inherited branch condition")
-            })?;
             let origin = flag_origin.ok_or_else(|| {
                 diagnostics::stop_at(jcc_span.va, "unknown inherited branch condition")
             })?;
-            let expr = materialize_pred(origin, pred).ok_or_else(|| {
-                diagnostics::stop_at(jcc_span.va, "cannot materialize inherited branch predicate")
-            })?;
+            let (expr, on_true) = if matches!(
+                origin,
+                FlagOrigin::FloatCmp32(..) | FlagOrigin::FloatCmp64(..)
+            ) {
+                let (pred, on_true) = sse::ucomi_cc_to_pred(cc).ok_or_else(|| {
+                    diagnostics::stop_at(jcc_span.va, "unsupported inherited float condition")
+                })?;
+                let expr = materialize_fp_pred(origin, pred).ok_or_else(|| {
+                    diagnostics::stop_at(jcc_span.va, "cannot materialize float branch predicate")
+                })?;
+                (expr, on_true)
+            } else {
+                let (pred, on_true) = int_bridge::cc_to_pred(cc).ok_or_else(|| {
+                    diagnostics::stop_at(jcc_span.va, "unsupported inherited branch condition")
+                })?;
+                let expr = materialize_pred(origin, pred).ok_or_else(|| {
+                    diagnostics::stop_at(
+                        jcc_span.va,
+                        "cannot materialize inherited branch predicate",
+                    )
+                })?;
+                (expr, on_true)
+            };
             let output = Binding {
                 id: bindings.len(),
                 slot: ZF,
@@ -747,6 +950,7 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
             index.insert(start, nodes.len());
             outputs.insert(start, state);
             clobbered_out.insert(start, clobbered);
+            xmm_clobbered_out.insert(start, xmm_clobbered);
             flag_out.insert(start, Some(cond));
             flag_origin_out.insert(start, Some(origin));
             memory.insert(start, stack);
@@ -815,22 +1019,61 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
                             let is_nr = noreturn_vas.contains(&step.source.va);
                             let resume = step.source.va + u64::from(step.source.len);
                             let info = &resolved_targets[&target];
-                            let expr = build_abi_call_expr(
-                                info, false, is_nr, pe, &state, clobbered, &bindings,
+                            let mut expr = build_abi_call_expr(
+                                info,
+                                false,
+                                is_nr,
+                                pe,
+                                &state,
+                                clobbered,
+                                xmm_clobbered,
+                                &bindings,
                             )?;
+                            if !is_nr
+                                && info.provenance != CallProvenance::VerifiedSummary
+                                && let Op::AbiCall { fp_return, .. } = &mut expr
+                                && fp_return.is_none()
+                            {
+                                *fp_return = infer_fp_return_from_resume(&traces, resume);
+                            }
+                            let (ret_slot, next_clob, next_xmm_clob) = match expr {
+                                Op::AbiCall {
+                                    fp_return,
+                                    xmm_clobbered_mask,
+                                    ..
+                                } if fp_return.is_some() => (
+                                    Slot(stack::XMM_BASE),
+                                    clobbered | info.clobbered_mask,
+                                    (xmm_clobbered | xmm_clobbered_mask) & !(1u16 << 0),
+                                ),
+                                Op::AbiCall {
+                                    xmm_clobbered_mask, ..
+                                } => (
+                                    Slot(0),
+                                    (clobbered | info.clobbered_mask) & !(1u16 << 0),
+                                    xmm_clobbered | xmm_clobbered_mask,
+                                ),
+                                _ => unreachable!(),
+                            };
                             let output = Binding {
                                 id: bindings.len(),
-                                slot: Slot(0),
+                                slot: ret_slot,
                                 ty: infer(expr)?,
                             };
                             bindings.push(output);
+                            expr.map(|v| {
+                                if let Use::Def(id) = v {
+                                    used_defs.insert(id);
+                                }
+                            });
                             body.push(Assign {
                                 output,
                                 source: step.source,
                                 expr,
                             });
-                            state[0] = Use::Def(output.id);
-                            clobbered = (clobbered | info.clobbered_mask) & !(1u16 << 0);
+                            state[ret_slot.0 as usize] = Use::Def(output.id);
+                            clobbered = next_clob;
+                            xmm_clobbered = next_xmm_clob;
                             flag = None;
                             flag_origin = None;
                             if frame.stack_escaped
@@ -860,22 +1103,61 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
                                 arg_count: abi_arg_slots(pe).len() as u8,
                                 wide_args: 0x3f,
                             };
-                            let expr = build_abi_call_expr(
-                                &info, false, is_nr, pe, &state, clobbered, &bindings,
+                            let mut expr = build_abi_call_expr(
+                                &info,
+                                false,
+                                is_nr,
+                                pe,
+                                &state,
+                                clobbered,
+                                xmm_clobbered,
+                                &bindings,
                             )?;
+                            if !is_nr
+                                && info.provenance != CallProvenance::VerifiedSummary
+                                && let Op::AbiCall { fp_return, .. } = &mut expr
+                                && fp_return.is_none()
+                            {
+                                *fp_return = infer_fp_return_from_resume(&traces, resume);
+                            }
+                            let (ret_slot, next_clob, next_xmm_clob) = match expr {
+                                Op::AbiCall {
+                                    fp_return,
+                                    xmm_clobbered_mask,
+                                    ..
+                                } if fp_return.is_some() => (
+                                    Slot(stack::XMM_BASE),
+                                    clobbered | info.clobbered_mask,
+                                    (xmm_clobbered | xmm_clobbered_mask) & !(1u16 << 0),
+                                ),
+                                Op::AbiCall {
+                                    xmm_clobbered_mask, ..
+                                } => (
+                                    Slot(0),
+                                    (clobbered | info.clobbered_mask) & !(1u16 << 0),
+                                    xmm_clobbered | xmm_clobbered_mask,
+                                ),
+                                _ => unreachable!(),
+                            };
                             let output = Binding {
                                 id: bindings.len(),
-                                slot: Slot(0),
+                                slot: ret_slot,
                                 ty: infer(expr)?,
                             };
                             bindings.push(output);
+                            expr.map(|v| {
+                                if let Use::Def(id) = v {
+                                    used_defs.insert(id);
+                                }
+                            });
                             body.push(Assign {
                                 output,
                                 source: step.source,
                                 expr,
                             });
-                            state[0] = Use::Def(output.id);
-                            clobbered = (clobbered | info.clobbered_mask) & !(1u16 << 0);
+                            state[ret_slot.0 as usize] = Use::Def(output.id);
+                            clobbered = next_clob;
+                            xmm_clobbered = next_xmm_clob;
                             flag = None;
                             flag_origin = None;
                             if frame.stack_escaped {
@@ -903,14 +1185,32 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
                                 wide_args: 0x3f,
                             };
                             let expr = build_abi_call_expr(
-                                &info, true, is_nr, pe, &state, clobbered, &bindings,
+                                &info,
+                                true,
+                                is_nr,
+                                pe,
+                                &state,
+                                clobbered,
+                                xmm_clobbered,
+                                &bindings,
                             )?;
+                            let ret_slot = match expr {
+                                Op::AbiCall { fp_return, .. } if fp_return.is_some() => {
+                                    Slot(stack::XMM_BASE)
+                                }
+                                _ => Slot(0),
+                            };
                             let output = Binding {
                                 id: bindings.len(),
-                                slot: Slot(0),
+                                slot: ret_slot,
                                 ty: infer(expr)?,
                             };
                             bindings.push(output);
+                            expr.map(|v| {
+                                if let Use::Def(id) = v {
+                                    used_defs.insert(id);
+                                }
+                            });
                             body.push(Assign {
                                 output,
                                 source: step.source,
@@ -944,14 +1244,32 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
                                 resolve_direct_target(image, dst, pe, plt_thunks)
                             };
                             let expr = build_abi_call_expr(
-                                &info, true, is_nr, pe, &state, clobbered, &bindings,
+                                &info,
+                                true,
+                                is_nr,
+                                pe,
+                                &state,
+                                clobbered,
+                                xmm_clobbered,
+                                &bindings,
                             )?;
+                            let ret_slot = match expr {
+                                Op::AbiCall { fp_return, .. } if fp_return.is_some() => {
+                                    Slot(stack::XMM_BASE)
+                                }
+                                _ => Slot(0),
+                            };
                             let output = Binding {
                                 id: bindings.len(),
-                                slot: Slot(0),
+                                slot: ret_slot,
                                 ty: infer(expr)?,
                             };
                             bindings.push(output);
+                            expr.map(|v| {
+                                if let Use::Def(id) = v {
+                                    used_defs.insert(id);
+                                }
+                            });
                             body.push(Assign {
                                 output,
                                 source: step.source,
@@ -966,11 +1284,20 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
                         Op::Jump(dst) => exit = Some(Exit::Next(dst)),
                         Op::Trap => exit = Some(Exit::Trap),
                         Op::Return => {
-                            exit = Some(Exit::Return(match state[0] {
-                                Use::Input(_) => None,
-                                v if (clobbered & 1) == 0 => Some(v),
-                                _ => None,
-                            }));
+                            let gpr_live =
+                                !matches!(state[0], Use::Input(_)) && (clobbered & 1) == 0;
+                            let xmm_live =
+                                !matches!(state[stack::XMM_BASE as usize], Use::Input(_))
+                                    && (xmm_clobbered & 1) == 0;
+                            let gpr_consumed =
+                                matches!(state[0], Use::Def(id) if used_defs.contains(&id));
+                            exit = Some(if xmm_live && (!gpr_live || gpr_consumed) {
+                                Exit::Return(Some(state[stack::XMM_BASE as usize]))
+                            } else if gpr_live {
+                                Exit::Return(Some(state[0]))
+                            } else {
+                                Exit::Return(None)
+                            });
                         }
                         Op::Branch {
                             on_equal,
@@ -989,6 +1316,72 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
                                 no,
                             });
                         }
+                        Op::CarryBranch {
+                            on_carry,
+                            taken,
+                            other,
+                            ..
+                        } => {
+                            let (yes, no) = if on_carry {
+                                (taken, other)
+                            } else {
+                                (other, taken)
+                            };
+                            exit = Some(Exit::If {
+                                condition: flag.context("unknown carry flag")?,
+                                yes,
+                                no,
+                            });
+                        }
+                        Op::FloatCmpBranch {
+                            pred,
+                            on_true,
+                            taken,
+                            other,
+                            ..
+                        } => {
+                            let condition = if let Some(origin) = flag_origin
+                                && let Some(expr) = materialize_fp_pred(origin, pred)
+                            {
+                                if let Some(Use::Def(fid)) = flag
+                                    && !used_defs.contains(&fid)
+                                    && let Some(idx) = body.iter().position(|a| a.output.id == fid)
+                                    && matches!(
+                                        body[idx].expr,
+                                        Op::FloatCmp32 { .. } | Op::FloatCmp64 { .. }
+                                    )
+                                {
+                                    body[idx].expr = expr;
+                                    Use::Def(fid)
+                                } else {
+                                    let output = Binding {
+                                        id: bindings.len(),
+                                        slot: ZF,
+                                        ty: Type::Bool,
+                                    };
+                                    bindings.push(output);
+                                    body.push(Assign {
+                                        output,
+                                        source: step.source,
+                                        expr,
+                                    });
+                                    let cond = Use::Def(output.id);
+                                    flag = Some(cond);
+                                    cond
+                                }
+                            } else {
+                                flag.context("unknown float flag")?
+                            };
+                            if let Use::Def(id) = condition {
+                                used_defs.insert(id);
+                            }
+                            let (yes, no) = if on_true {
+                                (taken, other)
+                            } else {
+                                (other, taken)
+                            };
+                            exit = Some(Exit::If { condition, yes, no });
+                        }
                         Op::CmpBranch {
                             pred,
                             on_true,
@@ -1005,6 +1398,11 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
                                 ty: infer(expr)?,
                             };
                             bindings.push(output);
+                            expr.map(|v| {
+                                if let Use::Def(id) = v {
+                                    used_defs.insert(id);
+                                }
+                            });
                             body.push(Assign {
                                 output,
                                 source: step.source,
@@ -1205,12 +1603,22 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
                                     let (base, _) = stack
                                         .load(offset, width)
                                         .context("no common stack definition")?;
-                                    Op::Reload {
-                                        offset,
-                                        base,
-                                        source: stack::slot(base)
-                                            .context("invalid stack offset")?,
-                                        width,
+                                    let source =
+                                        stack::slot(base).context("invalid stack offset")?;
+                                    if stack::is_xmm(slot) {
+                                        Op::FloatReloadStack {
+                                            offset,
+                                            base,
+                                            source,
+                                            double: width == super::super::Width::Qword,
+                                        }
+                                    } else {
+                                        Op::Reload {
+                                            offset,
+                                            base,
+                                            source,
+                                            width,
+                                        }
                                     }
                                 }
                                 other => other,
@@ -1315,6 +1723,11 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
                                     if !self_zero && s.0 < 16 && (clobbered & (1u16 << s.0)) != 0 {
                                         clobbered_use = true;
                                     }
+                                    if stack::is_xmm(s)
+                                        && (xmm_clobbered & (1u16 << (s.0 - stack::XMM_BASE))) != 0
+                                    {
+                                        clobbered_use = true;
+                                    }
                                     state.get(s.0 as usize).copied().unwrap_or_else(|| {
                                         valid = false;
                                         Use::Input(s)
@@ -1344,6 +1757,8 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
                             } else {
                                 if slot.0 < 16 {
                                     clobbered &= !(1u16 << slot.0);
+                                } else if stack::is_xmm(slot) {
+                                    xmm_clobbered &= !(1u16 << (slot.0 - stack::XMM_BASE));
                                 }
                                 if matches!(
                                     expr,
@@ -1359,6 +1774,11 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
                                 stack.invalidate_all();
                             }
                             bindings.push(output);
+                            expr.map(|v| {
+                                if let Use::Def(id) = v {
+                                    used_defs.insert(id);
+                                }
+                            });
                             body.push(Assign {
                                 output,
                                 source: step.source,
@@ -1378,6 +1798,7 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
         index.insert(start, nodes.len());
         outputs.insert(start, state);
         clobbered_out.insert(start, clobbered);
+        xmm_clobbered_out.insert(start, xmm_clobbered);
         flag_out.insert(start, flag);
         flag_origin_out.insert(start, flag_origin);
         memory.insert(start, stack);
@@ -1535,6 +1956,41 @@ fn resolve_direct_target(
     }
 }
 
+fn infer_fp_return_from_resume(
+    traces: &Map<u64, Trace>,
+    resume: u64,
+) -> Option<super::super::ir::FpType> {
+    use super::super::ir::FpType;
+    let xmm0 = Slot(stack::XMM_BASE);
+    let trace = traces.get(&resume)?;
+    for step in &trace.steps {
+        let mut reads_xmm0 = false;
+        step.raw.map(|s| reads_xmm0 |= s == xmm0);
+        if reads_xmm0 {
+            return Some(match step.raw {
+                Op::FloatCopy32(..)
+                | Op::FloatBin32(..)
+                | Op::FloatBinConst32 { .. }
+                | Op::FloatFieldStore { double: false, .. }
+                | Op::FloatStoreStack { double: false, .. }
+                | Op::FloatTruncToInt {
+                    src_double: false, ..
+                }
+                | Op::FloatConvert {
+                    dst_double: true, ..
+                }
+                | Op::FloatCmp32 { .. } => FpType::Float32,
+                _ => FpType::Float64,
+            });
+        }
+        if step.destination == Some(xmm0) {
+            return None;
+        }
+    }
+    None
+}
+
+#[allow(clippy::too_many_arguments)]
 fn build_abi_call_expr(
     info: &ResolvedCall,
     tail: bool,
@@ -1542,6 +1998,7 @@ fn build_abi_call_expr(
     pe: bool,
     state: &[Use; COUNT],
     clobbered: u16,
+    xmm_clobbered: u16,
     bindings: &[Binding],
 ) -> Result<Op<Use>> {
     // For machine-verified summaries, fail closed if any proven callee input
@@ -1556,7 +2013,7 @@ fn build_abi_call_expr(
     let mut args = [None; 6];
     let mut wide_args = info.wide_args;
     let max_args = usize::from(info.arg_count).min(arg_slots.len());
-    let actual_count = if info.provenance == CallProvenance::VerifiedSummary {
+    let mut actual_count = if info.provenance == CallProvenance::VerifiedSummary {
         for (i, &slot) in arg_slots.iter().take(max_args).enumerate() {
             if (clobbered & (1u16 << slot)) != 0 {
                 continue;
@@ -1606,6 +2063,50 @@ fn build_abi_call_expr(
             0
         }
     };
+    let fp_info = fp_abi::resolve_call_fp(
+        info.target,
+        info.import_name.as_ref().map(|s| s.as_str()),
+        pe,
+        state,
+        xmm_clobbered,
+        bindings,
+    );
+    let mut fp_args = 0u8;
+    if pe {
+        for i in 0..4usize {
+            if (fp_info.fp_args & (1u8 << i)) == 0 {
+                continue;
+            }
+            let xmm_val = state[stack::XMM_BASE as usize + i];
+            let use_xmm = match (args[i], xmm_val) {
+                (Some(Use::Def(gpr_id)), Use::Def(xmm_id)) => xmm_id > gpr_id,
+                (Some(Use::Def(_)), _) => false,
+                _ => true,
+            };
+            if use_xmm {
+                args[i] = Some(xmm_val);
+                fp_args |= 1u8 << i;
+                actual_count = actual_count.max((i + 1) as u8);
+            }
+        }
+    } else {
+        let int_count = usize::from(actual_count);
+        let mut fp_count = 0usize;
+        for pos in 0..6usize {
+            if (fp_info.fp_args & (1u8 << pos)) == 0 {
+                continue;
+            }
+            let idx = int_count + fp_count;
+            ensure!(
+                idx < 6,
+                "ABI call exceeds 6 combined integer and FP arguments"
+            );
+            args[idx] = Some(state[stack::XMM_BASE as usize + pos]);
+            fp_args |= 1u8 << idx;
+            fp_count += 1;
+        }
+        actual_count = (int_count + fp_count) as u8;
+    }
     Ok(Op::AbiCall {
         target: info.target,
         args,
@@ -1617,6 +2118,9 @@ fn build_abi_call_expr(
         import_name: info.import_name,
         tail,
         noreturn,
+        fp_args,
+        fp_return: fp_info.fp_return,
+        xmm_clobbered_mask: fp_info.xmm_clobbered_mask,
     })
 }
 

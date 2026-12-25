@@ -6,6 +6,12 @@ pub(super) fn render(
     word: impl Fn(Use) -> String,
     raw: impl Fn(Use) -> String,
 ) -> String {
+    if let Some(rendered) = super::int_expr_r4186::render(op, &word, &raw) {
+        return rendered;
+    }
+    if let Some(rendered) = super::fp_expr::render(op, &word, &raw) {
+        return rendered;
+    }
     use Op::*;
     match op {
         Constant32(n) => format!("{n}u"),
@@ -270,6 +276,19 @@ pub(super) fn render(
                 format!("read_le{bits}({addr})")
             }
         }
+        FieldLoadExt64 {
+            base,
+            offset,
+            bits,
+            signed,
+        } => {
+            let addr = fmt_addr(&raw(base), offset);
+            if signed {
+                format!("sign_extend_i64_from_i{bits}(read_le{bits}({addr}))")
+            } else {
+                format!("(uint64_t)read_le{bits}({addr})")
+            }
+        }
         FieldWriteNarrow {
             base,
             offset,
@@ -527,6 +546,12 @@ pub(super) fn render_negated(
     word: impl Fn(Use) -> String,
     raw: impl Fn(Use) -> String,
 ) -> Option<String> {
+    if let Some(rendered) = super::int_expr_r4186::render_negated(op, allow_equality, &word, &raw) {
+        return Some(rendered);
+    }
+    if let Some(rendered) = super::fp_expr::render_negated(op, allow_equality, &word, &raw) {
+        return Some(rendered);
+    }
     use Op::*;
     Some(match op {
         SignedLt32(x, y) => format!("((int32_t){} >= (int32_t){})", word(x), word(y)),

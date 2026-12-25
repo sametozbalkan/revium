@@ -121,6 +121,12 @@ fn arg_slot(name: &str, pe: bool) -> Option<Slot> {
             return Some(Slot(s));
         }
     }
+    for s in 0..16u8 {
+        let xmm = Slot(super::super::stack::XMM_BASE + s);
+        if display::slot(xmm).eq_ignore_ascii_case(&lower) {
+            return Some(xmm);
+        }
+    }
     None
 }
 
@@ -193,6 +199,8 @@ fn sanitize_c_type(raw: &str) -> Option<String> {
         "intptr_t",
         "size_t",
         "bool",
+        "float",
+        "double",
         "void *",
     ];
     if SCALARS.contains(&trimmed) {
@@ -221,7 +229,9 @@ pub(crate) fn is_reserved_ssa_name(name: &str) -> bool {
     if name == "entry_rsp" || name.starts_with("in_") {
         return true;
     }
-    for prefix in ["value", "saved", "wide", "test", "address", "next", "arg"] {
+    for prefix in [
+        "value", "saved", "wide", "test", "address", "fp", "next", "arg",
+    ] {
         if let Some(rest) = name.strip_prefix(prefix)
             && !rest.is_empty()
             && rest.bytes().all(|b| b.is_ascii_digit())

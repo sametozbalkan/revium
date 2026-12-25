@@ -30,8 +30,10 @@ pub use flow::{
     OptimizeMetrics, Program, SourceRow, StopDiagnostic,
 };
 mod int_bridge;
+mod int_ops_r4186;
 mod ir;
 mod mem_ops;
+mod sse;
 mod stack;
 mod wide;
 mod wide_ops;
@@ -42,7 +44,8 @@ use crate::{
 use anyhow::{Result, ensure};
 use iced_x86::{Code, Decoder, DecoderOptions, Instruction, Register};
 pub use ir::{
-    CallProvenance, CallSymbol, MemRmwOp, Narrow, Op, Slot, Span, Step, Stop, Trace, Value,
+    CallProvenance, CallSymbol, FloatBinOp, FloatPred, FpType, MemRmwOp, Narrow, Op, Slot, Span,
+    Step, Stop, Trace, Value,
 };
 use revium_core::{Backing, FileOffset, Resolution, Va};
 use serde::{Deserialize, Serialize};
@@ -148,6 +151,72 @@ impl Report {
                         "word table evidence mismatch"
                     );
                 }
+                if let Op::TableByte16 {
+                    span, bytes: data, ..
+                } = step.raw
+                {
+                    ensure!(
+                        span.len == 16
+                            && read_span(span.file, 16).as_deref() == Some(data.as_slice())
+                            && self
+                                .graph
+                                .data
+                                .get(&span.va)
+                                .is_some_and(|line| line.file == span.file
+                                    && line.bytes.starts_with(&data[..4])),
+                        "table16 evidence mismatch"
+                    );
+                }
+                if let Op::TableWord4 { span, words, .. } = step.raw {
+                    ensure!(
+                        span.len == 16
+                            && read_span(span.file, 16).is_some_and(|b| b.len() == 16
+                                && b.as_chunks::<4>()
+                                    .0
+                                    .iter()
+                                    .zip(words)
+                                    .all(|(raw, value)| *raw == value.to_le_bytes()))
+                            && self
+                                .graph
+                                .data
+                                .get(&span.va)
+                                .is_some_and(|line| line.file == span.file
+                                    && line.bytes.starts_with(&words[0].to_le_bytes())),
+                        "word table4 evidence mismatch"
+                    );
+                }
+                if let Op::FloatConst32 { span, bits } | Op::FloatBinConst32 { span, bits, .. } =
+                    step.raw
+                {
+                    let expected = bits.to_le_bytes();
+                    ensure!(
+                        span.len == 4
+                            && read_span(span.file, 4).as_deref() == Some(expected.as_slice())
+                            && self
+                                .graph
+                                .data
+                                .get(&span.va)
+                                .is_some_and(|line| line.file == span.file
+                                    && line.bytes.starts_with(&expected)),
+                        "float32 constant evidence mismatch"
+                    );
+                }
+                if let Op::FloatConst64 { span, bits } | Op::FloatBinConst64 { span, bits, .. } =
+                    step.raw
+                {
+                    let expected = bits.to_le_bytes();
+                    ensure!(
+                        span.len == 8
+                            && read_span(span.file, 8).as_deref() == Some(expected.as_slice())
+                            && self
+                                .graph
+                                .data
+                                .get(&span.va)
+                                .is_some_and(|line| line.file == span.file
+                                    && line.bytes.starts_with(&expected[..4])),
+                        "float64 constant evidence mismatch"
+                    );
+                }
                 if let Op::ReadLe32 { span, bytes: word } = step.raw {
                     ensure!(
                         read_span(span.file, usize::from(span.len)).as_deref()
@@ -238,6 +307,7 @@ impl Report {
                             | Op::FieldBinOpReg { .. }
                             | Op::SignedField32To64 { .. }
                             | Op::FieldLoadSignedOff { .. }
+                            | Op::FieldLoadExt64 { .. }
                             | Op::FieldWriteNarrow { .. }
                             | Op::FieldWriteImm { .. }
                             | Op::FieldRmw { .. }
@@ -269,6 +339,50 @@ impl Report {
                             | Op::UnsignedLtNarrow(..)
                             | Op::CompareNarrowImm(..)
                             | Op::TestByte(..)
+                            | Op::TestNarrow(..)
+                            | Op::TestNarrowSign(..)
+                            | Op::TestNarrowImm(..)
+                            | Op::TestNarrowImmSign(..)
+                            | Op::TestImm32Sign(..)
+                            | Op::TestImm64(..)
+                            | Op::TestImm64Sign(..)
+                            | Op::TestFieldImm { .. }
+                            | Op::TestFieldReg { .. }
+                            | Op::ZeroExtend64(..)
+                            | Op::SignExtend64(..)
+                            | Op::TableByte16 { .. }
+                            | Op::TableWord4 { .. }
+                            | Op::ShiftLeftVar32(..)
+                            | Op::ShiftRightVar32(..)
+                            | Op::ShiftArithVar32(..)
+                            | Op::ShiftArithVar64(..)
+                            | Op::RotateLeftVar64(..)
+                            | Op::RotateRightVar64(..)
+                            | Op::BitTestImm32(..)
+                            | Op::BitTestImm64(..)
+                            | Op::BitTestReg32(..)
+                            | Op::BitTestReg64(..)
+                            | Op::CarryBranch { .. }
+                            | Op::FloatCopy32(..)
+                            | Op::FloatCopy64(..)
+                            | Op::FloatZero32
+                            | Op::FloatZero64
+                            | Op::FloatConst32 { .. }
+                            | Op::FloatConst64 { .. }
+                            | Op::FloatBin32(..)
+                            | Op::FloatBin64(..)
+                            | Op::FloatBinConst32 { .. }
+                            | Op::FloatBinConst64 { .. }
+                            | Op::FloatFieldLoad { .. }
+                            | Op::FloatFieldStore { .. }
+                            | Op::FloatStoreStack { .. }
+                            | Op::FloatReloadStack { .. }
+                            | Op::FloatFromInt { .. }
+                            | Op::FloatTruncToInt { .. }
+                            | Op::FloatConvert { .. }
+                            | Op::FloatCmp32 { .. }
+                            | Op::FloatCmp64 { .. }
+                            | Op::FloatCmpBranch { .. }
                             | Op::Padding
                     )
             })
@@ -447,6 +561,20 @@ impl Image<'_> {
         allow_stack64: bool,
         import_slots: &BTreeMap<u64, String>,
     ) -> (Option<Slot>, Op<Slot>) {
+        let previous_result = trace.steps.last().and_then(|s| {
+            if matches!(s.raw, Op::SubImmediate(..) | Op::AndImmediate(..)) {
+                s.destination
+            } else {
+                None
+            }
+        });
+        let flag_is_special = matches!(
+            flag.and_then(|f| match f {
+                Value::Definition(id) => trace.steps.get(id).map(|s| s.raw),
+                Value::Input(_) => None,
+            }),
+            Some(raw) if raw.is_bit_test() || raw.is_float_cmp()
+        );
         self.table_read(ins, trace)
             .or_else(|| arithmetic::special(ins, trace, words, flag))
             .or_else(|| wide::lift(ins, trace, flag))
@@ -463,20 +591,39 @@ impl Image<'_> {
                 )
             })
             .or_else(|| int_bridge::lift(ins, trace, words, flag))
-            .unwrap_or_else(|| {
-                self.lift(
+            .or_else(|| {
+                if flag_is_special {
+                    return None;
+                }
+                let res = self.lift(ins, flag.is_some(), slots, external_stack, previous_result);
+                (!matches!(res.1, Op::Opaque(_))).then_some(res)
+            })
+            .or_else(|| {
+                int_ops_r4186::lift(
+                    self,
                     ins,
-                    flag.is_some(),
+                    trace,
+                    words,
+                    flag,
                     slots,
                     external_stack,
-                    trace.steps.last().and_then(|s| {
-                        if matches!(s.raw, Op::SubImmediate(..) | Op::AndImmediate(..)) {
-                            s.destination
-                        } else {
-                            None
-                        }
-                    }),
+                    allow_rbp_base,
                 )
+            })
+            .or_else(|| {
+                sse::lift(
+                    self,
+                    ins,
+                    trace,
+                    words,
+                    flag,
+                    slots,
+                    external_stack,
+                    allow_stack64,
+                )
+            })
+            .unwrap_or_else(|| {
+                self.lift(ins, flag.is_some(), slots, external_stack, previous_result)
             })
     }
 

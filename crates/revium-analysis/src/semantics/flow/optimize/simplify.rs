@@ -51,6 +51,15 @@ pub(super) fn is_pure(op: Op<Use>) -> bool {
             | Op::Div64(..)
             | Op::ScaledRemainder32(..)
             | Op::Address64(_)
+            | Op::FloatFieldLoad { .. }
+            | Op::FloatFieldStore { .. }
+            | Op::FloatStoreStack { .. }
+            | Op::FloatReloadStack { .. }
+            | Op::TestFieldImm { .. }
+            | Op::TestFieldReg { .. }
+            | Op::FieldLoadExt64 { .. }
+            | Op::TableByte16 { .. }
+            | Op::TableWord4 { .. }
     )
 }
 

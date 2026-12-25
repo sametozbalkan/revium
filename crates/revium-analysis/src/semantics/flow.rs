@@ -22,6 +22,8 @@ pub enum Type {
     Bool,
     Address64,
     Wide64,
+    Float32,
+    Float64,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Use {
@@ -98,7 +100,15 @@ impl Flow {
         graph: &Structure,
         traces: &Map<u64, Trace>,
     ) -> (Self, FlowDiagnostics) {
-        match Program::build(graph, traces) {
+        let pe = image.header.is_none();
+        let all_blocks: Set<u64> = graph.blocks.iter().map(|b| b.start).collect();
+        let check_xmm = |program: Program| -> Result<Program> {
+            if pe {
+                fp_abi::check_xmm_callee_saves(graph, &all_blocks, true)?;
+            }
+            Ok(program)
+        };
+        match Program::build(graph, traces).and_then(check_xmm) {
             Ok(program) => (
                 Self::Ready(program),
                 FlowDiagnostics {
@@ -110,7 +120,8 @@ impl Flow {
             ),
             Err(first_err) => {
                 let first = StopDiagnostic::from_error(&first_err);
-                match summary_bridge::build_with_summaries(image, graph, traces) {
+                match summary_bridge::build_with_summaries(image, graph, traces).and_then(check_xmm)
+                {
                     Ok(program) => (
                         Self::Ready(program),
                         FlowDiagnostics {
@@ -234,17 +245,61 @@ fn infer(expr: Op<Use>) -> Result<Type> {
         | Op::EqualImmediate(..)
         | Op::MaskedZero(..)
         | Op::Test32(..)
+        | Op::TestNarrow(..)
+        | Op::TestNarrowSign(..)
+        | Op::TestNarrowImm(..)
+        | Op::TestNarrowImmSign(..)
+        | Op::TestImm32Sign(..)
+        | Op::TestImm64(..)
+        | Op::TestImm64Sign(..)
+        | Op::TestFieldImm { .. }
+        | Op::TestFieldReg { .. }
+        | Op::BitTestImm32(..)
+        | Op::BitTestImm64(..)
+        | Op::BitTestReg32(..)
+        | Op::BitTestReg64(..)
+        | Op::FloatCmp32 { .. }
+        | Op::FloatCmp64 { .. }
         | Op::Borrow32(..)
         | Op::IsZero(..) => Ok(Type::Bool),
+        Op::FloatCopy32(..)
+        | Op::FloatZero32
+        | Op::FloatConst32 { .. }
+        | Op::FloatBin32(..)
+        | Op::FloatBinConst32 { .. }
+        | Op::FloatFieldLoad { double: false, .. }
+        | Op::FloatReloadStack { double: false, .. }
+        | Op::FloatFromInt {
+            dst_double: false, ..
+        }
+        | Op::FloatConvert {
+            dst_double: false, ..
+        } => Ok(Type::Float32),
+        Op::FloatCopy64(..)
+        | Op::FloatZero64
+        | Op::FloatConst64 { .. }
+        | Op::FloatBin64(..)
+        | Op::FloatBinConst64 { .. }
+        | Op::FloatFieldLoad { double: true, .. }
+        | Op::FloatReloadStack { double: true, .. }
+        | Op::FloatFromInt {
+            dst_double: true, ..
+        }
+        | Op::FloatConvert {
+            dst_double: true, ..
+        } => Ok(Type::Float64),
         Op::ScaledAdd(_, _, 1 | 2 | 4 | 8, _) => Ok(Type::Word32),
         Op::ScaledAdd64(_, _, 1 | 2 | 4 | 8, _) => Ok(Type::Wide64),
-        Op::CallResult { wide_return, .. } | Op::AbiCall { wide_return, .. } => {
-            Ok(if wide_return {
-                Type::Wide64
-            } else {
-                Type::Word32
-            })
-        }
+        Op::CallResult { wide_return, .. } => Ok(if wide_return {
+            Type::Wide64
+        } else {
+            Type::Word32
+        }),
+        Op::AbiCall {
+            wide_return,
+            fp_return,
+            ..
+        } => Ok(fp_abi::call_return_type(wide_return, fp_return)),
         Op::Move64(..)
         | Op::Constant64(..)
         | Op::Add64(..)
@@ -256,6 +311,14 @@ fn infer(expr: Op<Use>) -> Result<Type> {
         | Op::ShiftArith64(_, 0..=63)
         | Op::ShiftRightVar64(..)
         | Op::ShiftLeftVar64(..)
+        | Op::ShiftArithVar64(..)
+        | Op::RotateLeftVar64(..)
+        | Op::RotateRightVar64(..)
+        | Op::ZeroExtend64(..)
+        | Op::SignExtend64(..)
+        | Op::FloatTruncToInt { dst_wide: true, .. }
+        | Op::FloatFieldStore { double: true, .. }
+        | Op::FloatStoreStack { double: true, .. }
         | Op::And64(..)
         | Op::Or64(..)
         | Op::Xor64(..)
@@ -270,6 +333,7 @@ fn infer(expr: Op<Use>) -> Result<Type> {
         | Op::WriteField64 { .. }
         | Op::SignedField32To64 { .. }
         | Op::FieldLoadSignedOff { bits: 64, .. }
+        | Op::FieldLoadExt64 { .. }
         | Op::FieldWriteImm { bits: 64, .. }
         | Op::FieldRmw { bits: 64, .. }
         | Op::FieldBinOpReg { bits: 64, .. }
@@ -305,6 +369,16 @@ fn infer(expr: Op<Use>) -> Result<Type> {
         | Op::IndexedLoad { .. }
         | Op::IndexedStore { .. }
         | Op::TableWord { .. }
+        | Op::TableWord4 { .. }
+        | Op::TableByte16 { .. }
+        | Op::ShiftLeftVar32(..)
+        | Op::ShiftRightVar32(..)
+        | Op::ShiftArithVar32(..)
+        | Op::FloatTruncToInt {
+            dst_wide: false, ..
+        }
+        | Op::FloatFieldStore { double: false, .. }
+        | Op::FloatStoreStack { double: false, .. }
         | Op::SignedField { .. }
         | Op::SignExtend(..)
         | Op::InsertLow(..)
@@ -352,6 +426,7 @@ mod abi_frame;
 mod bounds;
 mod c_like;
 mod calls;
+mod fp_abi;
 mod mem_validate;
 mod optimize;
 mod overlay;
@@ -424,6 +499,8 @@ impl Program {
                 Op::Return => vec![],
                 Op::Jump(v) => vec![(Kind::Jump, Some(v))],
                 Op::Branch { taken, other, .. }
+                | Op::CarryBranch { taken, other, .. }
+                | Op::FloatCmpBranch { taken, other, .. }
                 | Op::BorrowBranch { taken, other, .. }
                 | Op::OverflowBranch { taken, other, .. }
                 | Op::ResultBranch { taken, other, .. }
@@ -489,6 +566,7 @@ impl Program {
         let mut outputs = Map::<u64, [Use; COUNT]>::new();
         let mut memory = Map::new();
         let mut bindings = Vec::<Binding>::new();
+        let mut used_defs = Set::<usize>::new();
         while let Some(start) = todo.pop_first() {
             let preds = &parents[&start];
             let mut dominators = intersection(preds, &nodes, &index)?;
@@ -497,6 +575,18 @@ impl Program {
             let mut stack = Slots::merge(preds.iter().map(|p| &memory[p]));
             if let Some(first) = preds.first() {
                 state[17..].copy_from_slice(&outputs[first][17..]);
+                if preds.len() > 1 {
+                    for x in 0..16usize {
+                        let slot = super::stack::XMM_BASE as usize + x;
+                        let first_val = outputs[first][slot];
+                        if preds.iter().any(|p| outputs[p][slot] != first_val) {
+                            return Err(diagnostics::stop_at(
+                                start,
+                                "unsupported divergent XMM register merge",
+                            ));
+                        }
+                    }
+                }
             }
             let mut phis = vec![];
             let carried = |i: usize| written.get(&start).is_some_and(|s| s.contains(&(i as u8)));
@@ -547,9 +637,17 @@ impl Program {
                 };
                 *value = Use::Def(output.id);
                 bindings.push(output);
+                for v in incoming.values() {
+                    if let Use::Def(id) = *v {
+                        used_defs.insert(id);
+                    }
+                }
                 phis.push(Phi { output, incoming });
             }
             let mut flag = None;
+            let mut flag_is_bt = false;
+            let mut flag_is_fp = false;
+            let mut flag_fp_expr: Option<Op<Use>> = None;
             let mut body: Vec<Assign> = vec![];
             let mut marker = None;
             let mut frame = vec![];
@@ -689,12 +787,117 @@ impl Program {
                             Op::CmpBranch { .. } => {
                                 bail!("derived comparison branch requires ABI builder")
                             }
+                            Op::CarryBranch {
+                                taken,
+                                other,
+                                on_carry,
+                                ..
+                            } => {
+                                ensure!(flag_is_bt, "carry branch requires bit test");
+                                let (yes, no) = if on_carry {
+                                    (taken, other)
+                                } else {
+                                    (other, taken)
+                                };
+                                exit = Some(Exit::If {
+                                    condition: flag.context("unknown carry flag")?,
+                                    yes,
+                                    no,
+                                });
+                            }
+                            Op::FloatCmpBranch {
+                                pred,
+                                taken,
+                                other,
+                                on_true,
+                                ..
+                            } => {
+                                ensure!(flag_is_fp, "float branch requires ucomi comparison");
+                                let condition = match (flag, flag_fp_expr) {
+                                    (
+                                        Some(Use::Def(fid)),
+                                        Some(Op::FloatCmp32 {
+                                            pred: p, lhs, rhs, ..
+                                        }),
+                                    ) if p != pred => {
+                                        let in_place = if !used_defs.contains(&fid) {
+                                            body.iter().position(|a| a.output.id == fid)
+                                        } else {
+                                            None
+                                        };
+                                        if let Some(idx) = in_place {
+                                            let new_expr = Op::FloatCmp32 { pred, lhs, rhs };
+                                            body[idx].expr = new_expr;
+                                            flag_fp_expr = Some(new_expr);
+                                            Use::Def(fid)
+                                        } else {
+                                            let output = Binding {
+                                                id: bindings.len(),
+                                                slot: ZF,
+                                                ty: Type::Bool,
+                                            };
+                                            bindings.push(output);
+                                            body.push(Assign {
+                                                output,
+                                                source: step.source,
+                                                expr: Op::FloatCmp32 { pred, lhs, rhs },
+                                            });
+                                            Use::Def(output.id)
+                                        }
+                                    }
+                                    (
+                                        Some(Use::Def(fid)),
+                                        Some(Op::FloatCmp64 {
+                                            pred: p, lhs, rhs, ..
+                                        }),
+                                    ) if p != pred => {
+                                        let in_place = if !used_defs.contains(&fid) {
+                                            body.iter().position(|a| a.output.id == fid)
+                                        } else {
+                                            None
+                                        };
+                                        if let Some(idx) = in_place {
+                                            let new_expr = Op::FloatCmp64 { pred, lhs, rhs };
+                                            body[idx].expr = new_expr;
+                                            flag_fp_expr = Some(new_expr);
+                                            Use::Def(fid)
+                                        } else {
+                                            let output = Binding {
+                                                id: bindings.len(),
+                                                slot: ZF,
+                                                ty: Type::Bool,
+                                            };
+                                            bindings.push(output);
+                                            body.push(Assign {
+                                                output,
+                                                source: step.source,
+                                                expr: Op::FloatCmp64 { pred, lhs, rhs },
+                                            });
+                                            Use::Def(output.id)
+                                        }
+                                    }
+                                    _ => flag.context("unknown float flag")?,
+                                };
+                                if let Use::Def(id) = condition {
+                                    used_defs.insert(id);
+                                }
+                                let (yes, no) = if on_true {
+                                    (taken, other)
+                                } else {
+                                    (other, taken)
+                                };
+                                exit = Some(Exit::If { condition, yes, no });
+                            }
                             Op::Branch {
                                 taken,
                                 other,
                                 on_equal,
                                 ..
                             } => {
+                                ensure!(
+                                    !flag_is_bt && !flag_is_fp,
+                                    "integer branch cannot consume bit test or float flags"
+                                );
                                 let (yes, no) = if on_equal {
                                     (taken, other)
                                 } else {
@@ -708,13 +911,21 @@ impl Program {
                             }
                             Op::DirectCall(target) => exit = Some(Exit::Next(target)),
                             Op::Return => {
+                                let gpr_live = !matches!(state[0], Use::Input(_));
+                                let xmm_live = !matches!(
+                                    state[super::stack::XMM_BASE as usize],
+                                    Use::Input(_)
+                                );
+                                let gpr_consumed =
+                                    matches!(state[0], Use::Def(id) if used_defs.contains(&id));
                                 exit = Some(if let Some(c) = by_target.get(&start) {
                                     Exit::Next(c.resume)
+                                } else if xmm_live && (!gpr_live || gpr_consumed) {
+                                    Exit::Return(Some(state[super::stack::XMM_BASE as usize]))
+                                } else if gpr_live {
+                                    Exit::Return(Some(state[0]))
                                 } else {
-                                    Exit::Return(match state[0] {
-                                        Use::Input(_) => None,
-                                        v => Some(v),
-                                    })
+                                    Exit::Return(None)
                                 })
                             }
                             Op::Jump(va) => exit = Some(Exit::Next(va)),
@@ -726,12 +937,22 @@ impl Program {
                                         let (base, _) = stack
                                             .load(offset, width)
                                             .context("no common stack definition")?;
-                                        Op::Reload {
-                                            offset,
-                                            width,
-                                            base,
-                                            source: super::stack::slot(base)
-                                                .context("invalid stack offset")?,
+                                        let source = super::stack::slot(base)
+                                            .context("invalid stack offset")?;
+                                        if super::stack::is_xmm(slot) {
+                                            Op::FloatReloadStack {
+                                                offset,
+                                                base,
+                                                source,
+                                                double: width == super::Width::Qword,
+                                            }
+                                        } else {
+                                            Op::Reload {
+                                                offset,
+                                                width,
+                                                base,
+                                                source,
+                                            }
                                         }
                                     }
                                     other => other,
@@ -780,15 +1001,26 @@ impl Program {
                                 let value = Use::Def(output.id);
                                 if raw.flags_unknown() {
                                     flag = None;
+                                    flag_is_bt = false;
+                                    flag_is_fp = false;
+                                    flag_fp_expr = None;
                                 }
                                 if slot == ZF {
-                                    flag = Some(value)
+                                    flag = Some(value);
+                                    flag_is_bt = raw.is_bit_test();
+                                    flag_is_fp = raw.is_float_cmp();
+                                    flag_fp_expr = flag_is_fp.then_some(expr);
                                 } else {
                                     *state
                                         .get_mut(slot.0 as usize)
                                         .context("invalid destination")? = value;
                                 }
                                 bindings.push(output);
+                                expr.map(|v| {
+                                    if let Use::Def(id) = v {
+                                        used_defs.insert(id);
+                                    }
+                                });
                                 body.push(Assign {
                                     output,
                                     source: step.source,
@@ -874,10 +1106,35 @@ impl Program {
             }
         }
         let cycles = cycle::schedule(&mut parents, self.nodes[0].start)?;
+        let mut used_defs = Set::<usize>::new();
+        for n in &self.nodes {
+            for p in &n.phis {
+                for v in p.incoming.values() {
+                    if let Use::Def(id) = *v {
+                        used_defs.insert(id);
+                    }
+                }
+            }
+            for a in &n.body {
+                a.expr.map(|v| {
+                    if let Use::Def(id) = v {
+                        used_defs.insert(id);
+                    }
+                });
+            }
+            if let Exit::If {
+                condition: Use::Def(id),
+                ..
+            } = n.exit
+            {
+                used_defs.insert(id);
+            }
+        }
         let mut definitions = Map::<usize, (u64, Binding)>::new();
         let mut zf_exprs = Map::<usize, Op<Use>>::new();
         let mut outputs = Map::<u64, [Use; COUNT]>::new();
         let mut clobbered_out = Map::<u64, u16>::new();
+        let mut xmm_clobbered_out = Map::<u64, u16>::new();
         let mut remainder_unknown_out = Map::<u64, bool>::new();
         let mut zf_out = Map::<u64, Option<Use>>::new();
         let mut index = Map::new();
@@ -887,120 +1144,158 @@ impl Program {
                 a.expr,
                 Op::WriteField32 { .. }
                     | Op::WriteField64 { .. }
+                    | Op::FloatFieldStore { .. }
                     | Op::Store32 { .. }
                     | Op::ReadLe32 { .. }
                     | Op::TableByte { .. }
+                    | Op::TableByte16 { .. }
                     | Op::TableWord { .. }
+                    | Op::TableWord4 { .. }
                     | Op::CallResult { .. }
             )
         });
         for (i, n) in self.nodes.iter().enumerate() {
-            let (dom, mut state, mut clobbered, mut remainder_unknown, mut zf, mut stack) =
-                diagnostics::at_site(
-                    (|| -> Result<_> {
-                        let pred = &parents[&n.start];
-                        ensure!(pred.is_empty() == (i == 0), "bad entry");
-                        let mut dom = intersection(pred, &self.nodes, &index)?;
-                        dom.insert(n.start);
-                        ensure!(dom == n.dominators, "invalid dominators");
-                        let check = |v: Use,
-                                     at: &Set<u64>,
-                                     defs: &Map<usize, (u64, Binding)>|
-                         -> Result<(Slot, Type)> {
-                            match v {
-                                Use::Input(r) => {
+            let (
+                dom,
+                mut state,
+                mut clobbered,
+                mut xmm_clobbered,
+                mut remainder_unknown,
+                mut zf,
+                mut stack,
+            ) = diagnostics::at_site(
+                (|| -> Result<_> {
+                    let pred = &parents[&n.start];
+                    ensure!(pred.is_empty() == (i == 0), "bad entry");
+                    let mut dom = intersection(pred, &self.nodes, &index)?;
+                    dom.insert(n.start);
+                    ensure!(dom == n.dominators, "invalid dominators");
+                    let check = |v: Use,
+                                 at: &Set<u64>,
+                                 defs: &Map<usize, (u64, Binding)>|
+                     -> Result<(Slot, Type)> {
+                        match v {
+                            Use::Input(r) => {
+                                if super::stack::is_xmm(r) {
+                                    Ok((r, Type::Float64))
+                                } else {
                                     ensure!(r.0 < 16, "invalid input");
                                     Ok((r, Type::Word32))
                                 }
-                                Use::Def(id) => {
-                                    let (owner, def) = defs.get(&id).context("undefined value")?;
-                                    ensure!(at.contains(owner), "non-dominating definition");
-                                    Ok((def.slot, def.ty))
-                                }
                             }
-                        };
-                        let mut state: [Use; COUNT] =
-                            std::array::from_fn(|i| Use::Input(Slot(i as u8)));
-                        let clobbered = pred.iter().fold(0u16, |acc, p| {
-                            acc | clobbered_out.get(p).copied().unwrap_or(0)
-                        });
-                        if let Some(first) = pred.first() {
-                            state = outputs[first];
-                        }
-                        let mut slots = Set::new();
-                        let mut all_pred = pred.clone();
-                        if let Some(c) = cycles.iter().find(|c| c.header == n.start) {
-                            all_pred.extend(&c.latches);
-                        }
-                        for p in &n.phis {
-                            ensure!(
-                                p.output.slot.0 < 16
-                                    && slots.insert(p.output.slot.0)
-                                    && all_pred.len() >= 2
-                                    && p.incoming.keys().eq(all_pred.iter()),
-                                "invalid phi predecessors"
-                            );
-                            ensure!(p.output.id == definitions.len(), "noncanonical merge id");
-                            let slot = p.output.slot.0 as usize;
-                            for (from, v) in &p.incoming {
-                                if !pred.contains(from) {
-                                    continue;
-                                }
-                                ensure!(outputs[from][slot] == *v, "stale phi input");
-                                let (in_slot, in_ty) =
-                                    check(*v, &self.nodes[index[from]].dominators, &definitions)?;
-                                ensure!(
-                                    in_slot == p.output.slot
-                                        && (in_ty == p.output.ty
-                                            || (p.output.ty == Type::Wide64
-                                                && matches!(in_ty, Type::Word32 | Type::Wide64))),
-                                    "invalid phi type or slot"
-                                );
+                            Use::Def(id) => {
+                                let (owner, def) = defs.get(&id).context("undefined value")?;
+                                ensure!(at.contains(owner), "non-dominating definition");
+                                Ok((def.slot, def.ty))
                             }
-                            state[slot] = Use::Def(p.output.id);
-                            ensure!(
-                                definitions
-                                    .insert(p.output.id, (n.start, p.output))
-                                    .is_none(),
-                                "duplicate definition"
-                            );
                         }
-                        let remainder_unknown = pred
-                            .iter()
-                            .any(|p| remainder_unknown_out.get(p).copied().unwrap_or(false));
+                    };
+                    let mut state: [Use; COUNT] =
+                        std::array::from_fn(|i| Use::Input(Slot(i as u8)));
+                    let clobbered = pred.iter().fold(0u16, |acc, p| {
+                        acc | clobbered_out.get(p).copied().unwrap_or(0)
+                    });
+                    let xmm_clobbered = pred.iter().fold(0u16, |acc, p| {
+                        acc | xmm_clobbered_out.get(p).copied().unwrap_or(0)
+                    });
+                    if let Some(first) = pred.first() {
+                        state = outputs[first];
+                    }
+                    let mut slots = Set::new();
+                    let mut all_pred = pred.clone();
+                    if let Some(c) = cycles.iter().find(|c| c.header == n.start) {
+                        all_pred.extend(&c.latches);
+                    }
+                    for p in &n.phis {
                         ensure!(
-                            !remainder_unknown || !slots.contains(&2),
-                            "unmodeled remainder merge"
+                            p.output.slot.0 < 16
+                                && slots.insert(p.output.slot.0)
+                                && all_pred.len() >= 2
+                                && p.incoming.keys().eq(all_pred.iter()),
+                            "invalid phi predecessors"
                         );
-                        for parent in pred {
-                            for (i, item) in outputs[parent].iter().take(16).enumerate() {
-                                ensure!(
-                                    (remainder_unknown && i == 2)
-                                        || (clobbered & (1u16 << i)) != 0
-                                        || slots.contains(&(i as u8))
-                                        || *item == state[i],
-                                    "missing merge"
-                                );
+                        ensure!(p.output.id == definitions.len(), "noncanonical merge id");
+                        let slot = p.output.slot.0 as usize;
+                        for (from, v) in &p.incoming {
+                            if !pred.contains(from) {
+                                continue;
                             }
+                            ensure!(outputs[from][slot] == *v, "stale phi input");
+                            let (in_slot, in_ty) =
+                                check(*v, &self.nodes[index[from]].dominators, &definitions)?;
+                            ensure!(
+                                in_slot == p.output.slot
+                                    && (in_ty == p.output.ty
+                                        || (p.output.ty == Type::Wide64
+                                            && matches!(in_ty, Type::Word32 | Type::Wide64))),
+                                "invalid phi type or slot"
+                            );
                         }
-                        let zf = if pred.len() == 1 {
-                            zf_out.get(pred.first().unwrap()).copied().flatten()
-                        } else {
-                            None
-                        };
-                        let stack = Slots::merge(pred.iter().map(|p| &memory[p]));
-                        Ok((dom, state, clobbered, remainder_unknown, zf, stack))
-                    })(),
-                    n.start,
-                )?;
+                        state[slot] = Use::Def(p.output.id);
+                        ensure!(
+                            definitions
+                                .insert(p.output.id, (n.start, p.output))
+                                .is_none(),
+                            "duplicate definition"
+                        );
+                    }
+                    let remainder_unknown = pred
+                        .iter()
+                        .any(|p| remainder_unknown_out.get(p).copied().unwrap_or(false));
+                    ensure!(
+                        !remainder_unknown || !slots.contains(&2),
+                        "unmodeled remainder merge"
+                    );
+                    for parent in pred {
+                        for (i, item) in outputs[parent].iter().take(16).enumerate() {
+                            ensure!(
+                                (remainder_unknown && i == 2)
+                                    || (clobbered & (1u16 << i)) != 0
+                                    || slots.contains(&(i as u8))
+                                    || *item == state[i],
+                                "missing merge"
+                            );
+                        }
+                        for x in 0..16usize {
+                            let slot = super::stack::XMM_BASE as usize + x;
+                            ensure!(
+                                (xmm_clobbered & (1u16 << x)) != 0
+                                    || slots.contains(&(slot as u8))
+                                    || outputs[parent][slot] == state[slot],
+                                "missing merge"
+                            );
+                        }
+                    }
+                    let zf = if pred.len() == 1 {
+                        zf_out.get(pred.first().unwrap()).copied().flatten()
+                    } else {
+                        None
+                    };
+                    let stack = Slots::merge(pred.iter().map(|p| &memory[p]));
+                    Ok((
+                        dom,
+                        state,
+                        clobbered,
+                        xmm_clobbered,
+                        remainder_unknown,
+                        zf,
+                        stack,
+                    ))
+                })(),
+                n.start,
+            )?;
             let check = |v: Use,
                          at: &Set<u64>,
                          defs: &Map<usize, (u64, Binding)>|
              -> Result<(Slot, Type)> {
                 match v {
                     Use::Input(r) => {
-                        ensure!(r.0 < 16, "invalid input");
-                        Ok((r, Type::Word32))
+                        if super::stack::is_xmm(r) {
+                            Ok((r, Type::Float64))
+                        } else {
+                            ensure!(r.0 < 16, "invalid input");
+                            Ok((r, Type::Word32))
+                        }
                     }
                     Use::Def(id) => {
                         let (owner, def) = defs.get(&id).context("undefined value")?;
@@ -1140,6 +1435,13 @@ impl Program {
                                 self_zero || slot.0 >= 16 || (clobbered & (1u16 << slot.0)) == 0,
                                 "use of call-clobbered register"
                             );
+                            ensure!(
+                                !super::stack::is_xmm(slot)
+                                    || (xmm_clobbered
+                                        & (1u16 << (slot.0 - super::stack::XMM_BASE)))
+                                        == 0,
+                                "use of call-clobbered xmm register"
+                            );
                             if i == 0
                                 && matches!(
                                     ins.expr,
@@ -1151,6 +1453,14 @@ impl Program {
                                     ty == Type::Bool && zf == Some(v),
                                     "stale select condition"
                                 );
+                                if let Use::Def(cid) = v
+                                    && let Some(&zexpr) = zf_exprs.get(&cid)
+                                {
+                                    ensure!(
+                                        !zexpr.is_float_cmp() && !zexpr.is_bit_test(),
+                                        "select or borrow cannot consume float or bit-test flags"
+                                    );
+                                }
                                 continue;
                             }
                             if i == 1 && matches!(ins.expr, Op::SetByte { pred: None, .. }) {
@@ -1158,6 +1468,14 @@ impl Program {
                                     ty == Type::Bool && slot == ZF && zf == Some(v),
                                     "stale setcc condition"
                                 );
+                                if let Use::Def(cid) = v
+                                    && let Some(&zexpr) = zf_exprs.get(&cid)
+                                {
+                                    ensure!(
+                                        !zexpr.is_float_cmp(),
+                                        "setcc cannot consume float cmp flags"
+                                    );
+                                }
                                 continue;
                             }
                             if matches!(
@@ -1219,7 +1537,13 @@ impl Program {
                                 "invalid summarized call"
                             );
                         }
-                        mem_validate::validate_abi_call(ins.expr, ins.output, n.start, &cycles)?;
+                        mem_validate::validate_abi_call(
+                            ins.expr,
+                            ins.output,
+                            n.start,
+                            &cycles,
+                            &definitions,
+                        )?;
                         mem_validate::validate_memory_op(ins.expr, &definitions)?;
                         if let Some((base, offset, bits)) = ins.expr.field() {
                             let max_offset = 65_536 - (bits / 8).max(4);
@@ -1255,12 +1579,32 @@ impl Program {
                         {
                             zf = None;
                         }
-                        if let Op::CallResult { clobbered_mask, .. }
-                        | Op::AbiCall { clobbered_mask, .. } = ins.expr
-                        {
+                        if let Op::CallResult { clobbered_mask, .. } = ins.expr {
                             clobbered = (clobbered | clobbered_mask) & !(1u16 << 0);
+                        } else if let Op::AbiCall {
+                            clobbered_mask,
+                            xmm_clobbered_mask,
+                            fp_return,
+                            ..
+                        } = ins.expr
+                        {
+                            clobbered = (clobbered | clobbered_mask)
+                                & if fp_return.is_none() {
+                                    !(1u16 << 0)
+                                } else {
+                                    u16::MAX
+                                };
+                            xmm_clobbered = (xmm_clobbered | xmm_clobbered_mask)
+                                & if fp_return.is_some() {
+                                    !(1u16 << 0)
+                                } else {
+                                    u16::MAX
+                                };
                         } else if ins.output.slot.0 < 16 {
                             clobbered &= !(1u16 << ins.output.slot.0);
+                        } else if super::stack::is_xmm(ins.output.slot) {
+                            xmm_clobbered &=
+                                !(1u16 << (ins.output.slot.0 - super::stack::XMM_BASE));
                         }
                         if ins.output.slot == ZF {
                             zf = Some(value);
@@ -1303,16 +1647,33 @@ impl Program {
                                 && check(condition, &dom, &definitions)? == (ZF, Type::Bool),
                             "invalid condition"
                         ),
-                        Exit::Return(Some(v)) => ensure!(
-                            matches!(v, Use::Def(_))
-                                && v == state[0]
-                                && check(v, &dom, &definitions)?.0 == Slot(0),
-                            "invalid exit observation"
-                        ),
-                        Exit::Return(None) => ensure!(
-                            matches!(state[0], Use::Input(_)),
-                            "missing exit observation"
-                        ),
+                        Exit::Return(Some(v)) => {
+                            let (ret_slot, _) = check(v, &dom, &definitions)?;
+                            let gpr_live =
+                                !matches!(state[0], Use::Input(_)) && (clobbered & 1) == 0;
+                            let xmm_live =
+                                !matches!(state[super::stack::XMM_BASE as usize], Use::Input(_))
+                                    && (xmm_clobbered & 1) == 0;
+                            let gpr_consumed =
+                                matches!(state[0], Use::Def(id) if used_defs.contains(&id));
+                            let ok_gpr = gpr_live && v == state[0] && ret_slot == Slot(0);
+                            let ok_xmm = xmm_live
+                                && (!gpr_live || gpr_consumed)
+                                && v == state[super::stack::XMM_BASE as usize]
+                                && ret_slot == Slot(super::stack::XMM_BASE);
+                            ensure!(
+                                matches!(v, Use::Def(_)) && (ok_gpr || ok_xmm),
+                                "invalid exit observation"
+                            );
+                        }
+                        Exit::Return(None) => {
+                            let gpr_live =
+                                !matches!(state[0], Use::Input(_)) && (clobbered & 1) == 0;
+                            let xmm_live =
+                                !matches!(state[super::stack::XMM_BASE as usize], Use::Input(_))
+                                    && (xmm_clobbered & 1) == 0;
+                            ensure!(!gpr_live && !xmm_live, "missing exit observation");
+                        }
                         Exit::NoReturn => ensure!(
                             n.body.last().is_some_and(|a| matches!(
                                 a.expr,
@@ -1333,6 +1694,7 @@ impl Program {
             memory.insert(n.start, stack);
             outputs.insert(n.start, state);
             clobbered_out.insert(n.start, clobbered);
+            xmm_clobbered_out.insert(n.start, xmm_clobbered);
             remainder_unknown_out.insert(n.start, remainder_unknown || quotient_in_block);
             zf_out.insert(n.start, zf);
             index.insert(n.start, i);
@@ -1363,10 +1725,17 @@ fn check_loop_write(cycles: &[cycle::Cycle], start: u64, raw: Op<Slot>, slot: Sl
         !(slot == Slot(4)
             || matches!(
                 raw,
-                Op::Store32 { .. } | Op::Store64 { .. } | Op::StackRmw64 { .. }
+                Op::Store32 { .. }
+                    | Op::Store64 { .. }
+                    | Op::StackRmw64 { .. }
+                    | Op::FloatStoreStack { .. }
             ))
             || !cycles.iter().any(|c| c.members.contains(&start)),
         "stack mutation inside loop"
+    );
+    ensure!(
+        !(super::stack::is_xmm(slot) && cycles.iter().any(|c| c.members.contains(&start))),
+        "unsupported XMM write in loop"
     );
     Ok(())
 }

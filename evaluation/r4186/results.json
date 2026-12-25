@@ -1,0 +1,121 @@
+{
+  "suite": "r4.18.6",
+  "revium": "target\\release\\revium.exe",
+  "platform": "win32",
+  "summary": {
+    "passed_groups": 10,
+    "total_groups": 10,
+    "all_passed": true
+  },
+  "groups": {
+    "test_and_narrow_flags": {
+      "passed": true,
+      "errors": []
+    },
+    "mov_extensions_and_bounded_table": {
+      "passed": true,
+      "errors": []
+    },
+    "variable_shifts_and_flag_barrier": {
+      "passed": true,
+      "errors": []
+    },
+    "bt_and_flag_consumers": {
+      "passed": true,
+      "errors": []
+    },
+    "sse_scalar_arith_and_constants": {
+      "passed": true,
+      "errors": []
+    },
+    "sse_conversions": {
+      "passed": true,
+      "errors": []
+    },
+    "ieee754_ucomi_unordered_nan": {
+      "passed": true,
+      "errors": []
+    },
+    "abi_fp_args_returns_and_clobbers": {
+      "passed": true,
+      "errors": []
+    },
+    "unknown_effects_block_claims": {
+      "passed": true,
+      "errors": []
+    },
+    "cache_version_16_and_mcp_parity": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "cold": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 206.718,
+          "cache_state": "miss"
+        },
+        "warm": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 309.124,
+          "cache_state": "hit"
+        },
+        "no_cache": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 306.501,
+          "cache_state": "bypass"
+        },
+        "schema": {
+          "user_version": 5,
+          "tables": [
+            "analysis_cache",
+            "artifact",
+            "artifact_chunk",
+            "edit",
+            "event",
+            "large_artifact",
+            "snapshot"
+          ],
+          "analysis_cache_columns": [
+            "input_sha256",
+            "debug_sha256",
+            "recipe_hash",
+            "analysis_version",
+            "schema_version",
+            "query_kind",
+            "scope",
+            "flags_hash",
+            "payload",
+            "payload_sha256",
+            "last_used"
+          ],
+          "analysis_versions": [
+            16
+          ]
+        },
+        "stale": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 248.974,
+          "cache_state": "miss"
+        },
+        "mcp": {
+          "tools": [
+            "describe_view",
+            "list_entities",
+            "get_evidence",
+            "get_listing",
+            "list_references"
+          ],
+          "pseudocode_texts": [
+            "uint32_t sub_402010(double in_xmm0) {",
+            "    return cvttsd2si32(in_xmm0);",
+            "}"
+          ]
+        }
+      },
+      "mcp_mode": "live_stdio"
+    }
+  }
+}

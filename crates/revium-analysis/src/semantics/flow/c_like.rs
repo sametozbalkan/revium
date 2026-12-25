@@ -2,6 +2,8 @@
 use super::*;
 use reduce::Plan;
 mod expr;
+mod fp_expr;
+mod int_expr_r4186;
 mod paths;
 mod structure;
 
@@ -11,6 +13,8 @@ fn ty(t: Type) -> &'static str {
         Type::Wide64 => "uint64_t",
         Type::Address64 => "uintptr_t",
         Type::Bool => "bool",
+        Type::Float32 => "float",
+        Type::Float64 => "double",
     }
 }
 
@@ -19,6 +23,7 @@ fn variable(b: Binding) -> String {
         Type::Bool => "test",
         Type::Wide64 => "wide",
         Type::Address64 => "address",
+        Type::Float32 | Type::Float64 => "fp",
         Type::Word32 if b.slot.0 > 16 => "saved",
         Type::Word32 => "value",
     };
@@ -37,6 +42,7 @@ struct View {
     input_positions: Map<u8, usize>,
     pointers: Set<u8>,
     wide: Set<u8>,
+    float32_inputs: Set<u8>,
     bindings: Map<usize, Binding>,
     var_names: Map<usize, String>,
     used_var_names: Set<String>,
@@ -105,6 +111,29 @@ impl View {
                 if let Some((Use::Input(r), _, _)) = a.expr.field() {
                     pointers.insert(r.0);
                 }
+                if let Op::FloatFieldLoad {
+                    base: Use::Input(r),
+                    ..
+                }
+                | Op::FloatFieldStore {
+                    base: Use::Input(r),
+                    ..
+                }
+                | Op::TestFieldImm {
+                    base: Use::Input(r),
+                    ..
+                }
+                | Op::TestFieldReg {
+                    base: Use::Input(r),
+                    ..
+                }
+                | Op::FieldLoadExt64 {
+                    base: Use::Input(r),
+                    ..
+                } = a.expr
+                {
+                    pointers.insert(r.0);
+                }
                 if plan.dead_absorbed.contains(&id) {
                     // Retain original ABI input observations even when an
                     // argument is folded to a constant (e.g. `x << 20 << 16 -> 0`),
@@ -130,6 +159,7 @@ impl View {
             input_positions,
             pointers,
             wide: p.wide_inputs(),
+            float32_inputs: p.float32_only_inputs(),
             bindings,
             var_names: Map::new(),
             used_var_names,
@@ -192,7 +222,13 @@ impl View {
             .iter()
             .map(|(slot, name)| {
                 let pos = self.input_positions.get(slot).copied();
-                let default_kind = if self.pointers.contains(slot) {
+                let default_kind = if crate::semantics::stack::is_xmm(Slot(*slot)) {
+                    if self.float32_inputs.contains(slot) {
+                        "float"
+                    } else {
+                        "double"
+                    }
+                } else if self.pointers.contains(slot) {
                     "uintptr_t"
                 } else if self.wide.contains(slot) {
                     "uint64_t"
@@ -288,6 +324,7 @@ impl View {
                 args,
                 arg_count,
                 wide_args,
+                fp_args,
                 provenance,
                 import_name,
                 ..
@@ -298,7 +335,7 @@ impl View {
                         args[i].map_or_else(
                             || "/* clobbered_arg */".to_owned(),
                             |v| {
-                                if (wide_args & (1u8 << i)) != 0 {
+                                if (fp_args & (1u8 << i)) != 0 || (wide_args & (1u8 << i)) != 0 {
                                     self.raw(v)
                                 } else {
                                     self.word(v)
@@ -380,11 +417,16 @@ impl View {
             let effect = matches!(
                 op,
                 Op::TableByte { .. }
+                    | Op::TableByte16 { .. }
                     | Op::TableWord { .. }
+                    | Op::TableWord4 { .. }
                     | Op::StaticTableWord { .. }
                     | Op::SignedField { .. }
                     | Op::SignedField32To64 { .. }
                     | Op::FieldLoadSignedOff { .. }
+                    | Op::FieldLoadExt64 { .. }
+                    | Op::TestFieldImm { .. }
+                    | Op::TestFieldReg { .. }
                     | Op::FieldBinOpReg { .. }
                     | Op::IndexedLoad { .. }
                     | Op::IndexedEqualImm { .. }
@@ -393,6 +435,11 @@ impl View {
                     | Op::Div64(..)
                     | Op::ReadLe32 { .. }
                     | Op::ReadRip64 { .. }
+                    | Op::FloatConst32 { .. }
+                    | Op::FloatConst64 { .. }
+                    | Op::FloatFieldLoad { .. }
+                    | Op::FloatReloadStack { .. }
+                    | Op::FloatStoreStack { .. }
                     | Op::Field32 { .. }
                     | Op::Field64 { .. }
                     | Op::NarrowField { .. }

@@ -8,14 +8,63 @@ pub(super) fn validate_abi_call(
     output: Binding,
     node_start: u64,
     cycles: &[cycle::Cycle],
+    definitions: &Map<usize, (u64, Binding)>,
 ) -> Result<()> {
-    if let Op::AbiCall { arg_count, .. } = expr {
+    if let Op::AbiCall {
+        args,
+        arg_count,
+        fp_args,
+        fp_return,
+        ..
+    } = expr
+    {
+        let expected_slot = if fp_return.is_some() {
+            Slot(super::super::stack::XMM_BASE)
+        } else {
+            Slot(0)
+        };
+        let arg_mask = if arg_count >= 6 {
+            0x3fu8
+        } else {
+            (1u8 << arg_count) - 1
+        };
         ensure!(
-            output.slot == Slot(0)
+            output.slot == expected_slot
                 && arg_count <= 6
+                && (fp_args & !arg_mask) == 0
                 && !cycles.iter().any(|c| c.members.contains(&node_start)),
             "invalid ABI call"
         );
+        for (i, arg) in args.iter().enumerate().take(usize::from(arg_count)) {
+            let is_fp = (fp_args & (1u8 << i)) != 0;
+            match *arg {
+                Some(u) => {
+                    let (slot, is_fp_ty) = match u {
+                        Use::Input(s) => (s, super::super::stack::is_xmm(s)),
+                        Use::Def(id) => {
+                            let Some((_, b)) = definitions.get(&id) else {
+                                bail!("undefined ABI call argument");
+                            };
+                            (b.slot, matches!(b.ty, Type::Float32 | Type::Float64))
+                        }
+                    };
+                    if is_fp {
+                        ensure!(
+                            super::super::stack::is_xmm(slot) && is_fp_ty,
+                            "ABI call FP argument slot/type mismatch"
+                        );
+                    } else {
+                        ensure!(
+                            !super::super::stack::is_xmm(slot) && !is_fp_ty,
+                            "ABI call integer argument cannot use XMM slot or FP type"
+                        );
+                    }
+                }
+                None => {
+                    ensure!(!is_fp, "missing ABI call FP argument");
+                }
+            }
+        }
     }
     Ok(())
 }
@@ -64,6 +113,16 @@ pub(super) fn validate_memory_op(
                     && (-65_536..=65_536).contains(&offset)
                     && matches!(bits, 8 | 16 | 32 | 64),
                 "field access width or offset out of bounds"
+            );
+        }
+        Op::FieldLoadExt64 {
+            base, offset, bits, ..
+        } => {
+            ensure!(
+                validate_base(base, definitions, true)
+                    && (-65_536..=65_536).contains(&offset)
+                    && matches!(bits, 8 | 16),
+                "64-bit extending field load width or offset out of bounds"
             );
         }
         Op::FieldEqualReg {
@@ -126,6 +185,43 @@ pub(super) fn validate_memory_op(
         Op::ReadRip64 { va } => {
             ensure!(va != 0, "null RIP-relative read");
         }
+        Op::FloatFieldLoad {
+            base,
+            offset,
+            double,
+        }
+        | Op::FloatFieldStore {
+            base,
+            offset,
+            double,
+            ..
+        } => {
+            let width = if double { 8 } else { 4 };
+            ensure!(
+                validate_base(base, definitions, true)
+                    && (-65_536..=(65_536 - width)).contains(&offset),
+                "float field access out of bounds"
+            );
+        }
+        Op::TestFieldImm {
+            base, offset, bits, ..
+        }
+        | Op::TestFieldReg {
+            base, offset, bits, ..
+        } => {
+            ensure!(
+                validate_base(base, definitions, true)
+                    && (-65_536..=65_536).contains(&offset)
+                    && matches!(bits, 8 | 16 | 32 | 64),
+                "test field access width or offset out of bounds"
+            );
+        }
+        Op::TableByte16 { base, span, .. } | Op::TableWord4 { base, span, .. } => {
+            ensure!(
+                validate_base(base, definitions, true) && span.len == 16,
+                "invalid bounded 16-byte table read"
+            );
+        }
         _ => {}
     }
     Ok(())
@@ -149,7 +245,9 @@ pub(super) fn validate_loops(
         let mut loop_written = Set::new();
         for n in nodes.iter().filter(|n| c.members.contains(&n.start)) {
             for ins in &n.body {
-                if ins.output.slot != ZF && ins.output.slot.0 < 16 {
+                if ins.output.slot != ZF
+                    && (ins.output.slot.0 < 16 || super::super::stack::is_xmm(ins.output.slot))
+                {
                     loop_written.insert(ins.output.slot.0);
                 }
             }
@@ -159,7 +257,7 @@ pub(super) fn validate_loops(
                 let mut bad_input = false;
                 ins.expr.map(|v| {
                     if let Use::Input(r) = v
-                        && r.0 < 16
+                        && (r.0 < 16 || super::super::stack::is_xmm(r))
                         && loop_written.contains(&r.0)
                         && !phis.contains(&r.0)
                     {

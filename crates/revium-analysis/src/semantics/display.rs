@@ -8,7 +8,19 @@ pub(super) fn slot(r: Slot) -> &'static str {
         "rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi", "r8", "r9", "r10", "r11", "r12",
         "r13", "r14", "r15",
     ];
-    NAMES.get(r.0 as usize).copied().unwrap_or("?")
+    if let Some(name) = NAMES.get(r.0 as usize) {
+        return name;
+    }
+    const XMM_NAMES: [&str; 16] = [
+        "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7", "xmm8", "xmm9", "xmm10",
+        "xmm11", "xmm12", "xmm13", "xmm14", "xmm15",
+    ];
+    if let Some(idx) = r.0.checked_sub(super::stack::XMM_BASE)
+        && let Some(name) = XMM_NAMES.get(idx as usize)
+    {
+        return name;
+    }
+    "?"
 }
 
 pub(super) fn expression<T: Copy>(op: Op<T>, read: impl Fn(T) -> String) -> String {
@@ -247,6 +259,21 @@ pub(super) fn expression_with<T: Copy>(
                 "read_le"
             };
             format!("{fn_name}{bits}({} {offset:+#x})", read(base))
+        }
+        FieldLoadExt64 {
+            base,
+            offset,
+            bits,
+            signed,
+        } => {
+            if signed {
+                format!(
+                    "sign_extend_i64_from_i{bits}(read_le{bits}({} {offset:+#x}))",
+                    read(base)
+                )
+            } else {
+                format!("u64(read_le{bits}({} {offset:+#x}))", read(base))
+            }
         }
         FieldWriteNarrow {
             base,
@@ -607,6 +634,211 @@ pub(super) fn expression_with<T: Copy>(
         Jump(va) => format!("goto {va:#x}"),
         Return => "return".into(),
         Opaque(reason) => format!("unknown effect ({reason:?})  /  stop"),
+        TestNarrow(a, b, w) => format!(
+            "((({} & {:#x}) & ({} & {:#x})) == 0)",
+            word(a),
+            w.mask(),
+            word(b),
+            w.mask()
+        ),
+        TestNarrowSign(a, b, w) => format!(
+            "(i{}(({} & {:#x}) & ({} & {:#x})) < 0)",
+            w.bits(),
+            word(a),
+            w.mask(),
+            word(b),
+            w.mask()
+        ),
+        TestNarrowImm(a, k, w) => {
+            format!("((({} & {:#x}) & {k:#x}) == 0)", word(a), w.mask())
+        }
+        TestNarrowImmSign(a, k, w) => {
+            format!(
+                "(i{}(({} & {:#x}) & {k:#x}) < 0)",
+                w.bits(),
+                word(a),
+                w.mask()
+            )
+        }
+        TestImm32Sign(a, k) => format!("(i32({} & {k:#x}) < 0)", word(a)),
+        TestImm64(a, k) => format!("(({} & {k:#x}ull) == 0ull)", read(a)),
+        TestImm64Sign(a, k) => format!("(i64({} & {k:#x}ull) < 0)", read(a)),
+        TestFieldImm {
+            base,
+            offset,
+            bits,
+            imm,
+            sign,
+        } => {
+            let masked = format!("(read_le{bits}({} {offset:+#x}) & {imm:#x})", read(base));
+            if sign {
+                format!("(i{bits}({masked}) < 0)")
+            } else {
+                format!("({masked} == 0)")
+            }
+        }
+        TestFieldReg {
+            base,
+            offset,
+            bits,
+            reg,
+            sign,
+        } => {
+            let masked = format!(
+                "(read_le{bits}({} {offset:+#x}) & {})",
+                read(base),
+                read(reg)
+            );
+            if sign {
+                format!("(i{bits}({masked}) < 0)")
+            } else {
+                format!("({masked} == 0)")
+            }
+        }
+        ZeroExtend64(x, w) => format!("u64({} & {:#x})", word(x), w.mask()),
+        SignExtend64(x, w) => format!(
+            "sign_extend_i64_from_i{}({} & {:#x})",
+            w.bits(),
+            word(x),
+            w.mask()
+        ),
+        TableByte16 {
+            base, index, span, ..
+        } => format!(
+            "read_byte({} + {})  [table16 at {:#x}]",
+            read(base),
+            word(index),
+            span.va
+        ),
+        TableWord4 {
+            base,
+            index,
+            span,
+            add,
+            ..
+        } => {
+            let val = format!(
+                "read_le32({} + ({} * 4))  [table4 at {:#x}]",
+                read(base),
+                word(index),
+                span.va
+            );
+            if let Some(a) = add {
+                format!("({} + {val})", word(a))
+            } else {
+                val
+            }
+        }
+        ShiftLeftVar32(x, c) => format!("({} << ({} & 31))", word(x), word(c)),
+        ShiftRightVar32(x, c) => format!("({} >> ({} & 31))", word(x), word(c)),
+        ShiftArithVar32(x, c) => format!("sar32({}, {} & 31)", word(x), word(c)),
+        ShiftArithVar64(x, c) => format!("sar64({}, {} & 63)", read(x), word(c)),
+        RotateLeftVar64(x, c) => format!("rotate_left64({}, {} & 63)", read(x), word(c)),
+        RotateRightVar64(x, c) => format!("rotate_right64({}, {} & 63)", read(x), word(c)),
+        BitTestImm32(x, bit) => format!("((({} >> {bit}) & 1) != 0)", word(x)),
+        BitTestImm64(x, bit) => format!("((({} >> {bit}) & 1ull) != 0ull)", read(x)),
+        BitTestReg32(x, bit) => format!("((({} >> ({} & 31)) & 1) != 0)", word(x), word(bit)),
+        BitTestReg64(x, bit) => format!("((({} >> ({} & 63)) & 1ull) != 0ull)", read(x), word(bit)),
+        CarryBranch {
+            flag,
+            on_carry,
+            taken,
+            other,
+        } => format!(
+            "if {}{} goto {taken:#x} else goto {other:#x}",
+            if on_carry { "" } else { "!" },
+            read(flag)
+        ),
+        FloatCopy32(x) => read(x),
+        FloatCopy64(x) => read(x),
+        FloatZero32 => "0.0f".into(),
+        FloatZero64 => "0.0".into(),
+        FloatConst32 { span, bits } => format!("f32({:#x}, {:#x})", span.va, bits),
+        FloatConst64 { span, bits } => format!("f64({:#x}, {:#x})", span.va, bits),
+        FloatBin32(op, lhs, rhs) => format!("{op:?}_f32({}, {})", read(lhs), read(rhs)),
+        FloatBin64(op, lhs, rhs) => format!("{op:?}_f64({}, {})", read(lhs), read(rhs)),
+        FloatBinConst32 { op, lhs, span, .. } => {
+            format!("{op:?}_f32({}, read_f32({:#x}))", read(lhs), span.va)
+        }
+        FloatBinConst64 { op, lhs, span, .. } => {
+            format!("{op:?}_f64({}, read_f64({:#x}))", read(lhs), span.va)
+        }
+        FloatFieldLoad {
+            base,
+            offset,
+            double,
+        } => {
+            let kind = if double { "read_f64" } else { "read_f32" };
+            format!("{kind}({} {offset:+#x})", read(base))
+        }
+        FloatFieldStore {
+            base,
+            offset,
+            source,
+            double,
+        } => {
+            let kind = if double { "store_f64" } else { "store_f32" };
+            format!("{kind}({} {offset:+#x}, {})", read(base), read(source))
+        }
+        FloatStoreStack {
+            offset,
+            source,
+            double,
+        } => {
+            let kind = if double { "store_f64" } else { "store_f32" };
+            format!("{kind}(rsp{offset:+}, {})", read(source))
+        }
+        FloatReloadStack {
+            offset,
+            source,
+            double,
+            ..
+        } => {
+            let kind = if double { "read_f64" } else { "read_f32" };
+            format!("{kind}(rsp{offset:+}, {})", read(source))
+        }
+        FloatFromInt {
+            src,
+            src_wide,
+            dst_double,
+        } => {
+            let to = if dst_double { "f64" } else { "f32" };
+            let from = if src_wide { "i64" } else { "i32" };
+            format!(
+                "{to}_from_{from}({})",
+                if src_wide { read(src) } else { word(src) }
+            )
+        }
+        FloatTruncToInt {
+            src,
+            src_double,
+            dst_wide,
+        } => {
+            let name = match (src_double, dst_wide) {
+                (true, true) => "cvttsd2si64",
+                (true, false) => "cvttsd2si32",
+                (false, true) => "cvttss2si64",
+                (false, false) => "cvttss2si32",
+            };
+            format!("{name}({})", read(src))
+        }
+        FloatConvert { src, dst_double } => {
+            let name = if dst_double { "cvtss2sd" } else { "cvtsd2ss" };
+            format!("{name}({})", read(src))
+        }
+        FloatCmp32 { pred, lhs, rhs } => format!("fcmp32_{pred:?}({}, {})", read(lhs), read(rhs)),
+        FloatCmp64 { pred, lhs, rhs } => format!("fcmp64_{pred:?}({}, {})", read(lhs), read(rhs)),
+        FloatCmpBranch {
+            cmp,
+            pred,
+            on_true,
+            taken,
+            other,
+        } => format!(
+            "if {}fcmp_{pred:?}({}) goto {taken:#x} else goto {other:#x}",
+            if on_true { "" } else { "!" },
+            read(cmp)
+        ),
     }
 }
 
@@ -619,21 +851,46 @@ impl Step {
         match self.definition {
             Some(id) => format!(
                 "v{id}: {} = {rhs}",
-                if self.raw.wide_predicate()
-                    || matches!(
-                        self.raw,
-                        Op::UnsignedLe32(..)
-                            | Op::SignedLt32(..)
-                            | Op::SignedLe32(..)
-                            | Op::UnsignedLtImmediate(..)
-                            | Op::UnsignedLt32(..)
-                            | Op::Equal32(..)
-                            | Op::EqualImmediate(..)
-                            | Op::MaskedZero(..)
-                            | Op::Test32(..)
-                    )
-                {
+                if self.raw.is_predicate() {
                     "bool"
+                } else if matches!(
+                    self.raw,
+                    Op::FloatCopy32(..)
+                        | Op::FloatZero32
+                        | Op::FloatConst32 { .. }
+                        | Op::FloatBin32(..)
+                        | Op::FloatBinConst32 { .. }
+                        | Op::FloatFieldLoad { double: false, .. }
+                        | Op::FloatReloadStack { double: false, .. }
+                        | Op::FloatFromInt {
+                            dst_double: false,
+                            ..
+                        }
+                        | Op::FloatConvert {
+                            dst_double: false,
+                            ..
+                        }
+                ) {
+                    "f32"
+                } else if matches!(
+                    self.raw,
+                    Op::FloatCopy64(..)
+                        | Op::FloatZero64
+                        | Op::FloatConst64 { .. }
+                        | Op::FloatBin64(..)
+                        | Op::FloatBinConst64 { .. }
+                        | Op::FloatFieldLoad { double: true, .. }
+                        | Op::FloatReloadStack { double: true, .. }
+                        | Op::FloatFromInt {
+                            dst_double: true,
+                            ..
+                        }
+                        | Op::FloatConvert {
+                            dst_double: true,
+                            ..
+                        }
+                ) {
+                    "f64"
                 } else if self.raw.wide_effect()
                     || matches!(
                         self.raw,

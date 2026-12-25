@@ -78,6 +78,57 @@ impl Program {
                             "unproven byte table bounds"
                         );
                     }
+                    Op::TableByte16 {
+                        base, index, span, ..
+                    } => {
+                        let base = before(base).context("missing byte table16 base")?;
+                        let index = before(index).context("missing byte table16 index")?;
+                        ensure!(
+                            self.nodes.len() == 1
+                                && span.len == 16
+                                && span.va.checked_add(16).is_some()
+                                && span.file.checked_add(16).is_some()
+                                && base.output.ty == Type::Address64
+                                && matches!(base.expr, Op::Address64(va) if va == span.va)
+                                && ((index.output.ty == Type::Word32
+                                    && matches!(index.expr, Op::AndImmediate(_, 15)))
+                                    || (index.output.ty == Type::Wide64
+                                        && matches!(index.expr, Op::AndImm64(_, 15)))),
+                            "unproven byte table16 bounds"
+                        );
+                    }
+                    Op::TableWord4 {
+                        base,
+                        index,
+                        span,
+                        add,
+                        ..
+                    } => {
+                        let base = before(base).context("missing word table4 base")?;
+                        let index = before(index).context("missing word table4 index")?;
+                        ensure!(
+                            self.nodes.len() == 1
+                                && span.len == 16
+                                && span.va.checked_add(16).is_some()
+                                && span.file.checked_add(16).is_some()
+                                && base.output.ty == Type::Address64
+                                && matches!(base.expr, Op::Address64(va) if va == span.va)
+                                && ((index.output.ty == Type::Word32
+                                    && matches!(index.expr, Op::AndImmediate(_, 0..=3)))
+                                    || (index.output.ty == Type::Wide64
+                                        && matches!(index.expr, Op::AndImm64(_, 0..=3)))),
+                            "unproven word table4 bounds"
+                        );
+                        if let Some(add) = add {
+                            let prior = before(add).context("missing prior word table4 result")?;
+                            ensure!(
+                                prior.output.slot == a.output.slot
+                                    && prior.output.ty == Type::Word32
+                                    && matches!(prior.expr, Op::TableWord4 { .. }),
+                                "unproven word table4 addend"
+                            );
+                        }
+                    }
                     Op::TableWord {
                         base,
                         index,
