@@ -7,12 +7,12 @@
 
 | Dimension | Status |
 |---|---|
-| **Published (`origin/prod`)** | **R4.18.8 — Data, strings, globals and type recovery** ([docs/49-r4188.md](docs/49-r4188.md), `7d529cb`) + refreshed [README.md](README.md); SQLite schema `v5`, [Apache-2.0](LICENSE), `unsafe_code = "forbid"`, zero new Cargo dependencies since R4.15.6. |
-| **Active local branch (`r4.18.9`)** | **R4.18.9 — Local stack SSA (`mem2reg`) and real-world compiler idioms** ([docs/50-r4189.md](docs/50-r4189.md)) — implemented & verified locally on Windows x86-64 and Ubuntu/WSL2 x86-64 (`ANALYSIS_VERSION = 19`, schema `v5`, **10/10** blind controls, **487/487** Windows tests, **387/387** WSL2 tests, **+21 net / 0 lost** Lua+minigzip functions, `7 → 31` jump tables); awaiting user authorization to merge/push to `prod`. |
+| **Published (`origin/prod`)** | **R4.18.9 — Local stack SSA (`mem2reg`) and real-world compiler idioms** ([docs/50-r4189.md](docs/50-r4189.md), impl `431d49e`) + updated [README.md](README.md); `ANALYSIS_VERSION = 19`, SQLite schema `v5`, [Apache-2.0](LICENSE), `unsafe_code = "forbid"`, zero new Cargo dependencies since R4.15.6. |
+| **Active local branch** | Clean `prod` in sync with `origin`; next milestone is **R4.18.10 — Decompiler readability, structuring and valid C99 emission (`--c-valid`)** under the revised R4.18.8–R4.18.13 sequence. |
 | **Operating model** | Streamlined 25 December 2026 in [CODEX.md#agent-collaboration](CODEX.md#agent-collaboration): Architect / Integrator + **4 subagents** (`3 × Gemini Helium (High)` reusing Phase 1 auditors as Phase 3 coders + `1 × Gemini Neon (High)` independent adversarial review). |
 | **Deferred / unstarted** | First local [DecBench baseline](ROADMAP.md#decbench-baseline) deferred until after R4 completes (before R5). External SDK author trial pending. **R5 has not started.** |
 
-## Latest completed milestone (local branch `r4.18.9`) — R4.18.9
+## Latest published milestone — R4.18.9 (`origin/prod`, impl `431d49e`)
 
 Implemented cleanly from `prod` (`7d529cb`) under the streamlined 4-agent workflow ([CODEX.md#agent-collaboration](CODEX.md#agent-collaboration), **4 subagents total**) with zero new Cargo dependencies, `unsafe_code = "forbid"`, SQLite schema `v5` unchanged, and `ANALYSIS_VERSION` bumped `18 → 19`. Full record: [docs/50-r4189.md](docs/50-r4189.md).
 
@@ -24,7 +24,7 @@ Implemented cleanly from `prod` (`7d529cb`) under the streamlined 4-agent workfl
   - **Ubuntu/WSL2 x86-64 (`rustc 1.93.1`, `gcc 15.2.0`):** Release `cargo test` **387/387** passed; R4.18.9 **`10/10`** (`--allow-no-extensions`); R4.18.1 **10/10**, R4.18.2 **7/7**, R4.18.3 **8/8**, frozen R4.18.8 **9/10** (only `ANALYSIS_VERSION 18 → 19`); **48-row C/C++/Rust compiler replay**: **46/48 SSA correct, 0 incorrect** (`22/24` R4.8, `24/24` R4.9) and **36/48 printed C-like correct, 0 incorrect, 10 unscored**.
   - **Paired GCC 15.2.0 real-world sweep (`target/r410/{lua,minigzip}`, 822 non-`.cold`/non-CRT functions):** `385 → 406/822` ready (**+21 net gained, 0 lost**, **49.4%**; `>256 B`: `21 → 29/224`, +38%; recovered RO jump tables **`7 → 31`** (+24); `416/416` partial linked; `0` errors). Pinned baseline binary: `target/r4189-baseline-revium.exe`.
 
-## Latest published milestone — R4.18.8 (`origin/prod`, impl `7fac245`)
+## Previous published milestone — R4.18.8 (`7d529cb`)
 
 Implemented cleanly from `prod` (`2f1674e`) under the 4-phase operating model ([CODEX.md#agent-collaboration](CODEX.md#agent-collaboration)) with zero new Cargo dependencies, `unsafe_code = "forbid"`, SQLite schema `v5` unchanged, and `ANALYSIS_VERSION` bumped `17 → 18`. Full record: [docs/49-r4188.md](docs/49-r4188.md).
 
@@ -120,11 +120,11 @@ Full handoff narratives, measurements, and evidence live in `docs/` and Git hist
 | **R4.18.6** · Semantics & SSE/FP | [docs/47-r4186.md](docs/47-r4186.md) | Published (`ced2444`) | Narrow/mem `TEST`, 64-bit `movzx`/`movsx`, `TableByte16`/`TableWord4`, masked var-shifts, `BT`, scalar SSE/FP & IEEE-754 `ucomi*`, SysV/Win64 XMM ABI (`ANALYSIS_VERSION = 16`); 10/10 blind (Win & WSL2, 15/15 `--self-test`), 422/324 tests, 46/48 SSA; Iterative analysis **NARROW** (R4.18.8/R4.18.9.1). |
 | **R4.18.7** · Complex control flow | [docs/48-r4187.md](docs/48-r4187.md) | Published (`d2c44f2`) | Dynamic `BitSet` dominators `(512/2048)`, `FlowBudget`/cancel, RO jump tables (`ro_pic_rel32`/`ro_rva32`/`ro_abs64`) & `Exit::Switch`, loop-call fixed-point clobber/escape analysis, separate `PartialPseudocode` + CLI `--partial` + MCP `partial_pseudocode` (`ANALYSIS_VERSION = 17`); 10/10 blind (Win & WSL2, 17/17 `--self-test`), 453/353 tests, 46/48 SSA. |
 | **R4.18.8** · Data, strings, globals & types | [docs/49-r4188.md](docs/49-r4188.md) | Published (`7d529cb`) | Verified RO string/global provenance (`data_ref.rs`, `Report.data_refs`, `Program.ro_strings`), RW/`.bss` `ReadRip32`/`WriteRip32`/`WriteRip64` (RO writes `Partial`), signed `i64` negative field offsets + overlap + signed `AnalystOverlay`, offline 36-API `api_sigs.rs` with `imported_vs_observed_mismatch`, narrowed `SummaryStore` → `type_recovery` propagation, CLI/Desktop/`revium-view` MCP parity (`ANALYSIS_VERSION = 18`, schema `v5`); 10/10 blind (Win & WSL2, 22/22 `--self-test`), 465/365 tests, 46/48 SSA, +7 net Lua functions (`0` lost). |
-| **R4.18.9** · Stack SSA (`mem2reg`) & idioms | [docs/50-r4189.md](docs/50-r4189.md) | Verified on `r4.18.9` | Non-escaped `[rbp-off]`/`[rsp+off]` `mem2reg` across diamonds & loops (`-O0`/`-O2`), visible non-folding ELF64 `fs:[0x28]` stack canaries, 16-byte SIMD zero-init with RO chasing, biased/`-no-pie` CET `notrack`/8-bit RO jump tables, `comisd`/`comiss` + 32-bit `cmov*` + 16-bit `cmp` (`ANALYSIS_VERSION = 19`, schema `v5`); 10/10 blind (Win & WSL2, 26/26 `--self-test`), 487/387 tests, 46/48 SSA, **+21 net / 0 lost** Lua+minigzip (`406/822`, 49.4%, `>256 B` `21 → 29/224`, jump tables `7 → 31`). |
+| **R4.18.9** · Stack SSA (`mem2reg`) & idioms | [docs/50-r4189.md](docs/50-r4189.md) | Published (`431d49e`) | Non-escaped `[rbp-off]`/`[rsp+off]` `mem2reg` across diamonds & loops (`-O0`/`-O2`), visible non-folding ELF64 `fs:[0x28]` stack canaries, 16-byte SIMD zero-init with RO chasing, biased/`-no-pie` CET `notrack`/8-bit RO jump tables, `comisd`/`comiss` + 32-bit `cmov*` + 16-bit `cmp` (`ANALYSIS_VERSION = 19`, schema `v5`); 10/10 blind (Win & WSL2, 26/26 `--self-test`), 487/387 tests, 46/48 SSA, **+21 net / 0 lost** Lua+minigzip (`406/822`, 49.4%, `>256 B` `21 → 29/224`, jump tables `7 → 31`). |
 
 ## Smallest useful next task
 
-Once authorized to merge & publish `r4.18.9` into `prod`, branch `r4.18.10` off `prod` and execute the remaining revised R4 sequence in [ROADMAP.md#foundation-work](ROADMAP.md#foundation-work) under the streamlined 4-agent workflow ([CODEX.md#agent-collaboration](CODEX.md#agent-collaboration)):
+Branch `r4.18.10` off `prod` and execute the remaining revised R4 sequence in [ROADMAP.md#foundation-work](ROADMAP.md#foundation-work) under the streamlined 4-agent workflow ([CODEX.md#agent-collaboration](CODEX.md#agent-collaboration)):
 
 1. **R4.18.10 · Decompiler readability, structuring and valid C99 emission (`--c-valid`)** (simplify temporaries, casts, explicit jumps, compound `&&`/`||` conditions, `for`/`while`/`do-while`/`switch` regions, optional compilable C99 emission with complete declarations and clean signatures).
 2. **R4.18.11 · Batch analysis (`decompile-all`) & full sweep** → **R4.18.12 · Graph & desktop** → **R4.18.13 · Worker isolation** → **R4.19 + first local DecBench baseline**.
