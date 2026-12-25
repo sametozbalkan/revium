@@ -76,6 +76,10 @@ pub(crate) enum Query {
         /// C-like arithmetic with typed names and source-preserving simplification
         #[arg(long,conflicts_with_all=["ssa","dependencies"])]
         c_like: bool,
+        /// Include source-linked partial block listing when whole-function lifting is Partial
+        #[arg(long,conflicts_with_all=["ssa","dependencies"])]
+        #[serde(default)]
+        partial: bool,
         /// List transitive producers of an instruction by link-time VA
         #[arg(long,value_parser=parse_number,conflicts_with="ssa")]
         dependencies: Option<u64>,
@@ -123,6 +127,14 @@ pub(crate) enum Query {
         /// Show original register effects instead of SSA expressions
         #[arg(long, conflicts_with = "json")]
         effects: bool,
+        /// Maximum blocks allowed in whole-function flow derivation (1..=512)
+        #[arg(long, value_parser = clap::value_parser!(usize))]
+        #[serde(default)]
+        max_blocks: Option<usize>,
+        /// Maximum instructions allowed in whole-function flow derivation (1..=2048)
+        #[arg(long, value_parser = clap::value_parser!(usize))]
+        #[serde(default)]
+        max_insns: Option<usize>,
         /// Include both representations and the complete bounded listing
         #[arg(long)]
         json: bool,
@@ -345,14 +357,16 @@ fn render_image(
             start,
             ssa,
             c_like,
+            partial,
             dependencies,
         } => {
             let report = image.explain(start.map(Va))?;
-            write_pseudocode_with_overlay(
+            write_pseudocode_with_overlay_and_partial(
                 &report,
                 is_pe,
                 ssa,
                 c_like,
+                partial,
                 dependencies,
                 &revium_analysis::semantics::AnalystOverlay::default(),
                 &mut out,
@@ -638,13 +652,23 @@ fn render_image(
             start,
             local,
             effects,
+            max_blocks,
+            max_insns,
             json,
         } => {
-            let report = if local {
-                image.explain_local(start.map(Va))?
+            let flow_budget = flow_budget_from_args(max_blocks, max_insns)?;
+            let structure_budget = if local {
+                revium_analysis::structure::ExpansionBudget::local_default()
             } else {
-                image.explain(start.map(Va))?
+                revium_analysis::structure::ExpansionBudget::default()
             };
+            let report = image.explain_with_budget_cancellable(
+                start.map(Va),
+                local,
+                structure_budget,
+                flow_budget,
+                &|| false,
+            )?;
             if json {
                 serde_json::to_writer(out, &report)?;
                 return Ok(());
@@ -954,11 +978,39 @@ pub(crate) fn write_type_report(
     Ok(())
 }
 
-pub fn write_pseudocode_with_overlay(
+pub(crate) fn flow_budget_from_args(
+    max_blocks: Option<usize>,
+    max_insns: Option<usize>,
+) -> Result<revium_analysis::semantics::FlowBudget> {
+    if let Some(b) = max_blocks {
+        anyhow::ensure!(
+            (1..=revium_analysis::semantics::MAX_FLOW_BLOCKS).contains(&b),
+            "--max-blocks must be between 1 and {}",
+            revium_analysis::semantics::MAX_FLOW_BLOCKS
+        );
+    }
+    if let Some(n) = max_insns {
+        anyhow::ensure!(
+            (1..=revium_analysis::semantics::MAX_FLOW_INSNS).contains(&n),
+            "--max-insns must be between 1 and {}",
+            revium_analysis::semantics::MAX_FLOW_INSNS
+        );
+    }
+    let def = revium_analysis::semantics::FlowBudget::default();
+    Ok(revium_analysis::semantics::FlowBudget {
+        max_blocks: max_blocks.unwrap_or(def.max_blocks),
+        max_insns: max_insns.unwrap_or(def.max_insns),
+        ..def
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn write_pseudocode_with_overlay_and_partial(
     report: &revium_analysis::semantics::Report,
     pe: bool,
     ssa: bool,
     c_like: bool,
+    partial: bool,
     dependencies: Option<u64>,
     overlay: &revium_analysis::semantics::AnalystOverlay,
     mut out: impl Write,
@@ -1085,6 +1137,24 @@ pub fn write_pseudocode_with_overlay(
                 report.covered(),
                 report.graph.lines.len()
             )?;
+            if partial && let Some(pp) = &report.partial_pseudocode {
+                writeln!(out)?;
+                writeln!(out, "Partial block listing")?;
+                for row in &pp.rows {
+                    let sources = row
+                        .origins
+                        .iter()
+                        .map(|s| format!("{:#x}", s.va))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    writeln!(
+                        out,
+                        "{sources:<18}  {}{}",
+                        "  ".repeat(row.indent),
+                        row.text
+                    )?;
+                }
+            }
         }
     }
     Ok(())

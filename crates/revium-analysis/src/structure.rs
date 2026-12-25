@@ -11,6 +11,8 @@ mod budget;
 pub use budget::{
     DEFAULT_MAX_LINES, DEFAULT_MAX_SEEN, ExpansionBudget, MAX_EXPANSION_LINES, MAX_EXPANSION_SEEN,
 };
+pub mod jump_table;
+pub use jump_table::JumpTable;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub enum Kind {
@@ -73,6 +75,27 @@ impl Edges {
             self.list.push(e);
         }
     }
+    fn replace_outgoing_jumps_with_unknown(&mut self, from: u64) {
+        let mut kept = Vec::with_capacity(self.list.len());
+        let mut replaced = false;
+        for e in self.list.drain(..) {
+            if e.from == from && e.kind == Kind::Jump {
+                if !replaced {
+                    kept.push(Edge {
+                        from,
+                        to: None,
+                        kind: Kind::Jump,
+                    });
+                    replaced = true;
+                }
+            } else {
+                kept.push(e);
+            }
+        }
+        self.by_from.clear();
+        self.by_to.clear();
+        self.extend(kept);
+    }
     pub fn references(&self, va: u64, incoming: bool) -> impl Iterator<Item = &Edge> {
         let index = if incoming { &self.by_to } else { &self.by_from };
         index
@@ -128,6 +151,8 @@ pub struct Structure {
     pub local_only: bool,
     #[serde(default)]
     pub boundaries: BTreeMap<u64, BoundaryNote>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub jump_tables: Vec<JumpTable>,
 }
 
 impl Structure {
@@ -240,6 +265,38 @@ impl Image<'_> {
         let boundaries = BoundaryIndex::from_image(self);
         let mut prover = ReturnabilityProver::new(self, &boundaries);
         let mut formatter = IntelFormatter::new();
+        if !graph.jump_tables.is_empty() {
+            struct BackingSource<'a>(BackingRef<'a>);
+            impl revium_core::ByteSource for BackingSource<'_> {
+                fn len(&self) -> u64 {
+                    self.0.len()
+                }
+                fn read_at(&self, offset: u64, buf: &mut [u8]) -> std::io::Result<usize> {
+                    if buf.is_empty() {
+                        return Ok(0);
+                    }
+                    let total = self.0.len();
+                    if offset >= total {
+                        return Ok(0);
+                    }
+                    let take = (total - offset).min(buf.len() as u64) as usize;
+                    let slice = self.0.get_slice(offset, take).ok_or_else(|| {
+                        std::io::Error::new(
+                            std::io::ErrorKind::UnexpectedEof,
+                            "jump table bytes outside loaded window",
+                        )
+                    })?;
+                    buf[..take].copy_from_slice(slice);
+                    Ok(take)
+                }
+            }
+            jump_table::verify_structure_jump_tables(self, graph, &BackingSource(self.bytes))?;
+        }
+        let jt_by_branch: BTreeMap<u64, &JumpTable> = graph
+            .jump_tables
+            .iter()
+            .map(|jt| (jt.branch_va, jt))
+            .collect();
         for (&va, line) in &graph.lines {
             ensure!(!line.owners.is_empty(), "unowned line at {va:#x}");
             for &owner in &line.owners {
@@ -250,13 +307,42 @@ impl Image<'_> {
             }
             let mut matched = false;
             for &owner in &line.owners {
-                let decoded = self.decode_line_classified(
+                let mut decoded = self.decode_line_classified_with_lines(
                     va,
                     owner,
                     &boundaries,
                     &mut prover,
                     &mut formatter,
+                    Some(&graph.lines),
                 )?;
+                if let Some(ref jt) = decoded.jump_table
+                    && jump_table::has_side_entry_for_branch(
+                        graph,
+                        jt.branch_va,
+                        self.format() == "PE32+",
+                        jump_table::pe_image_base(self),
+                    )
+                {
+                    decoded.jump_table = None;
+                    decoded.edges.retain(|e| e.kind != Kind::Jump);
+                    decoded.edges.push(Edge {
+                        from: va,
+                        to: None,
+                        kind: Kind::Jump,
+                    });
+                    decoded.boundary = Some(BoundaryNote {
+                        kind: BoundaryKind::AmbiguousExit,
+                        target: None,
+                        provenance: "unresolved_indirect_jump".into(),
+                    });
+                }
+                if let Some(&expected_jt) = jt_by_branch.get(&va) {
+                    if decoded.jump_table.as_ref() != Some(expected_jt) {
+                        continue;
+                    }
+                } else if decoded.jump_table.is_some() {
+                    continue;
+                }
                 if decoded.line.file == line.file
                     && decoded.line.bytes == line.bytes
                     && decoded.line.text == line.text
@@ -308,6 +394,7 @@ impl Image<'_> {
             symbols: String::new(),
             local_only: !follow_calls,
             boundaries: BTreeMap::new(),
+            jump_tables: Vec::new(),
         };
         let mut work = VecDeque::from([(root, root)]);
         let mut seen = BTreeSet::new();
@@ -350,18 +437,30 @@ impl Image<'_> {
                     result.lines.len() + result.gaps.len() < budget.max_lines,
                     "structure budget exceeded, select a narrower start"
                 );
-                match self.decode_line_classified(
+                match self.decode_line_classified_with_lines(
                     va,
                     owner,
                     &boundaries,
                     &mut prover,
                     &mut formatter,
+                    Some(&result.lines),
                 ) {
                     Ok(decoded) => {
                         result.lines.insert(va, decoded.line);
                         result.edges.extend(decoded.edges);
                         if let Some(note) = decoded.boundary {
                             result.boundaries.insert(va, note);
+                        }
+                        if let Some(jt) = decoded.jump_table
+                            && !result
+                                .jump_tables
+                                .iter()
+                                .any(|existing| existing.branch_va == jt.branch_va)
+                        {
+                            if let Some(line) = self.data_line(jt.table_va) {
+                                result.data.entry(jt.table_va).or_insert(line);
+                            }
+                            result.jump_tables.push(jt);
                         }
                         if decoded.suppress_next_walk {
                             suppressed_next.insert((owner, va));
@@ -409,6 +508,35 @@ impl Image<'_> {
             }
         }
         ensure!(!result.lines.is_empty(), "no valid instruction at start");
+        // Post-walk check: revert any jump table if a later-discovered CFG edge
+        // creates a side-entry bypassing the dominating unsigned bound check.
+        if !result.jump_tables.is_empty() {
+            let is_pe = self.format() == "PE32+";
+            let pe_base = jump_table::pe_image_base(self);
+            let mut reverted = Vec::new();
+            for jt in &result.jump_tables {
+                if jump_table::has_side_entry_for_branch(&result, jt.branch_va, is_pe, pe_base) {
+                    reverted.push(jt.branch_va);
+                }
+            }
+            if !reverted.is_empty() {
+                let reverted_set: BTreeSet<u64> = reverted.iter().copied().collect();
+                result
+                    .jump_tables
+                    .retain(|jt| !reverted_set.contains(&jt.branch_va));
+                for branch_va in reverted {
+                    result.edges.replace_outgoing_jumps_with_unknown(branch_va);
+                    result.boundaries.insert(
+                        branch_va,
+                        BoundaryNote {
+                            kind: BoundaryKind::AmbiguousExit,
+                            target: None,
+                            provenance: "unresolved_indirect_jump".into(),
+                        },
+                    );
+                }
+            }
+        }
         // Names decorate candidates. Results stay navigable without a symbol table.
         if self.header.is_none() {
             result.symbols = match self.pe_exports_cancellable(cancelled) {
@@ -513,6 +641,18 @@ impl Image<'_> {
         prover: &mut ReturnabilityProver<'_>,
         formatter: &mut IntelFormatter,
     ) -> Result<DecodedLine> {
+        self.decode_line_classified_with_lines(va, owner, boundaries, prover, formatter, None)
+    }
+
+    fn decode_line_classified_with_lines(
+        &self,
+        va: u64,
+        owner: u64,
+        boundaries: &BoundaryIndex,
+        prover: &mut ReturnabilityProver<'_>,
+        formatter: &mut IntelFormatter,
+        existing_lines: Option<&BTreeMap<u64, Line>>,
+    ) -> Result<DecodedLine> {
         let (file, source) = self.executable_bytes(Va(va))?;
         let ins = Decoder::with_ip(64, source, va, DecoderOptions::NONE).decode();
         ensure!(!ins.is_invalid(), "invalid or truncated instruction");
@@ -528,6 +668,7 @@ impl Image<'_> {
             matches!(ins.op0_kind(), OpKind::NearBranch64).then(|| ins.near_branch_target());
         let next = Some(ins.next_ip());
         let mut boundary: Option<BoundaryNote> = None;
+        let mut jump_table: Option<JumpTable> = None;
         let mut suppress_next_walk = false;
         let mut suppress_jump_walk = false;
 
@@ -627,13 +768,13 @@ impl Image<'_> {
                     }
                 }
                 FlowControl::IndirectBranch => {
-                    add(Kind::Jump, None);
                     if ins.code() == Code::Jmp_rm64
                         && ins.memory_base() == Register::RIP
                         && ins.memory_index() == Register::None
                         && let Some((name, ret)) =
                             prover.prove_import_slot(ins.ip_rel_memory_address())
                     {
+                        add(Kind::Jump, None);
                         let slot = ins.ip_rel_memory_address();
                         let kind = if ret == Returnability::ImportedKnownAbiNoReturn {
                             BoundaryKind::NoReturnImport
@@ -645,7 +786,55 @@ impl Image<'_> {
                             target: Some(slot),
                             provenance: format!("verified_import_slot:{name}"),
                         });
+                    } else if let Some(lines) = existing_lines
+                        && let Some(jt) = {
+                            let mut lookup = BTreeMap::new();
+                            for (&lva, lline) in lines.range(..va).rev().take(20) {
+                                lookup.insert(lva, lline);
+                            }
+                            let mut with_cur: BTreeMap<u64, Line> = lookup
+                                .into_iter()
+                                .map(|(lva, lline)| {
+                                    (
+                                        lva,
+                                        Line {
+                                            va: lline.va,
+                                            file: lline.file,
+                                            bytes: lline.bytes.clone(),
+                                            text: String::new(),
+                                            owners: BTreeSet::new(),
+                                        },
+                                    )
+                                })
+                                .collect();
+                            with_cur.insert(
+                                va,
+                                Line {
+                                    va,
+                                    file: file.0,
+                                    bytes: source[..ins.len()].to_vec(),
+                                    text: String::new(),
+                                    owners: BTreeSet::new(),
+                                },
+                            );
+                            jump_table::recover_jump_table_ctx(
+                                self,
+                                va,
+                                &with_cur,
+                                Some(owner),
+                                Some(boundaries),
+                            )
+                        }
+                    {
+                        let mut seen_targets = BTreeSet::new();
+                        for &target in &jt.targets {
+                            if seen_targets.insert(target) {
+                                add(Kind::Jump, Some(target));
+                            }
+                        }
+                        jump_table = Some(jt);
                     } else {
+                        add(Kind::Jump, None);
                         boundary = Some(BoundaryNote {
                             kind: BoundaryKind::AmbiguousExit,
                             target: None,
@@ -724,6 +913,12 @@ impl Image<'_> {
                                 target: next,
                                 provenance: "uncertain_call_crosses_unwind_boundary".into(),
                             });
+                        } else if slot_info.is_none() {
+                            boundary = Some(BoundaryNote {
+                                kind: BoundaryKind::AmbiguousExit,
+                                target: None,
+                                provenance: "unresolved_indirect_call".into(),
+                            });
                         }
                     }
                 }
@@ -742,6 +937,7 @@ impl Image<'_> {
             },
             edges,
             boundary,
+            jump_table,
             suppress_next_walk,
             suppress_jump_walk,
         })
@@ -752,6 +948,7 @@ struct DecodedLine {
     line: Line,
     edges: Vec<Edge>,
     boundary: Option<BoundaryNote>,
+    jump_table: Option<JumpTable>,
     suppress_next_walk: bool,
     suppress_jump_walk: bool,
 }

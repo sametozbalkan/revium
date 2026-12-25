@@ -333,7 +333,7 @@ impl Program {
                     a.expr.map(|v| pending.push(v));
                 }
             }
-            if let Exit::Return(Some(v)) = n.exit {
+            if let Exit::Return(Some(v)) | Exit::Switch { selector: v, .. } = n.exit {
                 pending.push(v);
             }
         }
@@ -388,6 +388,16 @@ impl Program {
                     uses
                 }) {
                     sites.push(a.source);
+                    continue;
+                }
+                if let Exit::Switch {
+                    selector: Use::Input(s),
+                    source,
+                    ..
+                } = n.exit
+                    && s == slot
+                {
+                    sites.push(source);
                     continue;
                 }
                 for to in n.exit.successors() {
@@ -554,5 +564,120 @@ mod tests {
             vec![(1, "rdi", vec![0]), (2, "rsi", vec![12])]
         );
         assert_eq!(hints(true, &code), Vec::new());
+    }
+
+    #[test]
+    fn switch_selector_phi_is_kept_live_and_hinted() {
+        use super::super::{Assign, Binding, Exit, Node, Op, Phi, Program, Span, Type, Use};
+        use crate::semantics::Slot;
+        use std::collections::{BTreeMap, BTreeSet};
+
+        let sp = |va: u64, len: u8| Span { va, file: va, len };
+        let phi = Phi {
+            output: Binding {
+                id: 1,
+                ty: Type::Word32,
+                slot: Slot(7),
+            },
+            incoming: BTreeMap::from([(0x100, Use::Input(Slot(7))), (0x110, Use::Def(0))]),
+        };
+        let program = Program {
+            call: None,
+            extra_calls: vec![],
+            nodes: vec![
+                Node {
+                    padding: vec![],
+                    frame: vec![],
+                    marker: None,
+                    start: 0x100,
+                    dominators: BTreeSet::from([0x100]),
+                    phis: vec![],
+                    body: vec![],
+                    exit: Exit::If {
+                        condition: Use::Input(Slot(16)),
+                        yes: 0x110,
+                        no: 0x120,
+                    },
+                    end: sp(0x104, 2),
+                },
+                Node {
+                    padding: vec![],
+                    frame: vec![],
+                    marker: None,
+                    start: 0x110,
+                    dominators: BTreeSet::from([0x100, 0x110]),
+                    phis: vec![],
+                    body: vec![Assign {
+                        output: Binding {
+                            id: 0,
+                            ty: Type::Word32,
+                            slot: Slot(7),
+                        },
+                        source: sp(0x110, 5),
+                        expr: Op::Constant32(1),
+                    }],
+                    exit: Exit::Next(0x120),
+                    end: sp(0x115, 2),
+                },
+                Node {
+                    padding: vec![],
+                    frame: vec![],
+                    marker: None,
+                    start: 0x120,
+                    dominators: BTreeSet::from([0x100, 0x120]),
+                    phis: vec![phi],
+                    body: vec![],
+                    exit: Exit::Switch {
+                        selector: Use::Def(1),
+                        default: 0x130,
+                        cases: vec![(0, 0x140), (1, 0x150)],
+                        table: sp(0x2000, 8),
+                        source: sp(0x128, 2),
+                        clobbered_mask: 0,
+                        default_edge: false,
+                    },
+                    end: sp(0x128, 2),
+                },
+                Node {
+                    padding: vec![],
+                    frame: vec![],
+                    marker: None,
+                    start: 0x130,
+                    dominators: BTreeSet::from([0x100, 0x120, 0x130]),
+                    phis: vec![],
+                    body: vec![],
+                    exit: Exit::Return(None),
+                    end: sp(0x130, 1),
+                },
+                Node {
+                    padding: vec![],
+                    frame: vec![],
+                    marker: None,
+                    start: 0x140,
+                    dominators: BTreeSet::from([0x100, 0x120, 0x140]),
+                    phis: vec![],
+                    body: vec![],
+                    exit: Exit::Return(None),
+                    end: sp(0x140, 1),
+                },
+                Node {
+                    padding: vec![],
+                    frame: vec![],
+                    marker: None,
+                    start: 0x150,
+                    dominators: BTreeSet::from([0x100, 0x120, 0x150]),
+                    phis: vec![],
+                    body: vec![],
+                    exit: Exit::Return(None),
+                    end: sp(0x150, 1),
+                },
+            ],
+        };
+        assert!(program.live_inputs().contains(&1));
+        assert!(program.live_inputs().contains(&0));
+        let h = program.input_hints(false);
+        assert_eq!(h.len(), 1);
+        assert_eq!(h[0].register, "rdi");
+        assert_eq!(h[0].sites, vec![sp(0x104, 2)]);
     }
 }

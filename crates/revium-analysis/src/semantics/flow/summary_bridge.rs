@@ -17,11 +17,26 @@ use std::collections::VecDeque;
 
 /// Attempt to build a verified `Program` for the caller's own blocks using
 /// R4.17 `CallSummary` records for direct calls.
+#[allow(dead_code)]
 pub(super) fn build_with_summaries(
     image: &Image<'_>,
     graph: &Structure,
     traces: &Map<u64, Trace>,
 ) -> Result<Program> {
+    build_with_summaries_budget_cancellable(image, graph, traces, FlowBudget::default(), &|| false)
+}
+
+pub(super) fn build_with_summaries_budget_cancellable(
+    image: &Image<'_>,
+    graph: &Structure,
+    traces: &Map<u64, Trace>,
+    budget: FlowBudget,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Program> {
+    let budget = budget.clamped();
+    if cancelled() {
+        return Err(diagnostics::stop_no_site("analysis cancelled"));
+    }
     let has_direct_call = graph.edges.iter().any(|e| e.kind == Kind::Call);
     ensure!(has_direct_call, "no direct calls to summarize");
 
@@ -30,8 +45,13 @@ pub(super) fn build_with_summaries(
     let block_map: Map<u64, &crate::structure::Block> =
         graph.blocks.iter().map(|b| (b.start, b)).collect();
     let mut caller_set = Set::new();
+    let mut switches: Map<u64, (switch_lower::LoweredSwitch, bool)> = Map::new();
+    let mut total_insns = 0usize;
     let mut queue = VecDeque::from([graph.root]);
     while let Some(va) = queue.pop_front() {
+        if caller_set.len() % 64 == 0 && cancelled() {
+            return Err(diagnostics::stop_no_site("analysis cancelled"));
+        }
         if !caller_set.insert(va) {
             continue;
         }
@@ -44,10 +64,62 @@ pub(super) fn build_with_summaries(
         if !t.valid() {
             return Err(diagnostics::stop_at(va, "invalid caller trace"));
         }
+        total_insns += t.steps.len();
+        ensure!(
+            caller_set.len() <= budget.max_blocks && total_insns <= budget.max_insns,
+            "region exceeds {} blocks or {} instructions",
+            budget.max_blocks,
+            budget.max_insns
+        );
         let last = t
             .steps
             .last()
             .ok_or_else(|| diagnostics::stop_at(va, "empty caller trace"))?;
+        let block_vas: Vec<u64> = graph
+            .lines
+            .range(b.start..=b.last)
+            .map(|(&va, _)| va)
+            .collect();
+        let sw = if !graph.jump_tables.is_empty() {
+            switch_lower::match_block_switch(
+                graph,
+                b.start,
+                &block_vas,
+                budget.max_jump_table_cases,
+            )
+        } else {
+            None
+        };
+        if let Some(sw) = sw {
+            let edges: Vec<_> = graph
+                .outgoing(b.last)
+                .filter(|e| e.kind != Kind::Data)
+                .map(|e| (e.kind, e.to))
+                .collect();
+            let case_targets: Set<u64> = sw.cases.iter().map(|&(_, dst)| dst).collect();
+            let mut allowed = case_targets.clone();
+            allowed.insert(sw.default);
+            if edges
+                .iter()
+                .any(|&(k, to)| k != Kind::Jump || to.is_none_or(|dst| !allowed.contains(&dst)))
+                || !case_targets
+                    .iter()
+                    .all(|&dst| edges.contains(&(Kind::Jump, Some(dst))))
+            {
+                return Err(diagnostics::stop_at(
+                    b.last,
+                    "switch edges disagree with verified jump table",
+                ));
+            }
+            let default_edge = edges.contains(&(Kind::Jump, Some(sw.default)))
+                && !case_targets.contains(&sw.default);
+            queue.push_back(sw.default);
+            for &(_, dst) in &sw.cases {
+                queue.push_back(dst);
+            }
+            switches.insert(va, (sw, default_edge));
+            continue;
+        }
         if matches!(last.raw, Op::Opaque(_)) {
             return Err(diagnostics::stop_at(
                 last.source.va,
@@ -126,13 +198,10 @@ pub(super) fn build_with_summaries(
         }
     }
     ensure!(
-        caller_set.len() <= 128
-            && caller_set
-                .iter()
-                .map(|va| traces[va].steps.len())
-                .sum::<usize>()
-                <= 512,
-        "caller exceeds 128 blocks or 512 instructions"
+        caller_set.len() <= budget.max_blocks && total_insns <= budget.max_insns,
+        "region exceeds {} blocks or {} instructions",
+        budget.max_blocks,
+        budget.max_insns
     );
     // Reject unresolved gaps inside the caller's own blocks.
     for &va in &caller_set {
@@ -160,15 +229,28 @@ pub(super) fn build_with_summaries(
     let mut children: Map<u64, Vec<u64>> = Map::new();
     for &va in &caller_set {
         let b = block_map[&va];
-        let last = traces[&va].steps.last().unwrap();
-        let succs = match last.raw {
-            Op::DirectCall(_) => vec![last.source.va + u64::from(last.source.len)],
-            Op::Return => vec![],
-            Op::Jump(dst) => vec![dst],
-            Op::Branch { taken, other, .. }
-            | Op::BorrowBranch { taken, other, .. }
-            | Op::ResultBranch { taken, other, .. } => vec![taken, other],
-            _ => vec![b.last + u64::from(last.source.len)],
+        let succs = if let Some((sw, default_edge)) = switches.get(&va) {
+            let mut out = Vec::with_capacity(sw.cases.len() + usize::from(*default_edge));
+            for &(_, dst) in &sw.cases {
+                if !out.contains(&dst) {
+                    out.push(dst);
+                }
+            }
+            if *default_edge && !out.contains(&sw.default) {
+                out.push(sw.default);
+            }
+            out
+        } else {
+            let last = traces[&va].steps.last().unwrap();
+            match last.raw {
+                Op::DirectCall(_) => vec![last.source.va + u64::from(last.source.len)],
+                Op::Return => vec![],
+                Op::Jump(dst) => vec![dst],
+                Op::Branch { taken, other, .. }
+                | Op::BorrowBranch { taken, other, .. }
+                | Op::ResultBranch { taken, other, .. } => vec![taken, other],
+                _ => vec![b.last + u64::from(last.source.len)],
+            }
         };
         for &dst in &succs {
             parents
@@ -182,33 +264,106 @@ pub(super) fn build_with_summaries(
         return Err(diagnostics::stop_at(graph.root, "cycle at entry"));
     }
 
-    let cycles = cycle::schedule(&mut parents, graph.root)?;
-    // Fail closed on direct calls inside natural loops so caller-saved
-    // register clobbers can never silently leak across a back-edge.
-    for c in &cycles {
-        for start in &c.members {
-            if let Some(call_step) = traces[start]
-                .steps
-                .iter()
-                .find(|s| matches!(s.raw, Op::DirectCall(_)))
-            {
-                return Err(diagnostics::stop_at(
-                    call_step.source.va,
-                    "direct call inside loop not supported by summary bridge",
-                ));
+    let cycles =
+        cycle::schedule_cancellable(&mut parents, graph.root, budget.max_blocks, cancelled)?;
+
+    // Build per-block call clobber effects and validate all calls inside natural loops
+    // strictly before running the bounded fixed-point clobber propagation.
+    let mut verified_clean_callees = Set::new();
+    let mut block_effects: Map<u64, loop_calls::BlockEffect> = Map::new();
+    for &va in &caller_set {
+        let sw = switches.get(&va).map(|(s, _)| s);
+        let in_loop = cycles.iter().any(|c| c.members.contains(&va));
+        let mut eff = loop_calls::BlockEffect::default();
+        for step in &traces[&va].steps {
+            if sw.is_some_and(|s| s.dispatch_vas.contains(&step.source.va)) {
+                continue;
+            }
+            if matches!(step.raw, Op::Mul64(..) | Op::Div64(..) | Op::Quotient32(..)) {
+                eff.gpr_clobbers |= 1u16 << 2;
+            }
+            if let Op::DirectCall(target) = step.raw {
+                let resume = step
+                    .source
+                    .va
+                    .checked_add(u64::from(step.source.len))
+                    .ok_or_else(|| {
+                        diagnostics::stop_at(step.source.va, "call continuation overflow")
+                    })?;
+                if caller_set.contains(&target) || target == resume {
+                    return Err(diagnostics::stop_at(
+                        step.source.va,
+                        format!("call targets caller block at {:#x}", step.source.va),
+                    ));
+                }
+                let summary = call_summaries
+                    .get(&step.source.va)
+                    .copied()
+                    .ok_or_else(|| diagnostics::stop_at(step.source.va, "missing call summary"))?;
+                if summary.status != SummaryStatus::Verified
+                    || summary.memory.kind != "None"
+                    || summary.rsp_delta != Some(0)
+                {
+                    return Err(diagnostics::stop_at(
+                        step.source.va,
+                        format!(
+                            "unverified, unbalanced, or memory-accessing call at {:#x}",
+                            step.source.va
+                        ),
+                    ));
+                }
+                if in_loop && !verified_clean_callees.contains(&target) {
+                    callee_tree_is_pure(
+                        image,
+                        target,
+                        &summary_by_callee,
+                        &mut verified_clean_callees,
+                        step.source.va,
+                    )?;
+                }
+                let preserved = summary.preserved_mask();
+                let call_clobbered = (!preserved) & !((1u16 << 0) | (1u16 << 4));
+                eff.has_call = true;
+                eff.gpr_clobbers |= call_clobbered;
             }
         }
+        if let Some(s) = sw {
+            eff.gpr_clobbers |= s.clobbered_regs;
+        }
+        block_effects.insert(va, eff);
     }
+    let loop_fp = loop_calls::analyze(
+        &caller_set,
+        &children,
+        &cycles,
+        &block_effects,
+        budget.max_fixpoint_iters,
+    )?;
+
     let mut written = Map::<u64, Set<u8>>::new();
     for c in &cycles {
         let slots = written.entry(c.header).or_default();
         for start in &c.members {
+            let sw = switches.get(start).map(|(s, _)| s);
             for s in &traces[start].steps {
+                if sw.is_some_and(|sw| sw.dispatch_vas.contains(&s.source.va)) {
+                    continue;
+                }
                 if let Some(r) = s.destination {
                     slots.insert(r.0);
                 }
                 if matches!(s.raw, Op::DirectCall(_)) {
                     slots.insert(0);
+                }
+                if matches!(s.raw, Op::Mul64(..) | Op::Div64(..) | Op::Quotient32(..)) {
+                    slots.insert(2);
+                }
+            }
+            if let Some(s) = sw {
+                for bit in 0..16u8 {
+                    if (s.clobbered_regs & (1u16 << bit)) != 0 {
+                        slots.insert(bit);
+                    }
                 }
             }
         }
@@ -221,8 +376,13 @@ pub(super) fn build_with_summaries(
     let mut clobbered_out = Map::<u64, u16>::new();
     let mut memory = Map::new();
     let mut bindings = Vec::<Binding>::new();
+    let mut visited_steps = 0usize;
 
     while let Some(start) = todo.pop_first() {
+        if visited_steps.is_multiple_of(64) && cancelled() {
+            return Err(diagnostics::stop_no_site("analysis cancelled"));
+        }
+        visited_steps += 1;
         let preds = &parents[&start];
         let mut dominators = intersection(preds, &nodes, &index)?;
         dominators.insert(start);
@@ -230,6 +390,9 @@ pub(super) fn build_with_summaries(
         let mut clobbered: u16 = preds.iter().fold(0u16, |acc, p| {
             acc | clobbered_out.get(p).copied().unwrap_or(0)
         });
+        if let Some(c) = cycles.iter().find(|c| c.header == start) {
+            clobbered |= loop_fp.backedge_gpr_clobbers(c);
+        }
         let mut stack = Slots::merge(preds.iter().map(|p| &memory[p]));
         if let Some(first) = preds.first() {
             state[17..].copy_from_slice(&outputs[first][17..]);
@@ -270,10 +433,18 @@ pub(super) fn build_with_summaries(
                 Use::Input(_) => Type::Word32,
                 Use::Def(id) => bindings[*id].ty,
             };
-            if !incoming.values().all(|v| ty(v) == ty(&first)) {
+            let chosen = ty(&first);
+            let final_ty = if incoming.values().all(|v| ty(v) == chosen) {
+                chosen
+            } else if incoming
+                .values()
+                .all(|v| matches!(ty(v), Type::Word32 | Type::Wide64))
+            {
+                Type::Wide64
+            } else {
                 return Err(diagnostics::stop_at(start, "incompatible join types"));
-            }
-            if written.contains_key(&start) && ty(&first) != Type::Word32 {
+            };
+            if written.contains_key(&start) && !matches!(final_ty, Type::Word32 | Type::Wide64) {
                 return Err(diagnostics::stop_at(
                     start,
                     "unsupported address recurrence",
@@ -282,7 +453,7 @@ pub(super) fn build_with_summaries(
             let output = Binding {
                 id: bindings.len(),
                 slot: Slot(i as u8),
-                ty: ty(&first),
+                ty: final_ty,
             };
             *value = Use::Def(output.id);
             bindings.push(output);
@@ -295,14 +466,20 @@ pub(super) fn build_with_summaries(
         let mut frame = Vec::new();
         let mut padding = Vec::new();
         let trace = &traces[&start];
-        let end = trace
-            .steps
-            .last()
-            .ok_or_else(|| diagnostics::stop_at(start, "missing terminator"))?
-            .source;
+        let sw = switches.get(&start);
+        let end = sw.map(|(s, _)| s.source).unwrap_or(
+            trace
+                .steps
+                .last()
+                .ok_or_else(|| diagnostics::stop_at(start, "missing terminator"))?
+                .source,
+        );
         let mut exit = None;
 
         for step in &trace.steps {
+            if sw.is_some_and(|(s, _)| s.dispatch_vas.contains(&step.source.va)) {
+                continue;
+            }
             diagnostics::at_site(
                 (|| -> Result<()> {
                     match step.raw {
@@ -345,20 +522,19 @@ pub(super) fn build_with_summaries(
                                 "unverified, unbalanced, or memory-accessing call at {:#x}",
                                 step.source.va
                             );
-                            // Fail closed: require clean LLIL lifting of the callee and
-                            // reject arbitrary/uninitialized stack reads or `rsp`/`esp`
-                            // value reads even when no external memory effect was classified.
-                            let callee_graph =
-                                image.function_structure(Some(revium_core::Va(target)))?;
-                            let callee_llil = crate::semantics::llil::lift_graph(&callee_graph)?;
-                            let has_disallowed_op =
-                                llil_reads_memory(&callee_llil) || llil_reads_rsp(&callee_llil);
-                            ensure!(
-                                !has_disallowed_op,
-                                "call at {:#x} to callee {:#x} reads memory or stack pointer",
-                                step.source.va,
-                                target
-                            );
+                            // Fail closed: require clean LLIL lifting of the callee (and any
+                            // nested callees) and reject arbitrary/uninitialized stack reads
+                            // or `rsp`/`esp` value reads even when no external memory effect
+                            // was classified.
+                            if !verified_clean_callees.contains(&target) {
+                                callee_tree_is_pure(
+                                    image,
+                                    target,
+                                    &summary_by_callee,
+                                    &mut verified_clean_callees,
+                                    step.source.va,
+                                )?;
+                            }
                             let ret = summary
                                 .return_value
                                 .as_ref()
@@ -573,9 +749,30 @@ pub(super) fn build_with_summaries(
                 step.source.va,
             )?;
         }
-        let exit = exit
-            .or_else(|| children[&start].first().copied().map(Exit::Next))
-            .ok_or_else(|| diagnostics::stop_at(end.va, "missing exit"))?;
+        let exit = if let Some((s, default_edge)) = sw {
+            ensure!(
+                s.selector_reg.0 < 16 && (clobbered & (1u16 << s.selector_reg.0)) == 0,
+                "invalid or clobbered switch selector register"
+            );
+            let selector = state[s.selector_reg.0 as usize];
+            clobbered |= s.clobbered_regs;
+            if s.clobbers_flags {
+                flag = None;
+            }
+            let _ = flag;
+            Exit::Switch {
+                selector,
+                default: s.default,
+                cases: s.cases.clone(),
+                table: s.table,
+                source: s.source,
+                clobbered_mask: s.clobbered_regs,
+                default_edge: *default_edge,
+            }
+        } else {
+            exit.or_else(|| children[&start].first().copied().map(Exit::Next))
+                .ok_or_else(|| diagnostics::stop_at(end.va, "missing exit"))?
+        };
         memory.insert(start, stack);
         outputs.insert(start, state);
         clobbered_out.insert(start, clobbered);
@@ -618,7 +815,79 @@ pub(super) fn build_with_summaries(
         extra_calls: Vec::new(),
     };
     result.validate()?;
+    if !switches.is_empty() {
+        for n in &result.nodes {
+            if let Exit::Switch {
+                default,
+                cases,
+                table,
+                source,
+                ..
+            } = &n.exit
+            {
+                switch_lower::validate_switch_exit(
+                    graph,
+                    n.start,
+                    *default,
+                    cases,
+                    *table,
+                    *source,
+                    &caller_set,
+                    budget.max_jump_table_cases,
+                )?;
+            }
+        }
+    }
     Ok(result)
+}
+
+/// Transitively verify that `root_callee` and all of its `nested_calls` are
+/// `SummaryStatus::Verified`, pure (`memory.kind == "None"`), stack-balanced
+/// (`rsp_delta == Some(0)`), and free of LLIL memory/`rsp` reads.
+pub(super) fn callee_tree_is_pure(
+    image: &Image<'_>,
+    root_callee: u64,
+    summary_by_callee: &Map<u64, &crate::semantics::CallSummary>,
+    verified_clean: &mut Set<u64>,
+    call_site_va: u64,
+) -> Result<()> {
+    const MAX_CALLEES: usize = 16;
+    let mut visited = Set::new();
+    let mut work = VecDeque::from([root_callee]);
+    while let Some(target) = work.pop_front() {
+        if verified_clean.contains(&target) || !visited.insert(target) {
+            continue;
+        }
+        ensure!(
+            visited.len() <= MAX_CALLEES,
+            "nested callee verification budget exceeded at {call_site_va:#x}"
+        );
+        let nested_summary = summary_by_callee.get(&target).copied().ok_or_else(|| {
+            diagnostics::stop_at(
+                call_site_va,
+                format!("missing summary for nested callee {target:#x}"),
+            )
+        })?;
+        ensure!(
+            nested_summary.status == SummaryStatus::Verified
+                && nested_summary.memory.kind == "None"
+                && nested_summary.rsp_delta == Some(0),
+            "unverified, unbalanced, or memory-accessing nested callee {target:#x} from {call_site_va:#x}"
+        );
+        let callee_graph = image.function_structure(Some(revium_core::Va(target)))?;
+        let callee_llil = crate::semantics::llil::lift_graph(&callee_graph)?;
+        ensure!(
+            !llil_reads_memory(&callee_llil) && !llil_reads_rsp(&callee_llil),
+            "call at {call_site_va:#x} to callee {target:#x} reads memory or stack pointer"
+        );
+        for &sub in &nested_summary.nested_calls {
+            if !verified_clean.contains(&sub) && !visited.contains(&sub) {
+                work.push_back(sub);
+            }
+        }
+    }
+    verified_clean.extend(visited);
+    Ok(())
 }
 
 pub(super) fn llil_reads_memory(llil: &crate::semantics::llil::LlilReport) -> bool {

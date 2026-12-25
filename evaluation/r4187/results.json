@@ -1,0 +1,133 @@
+{
+  "suite": "r4.18.7",
+  "revium": "target\\release\\revium.exe",
+  "platform": "win32",
+  "summary": {
+    "passed_groups": 10,
+    "total_groups": 10,
+    "all_passed": true,
+    "whole_function_ready": 2,
+    "partial_with_linked_pseudocode": 2
+  },
+  "groups": {
+    "loop_verified_calls_and_joins": {
+      "passed": true,
+      "errors": []
+    },
+    "loop_abi_calls_and_callee_saves": {
+      "passed": true,
+      "errors": []
+    },
+    "loop_call_clobber_and_alias_negatives": {
+      "passed": true,
+      "errors": []
+    },
+    "ro_jump_table_switch_elf_and_pe": {
+      "passed": true,
+      "errors": []
+    },
+    "indirect_transfer_negatives": {
+      "passed": true,
+      "errors": []
+    },
+    "larger_regions_beyond_128_blocks": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "large_178_blocks": {
+          "blocks": 177,
+          "lines": 645
+        },
+        "pe_large_178_blocks": {
+          "blocks": 177,
+          "lines": 645
+        }
+      }
+    },
+    "region_budget_and_cancellation": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "over_512_blocks": {
+          "blocks": 541,
+          "lines": 902
+        },
+        "structure_max_lines_8": {
+          "mode": "fail_closed_budget_exceeded",
+          "rc": 1
+        }
+      }
+    },
+    "partial_pseudocode_source_linked": {
+      "passed": true,
+      "errors": []
+    },
+    "separate_partial_vs_ready_scoring": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "whole_function_ready": 2,
+        "partial_with_linked_pseudocode": 2
+      }
+    },
+    "cache_version_17_and_mcp_parity": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "cold": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 294.937,
+          "cache_state": "miss"
+        },
+        "warm": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 201.598,
+          "cache_state": "hit"
+        },
+        "no_cache": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 280.144,
+          "cache_state": "bypass"
+        },
+        "schema": {
+          "user_version": 5,
+          "tables": [
+            "analysis_cache",
+            "artifact",
+            "artifact_chunk",
+            "edit",
+            "event",
+            "large_artifact",
+            "snapshot"
+          ],
+          "analysis_cache_columns": [
+            "input_sha256",
+            "debug_sha256",
+            "recipe_hash",
+            "analysis_version",
+            "schema_version",
+            "query_kind",
+            "scope",
+            "flags_hash",
+            "payload",
+            "payload_sha256",
+            "last_used"
+          ],
+          "analysis_versions": [
+            17
+          ]
+        },
+        "stale": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 310.55,
+          "cache_state": "miss"
+        }
+      },
+      "mcp_mode": "live_stdio"
+    }
+  }
+}

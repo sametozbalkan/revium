@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// Shared regional/interprocedural analysis contract version.
-pub const ANALYSIS_VERSION: u32 = 16;
+pub const ANALYSIS_VERSION: u32 = 17;
 
 /// Explicit bounds for interprocedural summarization.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

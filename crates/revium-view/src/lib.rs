@@ -592,7 +592,18 @@ impl View {
             }
             records.push(r);
         }
+        let reserved_partial = match &report.flow {
+            Flow::Partial(_) => report
+                .partial_pseudocode
+                .as_ref()
+                .map_or(0, |pp| pp.rows.len().min(256)),
+            Flow::Ready(_) => 0,
+        };
+        let non_partial_limit = 20000usize.saturating_sub(reserved_partial);
         for (i, edge) in graph.edges.iter().enumerate() {
+            if records.len() >= non_partial_limit {
+                break;
+            }
             if !graph.lines.contains_key(&edge.from) {
                 continue;
             }
@@ -632,7 +643,56 @@ impl View {
                     status
                 }
             }
-            Flow::Partial(reason) => format!("partial: {reason}"),
+            Flow::Partial(reason) => {
+                if let Some(pp) = &report.partial_pseudocode {
+                    for (i, row) in pp.rows.iter().enumerate() {
+                        if records.len() >= 20000 {
+                            break;
+                        }
+                        let Some(first_origin) = row.origins.first() else {
+                            continue;
+                        };
+                        let mut parents = Vec::new();
+                        for origin in &row.origins {
+                            if graph.lines.contains_key(&origin.va) {
+                                let pid = instruction(origin.va);
+                                if !parents.contains(&pid) {
+                                    parents.push(pid);
+                                }
+                            }
+                        }
+                        if parents.is_empty() {
+                            continue;
+                        }
+                        let mut text = format!("{}{}", "  ".repeat(row.indent), row.text);
+                        if text.len() > 4096 {
+                            let mut end = 4093;
+                            while end > 0 && !text.is_char_boundary(end) {
+                                end -= 1;
+                            }
+                            text.truncate(end);
+                            text.push_str("...");
+                        }
+                        records.push(native(
+                            format!("partial:{i}"),
+                            "partial_pseudocode",
+                            text,
+                            first_origin.va,
+                            parents,
+                        ));
+                    }
+                }
+                let mut status = format!("partial: {reason}");
+                if status.len() > 384 {
+                    let mut end = 381;
+                    while end > 0 && !status.is_char_boundary(end) {
+                        end -= 1;
+                    }
+                    status.truncate(end);
+                    status.push_str("...");
+                }
+                status
+            }
         };
         Self {
             schema: "revium.view/1".into(),

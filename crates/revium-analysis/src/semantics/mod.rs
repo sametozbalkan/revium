@@ -26,8 +26,11 @@ pub use overview::{CallSite, RegisterUse, RegisterWrite, call_sites};
 mod display;
 mod flow;
 pub use flow::{
-    AnalystOverlay, Call, FieldHint, Flow, FlowDiagnostics, FlowStrategy, InputHint,
-    OptimizeMetrics, Program, SourceRow, StopDiagnostic,
+    AnalystOverlay, Call, DEFAULT_FLOW_BLOCKS, DEFAULT_FLOW_INSNS, FieldHint, Flow, FlowBudget,
+    FlowDiagnostics, FlowStrategy, InputHint, MAX_FLOW_BLOCKS, MAX_FLOW_INSNS,
+    MAX_JUMP_TABLE_CASES, MAX_LOOP_CALL_ITERS, OptimizeMetrics, PartialBarrierKind,
+    PartialPseudocode, PartialRow, PartialRowKind, Program, SourceRow, StopDiagnostic,
+    UnresolvedSite,
 };
 mod int_bridge;
 mod int_ops_r4186;
@@ -41,7 +44,7 @@ use crate::{
     Image,
     structure::{Line, Structure},
 };
-use anyhow::{Result, ensure};
+use anyhow::{Result, bail, ensure};
 use iced_x86::{Code, Decoder, DecoderOptions, Instruction, Register};
 pub use ir::{
     CallProvenance, CallSymbol, FloatBinOp, FloatPred, FpType, MemRmwOp, Narrow, Op, Slot, Span,
@@ -59,6 +62,8 @@ pub struct Report {
     pub flow: Flow,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diagnostics: Option<FlowDiagnostics>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub partial_pseudocode: Option<PartialPseudocode>,
 }
 
 impl Report {
@@ -70,6 +75,16 @@ impl Report {
     /// Check the result against a bounded [`revium_core::ByteSource`] without
     /// loading the full file into memory.
     pub fn verify_sources_with(&self, source: &dyn revium_core::ByteSource) -> Result<()> {
+        self.verify_sources_with_budget(source, FlowBudget::default())
+    }
+
+    /// Check the result against a bounded [`revium_core::ByteSource`] using an
+    /// explicit [`FlowBudget`] matching the run that produced this report.
+    pub fn verify_sources_with_budget(
+        &self,
+        source: &dyn revium_core::ByteSource,
+        budget: FlowBudget,
+    ) -> Result<()> {
         let read_span =
             |file: u64, len: usize| -> Option<Vec<u8>> { source.read_range(file, len, 4096).ok() };
         ensure!(
@@ -238,16 +253,6 @@ impl Report {
             ensure!(lines.count() == trace.skipped, "missing instruction count");
         }
         ensure!(entries.next().is_none(), "unassigned instruction");
-        let has_calls = self
-            .graph
-            .edges
-            .iter()
-            .any(|e| e.kind == crate::structure::Kind::Call)
-            || self
-                .traces
-                .values()
-                .flat_map(|t| &t.steps)
-                .any(|s| matches!(s.raw, Op::DirectCall(_)));
         let owned_sparse = match source.as_slice() {
             Some(_) => None,
             None => Some(crate::SparseBytes::from_source(source)?),
@@ -258,142 +263,20 @@ impl Report {
             (None, None) => unreachable!(),
         };
         image.verify_call_listing(&self.graph)?;
-        // Replay context-sensitive lifts from the checked bytes. A consistent
-        // pair of serialized traces and SSA cannot establish these proofs.
-        if has_calls
-            || self.traces.values().flat_map(|t| &t.steps).any(|s| {
-                s.raw.wide_effect()
-                    || s.raw.wide_predicate()
-                    || matches!(
-                        s.raw,
-                        Op::Frame { .. }
-                            | Op::WriteField32 { .. }
-                            | Op::ZeroExtend(..)
-                            | Op::SignExtend(..)
-                            | Op::SignedField { .. }
-                            | Op::InsertLow(..)
-                            | Op::TableWord { .. }
-                            | Op::CopyWide(..)
-                            | Op::NarrowField { .. }
-                            | Op::RotateImmediate(..)
-                            | Op::ByteLogic32(..)
-                            | Op::Product64(..)
-                            | Op::Upper32(..)
-                            | Op::Select32(..)
-                            | Op::UnsignedLe32(..)
-                            | Op::SelectBelow32(..)
-                            | Op::SignedLt32(..)
-                            | Op::SignedLe32(..)
-                            | Op::UnsignedLtImmediate(..)
-                            | Op::UnsignedLt32(..)
-                            | Op::TableByte { .. }
-                            | Op::BorrowBranch { .. }
-                            | Op::ScaleRemainder(..)
-                            | Op::Quotient32(..)
-                            | Op::AndImmediate(..)
-                            | Op::RotateLeft32(..)
-                            | Op::RotateRight32(..)
-                            | Op::ShiftArith32(..)
-                            | Op::SignExtend32To64(..)
-                            | Op::TestImm32(..)
-                            | Op::SignedLtImmediate(..)
-                            | Op::SignedLeImmediate(..)
-                            | Op::UnsignedLeImmediate(..)
-                            | Op::FieldEqualImm32 { .. }
-                            | Op::FieldEqualImm64 { .. }
-                            | Op::FieldEqualImmNarrow { .. }
-                            | Op::FieldUnsignedLtImm32 { .. }
-                            | Op::FieldEqualReg { .. }
-                            | Op::FieldBinOpReg { .. }
-                            | Op::SignedField32To64 { .. }
-                            | Op::FieldLoadSignedOff { .. }
-                            | Op::FieldLoadExt64 { .. }
-                            | Op::FieldWriteNarrow { .. }
-                            | Op::FieldWriteImm { .. }
-                            | Op::FieldRmw { .. }
-                            | Op::IndexedLoad { .. }
-                            | Op::IndexedStore { .. }
-                            | Op::IndexedEqualImm { .. }
-                            | Op::IndexedEqualReg { .. }
-                            | Op::StaticTableWord { .. }
-                            | Op::ReadRip64 { .. }
-                            | Op::Store64 { .. }
-                            | Op::StackRmw64 { .. }
-                            | Op::StackBinOp64 { .. }
-                            | Op::ImportCallSlot { .. }
-                            | Op::ImportTailSlot { .. }
-                            | Op::PushArg { .. }
-                            | Op::SetByte { .. }
-                            | Op::BorrowMask64(..)
-                            | Op::ShiftRightVar64(..)
-                            | Op::ShiftLeftVar64(..)
-                            | Op::Mul64(..)
-                            | Op::MulImm64(..)
-                            | Op::OverflowBranch { .. }
-                            | Op::Div64(..)
-                            | Op::SignLtZero32(..)
-                            | Op::SignLtZero64(..)
-                            | Op::ResultBranch64 { .. }
-                            | Op::SignBranch64 { .. }
-                            | Op::CompareNarrow(..)
-                            | Op::UnsignedLtNarrow(..)
-                            | Op::CompareNarrowImm(..)
-                            | Op::TestByte(..)
-                            | Op::TestNarrow(..)
-                            | Op::TestNarrowSign(..)
-                            | Op::TestNarrowImm(..)
-                            | Op::TestNarrowImmSign(..)
-                            | Op::TestImm32Sign(..)
-                            | Op::TestImm64(..)
-                            | Op::TestImm64Sign(..)
-                            | Op::TestFieldImm { .. }
-                            | Op::TestFieldReg { .. }
-                            | Op::ZeroExtend64(..)
-                            | Op::SignExtend64(..)
-                            | Op::TableByte16 { .. }
-                            | Op::TableWord4 { .. }
-                            | Op::ShiftLeftVar32(..)
-                            | Op::ShiftRightVar32(..)
-                            | Op::ShiftArithVar32(..)
-                            | Op::ShiftArithVar64(..)
-                            | Op::RotateLeftVar64(..)
-                            | Op::RotateRightVar64(..)
-                            | Op::BitTestImm32(..)
-                            | Op::BitTestImm64(..)
-                            | Op::BitTestReg32(..)
-                            | Op::BitTestReg64(..)
-                            | Op::CarryBranch { .. }
-                            | Op::FloatCopy32(..)
-                            | Op::FloatCopy64(..)
-                            | Op::FloatZero32
-                            | Op::FloatZero64
-                            | Op::FloatConst32 { .. }
-                            | Op::FloatConst64 { .. }
-                            | Op::FloatBin32(..)
-                            | Op::FloatBin64(..)
-                            | Op::FloatBinConst32 { .. }
-                            | Op::FloatBinConst64 { .. }
-                            | Op::FloatFieldLoad { .. }
-                            | Op::FloatFieldStore { .. }
-                            | Op::FloatStoreStack { .. }
-                            | Op::FloatReloadStack { .. }
-                            | Op::FloatFromInt { .. }
-                            | Op::FloatTruncToInt { .. }
-                            | Op::FloatConvert { .. }
-                            | Op::FloatCmp32 { .. }
-                            | Op::FloatCmp64 { .. }
-                            | Op::FloatCmpBranch { .. }
-                            | Op::Padding
-                    )
-            })
-        {
-            ensure!(
-                image.lift_graph(&self.graph)? == self.traces,
-                "contextual instruction evidence mismatch"
-            );
-        }
-        let (expected_flow, expected_diagnostics) =
-            Flow::derive_with_image_diagnosed(&image, &self.graph, &self.traces);
+        crate::structure::jump_table::verify_structure_jump_tables(&image, &self.graph, source)?;
+        // Unconditionally replay lifting from checked bytes so no basic op or
+        // opaque barrier can be forged in serialized/cached reports.
+        ensure!(
+            image.lift_graph(&self.graph)? == self.traces,
+            "instruction evidence mismatch"
+        );
+        let (expected_flow, expected_diagnostics) = Flow::derive_with_image_budget_cancellable(
+            &self.graph,
+            &self.traces,
+            Some(&image),
+            budget,
+            &|| false,
+        );
         ensure!(
             self.flow == expected_flow,
             "derived flow disagrees with source traces"
@@ -402,6 +285,46 @@ impl Report {
             self.diagnostics.as_ref() == Some(&expected_diagnostics),
             "derived flow diagnostics disagree with source traces"
         );
+        if matches!(self.flow, Flow::Ready(_)) {
+            ensure!(
+                self.partial_pseudocode.is_none(),
+                "Ready report must not contain partial_pseudocode"
+            );
+        } else if let Some(pp) = &self.partial_pseudocode {
+            for row in &pp.rows {
+                ensure!(
+                    !row.origins.is_empty(),
+                    "partial pseudocode row missing source origin"
+                );
+                for span in &row.origins {
+                    ensure!(
+                        span.len > 0
+                            && self.graph.lines.get(&span.va).is_some_and(|line| {
+                                line.file == span.file && usize::from(span.len) == line.bytes.len()
+                            }),
+                        "partial pseudocode origin mismatch"
+                    );
+                }
+            }
+            let expected_pp = PartialPseudocode::derive(
+                &self.graph,
+                &self.traces,
+                &self.flow,
+                &expected_diagnostics,
+            );
+            ensure!(
+                self.partial_pseudocode == expected_pp,
+                "partial pseudocode disagrees with source traces"
+            );
+        } else {
+            let expected_pp = PartialPseudocode::derive(
+                &self.graph,
+                &self.traces,
+                &self.flow,
+                &expected_diagnostics,
+            );
+            ensure!(expected_pp.is_none(), "missing required partial pseudocode");
+        }
         Ok(())
     }
 
@@ -416,37 +339,100 @@ impl Report {
 
 impl Image<'_> {
     pub fn explain(&self, seed: Option<Va>) -> Result<Report> {
-        self.explain_graph(self.structure(seed)?)
+        self.explain_with_budget_cancellable(
+            seed,
+            false,
+            crate::structure::ExpansionBudget::default(),
+            FlowBudget::default(),
+            &|| false,
+        )
     }
 
     pub fn explain_local(&self, seed: Option<Va>) -> Result<Report> {
-        self.explain_graph(self.function_structure(seed)?)
+        self.explain_with_budget_cancellable(
+            seed,
+            true,
+            crate::structure::ExpansionBudget::local_default(),
+            FlowBudget::default(),
+            &|| false,
+        )
     }
 
-    fn explain_graph(&self, graph: Structure) -> Result<Report> {
-        let traces = self.lift_graph(&graph)?;
-        let (flow, diagnostics) = Flow::derive_with_image_diagnosed(self, &graph, &traces);
+    pub fn explain_with_budget_cancellable(
+        &self,
+        start: Option<Va>,
+        local: bool,
+        structure_budget: crate::structure::ExpansionBudget,
+        flow_budget: FlowBudget,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Report> {
+        let graph = if local {
+            self.function_structure_with_budget(start, structure_budget, cancelled)?
+        } else {
+            self.structure_with_budget(start, structure_budget, cancelled)?
+        };
+        self.explain_graph_with_budget_cancellable(graph, flow_budget, cancelled)
+    }
+
+    fn explain_graph_with_budget_cancellable(
+        &self,
+        graph: Structure,
+        flow_budget: FlowBudget,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Report> {
+        let traces = self.lift_graph_cancellable(&graph, cancelled)?;
+        let (flow, diagnostics) = Flow::derive_with_image_budget_cancellable(
+            &graph,
+            &traces,
+            Some(self),
+            flow_budget,
+            cancelled,
+        );
+        if cancelled() || matches!(&flow, Flow::Partial(r) if r.contains("analysis cancelled")) {
+            bail!("analysis cancelled");
+        }
+        let partial_pseudocode = PartialPseudocode::derive(&graph, &traces, &flow, &diagnostics);
         Ok(Report {
             graph,
             traces,
             flow,
             diagnostics: Some(diagnostics),
+            partial_pseudocode,
         })
     }
 
     fn lift_graph(&self, graph: &Structure) -> Result<BTreeMap<u64, Trace>> {
+        self.lift_graph_cancellable(graph, &|| false)
+    }
+
+    fn lift_graph_cancellable(
+        &self,
+        graph: &Structure,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<BTreeMap<u64, Trace>> {
+        if cancelled() {
+            bail!("analysis cancelled");
+        }
         let mut traces = BTreeMap::new();
         // Conflicting starts invalidate both interpretations, even across blocks.
         let ambiguous = frames::ambiguous_sites(graph);
         let frame = frames::Plan::new(graph, self.header.is_none());
         let (_, import_slots) = flow::abi_import_maps(self);
-        for b in &graph.blocks {
+        let mut insn_polls = 0usize;
+        for (block_idx, b) in graph.blocks.iter().enumerate() {
+            if block_idx % 64 == 0 && cancelled() {
+                bail!("analysis cancelled");
+            }
             let mut trace = Trace::default();
             let mut last = [None; stack::COUNT];
             let mut words = [false; 16];
             let mut remainder_unknown = false;
             let mut slots = stack::Slots::default();
             for (_, line) in graph.lines.range(b.start..=b.last) {
+                if insn_polls.is_multiple_of(64) && cancelled() {
+                    bail!("analysis cancelled");
+                }
+                insn_polls += 1;
                 if trace.steps.last().is_some_and(|s| s.raw.ends_region()) {
                     trace.skipped += 1;
                     continue;

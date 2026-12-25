@@ -79,9 +79,20 @@ impl Program {
                 spans.insert(span_key(node.end));
                 match node.exit {
                     Exit::If { condition, .. } => pending.push(condition),
+                    Exit::Switch { selector, .. } => pending.push(selector),
                     Exit::Return(Some(value)) => pending.push(value),
                     _ => {}
                 }
+            }
+            if let Exit::Switch {
+                selector, source, ..
+            } = node.exit
+                && source.va == va
+                && node.end.va != va
+            {
+                found = true;
+                spans.insert(span_key(source));
+                pending.push(selector);
             }
         }
         if !found {
@@ -224,5 +235,89 @@ mod tests {
         assert!(program.dependencies(root + 0x3e8).is_empty());
         // Inside the first instruction, not at an instruction start.
         assert!(program.dependencies(root + 1).is_empty());
+    }
+
+    #[test]
+    fn switch_exit_dependencies_follow_phi_selector() {
+        use super::super::{Assign, Binding, Exit, Node, Op, Phi, Program, Span, Type, Use};
+        use crate::semantics::Slot;
+        use std::collections::{BTreeMap, BTreeSet};
+
+        let sp = |va: u64, len: u8| Span { va, file: va, len };
+        let program = Program {
+            call: None,
+            extra_calls: vec![],
+            nodes: vec![
+                Node {
+                    padding: vec![],
+                    frame: vec![],
+                    marker: None,
+                    start: 0x100,
+                    dominators: BTreeSet::from([0x100]),
+                    phis: vec![],
+                    body: vec![],
+                    exit: Exit::If {
+                        condition: Use::Input(Slot(16)),
+                        yes: 0x110,
+                        no: 0x120,
+                    },
+                    end: sp(0x104, 2),
+                },
+                Node {
+                    padding: vec![],
+                    frame: vec![],
+                    marker: None,
+                    start: 0x110,
+                    dominators: BTreeSet::from([0x100, 0x110]),
+                    phis: vec![],
+                    body: vec![Assign {
+                        output: Binding {
+                            id: 0,
+                            ty: Type::Word32,
+                            slot: Slot(7),
+                        },
+                        source: sp(0x110, 5),
+                        expr: Op::Constant32(1),
+                    }],
+                    exit: Exit::Next(0x120),
+                    end: sp(0x115, 2),
+                },
+                Node {
+                    padding: vec![],
+                    frame: vec![],
+                    marker: None,
+                    start: 0x120,
+                    dominators: BTreeSet::from([0x100, 0x120]),
+                    phis: vec![Phi {
+                        output: Binding {
+                            id: 1,
+                            ty: Type::Word32,
+                            slot: Slot(7),
+                        },
+                        incoming: BTreeMap::from([
+                            (0x100, Use::Input(Slot(7))),
+                            (0x110, Use::Def(0)),
+                        ]),
+                    }],
+                    body: vec![],
+                    exit: Exit::Switch {
+                        selector: Use::Def(1),
+                        default: 0x130,
+                        cases: vec![(0, 0x140), (1, 0x150)],
+                        table: sp(0x2000, 8),
+                        source: sp(0x128, 2),
+                        clobbered_mask: 0,
+                        default_edge: false,
+                    },
+                    end: sp(0x128, 2),
+                },
+            ],
+        };
+        let vas: Vec<u64> = program
+            .dependencies(0x128)
+            .into_iter()
+            .map(|s| s.va)
+            .collect();
+        assert_eq!(vas, vec![0x104, 0x110, 0x115, 0x128]);
     }
 }

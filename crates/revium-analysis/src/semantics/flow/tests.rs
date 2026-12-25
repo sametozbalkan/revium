@@ -1,5 +1,6 @@
 mod boundaries4185;
 mod bridge418;
+mod control_flow4187;
 mod diagnostics4184;
 mod frames414;
 mod semantics4186;
@@ -272,16 +273,28 @@ pub(super) fn global(p: &Program, a: u32, b: u32) -> Option<u32> {
         }
         body(n, &mut values, a, b)?;
         pred = Some(pc);
-        pc = match n.exit {
-            Exit::Next(to) => to,
+        pc = match &n.exit {
+            Exit::Next(to) => *to,
             Exit::If { condition, yes, no } => {
-                if get(condition, &values, a, b) != 0 {
-                    yes
+                if get(*condition, &values, a, b) != 0 {
+                    *yes
                 } else {
-                    no
+                    *no
                 }
             }
-            Exit::Return(v) => return Some(get(v?, &values, a, b)),
+            Exit::Switch {
+                selector,
+                default,
+                cases,
+                ..
+            } => {
+                let key = get(*selector, &values, a, b);
+                cases
+                    .iter()
+                    .find_map(|&(k, target)| (k == key).then_some(target))
+                    .unwrap_or(*default)
+            }
+            Exit::Return(v) => return Some(get((*v)?, &values, a, b)),
             Exit::NoReturn | Exit::Trap => return None,
         }
     }

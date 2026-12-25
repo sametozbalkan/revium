@@ -226,7 +226,13 @@ impl Session {
         if name == "get_evidence" && rows.is_empty() {
             return Err("OUT_OF_SCOPE");
         }
-        if name == "get_listing" && args["representation"] == "pseudocode" && rows.is_empty() {
+        if name == "get_listing"
+            && matches!(
+                args["representation"].as_str(),
+                Some("pseudocode" | "partial_pseudocode")
+            )
+            && rows.is_empty()
+        {
             return Err("UNSUPPORTED");
         }
         out["records"] = json!(rows);
@@ -262,7 +268,8 @@ pub fn input_schema(name: &str) -> Option<Value> {
             req.push("fact");
         }
         "get_listing" => {
-            p["representation"] = json!({"type":"string","enum":["instruction","pseudocode"]});
+            p["representation"] =
+                json!({"type":"string","enum":["instruction","pseudocode","partial_pseudocode"]});
             req.push("representation");
         }
         "list_references" => {

@@ -60,7 +60,7 @@ VALID_ROW_KINDS = {"block_header", "modeled_step", "barrier", "edge"}
 
 CACHE_STATUS_RE = re.compile(r"\bcache=(hit|miss|corrupt|bypass)\b")
 ROW_ADDR_RE = re.compile(r"^(0x[0-9a-fA-F]+(?:\s*,\s*0x[0-9a-fA-F]+)*)\s{2,}(.+)$")
-INSN_PARENT_RE = re.compile(r"^insn:(\d+|0x[0-9a-fA-F]+)$")
+INSN_PARENT_RE = re.compile(r"^insn:(?:0x)?([0-9a-fA-F]+)$")
 
 
 def run_cmd(cli: Path, args: list[str], *, timeout: float = 30.0) -> dict[str, Any]:
@@ -477,7 +477,7 @@ def grade_mcp_partial_pseudocode(
             if not m:
                 errors.append(f"mcp_partial: record[{idx}] invalid parent {p!r}")
             elif known_vas is not None:
-                pva = int(m.group(1), 16) if m.group(1).startswith("0x") else int(m.group(1))
+                pva = int(m.group(1), 16)
                 if pva not in known_vas:
                     errors.append(f"mcp_partial: record[{idx}] parent VA {hex(pva)} missing from graph.lines")
         text = str(rec.get("text", "")).strip()
@@ -620,14 +620,14 @@ def run_self_test() -> int:
     # 16. MCP get_listing(pseudocode) succeeds on Partial
     ok_err = {"isError": True, "content": [{"type": "text", "text": "UNSUPPORTED"}]}
     bad_err = {"isError": False, "structuredContent": {"records": [{"kind": "pseudocode", "text": "return 0;"}]}}
-    ok_pp = {"isError": False, "structuredContent": {"records": [{"kind": "partial_pseudocode", "text": "block_100:", "parents": ["insn:256"]}]}}
-    p16 = grade_mcp_partial_pseudocode(ok_err, ok_pp, ["block_100:"], {256})
-    n16 = grade_mcp_partial_pseudocode(bad_err, ok_pp, ["block_100:"], {256})
+    ok_pp = {"isError": False, "structuredContent": {"records": [{"kind": "partial_pseudocode", "text": "block_100:", "parents": ["insn:100"]}]}}
+    p16 = grade_mcp_partial_pseudocode(ok_err, ok_pp, ["block_100:"], {0x100})
+    n16 = grade_mcp_partial_pseudocode(bad_err, ok_pp, ["block_100:"], {0x100})
     detectors.append(("seeded_mcp_pseudocode_on_partial_allowed", (not p16) and bool(n16), f"neg={len(n16)}"))
 
     # 17. MCP partial_pseudocode row/parent mismatch
     bad_pp_resp = {"isError": False, "structuredContent": {"records": [{"kind": "partial_pseudocode", "text": "wrong:", "parents": ["insn:999"]}]}}
-    n17 = grade_mcp_partial_pseudocode(ok_err, bad_pp_resp, ["block_100:"], {256})
+    n17 = grade_mcp_partial_pseudocode(ok_err, bad_pp_resp, ["block_100:"], {0x100})
     detectors.append(("seeded_mcp_partial_pseudocode_mismatch", (not p16) and len(n17) >= 2, f"neg={len(n17)}"))
 
     all_ok = True

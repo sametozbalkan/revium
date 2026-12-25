@@ -88,16 +88,17 @@ fn run(program: &Program, pe: bool, a: u64, b: u64, fields: &mut Fields) -> u64 
                 _ => panic!("unexpected SSA operation {op:?}"),
             });
         }
-        pc = match node.exit {
-            Exit::Next(target) => target,
+        pc = match &node.exit {
+            Exit::Next(target) => *target,
             Exit::If { condition, yes, no } => {
-                if value(condition, &definitions) != 0 {
-                    yes
+                if value(*condition, &definitions) != 0 {
+                    *yes
                 } else {
-                    no
+                    *no
                 }
             }
-            Exit::Return(Some(result)) => return value(result, &definitions),
+            Exit::Switch { .. } => panic!("unexpected switch exit"),
+            Exit::Return(Some(result)) => return value(*result, &definitions),
             Exit::Return(None) => panic!("return has no value"),
             Exit::NoReturn | Exit::Trap => panic!("unexpected non-returning exit"),
         };

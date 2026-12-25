@@ -73,6 +73,8 @@ pub fn open(
             start,
             json: true,
             effects: false,
+            max_blocks: None,
+            max_insns: None,
         }),
         stats,
     )?;

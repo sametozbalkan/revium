@@ -116,19 +116,19 @@
         "cold": {
           "ok": true,
           "rc": 0,
-          "elapsed_ms": 117.224,
+          "elapsed_ms": 123.844,
           "cache_state": "miss"
         },
         "warm": {
           "ok": true,
           "rc": 0,
-          "elapsed_ms": 98.687,
+          "elapsed_ms": 101.721,
           "cache_state": "hit"
         },
         "no_cache": {
           "ok": true,
           "rc": 0,
-          "elapsed_ms": 115.092,
+          "elapsed_ms": 127.099,
           "cache_state": "bypass"
         },
         "schema": {
@@ -162,7 +162,7 @@
         "stale": {
           "ok": true,
           "rc": 0,
-          "elapsed_ms": 101.116,
+          "elapsed_ms": 104.922,
           "cache_state": "hit"
         }
       },

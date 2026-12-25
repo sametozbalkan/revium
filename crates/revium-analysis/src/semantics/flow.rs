@@ -10,6 +10,44 @@ use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap as Map, BTreeSet as Set};
 
+pub const DEFAULT_FLOW_BLOCKS: usize = 512;
+pub const MAX_FLOW_BLOCKS: usize = 512;
+pub const DEFAULT_FLOW_INSNS: usize = 2048;
+pub const MAX_FLOW_INSNS: usize = 2048;
+pub const MAX_LOOP_CALL_ITERS: usize = 32;
+pub const MAX_JUMP_TABLE_CASES: usize = 64;
+
+/// Explicit budget bounds for whole-function SSA flow derivation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FlowBudget {
+    pub max_blocks: usize,
+    pub max_insns: usize,
+    pub max_fixpoint_iters: usize,
+    pub max_jump_table_cases: usize,
+}
+
+impl Default for FlowBudget {
+    fn default() -> Self {
+        Self {
+            max_blocks: DEFAULT_FLOW_BLOCKS,
+            max_insns: DEFAULT_FLOW_INSNS,
+            max_fixpoint_iters: MAX_LOOP_CALL_ITERS,
+            max_jump_table_cases: MAX_JUMP_TABLE_CASES,
+        }
+    }
+}
+
+impl FlowBudget {
+    pub fn clamped(self) -> Self {
+        Self {
+            max_blocks: self.max_blocks.clamp(1, MAX_FLOW_BLOCKS),
+            max_insns: self.max_insns.clamp(1, MAX_FLOW_INSNS),
+            max_fixpoint_iters: self.max_fixpoint_iters.clamp(1, 64),
+            max_jump_table_cases: self.max_jump_table_cases.clamp(2, MAX_JUMP_TABLE_CASES),
+        }
+    }
+}
+
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Flow {
     Ready(Program),
@@ -47,10 +85,25 @@ pub struct Assign {
     pub source: Span,
     pub expr: Op<Use>,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Exit {
     Next(u64),
-    If { condition: Use, yes: u64, no: u64 },
+    If {
+        condition: Use,
+        yes: u64,
+        no: u64,
+    },
+    Switch {
+        selector: Use,
+        default: u64,
+        cases: Vec<(u32, u64)>,
+        table: Span,
+        source: Span,
+        #[serde(default)]
+        clobbered_mask: u16,
+        #[serde(default)]
+        default_edge: bool,
+    },
     Return(Option<Use>),
     NoReturn,
     Trap,
@@ -95,11 +148,72 @@ impl Flow {
         }
     }
 
+    #[allow(dead_code)]
     pub(super) fn derive_with_image_diagnosed(
         image: &crate::Image<'_>,
         graph: &Structure,
         traces: &Map<u64, Trace>,
     ) -> (Self, FlowDiagnostics) {
+        Self::derive_with_image_budget_cancellable(
+            graph,
+            traces,
+            Some(image),
+            FlowBudget::default(),
+            &|| false,
+        )
+    }
+
+    pub fn derive_with_image_budget_cancellable(
+        graph: &Structure,
+        traces: &Map<u64, Trace>,
+        image: Option<&crate::Image<'_>>,
+        budget: FlowBudget,
+        cancelled: &dyn Fn() -> bool,
+    ) -> (Self, FlowDiagnostics) {
+        let budget = budget.clamped();
+        let cancelled_result = || {
+            let stop = StopDiagnostic {
+                reason: "analysis cancelled".into(),
+                site: None,
+            };
+            (
+                Self::Partial(stop.reason.clone()),
+                FlowDiagnostics {
+                    resolved_by: None,
+                    first: Some(stop),
+                    summary: None,
+                    abi: None,
+                },
+            )
+        };
+        if cancelled() {
+            return cancelled_result();
+        }
+        let Some(image) = image else {
+            return match Program::build_with_budget_cancellable(graph, traces, budget, cancelled) {
+                Ok(program) => (
+                    Self::Ready(program),
+                    FlowDiagnostics {
+                        resolved_by: Some(FlowStrategy::Direct),
+                        first: None,
+                        summary: None,
+                        abi: None,
+                    },
+                ),
+                Err(first_err) => {
+                    let first = StopDiagnostic::from_error(&first_err);
+                    (
+                        Self::Partial(first.reason.clone()),
+                        FlowDiagnostics {
+                            resolved_by: None,
+                            first: Some(first),
+                            summary: None,
+                            abi: None,
+                        },
+                    )
+                }
+            };
+        };
         let pe = image.header.is_none();
         let all_blocks: Set<u64> = graph.blocks.iter().map(|b| b.start).collect();
         let check_xmm = |program: Program| -> Result<Program> {
@@ -108,7 +222,9 @@ impl Flow {
             }
             Ok(program)
         };
-        match Program::build(graph, traces).and_then(check_xmm) {
+        match Program::build_with_budget_cancellable(graph, traces, budget, cancelled)
+            .and_then(check_xmm)
+        {
             Ok(program) => (
                 Self::Ready(program),
                 FlowDiagnostics {
@@ -120,7 +236,21 @@ impl Flow {
             ),
             Err(first_err) => {
                 let first = StopDiagnostic::from_error(&first_err);
-                match summary_bridge::build_with_summaries(image, graph, traces).and_then(check_xmm)
+                if cancelled() || first.reason.contains("analysis cancelled") {
+                    return (
+                        Self::Partial("analysis cancelled".into()),
+                        FlowDiagnostics {
+                            resolved_by: None,
+                            first: Some(first),
+                            summary: None,
+                            abi: None,
+                        },
+                    );
+                }
+                match summary_bridge::build_with_summaries_budget_cancellable(
+                    image, graph, traces, budget, cancelled,
+                )
+                .and_then(check_xmm)
                 {
                     Ok(program) => (
                         Self::Ready(program),
@@ -133,7 +263,20 @@ impl Flow {
                     ),
                     Err(summary_err) => {
                         let summary = StopDiagnostic::from_error(&summary_err);
-                        match abi_calls::build_abi_program(image, graph) {
+                        if cancelled() || summary.reason.contains("analysis cancelled") {
+                            return (
+                                Self::Partial("analysis cancelled".into()),
+                                FlowDiagnostics {
+                                    resolved_by: None,
+                                    first: Some(first),
+                                    summary: Some(summary),
+                                    abi: None,
+                                },
+                            );
+                        }
+                        match abi_calls::build_abi_program_budget_cancellable(
+                            image, graph, budget, cancelled,
+                        ) {
                             Ok(program) => (
                                 Self::Ready(program),
                                 FlowDiagnostics {
@@ -145,21 +288,24 @@ impl Flow {
                             ),
                             Err(abi_err) => {
                                 let abi = StopDiagnostic::from_error(&abi_err);
-                                let reason = if graph.boundaries.iter().any(|(va, b)| {
-                                    matches!(
-                                        b.kind,
-                                        crate::structure::BoundaryKind::TailCallImport
-                                            | crate::structure::BoundaryKind::TailCallSibling
-                                    ) && graph
-                                        .lines
-                                        .get(va)
-                                        .is_some_and(|l| l.owners.contains(&graph.root))
-                                }) && abi.reason.contains("unbalanced")
-                                {
-                                    abi.reason.clone()
-                                } else {
-                                    first.reason.clone()
-                                };
+                                let reason =
+                                    if cancelled() || abi.reason.contains("analysis cancelled") {
+                                        "analysis cancelled".into()
+                                    } else if graph.boundaries.iter().any(|(va, b)| {
+                                        matches!(
+                                            b.kind,
+                                            crate::structure::BoundaryKind::TailCallImport
+                                                | crate::structure::BoundaryKind::TailCallSibling
+                                        ) && graph
+                                            .lines
+                                            .get(va)
+                                            .is_some_and(|l| l.owners.contains(&graph.root))
+                                    }) && abi.reason.contains("unbalanced")
+                                    {
+                                        abi.reason.clone()
+                                    } else {
+                                        first.reason.clone()
+                                    };
                                 (
                                     Self::Partial(reason),
                                     FlowDiagnostics {
@@ -179,10 +325,27 @@ impl Flow {
 }
 
 impl Exit {
-    fn successors(self) -> Vec<u64> {
+    fn successors(&self) -> Vec<u64> {
         match self {
-            Self::Next(va) => vec![va],
-            Self::If { yes, no, .. } => vec![yes, no],
+            Self::Next(va) => vec![*va],
+            Self::If { yes, no, .. } => vec![*yes, *no],
+            Self::Switch {
+                default,
+                cases,
+                default_edge,
+                ..
+            } => {
+                let mut out = Vec::with_capacity(cases.len() + usize::from(*default_edge));
+                for &(_, target) in cases {
+                    if !out.contains(&target) {
+                        out.push(target);
+                    }
+                }
+                if *default_edge && !out.contains(default) {
+                    out.push(*default);
+                }
+                out
+            }
             Self::Return(_) | Self::NoReturn | Self::Trap => vec![],
         }
     }
@@ -427,11 +590,17 @@ mod bounds;
 mod c_like;
 mod calls;
 mod fp_abi;
+pub(crate) mod loop_calls;
 mod mem_validate;
 mod optimize;
 mod overlay;
+pub mod partial;
+pub use partial::{
+    PartialBarrierKind, PartialPseudocode, PartialRow, PartialRowKind, UnresolvedSite,
+};
 mod reduce;
 mod summary_bridge;
+pub(crate) mod switch_lower;
 pub(crate) use abi_calls::import_maps as abi_import_maps;
 pub use calls::Call;
 pub use optimize::OptimizeMetrics;
@@ -445,9 +614,24 @@ mod inputs;
 pub use inputs::{FieldHint, InputHint};
 impl Program {
     fn build(graph: &Structure, traces: &Map<u64, Trace>) -> Result<Self> {
+        Self::build_with_budget_cancellable(graph, traces, FlowBudget::default(), &|| false)
+    }
+
+    fn build_with_budget_cancellable(
+        graph: &Structure,
+        traces: &Map<u64, Trace>,
+        budget: FlowBudget,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Self> {
+        let budget = budget.clamped();
+        if cancelled() {
+            return Err(diagnostics::stop_no_site("analysis cancelled"));
+        }
         ensure!(
-            graph.blocks.len() <= 128 && graph.lines.len() <= 512,
-            "region exceeds 128 blocks or 512 instructions"
+            graph.blocks.len() <= budget.max_blocks && graph.lines.len() <= budget.max_insns,
+            "region exceeds {} blocks or {} instructions",
+            budget.max_blocks,
+            budget.max_insns
         );
         ensure!(
             !graph.local_only,
@@ -462,7 +646,11 @@ impl Program {
         let mut parents: Map<_, Set<u64>> =
             graph.blocks.iter().map(|b| (b.start, Set::new())).collect();
         let mut children = Map::new();
-        for b in &graph.blocks {
+        let mut switches: Map<u64, (switch_lower::LoweredSwitch, bool)> = Map::new();
+        for (block_idx, b) in graph.blocks.iter().enumerate() {
+            if block_idx % 64 == 0 && cancelled() {
+                return Err(diagnostics::stop_no_site("analysis cancelled"));
+            }
             let t = traces
                 .get(&b.start)
                 .ok_or_else(|| diagnostics::stop_at(b.start, "trace missing"))?;
@@ -473,6 +661,63 @@ impl Program {
                 .steps
                 .last()
                 .ok_or_else(|| diagnostics::stop_at(b.start, "empty trace"))?;
+            let block_vas: Vec<u64> = graph
+                .lines
+                .range(b.start..=b.last)
+                .map(|(&va, _)| va)
+                .collect();
+            let sw = if !graph.jump_tables.is_empty() {
+                switch_lower::match_block_switch(
+                    graph,
+                    b.start,
+                    &block_vas,
+                    budget.max_jump_table_cases,
+                )
+            } else {
+                None
+            };
+            if let Some(sw) = sw {
+                let edges = graph
+                    .outgoing(b.last)
+                    .filter(|e| e.kind != Kind::Data)
+                    .map(|e| (e.kind, e.to))
+                    .collect::<Vec<_>>();
+                let case_targets: Set<u64> = sw.cases.iter().map(|&(_, dst)| dst).collect();
+                let mut allowed = case_targets.clone();
+                allowed.insert(sw.default);
+                if edges
+                    .iter()
+                    .any(|&(k, to)| k != Kind::Jump || to.is_none_or(|dst| !allowed.contains(&dst)))
+                    || !case_targets
+                        .iter()
+                        .all(|&dst| edges.contains(&(Kind::Jump, Some(dst))))
+                {
+                    return Err(diagnostics::stop_at(
+                        b.last,
+                        "switch edges disagree with verified jump table",
+                    ));
+                }
+                let default_edge = edges.contains(&(Kind::Jump, Some(sw.default)))
+                    && !case_targets.contains(&sw.default);
+                let mut targets = Vec::with_capacity(sw.cases.len() + usize::from(default_edge));
+                for &(_, dst) in &sw.cases {
+                    if !targets.contains(&dst) {
+                        targets.push(dst);
+                    }
+                }
+                if default_edge && !targets.contains(&sw.default) {
+                    targets.push(sw.default);
+                }
+                for &va in &targets {
+                    parents
+                        .get_mut(&va)
+                        .ok_or_else(|| diagnostics::stop_at(b.last, "target is not a leader"))?
+                        .insert(b.start);
+                }
+                children.insert(b.start, targets);
+                switches.insert(b.start, (sw, default_edge));
+                continue;
+            }
             if matches!(last.raw, Op::Opaque(_)) {
                 return Err(diagnostics::stop_at(
                     last.source.va,
@@ -547,17 +792,31 @@ impl Program {
         if !parents.get(&graph.root).is_some_and(Set::is_empty) {
             return Err(diagnostics::stop_at(graph.root, "cycle at entry"));
         }
-        let cycles = cycle::schedule(&mut parents, graph.root)?;
+        let cycles =
+            cycle::schedule_cancellable(&mut parents, graph.root, budget.max_blocks, cancelled)?;
         let mut written = Map::<u64, Set<u8>>::new();
         for c in &cycles {
             let slots = written.entry(c.header).or_default();
             for start in &c.members {
-                slots.extend(
-                    traces[start]
-                        .steps
-                        .iter()
-                        .filter_map(|s| s.destination.map(|r| r.0)),
-                );
+                let sw = switches.get(start).map(|(s, _)| s);
+                for s in &traces[start].steps {
+                    if sw.is_some_and(|sw| sw.dispatch_vas.contains(&s.source.va)) {
+                        continue;
+                    }
+                    if let Some(r) = s.destination {
+                        slots.insert(r.0);
+                    }
+                    if matches!(s.raw, Op::Mul64(..) | Op::Div64(..) | Op::Quotient32(..)) {
+                        slots.insert(2);
+                    }
+                }
+                if let Some(s) = sw {
+                    for bit in 0..16u8 {
+                        if (s.clobbered_regs & (1u16 << bit)) != 0 {
+                            slots.insert(bit);
+                        }
+                    }
+                }
             }
         }
         let mut todo = Set::from([graph.root]);
@@ -567,7 +826,12 @@ impl Program {
         let mut memory = Map::new();
         let mut bindings = Vec::<Binding>::new();
         let mut used_defs = Set::<usize>::new();
+        let mut visited_steps = 0usize;
         while let Some(start) = todo.pop_first() {
+            if visited_steps.is_multiple_of(64) && cancelled() {
+                return Err(diagnostics::stop_no_site("analysis cancelled"));
+            }
+            visited_steps += 1;
             let preds = &parents[&start];
             let mut dominators = intersection(preds, &nodes, &index)?;
             dominators.insert(start);
@@ -653,13 +917,19 @@ impl Program {
             let mut frame = vec![];
             let mut padding = vec![];
             let trace = &traces[&start];
-            let end = trace
-                .steps
-                .last()
-                .ok_or_else(|| diagnostics::stop_at(start, "missing terminator"))?
-                .source;
+            let sw = switches.get(&start);
+            let end = sw.map(|(s, _)| s.source).unwrap_or(
+                trace
+                    .steps
+                    .last()
+                    .ok_or_else(|| diagnostics::stop_at(start, "missing terminator"))?
+                    .source,
+            );
             let mut exit = None;
             for step in &trace.steps {
+                if sw.is_some_and(|(s, _)| s.dispatch_vas.contains(&step.source.va)) {
+                    continue;
+                }
                 diagnostics::at_site(
                     (|| -> Result<()> {
                         match step.raw {
@@ -1033,9 +1303,32 @@ impl Program {
                     step.source.va,
                 )?;
             }
-            let exit = exit
-                .or_else(|| children[&start].first().copied().map(Exit::Next))
-                .ok_or_else(|| diagnostics::stop_at(end.va, "missing exit"))?;
+            let exit = if let Some((s, default_edge)) = sw {
+                ensure!(s.selector_reg.0 < 16, "invalid switch selector register");
+                let selector = state[s.selector_reg.0 as usize];
+                if let Use::Def(id) = selector {
+                    used_defs.insert(id);
+                }
+                if s.clobbers_flags {
+                    flag = None;
+                    flag_is_bt = false;
+                    flag_is_fp = false;
+                    flag_fp_expr = None;
+                }
+                let _ = (flag, flag_is_bt, flag_is_fp, flag_fp_expr);
+                Exit::Switch {
+                    selector,
+                    default: s.default,
+                    cases: s.cases.clone(),
+                    table: s.table,
+                    source: s.source,
+                    clobbered_mask: s.clobbered_regs,
+                    default_edge: *default_edge,
+                }
+            } else {
+                exit.or_else(|| children[&start].first().copied().map(Exit::Next))
+                    .ok_or_else(|| diagnostics::stop_at(end.va, "missing exit"))?
+            };
             memory.insert(start, stack);
             outputs.insert(start, state);
             index.insert(start, nodes.len());
@@ -1079,6 +1372,30 @@ impl Program {
             extra_calls: calls.collect(),
         };
         result.validate()?;
+        if !switches.is_empty() {
+            let block_starts: Set<u64> = result.nodes.iter().map(|n| n.start).collect();
+            for n in &result.nodes {
+                if let Exit::Switch {
+                    default,
+                    cases,
+                    table,
+                    source,
+                    ..
+                } = &n.exit
+                {
+                    switch_lower::validate_switch_exit(
+                        graph,
+                        n.start,
+                        *default,
+                        cases,
+                        *table,
+                        *source,
+                        &block_starts,
+                        budget.max_jump_table_cases,
+                    )?;
+                }
+            }
+        }
         Ok(result)
     }
 
@@ -1087,8 +1404,8 @@ impl Program {
     pub fn validate(&self) -> Result<()> {
         ensure!(!self.nodes.is_empty(), "empty program");
         ensure!(
-            self.nodes.len() <= 128
-                && self.nodes.iter().map(|n| n.body.len()).sum::<usize>() <= 512,
+            self.nodes.len() <= MAX_FLOW_BLOCKS
+                && self.nodes.iter().map(|n| n.body.len()).sum::<usize>() <= MAX_FLOW_INSNS,
             "program exceeds region limits"
         );
         let mut parents: Map<_, Set<u64>> =
@@ -1105,7 +1422,13 @@ impl Program {
                 );
             }
         }
-        let cycles = cycle::schedule(&mut parents, self.nodes[0].start)?;
+        let cycles = cycle::schedule_cancellable(
+            &mut parents,
+            self.nodes[0].start,
+            MAX_FLOW_BLOCKS,
+            &|| false,
+        )?;
+        let loop_fp = loop_calls::analyze_program(&self.nodes, &cycles, MAX_LOOP_CALL_ITERS)?;
         let mut used_defs = Set::<usize>::new();
         for n in &self.nodes {
             for p in &n.phis {
@@ -1125,9 +1448,15 @@ impl Program {
             if let Exit::If {
                 condition: Use::Def(id),
                 ..
-            } = n.exit
+            } = &n.exit
             {
-                used_defs.insert(id);
+                used_defs.insert(*id);
+            } else if let Exit::Switch {
+                selector: Use::Def(id),
+                ..
+            } = &n.exit
+            {
+                used_defs.insert(*id);
             }
         }
         let mut definitions = Map::<usize, (u64, Binding)>::new();
@@ -1192,18 +1521,23 @@ impl Program {
                     };
                     let mut state: [Use; COUNT] =
                         std::array::from_fn(|i| Use::Input(Slot(i as u8)));
-                    let clobbered = pred.iter().fold(0u16, |acc, p| {
+                    let mut clobbered = pred.iter().fold(0u16, |acc, p| {
                         acc | clobbered_out.get(p).copied().unwrap_or(0)
                     });
-                    let xmm_clobbered = pred.iter().fold(0u16, |acc, p| {
+                    let mut xmm_clobbered = pred.iter().fold(0u16, |acc, p| {
                         acc | xmm_clobbered_out.get(p).copied().unwrap_or(0)
                     });
+                    let loop_at_header = cycles.iter().find(|c| c.header == n.start);
+                    if let Some(c) = loop_at_header {
+                        clobbered |= loop_fp.backedge_gpr_clobbers(c);
+                        xmm_clobbered |= loop_fp.backedge_xmm_clobbers(c);
+                    }
                     if let Some(first) = pred.first() {
                         state = outputs[first];
                     }
                     let mut slots = Set::new();
                     let mut all_pred = pred.clone();
-                    if let Some(c) = cycles.iter().find(|c| c.header == n.start) {
+                    if let Some(c) = loop_at_header {
                         all_pred.extend(&c.latches);
                     }
                     for p in &n.phis {
@@ -1271,7 +1605,12 @@ impl Program {
                     } else {
                         None
                     };
-                    let stack = Slots::merge(pred.iter().map(|p| &memory[p]));
+                    let mut stack = Slots::merge(pred.iter().map(|p| &memory[p]));
+                    if let Some(c) = loop_at_header
+                        && loop_fp.backedge_stack_escaped(c)
+                    {
+                        stack.invalidate_all();
+                    }
                     Ok((
                         dom,
                         state,
@@ -1311,8 +1650,17 @@ impl Program {
                     (|| -> Result<()> {
                         while frame_idx < n.frame.len() && n.frame[frame_idx].0.va < ins.source.va {
                             let (_, fop, after) = n.frame[frame_idx];
+                            ensure!(
+                                !cycles.iter().any(|c| c.members.contains(&n.start)),
+                                "frame operation inside loop"
+                            );
                             match fop {
                                 super::FrameOp::Release => stack.invalidate_below(after),
+                                super::FrameOp::Restore(r) => {
+                                    if r < 16 {
+                                        clobbered |= 1u16 << r;
+                                    }
+                                }
                                 super::FrameOp::PopScratch(r) => {
                                     stack.invalidate_below(after);
                                     if r < 16 {
@@ -1529,11 +1877,20 @@ impl Program {
                             );
                         }
                         check_loop_write(&cycles, n.start, raw, ins.output.slot)?;
+                        if loop_calls::is_pointer_memory_op(ins.expr)
+                            && cycles.iter().any(|c| {
+                                c.members.contains(&n.start)
+                                    && loop_fp
+                                        .by_header
+                                        .get(&c.header)
+                                        .is_some_and(|s| s.has_unverified_call)
+                            })
+                        {
+                            bail!("pointer memory access inside loop with unverified ABI call");
+                        }
                         if let Op::CallResult { arg_count, .. } = ins.expr {
                             ensure!(
-                                ins.output.slot == Slot(0)
-                                    && arg_count <= 4
-                                    && !cycles.iter().any(|c| c.members.contains(&n.start)),
+                                ins.output.slot == Slot(0) && arg_count <= 4,
                                 "invalid summarized call"
                             );
                         }
@@ -1627,8 +1984,19 @@ impl Program {
             }
             while frame_idx < n.frame.len() {
                 let (_, fop, after) = n.frame[frame_idx];
+                if cycles.iter().any(|c| c.members.contains(&n.start)) {
+                    return Err(diagnostics::stop_at(
+                        n.frame[frame_idx].0.va,
+                        "frame operation inside loop",
+                    ));
+                }
                 match fop {
                     super::FrameOp::Release => stack.invalidate_below(after),
+                    super::FrameOp::Restore(r) => {
+                        if r < 16 {
+                            clobbered |= 1u16 << r;
+                        }
+                    }
                     super::FrameOp::PopScratch(r) => {
                         stack.invalidate_below(after);
                         if r < 16 {
@@ -1641,13 +2009,55 @@ impl Program {
             }
             diagnostics::at_site(
                 (|| -> Result<()> {
-                    match n.exit {
+                    match &n.exit {
                         Exit::If { condition, .. } => ensure!(
-                            Some(condition) == zf
-                                && check(condition, &dom, &definitions)? == (ZF, Type::Bool),
+                            Some(*condition) == zf
+                                && check(*condition, &dom, &definitions)? == (ZF, Type::Bool),
                             "invalid condition"
                         ),
+                        Exit::Switch {
+                            selector,
+                            default,
+                            cases,
+                            table,
+                            source,
+                            clobbered_mask,
+                            ..
+                        } => {
+                            let (sel_slot, sel_ty) = check(*selector, &dom, &definitions)?;
+                            ensure!(
+                                sel_slot.0 < 16
+                                    && sel_ty != Type::Bool
+                                    && (clobbered & (1u16 << sel_slot.0)) == 0
+                                    && state.get(sel_slot.0 as usize) == Some(selector),
+                                "invalid switch selector"
+                            );
+                            ensure!(
+                                cases.len() >= 2 && cases.len() <= MAX_JUMP_TABLE_CASES,
+                                "switch case count out of bounds"
+                            );
+                            ensure!(
+                                table.len > 0
+                                    && source.len > 0
+                                    && source.va >= n.start
+                                    && source.va <= n.end.va,
+                                "invalid switch span"
+                            );
+                            ensure!(parents.contains_key(default), "missing switch default");
+                            let mut seen_keys = Set::new();
+                            for (idx, &(k, target)) in cases.iter().enumerate() {
+                                ensure!(
+                                    k == idx as u32 && seen_keys.insert(k),
+                                    "switch keys must be dense 0..cases.len()"
+                                );
+                                ensure!(parents.contains_key(&target), "missing switch target");
+                            }
+                            // Dispatch instructions write scratch GPRs (e.g. table base / offset)
+                            // after reading the selector; propagate those clobbers to successors.
+                            clobbered |= *clobbered_mask;
+                        }
                         Exit::Return(Some(v)) => {
+                            let v = *v;
                             let (ret_slot, _) = check(v, &dom, &definitions)?;
                             let gpr_live =
                                 !matches!(state[0], Use::Input(_)) && (clobbered & 1) == 0;
@@ -1729,6 +2139,8 @@ fn check_loop_write(cycles: &[cycle::Cycle], start: u64, raw: Op<Slot>, slot: Sl
                     | Op::Store64 { .. }
                     | Op::StackRmw64 { .. }
                     | Op::FloatStoreStack { .. }
+                    | Op::PushArg { .. }
+                    | Op::Frame { .. }
             ))
             || !cycles.iter().any(|c| c.members.contains(&start)),
         "stack mutation inside loop"

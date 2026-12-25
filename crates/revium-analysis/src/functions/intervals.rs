@@ -290,6 +290,7 @@ mod tests {
             symbols: String::new(),
             local_only: false,
             boundaries: BTreeMap::new(),
+            jump_tables: Vec::new(),
         };
         let index = RangeIndex::from_structure(&graph);
         assert!(index.containing(0x400fff).is_empty());

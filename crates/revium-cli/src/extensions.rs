@@ -148,6 +148,8 @@ pub fn run(path: &Path, command: Command, stats: bool, out: &mut impl Write) -> 
                         start,
                         json: true,
                         effects: false,
+                        max_blocks: None,
+                        max_insns: None,
                     }),
                     stats,
                 )?;

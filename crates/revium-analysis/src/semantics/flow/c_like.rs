@@ -147,7 +147,10 @@ impl View {
                 }
                 plan.exprs[&id].map(|v| observe(v, Some(n.start)));
             }
-            if let Exit::If { condition: v, .. } | Exit::Return(Some(v)) = n.exit {
+            if let Exit::If { condition: v, .. }
+            | Exit::Switch { selector: v, .. }
+            | Exit::Return(Some(v)) = n.exit
+            {
                 observe(v, Some(n.start));
             }
         }
@@ -750,16 +753,31 @@ impl View {
                 });
             }
             self.body(n, 1);
-            match n.exit {
+            match &n.exit {
                 Exit::Return(_) => self.ret(n, 1),
                 Exit::NoReturn => self.push(1, n.end, "/* noreturn */"),
                 Exit::Trap => self.push(1, n.end, "trap();"),
                 Exit::Next(to) => self.push(1, n.end, format!("goto block_{to:x};")),
                 Exit::If { condition, yes, no } => {
-                    self.guard(n, 1, condition, false);
+                    self.guard(n, 1, *condition, false);
                     self.push(2, n.end, format!("goto block_{yes:x};"));
                     self.push(1, n.end, "}");
                     self.push(1, n.end, format!("goto block_{no:x};"));
+                }
+                Exit::Switch {
+                    selector,
+                    default,
+                    cases,
+                    source,
+                    ..
+                } => {
+                    let sel = self.word(*selector);
+                    self.push(1, *source, format!("switch ({sel}) {{"));
+                    for &(val, target) in cases {
+                        self.push(2, *source, format!("case {val}: goto block_{target:x};"));
+                    }
+                    self.push(2, *source, format!("default: goto block_{default:x};"));
+                    self.push(1, *source, "}");
                 }
             }
         }

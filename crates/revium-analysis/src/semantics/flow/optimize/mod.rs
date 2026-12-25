@@ -210,6 +210,10 @@ impl Plan {
                 condition: Use::Def(id),
                 ..
             }
+            | Exit::Switch {
+                selector: Use::Def(id),
+                ..
+            }
             | Exit::Return(Some(Use::Def(id))) = n.exit
                 && live.insert(id)
             {

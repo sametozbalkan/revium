@@ -98,6 +98,8 @@ fn cache_key_for(
                 start: *start,
                 local: false,
                 effects: false,
+                max_blocks: None,
+                max_insns: None,
                 json: true,
             },
         ),
@@ -141,18 +143,35 @@ fn cache_key_for(
             start,
             local,
             effects,
+            max_blocks,
+            max_insns,
             json,
-        } => (
-            "explain",
-            start.map_or_else(|| "entry".into(), |v| format!("{v:#x}")),
-            format!("local={local}|effects={effects}|json={json}"),
-            Query::Explain {
-                start: *start,
-                local: *local,
-                effects: *effects,
-                json: *json,
-            },
-        ),
+        } => {
+            let norm_blocks =
+                max_blocks.filter(|&b| b != revium_analysis::semantics::DEFAULT_FLOW_BLOCKS);
+            let norm_insns =
+                max_insns.filter(|&n| n != revium_analysis::semantics::DEFAULT_FLOW_INSNS);
+            let flags = if norm_blocks.is_none() && norm_insns.is_none() {
+                format!("local={local}|effects={effects}|json={json}")
+            } else {
+                format!(
+                    "local={local}|effects={effects}|json={json}|max_blocks={norm_blocks:?}|max_insns={norm_insns:?}"
+                )
+            };
+            (
+                "explain",
+                start.map_or_else(|| "entry".into(), |v| format!("{v:#x}")),
+                flags,
+                Query::Explain {
+                    start: *start,
+                    local: *local,
+                    effects: *effects,
+                    max_blocks: *max_blocks,
+                    max_insns: *max_insns,
+                    json: *json,
+                },
+            )
+        }
         Query::Structure {
             start,
             local,
@@ -281,6 +300,16 @@ where
     Ok(raw)
 }
 
+fn ensure_not_cancelled(report: &revium_analysis::semantics::Report) -> Result<()> {
+    if matches!(
+        &report.flow,
+        revium_analysis::semantics::Flow::Partial(r) if r.contains("analysis cancelled")
+    ) {
+        anyhow::bail!("analysis cancelled");
+    }
+    Ok(())
+}
+
 pub(crate) fn run_inspect(
     path: &Path,
     snapshot: Option<&str>,
@@ -315,6 +344,7 @@ pub(crate) fn run_inspect(
         Query::Pseudocode {
             ssa,
             c_like,
+            partial,
             dependencies,
             ..
         } => {
@@ -323,11 +353,13 @@ pub(crate) fn run_inspect(
                 &opts,
                 worker_query,
                 |bytes| {
-                    let _: revium_analysis::semantics::Report = serde_json::from_slice(bytes)?;
+                    let report: revium_analysis::semantics::Report = serde_json::from_slice(bytes)?;
+                    ensure_not_cancelled(&report)?;
                     Ok(())
                 },
                 |bytes, source| {
                     let report: revium_analysis::semantics::Report = serde_json::from_slice(bytes)?;
+                    ensure_not_cancelled(&report)?;
                     report.verify_sources_with(source)?;
                     Ok(())
                 },
@@ -347,11 +379,12 @@ pub(crate) fn run_inspect(
                     )
                     .collect(),
             };
-            render::write_pseudocode_with_overlay(
+            render::write_pseudocode_with_overlay_and_partial(
                 &report,
                 meta.manifest.is_pe(),
                 ssa,
                 c_like,
+                partial,
                 dependencies,
                 &overlay,
                 &mut out,
@@ -418,7 +451,16 @@ pub(crate) fn run_inspect(
             }
         }
         other => {
-            let is_explain_json = matches!(other, Query::Explain { json: true, .. });
+            let explain_budget = match other {
+                Query::Explain {
+                    json: true,
+                    max_blocks,
+                    max_insns,
+                    ..
+                } => Some(render::flow_budget_from_args(max_blocks, max_insns)?),
+                _ => None,
+            };
+            let is_explain_json = explain_budget.is_some();
             let is_json = matches!(
                 other,
                 Query::Functions { json: true, .. }
@@ -433,7 +475,9 @@ pub(crate) fn run_inspect(
                 worker_query,
                 |bytes| {
                     if is_explain_json {
-                        let _: revium_analysis::semantics::Report = serde_json::from_slice(bytes)?;
+                        let report: revium_analysis::semantics::Report =
+                            serde_json::from_slice(bytes)?;
+                        ensure_not_cancelled(&report)?;
                     } else if is_json {
                         let _: serde_json::Value = serde_json::from_slice(bytes)?;
                     } else {
@@ -442,10 +486,11 @@ pub(crate) fn run_inspect(
                     Ok(())
                 },
                 |bytes, source| {
-                    if is_explain_json {
+                    if let Some(budget) = explain_budget {
                         let report: revium_analysis::semantics::Report =
                             serde_json::from_slice(bytes)?;
-                        report.verify_sources_with(source)?;
+                        ensure_not_cancelled(&report)?;
+                        report.verify_sources_with_budget(source, budget)?;
                     } else if is_json {
                         let _: serde_json::Value = serde_json::from_slice(bytes)?;
                     } else {

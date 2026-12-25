@@ -384,7 +384,7 @@ fn cli_pe32_win64_sse_and_mixed_positional_fp_args() {
 #[test]
 fn sqlite_v5_cache_version_16_stale_15_miss_and_no_cache_parity() {
     assert_eq!(SCHEMA, 5);
-    assert_eq!(ANALYSIS_VERSION, 16);
+    assert_eq!(ANALYSIS_VERSION, 17);
 
     let dir = tempfile::tempdir().unwrap();
     let rodata = [0u8; 16];

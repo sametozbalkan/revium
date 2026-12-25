@@ -437,7 +437,21 @@ pub(crate) fn import_maps(image: &Image<'_>) -> (Map<u64, String>, Map<u64, Stri
     (plt_thunks, import_slots)
 }
 
+#[allow(dead_code)]
 pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<Program> {
+    build_abi_program_budget_cancellable(image, graph, FlowBudget::default(), &|| false)
+}
+
+pub(super) fn build_abi_program_budget_cancellable(
+    image: &Image<'_>,
+    graph: &Structure,
+    budget: FlowBudget,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Program> {
+    let budget = budget.clamped();
+    if cancelled() {
+        return Err(diagnostics::stop_no_site("analysis cancelled"));
+    }
     let pe = image.header.is_none();
     let boundaries = crate::functions::BoundaryIndex::from_image(image);
     let mut prover = crate::functions::ReturnabilityProver::new(image, &boundaries);
@@ -449,6 +463,7 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
     // 1. Collect caller-only blocks (stopping at proven noreturn calls, hardware traps,
     //    and verified PLT/GOT/IAT/sibling tail-calls while including cold fragments).
     let mut caller_set = Set::new();
+    let mut switches: Map<u64, (switch_lower::LoweredSwitch, bool)> = Map::new();
     let mut tail_vas = Set::new();
     let mut noreturn_vas = Set::new();
     let mut trap_vas = Set::new();
@@ -457,6 +472,9 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
     let mut total_insns = 0usize;
 
     while let Some(va) = queue.pop_front() {
+        if caller_set.len() % 64 == 0 && cancelled() {
+            return Err(diagnostics::stop_no_site("analysis cancelled"));
+        }
         if !caller_set.insert(va) {
             continue;
         }
@@ -465,14 +483,63 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
             .ok_or_else(|| diagnostics::stop_at(va, "missing caller block"))?;
         let count = graph.lines.range(b.start..=b.last).count();
         total_insns += count;
-        if caller_set.len() > 128 || total_insns > 512 {
+        if caller_set.len() > budget.max_blocks || total_insns > budget.max_insns {
             return Err(diagnostics::stop_at(
                 va,
-                "caller exceeds 128 blocks or 512 instructions",
+                format!(
+                    "region exceeds {} blocks or {} instructions",
+                    budget.max_blocks, budget.max_insns
+                ),
             ));
         }
         if let Some((&gap_va, _)) = graph.gaps.range(b.start..=b.last).next() {
             return Err(diagnostics::stop_at(gap_va, "missing target in caller"));
+        }
+
+        let block_vas: Vec<u64> = graph
+            .lines
+            .range(b.start..=b.last)
+            .map(|(&va, _)| va)
+            .collect();
+        let sw = if !graph.jump_tables.is_empty() {
+            switch_lower::match_block_switch(
+                graph,
+                b.start,
+                &block_vas,
+                budget.max_jump_table_cases,
+            )
+        } else {
+            None
+        };
+        if let Some(sw) = sw {
+            let edges: Vec<_> = graph
+                .outgoing(b.last)
+                .filter(|e| e.kind != Kind::Data)
+                .map(|e| (e.kind, e.to))
+                .collect();
+            let case_targets: Set<u64> = sw.cases.iter().map(|&(_, dst)| dst).collect();
+            let mut allowed = case_targets.clone();
+            allowed.insert(sw.default);
+            if edges
+                .iter()
+                .any(|&(k, to)| k != Kind::Jump || to.is_none_or(|dst| !allowed.contains(&dst)))
+                || !case_targets
+                    .iter()
+                    .all(|&dst| edges.contains(&(Kind::Jump, Some(dst))))
+            {
+                return Err(diagnostics::stop_at(
+                    b.last,
+                    "switch edges disagree with verified jump table",
+                ));
+            }
+            let default_edge = edges.contains(&(Kind::Jump, Some(sw.default)))
+                && !case_targets.contains(&sw.default);
+            queue.push_back(sw.default);
+            for &(_, dst) in &sw.cases {
+                queue.push_back(dst);
+            }
+            switches.insert(va, (sw, default_edge));
+            continue;
         }
 
         let last_line = &graph.lines[&b.last];
@@ -637,9 +704,12 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
     let mut traces = Map::new();
     let mut inherited_jcc: Map<u64, (Span, ConditionCode, u64, u64)> = Map::new();
     let mut call_targets = Set::new();
-    for &va in &caller_set {
+    for (lift_idx, &va) in caller_set.iter().enumerate() {
+        if lift_idx.is_multiple_of(64) && cancelled() {
+            return Err(diagnostics::stop_no_site("analysis cancelled"));
+        }
         let block = block_map[&va];
-        if block.start == block.last {
+        if block.start == block.last && !switches.contains_key(&va) {
             let line = &graph.lines[&block.start];
             let ins = Decoder::with_ip(64, &line.bytes, line.va, DecoderOptions::NONE).decode();
             if ins.is_jcc_short_or_near() {
@@ -666,8 +736,18 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
                 continue;
             }
         }
+        let skip_vas = switches.get(&va).map(|(sw, _)| &sw.dispatch_vas);
         let trace = diagnostics::at_site(
-            lift_caller_block(image, graph, block, &frame, import_slots, &tail_vas, pe),
+            lift_caller_block(
+                image,
+                graph,
+                block,
+                &frame,
+                import_slots,
+                &tail_vas,
+                skip_vas,
+                pe,
+            ),
             va,
         )?;
         if !trace.valid() {
@@ -698,7 +778,18 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
     let mut children: Map<u64, Vec<u64>> = Map::new();
     for &va in &caller_set {
         let b = block_map[&va];
-        let succs = if let Some(&(_, _, taken, other)) = inherited_jcc.get(&va) {
+        let succs = if let Some((sw, default_edge)) = switches.get(&va) {
+            let mut out = Vec::with_capacity(sw.cases.len() + usize::from(*default_edge));
+            for &(_, dst) in &sw.cases {
+                if !out.contains(&dst) {
+                    out.push(dst);
+                }
+            }
+            if *default_edge && !out.contains(&sw.default) {
+                out.push(sw.default);
+            }
+            out
+        } else if let Some(&(_, _, taken, other)) = inherited_jcc.get(&va) {
             if taken == other {
                 return Err(diagnostics::stop_at(
                     va,
@@ -758,31 +849,101 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
     if !parents.get(&graph.root).is_some_and(Set::is_empty) {
         return Err(diagnostics::stop_at(graph.root, "cycle at entry"));
     }
-    let cycles = cycle::schedule(&mut parents, graph.root)?;
-    // Fail closed on calls inside natural loops.
-    for c in &cycles {
-        for start in &c.members {
-            if let Some(tr) = traces.get(start)
-                && let Some(call_step) = tr.steps.iter().find(|s| {
-                    matches!(
-                        s.raw,
-                        Op::DirectCall(_) | Op::ImportCallSlot { .. } | Op::ImportTailSlot { .. }
-                    )
-                })
-            {
-                return Err(diagnostics::stop_at(
-                    call_step.source.va,
-                    "call inside loop not supported by ABI bridge",
-                ));
-            }
-        }
-    }
+    let cycles =
+        cycle::schedule_cancellable(&mut parents, graph.root, budget.max_blocks, cancelled)?;
 
     // 5. Resolve each direct internal call target (PLT -> VerifiedSummary -> UnverifiedInternalAbi).
     let mut resolved_targets = Map::new();
     for &target in &call_targets {
         let resolved = resolve_direct_target(image, target, pe, plt_thunks);
         resolved_targets.insert(target, resolved);
+    }
+
+    // Build per-block call clobber/escape effects and run bounded fixed-point
+    // propagation across forward edges AND loop back-edges.
+    // Note: `AbiFramePlan::analyze` already enforces exact `FrameState` equality
+    // (including zero `sp` drift and balanced saves) across every loop back-edge.
+    let mut block_effects: Map<u64, loop_calls::BlockEffect> = Map::new();
+    for &va in &caller_set {
+        let in_loop = cycles.iter().any(|c| c.members.contains(&va));
+        let mut eff = loop_calls::BlockEffect::default();
+        if let Some(tr) = traces.get(&va) {
+            for step in &tr.steps {
+                if in_loop && matches!(step.raw, Op::Frame { .. } | Op::PushArg { .. }) {
+                    return Err(diagnostics::stop_at(
+                        step.source.va,
+                        "frame operation inside loop",
+                    ));
+                }
+                match step.raw {
+                    Op::DirectCall(target) => {
+                        let info = &resolved_targets[&target];
+                        eff.has_call = true;
+                        eff.gpr_clobbers |= info.clobbered_mask & !(1u16 << 0);
+                        eff.xmm_clobbers |= fp_abi::xmm_clobbered_mask(pe);
+                        if info.provenance != CallProvenance::VerifiedSummary {
+                            eff.mem_write = true;
+                            eff.has_unverified_call = true;
+                            if frame.stack_escaped {
+                                eff.stack_escape = true;
+                            }
+                        }
+                    }
+                    Op::ImportCallSlot { .. } => {
+                        eff.has_call = true;
+                        eff.has_unverified_call = true;
+                        eff.gpr_clobbers |= volatile_mask(pe) & !(1u16 << 0);
+                        eff.xmm_clobbers |= fp_abi::xmm_clobbered_mask(pe);
+                        eff.mem_write = true;
+                        if frame.stack_escaped {
+                            eff.stack_escape = true;
+                        }
+                    }
+                    Op::Mul64(..) | Op::Div64(..) | Op::Quotient32(..) => {
+                        eff.gpr_clobbers |= 1u16 << 2;
+                    }
+                    op if op.is_memory_write() => {
+                        eff.mem_write = true;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if let Some((s, _)) = switches.get(&va) {
+            eff.gpr_clobbers |= s.clobbered_regs;
+        }
+        block_effects.insert(va, eff);
+    }
+    let loop_fp = loop_calls::analyze(
+        &caller_set,
+        &children,
+        &cycles,
+        &block_effects,
+        budget.max_fixpoint_iters,
+    )?;
+
+    // Fail closed if any natural loop containing an unverified ABI call
+    // accesses non-stack pointer/field memory (or writable globals) that may
+    // alias memory mutated by the call across iterations.
+    for c in &cycles {
+        if loop_fp
+            .by_header
+            .get(&c.header)
+            .is_some_and(|s| s.has_unverified_call)
+        {
+            for &m in &c.members {
+                if let Some(tr) = traces.get(&m) {
+                    for step in &tr.steps {
+                        if loop_calls::is_pointer_memory_op(step.raw) {
+                            return Err(diagnostics::stop_at(
+                                step.source.va,
+                                "pointer memory access inside loop with unverified ABI call",
+                            ));
+                        }
+                    }
+                }
+            }
+        }
     }
 
     let mut written = Map::<u64, Set<u8>>::new();
@@ -795,6 +956,19 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
                         && r.0 < 16
                     {
                         slots.insert(r.0);
+                    }
+                    if matches!(s.raw, Op::DirectCall(_) | Op::ImportCallSlot { .. }) {
+                        slots.insert(0);
+                    }
+                    if matches!(s.raw, Op::Mul64(..) | Op::Div64(..) | Op::Quotient32(..)) {
+                        slots.insert(2);
+                    }
+                }
+            }
+            if let Some((s, _)) = switches.get(start) {
+                for bit in 0..16u8 {
+                    if (s.clobbered_regs & (1u16 << bit)) != 0 {
+                        slots.insert(bit);
                     }
                 }
             }
@@ -814,7 +988,12 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
     let mut bindings = Vec::<Binding>::new();
     let mut used_defs = Set::<usize>::new();
 
+    let mut visited_steps = 0usize;
     while let Some(start) = todo.pop_first() {
+        if visited_steps.is_multiple_of(64) && cancelled() {
+            return Err(diagnostics::stop_no_site("analysis cancelled"));
+        }
+        visited_steps += 1;
         let preds = &parents[&start];
         let mut dominators = intersection(preds, &nodes, &index)?;
         dominators.insert(start);
@@ -826,6 +1005,13 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
             acc | xmm_clobbered_out.get(p).copied().unwrap_or(0)
         });
         let mut stack = Slots::merge(preds.iter().map(|p| &memory[p]));
+        if let Some(c) = cycles.iter().find(|c| c.header == start) {
+            clobbered |= loop_fp.backedge_gpr_clobbers(c);
+            xmm_clobbered |= loop_fp.backedge_xmm_clobbers(c);
+            if loop_fp.backedge_stack_escaped(c) {
+                stack.invalidate_all();
+            }
+        }
         if let Some(first) = preds.first() {
             state[17..].copy_from_slice(&outputs[first][17..]);
             if preds.len() > 1 {
@@ -987,11 +1173,14 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
         let mut frame_rows = Vec::new();
         let mut padding = Vec::new();
         let trace = &traces[&start];
-        let end = trace
-            .steps
-            .last()
-            .ok_or_else(|| diagnostics::stop_at(start, "missing terminator"))?
-            .source;
+        let sw = switches.get(&start);
+        let end = sw.map(|(s, _)| s.source).unwrap_or(
+            trace
+                .steps
+                .last()
+                .ok_or_else(|| diagnostics::stop_at(start, "missing terminator"))?
+                .source,
+        );
         let mut exit = None;
 
         for step in &trace.steps {
@@ -999,8 +1188,17 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
                 (|| -> Result<()> {
                     match step.raw {
                         Op::Frame { action, after, .. } => {
+                            ensure!(
+                                !cycles.iter().any(|c| c.members.contains(&start)),
+                                "frame operation inside loop"
+                            );
                             match action {
                                 super::super::FrameOp::Release => stack.invalidate_below(after),
+                                super::super::FrameOp::Restore(r) => {
+                                    if r < 16 {
+                                        clobbered |= 1u16 << r;
+                                    }
+                                }
                                 super::super::FrameOp::PopScratch(r) => {
                                     stack.invalidate_below(after);
                                     if r < 16 {
@@ -1035,6 +1233,16 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
                                 && fp_return.is_none()
                             {
                                 *fp_return = infer_fp_return_from_resume(&traces, resume);
+                            }
+                            if matches!(
+                                expr,
+                                Op::AbiCall {
+                                    fp_return: Some(_),
+                                    ..
+                                }
+                            ) && cycles.iter().any(|c| c.members.contains(&start))
+                            {
+                                bail!("unsupported XMM write in loop");
                             }
                             let (ret_slot, next_clob, next_xmm_clob) = match expr {
                                 Op::AbiCall {
@@ -1119,6 +1327,16 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
                                 && fp_return.is_none()
                             {
                                 *fp_return = infer_fp_return_from_resume(&traces, resume);
+                            }
+                            if matches!(
+                                expr,
+                                Op::AbiCall {
+                                    fp_return: Some(_),
+                                    ..
+                                }
+                            ) && cycles.iter().any(|c| c.members.contains(&start))
+                            {
+                                bail!("unsupported XMM write in loop");
                             }
                             let (ret_slot, next_clob, next_xmm_clob) = match expr {
                                 Op::AbiCall {
@@ -1792,9 +2010,33 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
             )?;
         }
 
-        let exit = exit
-            .or_else(|| children[&start].first().copied().map(Exit::Next))
-            .ok_or_else(|| diagnostics::stop_at(end.va, "missing block exit"))?;
+        let exit = if let Some((s, default_edge)) = sw {
+            ensure!(
+                s.selector_reg.0 < 16 && (clobbered & (1u16 << s.selector_reg.0)) == 0,
+                "invalid or clobbered switch selector register"
+            );
+            let selector = state[s.selector_reg.0 as usize];
+            if let Use::Def(id) = selector {
+                used_defs.insert(id);
+            }
+            clobbered |= s.clobbered_regs;
+            if s.clobbers_flags {
+                flag = None;
+                flag_origin = None;
+            }
+            Exit::Switch {
+                selector,
+                default: s.default,
+                cases: s.cases.clone(),
+                table: s.table,
+                source: s.source,
+                clobbered_mask: s.clobbered_regs,
+                default_edge: *default_edge,
+            }
+        } else {
+            exit.or_else(|| children[&start].first().copied().map(Exit::Next))
+                .ok_or_else(|| diagnostics::stop_at(end.va, "missing block exit"))?
+        };
         index.insert(start, nodes.len());
         outputs.insert(start, state);
         clobbered_out.insert(start, clobbered);
@@ -1845,6 +2087,29 @@ pub(super) fn build_abi_program(image: &Image<'_>, graph: &Structure) -> Result<
         }
     }
     program.validate()?;
+    if !switches.is_empty() {
+        for n in &program.nodes {
+            if let Exit::Switch {
+                default,
+                cases,
+                table,
+                source,
+                ..
+            } = &n.exit
+            {
+                switch_lower::validate_switch_exit(
+                    graph,
+                    n.start,
+                    *default,
+                    cases,
+                    *table,
+                    *source,
+                    &caller_set,
+                    budget.max_jump_table_cases,
+                )?;
+            }
+        }
+    }
     Ok(program)
 }
 
@@ -1905,11 +2170,30 @@ fn resolve_direct_target(
         let reads_rsp = crate::semantics::llil::lift_graph(&callee_graph)
             .ok()
             .is_none_or(|llil| summary_bridge::llil_reads_rsp(&llil));
+        let nested_clean = if summary.nested_calls.is_empty() {
+            true
+        } else if let Ok(ip) =
+            image.analyze_interprocedural(Some(revium_core::Va(target)), SummaryBudget::default())
+        {
+            let by_callee: Map<u64, _> = ip.summaries.iter().map(|s| (s.callee, s)).collect();
+            let mut verified_clean = Set::new();
+            summary_bridge::callee_tree_is_pure(
+                image,
+                target,
+                &by_callee,
+                &mut verified_clean,
+                target,
+            )
+            .is_ok()
+        } else {
+            false
+        };
         if summary.status == SummaryStatus::Verified
             && summary.rsp_delta == Some(0)
             && is_read_only_mem
             && has_verified_return
             && !reads_rsp
+            && nested_clean
         {
             let arg_slots = abi_arg_slots(pe);
             let mut arg_count = 0u8;
@@ -2124,6 +2408,7 @@ fn build_abi_call_expr(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn lift_caller_block(
     image: &Image<'_>,
     graph: &Structure,
@@ -2131,6 +2416,7 @@ fn lift_caller_block(
     frame: &AbiFramePlan,
     import_slots: &Map<u64, String>,
     tail_vas: &Set<u64>,
+    skip_vas: Option<&Set<u64>>,
     pe: bool,
 ) -> Result<Trace> {
     let mut trace = Trace::default();
@@ -2141,6 +2427,9 @@ fn lift_caller_block(
     let external_stack = block.start != graph.root;
 
     for (_, line) in graph.lines.range(block.start..=block.last) {
+        if skip_vas.is_some_and(|set| set.contains(&line.va)) {
+            continue;
+        }
         if trace.steps.last().is_some_and(|s| s.raw.ends_region()) {
             trace.skipped += 1;
             continue;

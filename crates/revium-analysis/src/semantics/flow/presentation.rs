@@ -98,13 +98,19 @@ impl Context<'_> {
     }
 }
 fn exit(n: &Node, addresses: &Set<usize>, floats: &Set<usize>) -> SourceRow {
-    let text = match n.exit {
+    let text = match &n.exit {
         Exit::If { condition, yes, no } => {
-            format!("if {} goto {yes:#x} else goto {no:#x}", name(condition))
+            format!("if {} goto {yes:#x} else goto {no:#x}", name(*condition))
+        }
+        Exit::Switch {
+            selector, default, ..
+        } => {
+            format!("switch {} default goto {default:#x}", name(*selector))
         }
         Exit::Next(v) => format!("goto {v:#x}"),
         Exit::Return(None) => "return".into(),
         Exit::Return(Some(v)) => {
+            let v = *v;
             let reg = if matches!(v, Use::Def(id) if floats.contains(&id)) {
                 "xmm0"
             } else if matches!(v, Use::Def(id) if addresses.contains(&id)) {

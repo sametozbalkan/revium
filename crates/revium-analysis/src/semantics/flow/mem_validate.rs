@@ -29,10 +29,7 @@ pub(super) fn validate_abi_call(
             (1u8 << arg_count) - 1
         };
         ensure!(
-            output.slot == expected_slot
-                && arg_count <= 6
-                && (fp_args & !arg_mask) == 0
-                && !cycles.iter().any(|c| c.members.contains(&node_start)),
+            output.slot == expected_slot && arg_count <= 6 && (fp_args & !arg_mask) == 0,
             "invalid ABI call"
         );
         for (i, arg) in args.iter().enumerate().take(usize::from(arg_count)) {
@@ -66,6 +63,7 @@ pub(super) fn validate_abi_call(
             }
         }
     }
+    let _ = (node_start, cycles);
     Ok(())
 }
 
@@ -240,31 +238,132 @@ pub(super) fn validate_loops(
     for c in cycles {
         let header = &nodes[index[&c.header]];
         let phis: Set<_> = header.phis.iter().map(|p| p.output.slot.0).collect();
-        // Verify that no loop body instruction reads an entry `Use::Input(slot)`
-        // that is also written inside the loop without a header phi.
+        // Reject any loop-body instruction (or terminator) reading either:
+        // - an entry `Use::Input(slot)` that is written/clobbered inside the loop, OR
+        // - a pre-loop `Use::Def(id)` (defined outside `c.members`) for a slot
+        //   that is written/clobbered inside the loop without a header phi.
         let mut loop_written = Set::new();
+        let mut loop_xmm_clobbered = 0u16;
         for n in nodes.iter().filter(|n| c.members.contains(&n.start)) {
+            for &(_, fop, _) in &n.frame {
+                if let super::super::FrameOp::PopScratch(r) | super::super::FrameOp::Restore(r) =
+                    fop
+                    && r < 16
+                {
+                    loop_written.insert(r);
+                }
+            }
             for ins in &n.body {
                 if ins.output.slot != ZF
                     && (ins.output.slot.0 < 16 || super::super::stack::is_xmm(ins.output.slot))
                 {
                     loop_written.insert(ins.output.slot.0);
                 }
+                match ins.expr {
+                    Op::CallResult { clobbered_mask, .. } => {
+                        loop_written.insert(0);
+                        for bit in 0..16u8 {
+                            if (clobbered_mask & (1u16 << bit)) != 0 {
+                                loop_written.insert(bit);
+                            }
+                        }
+                    }
+                    Op::AbiCall {
+                        clobbered_mask,
+                        xmm_clobbered_mask,
+                        fp_return,
+                        ..
+                    } => {
+                        if fp_return.is_none() {
+                            loop_written.insert(0);
+                        } else {
+                            loop_written.insert(super::super::stack::XMM_BASE);
+                        }
+                        let xmm_mask = if fp_return.is_some() {
+                            xmm_clobbered_mask & !(1u16 << 0)
+                        } else {
+                            xmm_clobbered_mask
+                        };
+                        for bit in 0..16u8 {
+                            if (clobbered_mask & (1u16 << bit)) != 0 {
+                                loop_written.insert(bit);
+                            }
+                        }
+                        loop_xmm_clobbered |= xmm_mask;
+                    }
+                    Op::Mul64(..) | Op::Div64(..) | Op::Quotient32(..) => {
+                        loop_written.insert(2);
+                    }
+                    _ => {}
+                }
+            }
+            if let Exit::Switch { clobbered_mask, .. } = &n.exit {
+                for bit in 0..16u8 {
+                    if (clobbered_mask & (1u16 << bit)) != 0 {
+                        loop_written.insert(bit);
+                    }
+                }
             }
         }
+        let check_loop_use = |v: Use| -> bool {
+            match v {
+                Use::Input(r) => {
+                    (r.0 < 16 && loop_written.contains(&r.0) && !phis.contains(&r.0))
+                        || (super::super::stack::is_xmm(r)
+                            && (loop_written.contains(&r.0)
+                                || (loop_xmm_clobbered
+                                    & (1u16 << (r.0 - super::super::stack::XMM_BASE)))
+                                    != 0)
+                            && !phis.contains(&r.0))
+                }
+                Use::Def(id) => {
+                    let Some((owner, b)) = definitions.get(&id) else {
+                        return false;
+                    };
+                    if c.members.contains(owner) {
+                        return false;
+                    }
+                    let r = b.slot;
+                    (r.0 < 16 && loop_written.contains(&r.0) && !phis.contains(&r.0))
+                        || (super::super::stack::is_xmm(r)
+                            && (loop_written.contains(&r.0)
+                                || (loop_xmm_clobbered
+                                    & (1u16 << (r.0 - super::super::stack::XMM_BASE)))
+                                    != 0)
+                            && !phis.contains(&r.0))
+                }
+            }
+        };
         for n in nodes.iter().filter(|n| c.members.contains(&n.start)) {
             for ins in &n.body {
-                let mut bad_input = false;
-                ins.expr.map(|v| {
-                    if let Use::Input(r) = v
-                        && (r.0 < 16 || super::super::stack::is_xmm(r))
-                        && loop_written.contains(&r.0)
-                        && !phis.contains(&r.0)
-                    {
-                        bad_input = true;
+                let self_zero = matches!(
+                    ins.expr,
+                    Op::Xor32(a, b) | Op::Xor64(a, b) | Op::Sub32(a, b) | Op::Sub64(a, b)
+                        if a == b
+                );
+                if self_zero {
+                    continue;
+                }
+                let mut operands = Vec::new();
+                ins.expr.map(|v| operands.push(v));
+                for (i, v) in operands.into_iter().enumerate() {
+                    if i > 0 && matches!(ins.expr, Op::Borrow32(..) | Op::ScaledRemainder32(..)) {
+                        continue;
                     }
-                });
-                ensure!(!bad_input, "missing recurrence");
+                    if matches!(ins.expr, Op::MulOverflow64(..)) {
+                        continue;
+                    }
+                    if matches!(ins.expr, Op::SetByteCmp64 { .. }) && matches!(i, 1..=3) {
+                        continue;
+                    }
+                    if matches!(ins.expr, Op::SelectCmp64 { .. }) && matches!(i, 0..=2) {
+                        continue;
+                    }
+                    ensure!(!check_loop_use(v), "missing recurrence");
+                }
+            }
+            if let Exit::Switch { selector, .. } = &n.exit {
+                ensure!(!check_loop_use(*selector), "missing recurrence");
             }
         }
         for &last in &c.latches {
