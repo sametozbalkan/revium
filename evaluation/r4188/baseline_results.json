@@ -1,0 +1,165 @@
+{
+  "suite": "r4.18.8",
+  "cli": "target\\r4187-baseline-revium.exe",
+  "platform": "win32",
+  "summary": {
+    "passed_groups": 1,
+    "total_groups": 10,
+    "all_passed": false
+  },
+  "groups": {
+    "ro_string_literal_provenance": {
+      "passed": false,
+      "errors": [
+        "elf_functions:elf_ro_string_return: pseudocode --c-like missing string literal \"1.3.1\"",
+        "elf_functions:elf_ro_string_return: Report.data_refs missing or empty",
+        "elf_functions:elf_ro_string_return: TypeReport.strings missing or empty",
+        "elf_functions:elf_ro_string_call_arg: pseudocode --c-like missing string literal \"hello-world\"",
+        "elf_functions:elf_ro_string_call_arg: Report.data_refs missing or empty",
+        "elf_functions:elf_ro_string_call_arg: TypeReport.strings missing or empty",
+        "pe_functions:pe_ro_string_return: pseudocode --c-like missing string literal \"revium-pe\"",
+        "pe_functions:pe_ro_string_return: Report.data_refs missing or empty",
+        "pe_functions:pe_ro_string_return: TypeReport.strings missing or empty"
+      ]
+    },
+    "integer_lookalikes_and_negatives": {
+      "passed": true,
+      "errors": []
+    },
+    "global_loads_and_stores": {
+      "passed": false,
+      "errors": [
+        "elf_functions:elf_ro_global_load: data_refs missing entry for global 0x401000",
+        "elf_functions:elf_ro_global_load: TypeReport.globals missing or empty",
+        "elf_functions:elf_rw_global_rw: expected flow Ready, got Partial",
+        "elf_functions:elf_rw_global_rw: data_refs missing entry for global 0x403000",
+        "elf_functions:elf_rw_global_rw: TypeReport.globals missing or empty",
+        "elf_functions:elf_bss_global_rw: expected flow Ready, got Partial",
+        "elf_functions:elf_bss_global_rw: data_refs missing entry for global 0x403010",
+        "elf_functions:elf_bss_global_rw: TypeReport.globals missing or empty",
+        "pe_functions:pe_rw_global_rw: expected flow Ready, got Partial",
+        "pe_functions:pe_rw_global_rw: data_refs missing entry for global 0x140003000",
+        "pe_functions:pe_rw_global_rw: TypeReport.globals missing or empty"
+      ]
+    },
+    "negative_field_offsets": {
+      "passed": false,
+      "errors": [
+        "elf_functions:elf_neg_field_rw_cmp: layout[rdi] missing offset -16 (got [0])",
+        "elf_functions:elf_neg_field_rw_cmp: layout[rdi] missing offset -8 (got [0])",
+        "elf_functions:elf_neg_field_rw_cmp: field offset=0 invalid provenance=None",
+        "elf_functions:elf_neg_field_overlap_conflict: layout[rdi] missing offset -8 (got [])",
+        "elf_functions:elf_neg_field_overlap_conflict: layout[rdi] missing offset -6 (got [])",
+        "elf_functions:elf_neg_field_overlap_conflict: missing conflict kind='overlapping_field' (got [])",
+        "pe_functions:pe_neg_field_rw: layout[rcx] missing offset -16 (got [0])",
+        "pe_functions:pe_neg_field_rw: field offset=0 invalid provenance=None"
+      ]
+    },
+    "imported_api_signatures": {
+      "passed": false,
+      "errors": [
+        "elf_functions:elf_imported_sig_aligned: TypeReport.imported_signatures missing or empty",
+        "elf_functions:elf_imported_sig_conflict: TypeReport.imported_signatures missing or empty",
+        "pe_functions:pe_imported_sig_aligned: TypeReport.imported_signatures missing or empty",
+        "pe_functions:pe_imported_sig_conflict: TypeReport.imported_signatures missing or empty"
+      ]
+    },
+    "summary_propagation_multicall": {
+      "passed": false,
+      "errors": [
+        "elf_functions:elf_multicall_summary_type: TypeReport.summary_propagation missing",
+        "elf_functions:elf_multicall_summary_type: missing layout for base_register='rdi'",
+        "pe_functions:pe_multicall_summary_type: TypeReport.summary_propagation missing",
+        "pe_functions:pe_multicall_summary_type: missing layout for base_register='rcx'"
+      ]
+    },
+    "analyst_decisions_and_persistence": {
+      "passed": false,
+      "errors": [
+        "g7: before_types missing negative field offset -8",
+        "g7: pseudocode --c-like after set-type missing analyst field name 'refcount'"
+      ]
+    },
+    "cli_view_mcp_parity": {
+      "passed": false,
+      "errors": [
+        "g8_types: MCP types view missing record kind 'type_string' (got ['candidate', 'instruction', 'partial_pseudocode', 'reference', 'signature', 'symbol', 'type_conflict'])",
+        "g8_types: MCP types view missing record kind 'type_global' (got ['candidate', 'instruction', 'partial_pseudocode', 'reference', 'signature', 'symbol', 'type_conflict'])",
+        "g8_types: MCP types view missing record kind 'type_field' (got ['candidate', 'instruction', 'partial_pseudocode', 'reference', 'signature', 'symbol', 'type_conflict'])",
+        "g8_types: MCP types view missing record kind 'imported_sig' (got ['candidate', 'instruction', 'partial_pseudocode', 'reference', 'signature', 'symbol', 'type_conflict'])"
+      ],
+      "mcp_mode": "live_stdio"
+    },
+    "tamper_cache_and_versioning": {
+      "passed": false,
+      "errors": [
+        "g9_ro_string_spans: Report.data_refs is empty \u2014 cannot verify raw file spans",
+        "cache: analysis_versions=[17], expected [18]",
+        "cache: stale analysis_version=17 expected miss, got hit"
+      ],
+      "metrics": {
+        "cold": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 296.772,
+          "cache_state": "miss"
+        },
+        "warm": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 203.404,
+          "cache_state": "hit"
+        },
+        "no_cache": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 278.217,
+          "cache_state": "bypass"
+        },
+        "schema": {
+          "user_version": 5,
+          "tables": [
+            "analysis_cache",
+            "artifact",
+            "artifact_chunk",
+            "edit",
+            "event",
+            "large_artifact",
+            "snapshot"
+          ],
+          "analysis_cache_columns": [
+            "input_sha256",
+            "debug_sha256",
+            "recipe_hash",
+            "analysis_version",
+            "schema_version",
+            "query_kind",
+            "scope",
+            "flags_hash",
+            "payload",
+            "payload_sha256",
+            "last_used"
+          ],
+          "analysis_versions": [
+            17
+          ]
+        },
+        "stale": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 209.293,
+          "cache_state": "hit"
+        }
+      }
+    },
+    "multi_function_isolation": {
+      "passed": false,
+      "errors": [
+        "elf:iso_ro_string: Report.data_refs missing or empty",
+        "elf:iso_ro_string: TypeReport.strings missing or empty",
+        "pe:pe_iso_ro_string: Report.data_refs missing or empty",
+        "pe:pe_iso_ro_string: TypeReport.strings missing or empty"
+      ]
+    }
+  }
+}
