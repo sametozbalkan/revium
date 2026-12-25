@@ -1,0 +1,446 @@
+{
+  "suite": "r4.18.6",
+  "contract": {
+    "schema_version": 5,
+    "analysis_version": 16,
+    "stale_analysis_version": 15,
+    "xmm_slot_base": 143,
+    "xmm_slot_end": 158,
+    "fp_types": [
+      "Float32",
+      "Float64"
+    ],
+    "float_preds": [
+      "gt",
+      "ge",
+      "lt_or_unordered",
+      "le_or_unordered",
+      "eq_or_unordered",
+      "ne_or_ordered",
+      "unordered",
+      "ordered"
+    ]
+  },
+  "groups": {
+    "test_and_narrow_flags": {
+      "elf_file": "g1_test_and_narrow_flags.elf",
+      "elf_sha256": "898a70844fe5b621ee73408154727ae71cb37065ea54286836b146339a7108f8",
+      "pe_file": "g1_test_and_narrow_flags.exe",
+      "pe_sha256": "ef47b0586649415543fa3f7fd03bc62902c87e4b49df57af7f3d966c2e0abee8",
+      "elf_functions": {
+        "test_u8_reg_je": {
+          "va": 4202496,
+          "size": 14
+        },
+        "test_u8_imm_jne": {
+          "va": 4202510,
+          "size": 15
+        },
+        "test_u16_reg_js": {
+          "va": 4202525,
+          "size": 14
+        },
+        "test_u16_imm_sets": {
+          "va": 4202539,
+          "size": 12
+        },
+        "test_u8_mem_imm_jne": {
+          "va": 4202551,
+          "size": 14
+        },
+        "test_u32_mem_imm_je": {
+          "va": 4202565,
+          "size": 17
+        },
+        "test_u64_mem_reg_js": {
+          "va": 4202582,
+          "size": 14
+        },
+        "test_u32_signed_and_zero": {
+          "va": 4202596,
+          "size": 21
+        }
+      },
+      "pe_functions": {
+        "pe_test_u8_sets": {
+          "va": 5368713216,
+          "size": 9
+        },
+        "pe_test_u16_mem_je": {
+          "va": 5368713225,
+          "size": 16
+        },
+        "pe_test_u32_js": {
+          "va": 5368713241,
+          "size": 13
+        },
+        "pe_test_u64_mem_jne": {
+          "va": 5368713254,
+          "size": 14
+        }
+      }
+    },
+    "mov_extensions_and_bounded_table": {
+      "elf_file": "g2_mov_extensions_and_table.elf",
+      "elf_sha256": "ef65575bced91a8a6f2db10855fec548f831cb1446882a36c8fca00c2264652c",
+      "pe_file": "g2_mov_extensions_and_table.exe",
+      "pe_sha256": "3de17126902f9cbd03848ba3c271850cccf71aa3c805b3da9bbadc90185261ec",
+      "rodata_table16_va": 4198400,
+      "elf_functions": {
+        "movzx_u8_to_u32_reg": {
+          "va": 4202496,
+          "size": 5
+        },
+        "movzx_u16_to_u64_reg": {
+          "va": 4202501,
+          "size": 5
+        },
+        "movsx_i8_to_i32_reg": {
+          "va": 4202506,
+          "size": 5
+        },
+        "movsx_i16_to_i64_reg": {
+          "va": 4202511,
+          "size": 5
+        },
+        "movzx_u8_mem": {
+          "va": 4202516,
+          "size": 5
+        },
+        "movsx_i16_mem": {
+          "va": 4202521,
+          "size": 6
+        },
+        "redzone_u32_roundtrip": {
+          "va": 4202527,
+          "size": 9
+        },
+        "stack_u32_roundtrip": {
+          "va": 4202536,
+          "size": 17
+        },
+        "bounded_rodata_table16": {
+          "va": 4202553,
+          "size": 15
+        },
+        "unbounded_rodata_table": {
+          "va": 4202568,
+          "size": 12
+        }
+      },
+      "pe_functions": {
+        "pe_movzx_u8_mem": {
+          "va": 5368713216,
+          "size": 5
+        },
+        "pe_movsx_i8_to_i64": {
+          "va": 5368713221,
+          "size": 5
+        },
+        "pe_stack_u32_roundtrip": {
+          "va": 5368713226,
+          "size": 17
+        }
+      }
+    },
+    "variable_shifts_and_flag_barrier": {
+      "file": "g3_variable_shifts.elf",
+      "sha256": "a126e09649c412355a21702cf41871f1806d70c938567829345f1fea621269bb",
+      "elf_functions": {
+        "shl32_cl": {
+          "va": 4202496,
+          "size": 7
+        },
+        "shr32_cl": {
+          "va": 4202503,
+          "size": 7
+        },
+        "sar32_cl": {
+          "va": 4202510,
+          "size": 7
+        },
+        "shl64_cl": {
+          "va": 4202517,
+          "size": 9
+        },
+        "shr64_cl": {
+          "va": 4202526,
+          "size": 9
+        },
+        "sar64_cl": {
+          "va": 4202535,
+          "size": 9
+        },
+        "rol64_cl": {
+          "va": 4202544,
+          "size": 9
+        },
+        "ror64_cl": {
+          "va": 4202553,
+          "size": 9
+        },
+        "shl32_cl_je_barrier": {
+          "va": 4202562,
+          "size": 12
+        },
+        "sar64_cl_js_barrier": {
+          "va": 4202574,
+          "size": 15
+        }
+      }
+    },
+    "bt_and_flag_consumers": {
+      "file": "g4_bt_and_flags.elf",
+      "sha256": "320f2cc955e70c88fd4ecd757e42193ca67afd7559bf751147afc432c7a253ae",
+      "elf_functions": {
+        "bt_imm_setc": {
+          "va": 4202496,
+          "size": 11
+        },
+        "bt_reg_jb": {
+          "va": 4202507,
+          "size": 15
+        },
+        "cmp_multi_consumer": {
+          "va": 4202522,
+          "size": 23
+        },
+        "bt_imm_je_undef": {
+          "va": 4202545,
+          "size": 15
+        }
+      }
+    },
+    "sse_scalar_arith_and_constants": {
+      "elf_file": "g5_sse_scalar_arith.elf",
+      "elf_sha256": "5526cb2a6653d3ee7ff0f4708b9faac850b7bfa21788a1e6ea193fe531ba0118",
+      "pe_file": "g5_sse_scalar_arith.exe",
+      "pe_sha256": "15dd8e124d6c07cb5651bb0efd0ec75d07476ca5875f95ab20fe1e23cc920b59",
+      "elf_const_1_5_va": 4198400,
+      "elf_const_2_25_va": 4198408,
+      "elf_functions": {
+        "f64_rodata_add": {
+          "va": 4202496,
+          "size": 9
+        },
+        "f64_arith_chain": {
+          "va": 4202505,
+          "size": 17
+        },
+        "f32_arith_chain": {
+          "va": 4202522,
+          "size": 17
+        },
+        "f64_field_rw": {
+          "va": 4202539,
+          "size": 19
+        },
+        "f64_self_sub_nan": {
+          "va": 4202558,
+          "size": 5
+        }
+      },
+      "pe_const_1_5_va": 5368717312,
+      "pe_functions": {
+        "pe_f64_rodata_mul": {
+          "va": 5368713216,
+          "size": 9
+        },
+        "pe_f32_add": {
+          "va": 5368713225,
+          "size": 5
+        },
+        "pe_f64_field_rw": {
+          "va": 5368713230,
+          "size": 15
+        }
+      }
+    },
+    "sse_conversions": {
+      "elf_file": "g6_sse_conversions.elf",
+      "elf_sha256": "8db6bec784b61488744c38b48ed60cb4148e294e0d54c88eeba8585e1f6e06fa",
+      "pe_file": "g6_sse_conversions.exe",
+      "pe_sha256": "dc6ba897933727ef73682c777d13fbfb416aedda46e2eacd6e24bbd2b72a029d",
+      "elf_functions": {
+        "i32_to_f64": {
+          "va": 4202496,
+          "size": 5
+        },
+        "i64_to_f64": {
+          "va": 4202501,
+          "size": 6
+        },
+        "i32_to_f32": {
+          "va": 4202507,
+          "size": 5
+        },
+        "f64_to_i32_trunc": {
+          "va": 4202512,
+          "size": 5
+        },
+        "f64_to_i64_trunc": {
+          "va": 4202517,
+          "size": 6
+        },
+        "f32_to_i32_trunc": {
+          "va": 4202523,
+          "size": 5
+        },
+        "f32_to_f64": {
+          "va": 4202528,
+          "size": 5
+        },
+        "f64_to_f32": {
+          "va": 4202533,
+          "size": 5
+        }
+      },
+      "pe_functions": {
+        "pe_i32_to_f64": {
+          "va": 5368713216,
+          "size": 5
+        },
+        "pe_f64_to_i32_trunc": {
+          "va": 5368713221,
+          "size": 5
+        },
+        "pe_f64_to_i64_trunc": {
+          "va": 5368713226,
+          "size": 6
+        },
+        "pe_f32_to_f64": {
+          "va": 5368713232,
+          "size": 5
+        }
+      }
+    },
+    "ieee754_ucomi_unordered_nan": {
+      "file": "g7_ieee754_ucomi.elf",
+      "sha256": "3cb3c5380bbbda3324b7fe8894a30deb703fcaf0c240b4aceeea7eb51a60d7b3",
+      "elf_functions": {
+        "ucomisd_ja": {
+          "va": 4202496,
+          "size": 15
+        },
+        "ucomisd_jae": {
+          "va": 4202511,
+          "size": 15
+        },
+        "ucomisd_jb": {
+          "va": 4202526,
+          "size": 15
+        },
+        "ucomisd_jbe": {
+          "va": 4202541,
+          "size": 15
+        },
+        "ucomisd_je": {
+          "va": 4202556,
+          "size": 15
+        },
+        "ucomisd_jne": {
+          "va": 4202571,
+          "size": 15
+        },
+        "ucomisd_jp": {
+          "va": 4202586,
+          "size": 15
+        },
+        "ucomisd_jnp": {
+          "va": 4202601,
+          "size": 15
+        },
+        "ucomisd_nan_safe_eq": {
+          "va": 4202616,
+          "size": 17
+        },
+        "ucomiss_jb": {
+          "va": 4202633,
+          "size": 14
+        }
+      }
+    },
+    "abi_fp_args_returns_and_clobbers": {
+      "elf_file": "g8_abi_fp_calls.elf",
+      "elf_sha256": "c853678cb825a5530cae09f31652f9a00746762a2fd387796400d83dacbd062c",
+      "pe_file": "g8_abi_fp_calls.exe",
+      "pe_sha256": "bf04b3c94bb3155f7f0ed3ad604a5048d8dfaaab99027852abcd7a2fcff429af",
+      "elf_calls": {
+        "sysv_call_exp": 4202756,
+        "sysv_call_sink_double": 4202782,
+        "sysv_xmm6_clobber": 4202800
+      },
+      "elf_functions": {
+        "sysv_call_exp": {
+          "va": 4202752,
+          "size": 22
+        },
+        "sysv_call_sink_double": {
+          "va": 4202774,
+          "size": 18
+        },
+        "sysv_xmm6_clobber": {
+          "va": 4202792,
+          "size": 22
+        }
+      },
+      "pe_calls": {
+        "win64_mixed_args": 5368713235,
+        "win64_xmm6_saved": 5368713260,
+        "win64_xmm5_clobber": 5368713289,
+        "win64_xmm6_unsaved_clobber": 5368713312
+      },
+      "pe_functions": {
+        "win64_mixed_args": {
+          "va": 5368713216,
+          "size": 30
+        },
+        "win64_xmm6_saved": {
+          "va": 5368713246,
+          "size": 35
+        },
+        "win64_xmm5_clobber": {
+          "va": 5368713281,
+          "size": 23
+        },
+        "win64_xmm6_unsaved_clobber": {
+          "va": 5368713304,
+          "size": 23
+        }
+      }
+    },
+    "unknown_effects_block_claims": {
+      "file": "g9_unknown_effects.elf",
+      "sha256": "d644cbfffef845af227d62ff44266d68305e0edea2882bd2cbe6a9f72f980618",
+      "elf_functions": {
+        "neg_avx_vaddsd": {
+          "va": 4202496,
+          "size": 5
+        },
+        "neg_x87_fld": {
+          "va": 4202501,
+          "size": 3
+        },
+        "neg_packed_addpd": {
+          "va": 4202504,
+          "size": 5
+        },
+        "neg_stmxcsr": {
+          "va": 4202509,
+          "size": 4
+        },
+        "neg_fs_canary": {
+          "va": 4202513,
+          "size": 12
+        }
+      }
+    },
+    "cache_version_16_and_mcp_parity": {
+      "fixture_file": "g6_sse_conversions.elf",
+      "va": 4202512,
+      "expected_schema_version": 5,
+      "expected_analysis_version": 16,
+      "stale_analysis_version": 15
+    }
+  }
+}

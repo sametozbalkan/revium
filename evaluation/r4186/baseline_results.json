@@ -1,0 +1,185 @@
+{
+  "suite": "r4.18.6",
+  "revium": "target\\r4185-baseline-revium.exe",
+  "platform": "win32",
+  "summary": {
+    "passed_groups": 1,
+    "total_groups": 10,
+    "all_passed": false
+  },
+  "groups": {
+    "test_and_narrow_flags": {
+      "passed": false,
+      "errors": [
+        "elf_functions:test_u16_reg_js: expected Ready, got Partial ({'Partial': 'opaque effect at 0x40201d'})",
+        "elf_functions:test_u16_imm_sets: expected Ready, got Partial ({'Partial': 'opaque effect at 0x40202b'})",
+        "elf_functions:test_u8_mem_imm_jne: expected Ready, got Partial ({'Partial': 'opaque effect at 0x402037'})",
+        "elf_functions:test_u32_mem_imm_je: expected Ready, got Partial ({'Partial': 'opaque effect at 0x402045'})",
+        "elf_functions:test_u64_mem_reg_js: expected Ready, got Partial ({'Partial': 'opaque effect at 0x402056'})",
+        "elf_functions:test_u32_signed_and_zero: expected Ready, got Partial ({'Partial': 'opaque effect at 0x402068'})",
+        "pe_functions:pe_test_u8_sets: expected Ready, got Partial ({'Partial': 'opaque effect at 0x140001002'})",
+        "pe_functions:pe_test_u16_mem_je: expected Ready, got Partial ({'Partial': 'opaque effect at 0x140001009'})",
+        "pe_functions:pe_test_u64_mem_jne: expected Ready, got Partial ({'Partial': 'opaque effect at 0x140001026'})"
+      ]
+    },
+    "mov_extensions_and_bounded_table": {
+      "passed": false,
+      "errors": [
+        "elf:movzx_u16_to_u64_reg: expected Ready, got Partial ({'Partial': 'opaque effect at 0x402005'})",
+        "elf:movsx_i16_to_i64_reg: expected Ready, got Partial ({'Partial': 'opaque effect at 0x40200f'})",
+        "elf:movsx_i16_mem: expected Ready, got Partial ({'Partial': 'opaque effect at 0x402019'})",
+        "elf:bounded_rodata_table16: expected Ready, got Partial ({'Partial': 'invalid indexed memory access'})",
+        "pe:pe_movsx_i8_to_i64: expected Ready, got Partial ({'Partial': 'opaque effect at 0x140001005'})"
+      ]
+    },
+    "variable_shifts_and_flag_barrier": {
+      "passed": false,
+      "errors": [
+        "shl32_cl: expected Ready, got Partial ({'Partial': 'opaque effect at 0x402004'})",
+        "shr32_cl: expected Ready, got Partial ({'Partial': 'opaque effect at 0x40200b'})",
+        "sar32_cl: expected Ready, got Partial ({'Partial': 'opaque effect at 0x402012'})",
+        "sar64_cl: expected Ready, got Partial ({'Partial': 'opaque effect at 0x40202c'})",
+        "rol64_cl: expected Ready, got Partial ({'Partial': 'opaque effect at 0x402035'})",
+        "ror64_cl: expected Ready, got Partial ({'Partial': 'opaque effect at 0x40203e'})"
+      ]
+    },
+    "bt_and_flag_consumers": {
+      "passed": false,
+      "errors": [
+        "bt_imm_setc: expected Ready, got Partial ({'Partial': 'opaque effect at 0x402000'})",
+        "bt_reg_jb: expected Ready, got Partial ({'Partial': 'opaque effect at 0x40200b'})"
+      ]
+    },
+    "sse_scalar_arith_and_constants": {
+      "passed": false,
+      "errors": [
+        "elf:f64_rodata_add: expected Ready, got Partial ({'Partial': 'opaque effect at 0x402000'})",
+        "elf:f64_arith_chain: expected Ready, got Partial ({'Partial': 'opaque effect at 0x402009'})",
+        "elf:f32_arith_chain: expected Ready, got Partial ({'Partial': 'opaque effect at 0x40201a'})",
+        "elf:f64_field_rw: expected Ready, got Partial ({'Partial': 'opaque effect at 0x40202b'})",
+        "elf:f64_self_sub_nan: expected Ready, got Partial ({'Partial': 'opaque effect at 0x40203e'})",
+        "pe:pe_f64_rodata_mul: expected Ready, got Partial ({'Partial': 'opaque effect at 0x140001000'})",
+        "pe:pe_f32_add: expected Ready, got Partial ({'Partial': 'opaque effect at 0x140001009'})",
+        "pe:pe_f64_field_rw: expected Ready, got Partial ({'Partial': 'opaque effect at 0x14000100e'})"
+      ]
+    },
+    "sse_conversions": {
+      "passed": false,
+      "errors": [
+        "elf_functions:i32_to_f64: expected Ready, got Partial ({'Partial': 'opaque effect at 0x402000'})",
+        "elf_functions:i64_to_f64: expected Ready, got Partial ({'Partial': 'opaque effect at 0x402005'})",
+        "elf_functions:i32_to_f32: expected Ready, got Partial ({'Partial': 'opaque effect at 0x40200b'})",
+        "elf_functions:f64_to_i32_trunc: expected Ready, got Partial ({'Partial': 'opaque effect at 0x402010'})",
+        "elf_functions:f64_to_i64_trunc: expected Ready, got Partial ({'Partial': 'opaque effect at 0x402015'})",
+        "elf_functions:f32_to_i32_trunc: expected Ready, got Partial ({'Partial': 'opaque effect at 0x40201b'})",
+        "elf_functions:f32_to_f64: expected Ready, got Partial ({'Partial': 'opaque effect at 0x402020'})",
+        "elf_functions:f64_to_f32: expected Ready, got Partial ({'Partial': 'opaque effect at 0x402025'})",
+        "pe_functions:pe_i32_to_f64: expected Ready, got Partial ({'Partial': 'opaque effect at 0x140001000'})",
+        "pe_functions:pe_f64_to_i32_trunc: expected Ready, got Partial ({'Partial': 'opaque effect at 0x140001005'})",
+        "pe_functions:pe_f64_to_i64_trunc: expected Ready, got Partial ({'Partial': 'opaque effect at 0x14000100a'})",
+        "pe_functions:pe_f32_to_f64: expected Ready, got Partial ({'Partial': 'opaque effect at 0x140001010'})"
+      ]
+    },
+    "ieee754_ucomi_unordered_nan": {
+      "passed": false,
+      "errors": [
+        "ucomisd_ja: expected Ready, got Partial ({'Partial': 'opaque effect at 0x402000'})",
+        "ucomisd_jae: expected Ready, got Partial ({'Partial': 'opaque effect at 0x40200f'})",
+        "ucomisd_jb: expected Ready, got Partial ({'Partial': 'opaque effect at 0x40201e'})",
+        "ucomisd_jbe: expected Ready, got Partial ({'Partial': 'opaque effect at 0x40202d'})",
+        "ucomisd_je: expected Ready, got Partial ({'Partial': 'opaque effect at 0x40203c'})",
+        "ucomisd_jne: expected Ready, got Partial ({'Partial': 'opaque effect at 0x40204b'})",
+        "ucomisd_jp: expected Ready, got Partial ({'Partial': 'opaque effect at 0x40205a'})",
+        "ucomisd_jnp: expected Ready, got Partial ({'Partial': 'opaque effect at 0x402069'})",
+        "ucomisd_nan_safe_eq: expected Ready, got Partial ({'Partial': 'opaque effect at 0x402078'})",
+        "ucomiss_jb: expected Ready, got Partial ({'Partial': 'opaque effect at 0x402089'})"
+      ]
+    },
+    "abi_fp_args_returns_and_clobbers": {
+      "passed": false,
+      "errors": [
+        "elf:sysv_call_exp: expected Ready, got Partial ({'Partial': 'callee is not a returning leaf'})",
+        "elf:sysv_call_sink_double: expected Ready, got Partial ({'Partial': 'callee or caller has unknown, stack or memory effects'})",
+        "pe:win64_mixed_args: expected Ready, got Partial ({'Partial': 'requires distinct direct arithmetic leaves in a straight-line caller'})",
+        "pe:win64_xmm6_saved: expected Ready, got Partial ({'Partial': 'requires distinct direct arithmetic leaves in a straight-line caller'})"
+      ]
+    },
+    "unknown_effects_block_claims": {
+      "passed": true,
+      "errors": []
+    },
+    "cache_version_16_and_mcp_parity": {
+      "passed": false,
+      "errors": [
+        "cache: analysis_versions=[15], expected [16]",
+        "cache: stale analysis_version=15 expected miss, got hit",
+        "mcp: CLI --c-like produced zero parseable pseudocode rows"
+      ],
+      "metrics": {
+        "cold": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 148.419,
+          "cache_state": "miss"
+        },
+        "warm": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 118.947,
+          "cache_state": "hit"
+        },
+        "no_cache": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 137.979,
+          "cache_state": "bypass"
+        },
+        "schema": {
+          "user_version": 5,
+          "tables": [
+            "analysis_cache",
+            "artifact",
+            "artifact_chunk",
+            "edit",
+            "event",
+            "large_artifact",
+            "snapshot"
+          ],
+          "analysis_cache_columns": [
+            "input_sha256",
+            "debug_sha256",
+            "recipe_hash",
+            "analysis_version",
+            "schema_version",
+            "query_kind",
+            "scope",
+            "flags_hash",
+            "payload",
+            "payload_sha256",
+            "last_used"
+          ],
+          "analysis_versions": [
+            15
+          ]
+        },
+        "stale": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 127.956,
+          "cache_state": "hit"
+        },
+        "mcp": {
+          "tools": [
+            "describe_view",
+            "list_entities",
+            "get_evidence",
+            "get_listing",
+            "list_references"
+          ],
+          "pseudocode_texts": []
+        }
+      },
+      "mcp_mode": "live_stdio"
+    }
+  }
+}
