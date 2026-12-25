@@ -65,19 +65,21 @@ Revium uses a four-phase multi-agent workflow (adopted **25 December 2026**) des
 
 ### Standard 4-phase milestone workflow
 
-1. **Phase 1 — Discovery & Frozen Controls (`Gemini Helium (High)`, parallel):**
-   - Run codebase/gap audits and the mandatory 6-question OSS reuse review.
-   - Independently build and freeze blind fixtures, withheld `reference.json`, `--self-test` blind `score.py`, and pre-milestone `baseline_results.json` — commit the frozen suite before editing product Rust code.
+Standard milestones target **4 subagents** (`3 × Gemini Helium (High)` + `1 × Gemini Neon (High)`), expanding to 5 only when a large CLI/Desktop/MCP surface warrants a third coder:
+
+1. **Phase 1 — Discovery & Frozen Controls (`Gemini Helium (High)`, 3 parallel agents):**
+   - Dispatch **2 Worker agents** in read-only audit mode to inspect their respective subsystems and complete the mandatory 6-question OSS reuse review, then pause with warm codebase context.
+   - Independently dispatch **1 Frozen Controls Author** (strictly isolated from product Rust edits) to build and freeze blind fixtures, withheld `reference.json`, `--self-test` blind `score.py`, and pre-milestone `baseline_results.json` — commit the frozen suite before editing product Rust code.
    - When running a companion research track (e.g., Iterative analysis), isolate it in a dedicated research branch (`workspace: "branch"`).
 2. **Phase 2 — Contract Freeze (`Architect / Integrator`):**
    - Publish an explicit contract specifying types, `ANALYSIS_VERSION` or SQLite schema changes, fail-closed invariants, acceptance criteria, and a **disjoint file-ownership matrix**.
-   - Land a minimal compiling interface skeleton only if parallel coders need shared signatures up front.
-3. **Phase 3 — Parallel Implementation (`Gemini Helium (High)` coders):**
-   - Dispatch 2–3 parallel coders with strict disjoint file ownership.
+   - If parallel coders need a small compiling interface skeleton up front, route that minimal edit to Worker 1 via `send_message` rather than spawning a separate skeleton subagent.
+3. **Phase 3 — Parallel Implementation (reuse Phase 1 `Gemini Helium (High)` Workers via `send_message`):**
+   - Resume the warm Phase 1 Workers with their disjoint file ownership lists (adding a 3rd coder only when CLI/MCP/Desktop work is large enough to justify it).
    - The Architect chooses workspace strategy per task: single workspace with disjoint files for fast zero-merge coordination, or isolated `share`/`branch` workspaces when independent compilation/tests or experiments benefit. Never assign two writers to the same file simultaneously.
-4. **Phase 4 — Adversarial Review & Targeted Fix Loop (`Gemini Neon (High)` reviewer → owning `Gemini Helium (High)` coders → `Architect / Integrator` final gate):**
+4. **Phase 4 — Adversarial Review & Targeted Fix Loop (`1 × Gemini Neon (High)` reviewer → owning `Gemini Helium (High)` Workers → `Architect / Integrator` final gate):**
    - Run an independent read-only adversarial review on the full integrated diff (soundness, fail-closed boundaries, tamper resistance, resource budgets, wire/UI parity).
-   - Route findings back via `send_message` to the owning coder subagents so fixes preserve module context.
+   - Route findings back via `send_message` to the owning Worker subagents so fixes preserve module context.
    - The Architect verifies all fixes directly, runs formatting, strict Clippy, full test suites, blind scorers, and prior regressions on available hosts, and updates [STATE.md](STATE.md).
 
 ### Collaboration guardrails
