@@ -7,12 +7,12 @@
 
 | Dimension | Status |
 |---|---|
-| **Published (`origin/prod`)** | `ad130a4` — **R4.18.5 — Function boundaries and CFG** ([docs/46-r4185.md](docs/46-r4185.md)); `ANALYSIS_VERSION = 15`, SQLite schema `v5`, [Apache-2.0](LICENSE), `unsafe_code = "forbid"`, zero new Cargo dependencies since R4.15.6. |
-| **Active local branch (`r4.18.6`)** | **R4.18.6 — Instruction semantics** ([docs/47-r4186.md](docs/47-r4186.md), `ANALYSIS_VERSION = 16`, SQLite `v5`, zero new deps) **locally verified** on Windows x86-64 (`422/422` tests, `10/10` blind + MCP) and Ubuntu/WSL2 (`324/324` release tests, `10/10` blind, `46/48` SSA); Iterative analysis research decided **NARROW** (R4.18.8 / R4.18.9.1). Ready for publication authorization; not yet merged to `prod` or pushed. |
+| **Published (`origin/prod`)** | **R4.18.6 — Instruction semantics** ([docs/47-r4186.md](docs/47-r4186.md), impl `ced2444`); `ANALYSIS_VERSION = 16`, SQLite schema `v5`, [Apache-2.0](LICENSE), `unsafe_code = "forbid"`, zero new Cargo dependencies since R4.15.6. |
+| **Active local branch** | Clean `prod` / `r4.18.6` in sync with `origin`; next milestone is **R4.18.7 — Complex control flow** (branch `r4.18.7` off `prod`). |
 | **Operating model** | Updated 25 December 2026 in [CODEX.md#agent-collaboration](CODEX.md#agent-collaboration): Architect / Integrator + `Gemini Helium (High)` workers + `Gemini Neon (High)` adversarial review in a 4-phase workflow. |
 | **Deferred / unstarted** | First local [DecBench baseline](ROADMAP.md#decbench-baseline) deferred until after R4 completes (before R5). External SDK author trial pending. **R5 has not started.** |
 
-## Active work (`r4.18.6` — Instruction semantics & Iterative analysis research, locally verified)
+## Latest published milestone — R4.18.6 (`origin/prod`, impl `ced2444`)
 
 Implemented cleanly from `prod` (`7b0caed`) under the 4-phase operating model ([CODEX.md#agent-collaboration](CODEX.md#agent-collaboration)) with zero new Cargo dependencies, `unsafe_code = "forbid"`, SQLite schema `v5` unchanged, and `ANALYSIS_VERSION` bumped `15 → 16`. Full record: [docs/47-r4186.md](docs/47-r4186.md).
 
@@ -24,7 +24,7 @@ Implemented cleanly from `prod` (`7b0caed`) under the 4-phase operating model ([
   - **Windows x86-64 (`rustc 1.99.0`):** `cargo fmt --check` & strict Clippy (default & `--all-features`) passed (0 warnings); **422/422** all-features tests passed (1 ignored); [evaluation/r4186/results.json](evaluation/r4186/results.json) **`10/10`** (`15/15` `--self-test`, live stdio MCP parity); `bench` **21/21**, `r49` **18/18**; prior scorers R4.16 **20/20**, R4.17 **24/24** (`62/62`), R4.18 **24/24** (`148/148`), R4.18 Bridge **18/18** — 0 regressions; frozen R4.18.5 **9/10** (only intentional `ANALYSIS_VERSION` `15 → 16`).
   - **Ubuntu/WSL2 x86-64 (`rustc 1.93.1`, `gcc 15.2.0`):** Release `cargo test` **324/324** passed; R4.18.6 **`10/10`** (`--allow-no-extensions`); R4.18.1 **10/10**, R4.18.2 **7/7**, R4.18.3 **8/8**, R4.18.5 **9/10** (only `ANALYSIS_VERSION` `15 → 16`); **48-row C/C++/Rust compiler replay**: **46/48 SSA correct, 0 incorrect** (`22/24` R4.8, `24/24` R4.9) and **36/48 printed C-like correct, 0 incorrect, 10 unscored**.
 
-## Latest published milestone — R4.18.5 (`origin/prod` `ad130a4`)
+## Previous published milestone — R4.18.5 (`ad130a4`)
 
 Implemented on `r4.18.5` off `da8425f` (`022dee5`, published `ad130a4`; full record: [docs/46-r4185.md](docs/46-r4185.md)) with zero new Cargo dependencies, `unsafe_code = "forbid"`, and `ANALYSIS_VERSION` `14 → 15`.
 
@@ -43,7 +43,7 @@ Implemented on `r4.18.5` off `da8425f` (`022dee5`, published `ad130a4`; full rec
   - **Hardening & preview gates:** Host isolation and OS sandbox enforcement ([R4.18.11](ROADMAP.md#foundation-work)), continuous malformed-input fuzzing, clean installs, accessibility, interactive user studies, and [MCP-only agent grading](docs/07-evaluation.md#mcp-only-agent-trials) (R5.5).
   - **Long-term open items:** Project name clearance, long-term UI stack & library evolution, hardware access, and R6 expansion (AArch64, Mach-O, third-party providers, separate runtime context).
 
-## Completed milestone ledger (`R0` – `R4.18.5`)
+## Completed milestone ledger (`R0` – `R4.18.6`)
 
 Full handoff narratives, measurements, and evidence live in `docs/` and Git history (`prod`).
 
@@ -80,8 +80,12 @@ Full handoff narratives, measurements, and evidence live in `docs/` and Git hist
 | **R4.18.3** · Large files & cache | [docs/43-r4183.md](docs/43-r4183.md) | Published (`2c12d67`) | Bounded ranged I/O, chunked SQLite `v5`, 5-axis validated cache, crash-safe writes; 8/8 blind (72 MiB @ 3–10 MiB RSS, >512 MiB rejected). |
 | **R4.18.4** · Diagnostics & reg. | [docs/44-r4184.md](docs/44-r4184.md) | Published (`da8425f`) | Per-strategy `FlowDiagnostics` (`ANALYSIS_VERSION = 14`), per-address bench diffing, P01–P09 automation; 9/9 blind (Win & WSL2); 387 tests. |
 | **R4.18.5** · Boundaries & CFG | [docs/46-r4185.md](docs/46-r4185.md) | Published (`ad130a4`) | `BoundaryIndex`, `ReturnabilityProver`, `Kind::Trap`, tail calls, `.cold` splits (`ANALYSIS_VERSION = 15`); 10/10 blind (Win & WSL2); 399 tests. |
+| **R4.18.6** · Semantics & SSE/FP | [docs/47-r4186.md](docs/47-r4186.md) | Published (`ced2444`) | Narrow/mem `TEST`, 64-bit `movzx`/`movsx`, `TableByte16`/`TableWord4`, masked var-shifts, `BT`, scalar SSE/FP & IEEE-754 `ucomi*`, SysV/Win64 XMM ABI (`ANALYSIS_VERSION = 16`); 10/10 blind (Win & WSL2, 15/15 `--self-test`), 422/324 tests, 46/48 SSA; Iterative analysis **NARROW** (R4.18.8/R4.18.9.1). |
 
 ## Smallest useful next task
 
-1. Upon explicit user authorization, fast-forward merge `r4.18.6` into `prod` and push `r4.18.6` + `prod` to `origin`.
-2. Next implementation milestone (when authorized): branch `r4.18.7` off `prod` and begin [R4.18.7 — Complex control flow](ROADMAP.md#foundation-work) (calls inside loops, indirect transfers, larger regions, and source-linked partial pseudocode scored separately from whole-function results) under the 4-phase model in [CODEX.md#agent-collaboration](CODEX.md#agent-collaboration).
+Branch `r4.18.7` off `prod` (after `/compact` if desired) and begin [R4.18.7 — Complex control flow](ROADMAP.md#foundation-work) (calls inside loops, indirect transfers, larger regions, and source-linked partial pseudocode scored separately from whole-function results) under the 4-phase operating model in [CODEX.md#agent-collaboration](CODEX.md#agent-collaboration):
+
+1. **Phase 1 (`Gemini Helium (High)`, parallel):** Codebase/corpus CFG & complex-control-flow audit + 6-question OSS reuse review; independent frozen ELF64/PE32+ blind controls, `--self-test` scorer, and pinned R4.18.6 baseline committed before editing Rust code.
+2. **Phase 2 (`Architect / Integrator`):** Freeze contract (`ANALYSIS_VERSION = 17` if needed, loop-call/indirect-transfer/partial-pseudocode invariants, disjoint file ownership) and minimal compiling skeleton.
+3. **Phase 3 (`Gemini Helium (High)` parallel coders) → Phase 4 (`Gemini Neon (High)` adversarial review → owning coder fixes → Architect final verification on Windows & WSL2).**
