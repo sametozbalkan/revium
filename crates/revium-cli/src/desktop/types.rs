@@ -2,8 +2,9 @@
 //! visible alongside persisted analyst type decisions.
 use super::*;
 use revium_analysis::semantics::{
-    ExcludedSite, FieldProposal, LayoutKindProposal, LayoutProposal, ParameterProposal,
-    StrideEvidence, TypeConflict,
+    ExcludedSite, FieldProposal, GlobalProposal, ImportedCallSignature, LayoutKindProposal,
+    LayoutProposal, ParameterProposal, StrideEvidence, StringProposal, SummaryPropagationStats,
+    TypeConflict,
 };
 use std::collections::BTreeMap;
 
@@ -303,14 +304,18 @@ impl Workbench {
         actions: &mut PendingActions,
     ) {
         let (badge, badge_color) = flow_badge(field.verified_flow);
-        let field_target = format!("field:{base_register}:+0x{:x}", field.offset);
+        let off_fmt = format_signed_offset(field.offset);
+        let field_target = format!("field:{base_register}:{off_fmt}");
         ui.separator();
         ui.horizontal_wrapped(|ui| {
-            ui.label(mono(format!("+0x{:x}", field.offset), TEAL));
+            ui.label(mono(off_fmt, TEAL));
             ui.label(mono(format!("{}-bit", field.bits), PAPER));
             ui.label(mono(&field.action, PAPER));
             ui.label(mono(&field.proposed_type, PAPER));
-            ui.label(mono(format!("[{badge}]"), badge_color));
+            ui.label(mono(
+                format!("[{badge}, {}]", field.provenance),
+                badge_color,
+            ));
             if let Some(chosen) = saved.get(&field_target) {
                 ui.label(mono(format!("decision: {chosen}"), TEAL));
             }
@@ -364,6 +369,173 @@ impl Workbench {
             ui.label(mono(bounds, GOLD));
             ui.label(mono(format!("[{badge}]"), badge_color));
             self.render_type_site_link(ui, st.site, jump_listing);
+        });
+    }
+
+    fn render_strings_section(
+        &self,
+        ui: &mut Ui,
+        strings: &[StringProposal],
+        jump_listing: &mut Option<u64>,
+    ) {
+        caption(ui, "STRINGS");
+        card_frame(ACTIVE).show(ui, |ui| {
+            for s in strings {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(mono(format!("{:#x}", s.target_va), TEAL));
+                    ui.label(mono(&s.proposed_type, PAPER));
+                    ui.label(mono(format!("{:?}", s.value), PAPER));
+                    ui.label(mono(
+                        format!(
+                            "(len={}, {}, {}, {})",
+                            s.byte_len,
+                            s.backing,
+                            if s.read_only { "ro" } else { "rw" },
+                            s.provenance
+                        ),
+                        MUTED,
+                    ));
+                });
+                if !s.referring_sites.is_empty() {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.add_space(12.);
+                        ui.label(mono("sites:", MUTED));
+                        for &site in &s.referring_sites {
+                            self.render_type_site_link(ui, site, jump_listing);
+                        }
+                    });
+                }
+            }
+        });
+    }
+
+    fn render_globals_section(
+        &self,
+        ui: &mut Ui,
+        globals: &[GlobalProposal],
+        jump_listing: &mut Option<u64>,
+    ) {
+        caption(ui, "GLOBALS");
+        card_frame(ACTIVE).show(ui, |ui| {
+            for g in globals {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(mono(format!("{:#x}", g.target_va), TEAL));
+                    ui.label(mono(&g.proposed_type, PAPER));
+                    ui.label(mono(
+                        format!(
+                            "{} {} {}-bit [{}] ({})",
+                            g.backing,
+                            if g.read_only { "ro" } else { "rw" },
+                            g.bits,
+                            g.actions.join(", "),
+                            g.provenance
+                        ),
+                        MUTED,
+                    ));
+                    if let Some(preview) = &g.value_preview {
+                        ui.label(mono(format!("preview={preview}"), PAPER));
+                    }
+                });
+                if !g.referring_sites.is_empty() {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.add_space(12.);
+                        ui.label(mono("sites:", MUTED));
+                        for &site in &g.referring_sites {
+                            self.render_type_site_link(ui, site, jump_listing);
+                        }
+                    });
+                }
+                for conflict in &g.conflicts {
+                    self.render_type_conflict(ui, conflict, jump_listing);
+                }
+            }
+        });
+    }
+
+    fn render_imported_signatures_section(
+        &self,
+        ui: &mut Ui,
+        sigs: &[ImportedCallSignature],
+        jump_listing: &mut Option<u64>,
+    ) {
+        caption(ui, "IMPORTED SIGNATURES");
+        card_frame(ACTIVE).show(ui, |ui| {
+            for sig in sigs {
+                let lib = sig.library.as_deref().unwrap_or("unknown");
+                let params = sig
+                    .parameters
+                    .iter()
+                    .map(|p| format!("#{} {}: {}", p.slot, p.register, p.declared_type))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                ui.horizontal_wrapped(|ui| {
+                    self.render_type_site_link(ui, sig.call_site, jump_listing);
+                    ui.label(mono("->", MUTED));
+                    ui.label(mono(format!("{:#x}", sig.target_va), MUTED));
+                    ui.label(mono(&sig.import_name, TEAL));
+                    ui.label(mono(
+                        format!(
+                            "({lib}, {}, {}) fn({params}) -> {}",
+                            sig.provenance, sig.abi, sig.return_type
+                        ),
+                        PAPER,
+                    ));
+                });
+                for arg in &sig.observed_args {
+                    let detail = if let Some(va) = arg.string_va {
+                        format!(" str={va:#x}")
+                    } else if let Some(va) = arg.global_va {
+                        format!(" global={va:#x}")
+                    } else if let Some(val) = arg.constant_value {
+                        format!(" val={val}")
+                    } else {
+                        String::new()
+                    };
+                    ui.horizontal_wrapped(|ui| {
+                        ui.add_space(12.);
+                        ui.label(mono(
+                            format!(
+                                "observed #{} {}: {} ({}){detail}",
+                                arg.slot, arg.register, arg.observed_type, arg.provenance
+                            ),
+                            MUTED,
+                        ));
+                    });
+                }
+                for conflict in &sig.conflicts {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.add_space(12.);
+                        ui.vertical(|ui| {
+                            self.render_type_conflict(ui, conflict, jump_listing);
+                        });
+                    });
+                }
+            }
+        });
+    }
+
+    fn render_summary_propagation_section(&self, ui: &mut Ui, sp: &SummaryPropagationStats) {
+        caption(ui, "SUMMARY PROPAGATION");
+        card_frame(ACTIVE).show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(mono(format!("iterations={}", sp.iterations), PAPER));
+                ui.label(mono(
+                    format!("converged={}", sp.converged),
+                    if sp.converged { TEAL } else { GOLD },
+                ));
+                ui.label(mono(
+                    format!("summaries_applied={}", sp.summaries_applied),
+                    MUTED,
+                ));
+                ui.label(mono(
+                    format!("propagated_fields={}", sp.propagated_fields),
+                    MUTED,
+                ));
+                ui.label(mono(
+                    format!("preserved_origins={}", sp.preserved_origins_across_calls),
+                    MUTED,
+                ));
+            });
         });
     }
 
@@ -509,6 +681,34 @@ impl Workbench {
                             }
                             self.render_layout_card(ui, layout, &saved_map, &mut actions);
                         }
+                    }
+
+                    if !self.type_report.strings.is_empty() {
+                        self.render_strings_section(
+                            ui,
+                            &self.type_report.strings,
+                            &mut actions.jump_listing,
+                        );
+                    }
+
+                    if !self.type_report.globals.is_empty() {
+                        self.render_globals_section(
+                            ui,
+                            &self.type_report.globals,
+                            &mut actions.jump_listing,
+                        );
+                    }
+
+                    if !self.type_report.imported_signatures.is_empty() {
+                        self.render_imported_signatures_section(
+                            ui,
+                            &self.type_report.imported_signatures,
+                            &mut actions.jump_listing,
+                        );
+                    }
+
+                    if let Some(sp) = &self.type_report.summary_propagation {
+                        self.render_summary_propagation_section(ui, sp);
                     }
 
                     if !self.type_report.excluded_sites.is_empty() {

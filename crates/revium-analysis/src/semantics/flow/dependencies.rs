@@ -247,6 +247,7 @@ mod tests {
         let program = Program {
             call: None,
             extra_calls: vec![],
+            ro_strings: BTreeMap::new(),
             nodes: vec![
                 Node {
                     padding: vec![],

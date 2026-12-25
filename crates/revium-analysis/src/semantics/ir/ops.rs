@@ -267,6 +267,29 @@ pub enum Op<T> {
     ReadRip64 {
         va: u64,
     },
+    ReadRip32 {
+        va: u64,
+    },
+    WriteRip32 {
+        va: u64,
+        src: T,
+    },
+    WriteRip64 {
+        va: u64,
+        src: T,
+    },
+    WriteFieldSignedOff {
+        base: T,
+        offset: i32,
+        bits: u32,
+        src: T,
+    },
+    FieldEqualImmSignedOff {
+        base: T,
+        offset: i32,
+        bits: u32,
+        imm: i64,
+    },
     Store64 {
         offset: i32,
         source: T,

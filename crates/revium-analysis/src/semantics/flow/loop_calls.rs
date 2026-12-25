@@ -73,6 +73,11 @@ pub(crate) fn is_pointer_memory_op<T: Copy>(op: Op<T>) -> bool {
             | Op::FloatFieldLoad { .. }
             | Op::FloatFieldStore { .. }
             | Op::ReadRip64 { .. }
+            | Op::ReadRip32 { .. }
+            | Op::WriteRip32 { .. }
+            | Op::WriteRip64 { .. }
+            | Op::WriteFieldSignedOff { .. }
+            | Op::FieldEqualImmSignedOff { .. }
             | Op::ReadLe32 { .. }
     )
 }

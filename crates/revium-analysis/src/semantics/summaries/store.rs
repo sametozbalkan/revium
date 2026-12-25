@@ -44,6 +44,14 @@ impl SummaryStore {
         &self.entries
     }
 
+    /// Check whether the store matches the given snapshot digest, ABI, and
+    /// analysis version without mutating or clearing cached entries.
+    pub fn matches_context(&self, snapshot_digest: &str, pe: bool) -> bool {
+        self.snapshot_digest == snapshot_digest
+            && self.abi == abi_name(pe)
+            && self.analysis_version == ANALYSIS_VERSION
+    }
+
     /// Ensure the store matches the current immutable snapshot, ABI, and
     /// analysis version. Clears all cached summaries on any mismatch.
     pub fn ensure_context(&mut self, snapshot_digest: &str, pe: bool) -> bool {

@@ -345,6 +345,14 @@ pub(super) fn render_explain(
     Ok(())
 }
 
+fn format_signed_offset(offset: i64) -> String {
+    if offset < 0 {
+        format!("-0x{:x}", offset.unsigned_abs())
+    } else {
+        format!("+0x{offset:x}")
+    }
+}
+
 pub(crate) fn write_type_report(
     report: &revium_analysis::semantics::TypeReport,
     mut out: impl Write,
@@ -427,10 +435,21 @@ pub(crate) fn write_type_report(
                     .map(|v| format!("{v:#x}"))
                     .collect::<Vec<_>>()
                     .join(", ");
+                let off_fmt = format_signed_offset(f.offset);
+                let via = if f.via_call_sites.is_empty() {
+                    String::new()
+                } else {
+                    let via_sites = f
+                        .via_call_sites
+                        .iter()
+                        .map(|v| format!("{v:#x}"))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    format!("  via [{via_sites}]")
+                };
                 writeln!(
                     out,
-                    "  +{:#x}  {:2}-bit  {:9}  {}  [{}]  sites [{}]",
-                    f.offset,
+                    "  {off_fmt}  {:2}-bit  {:9}  {}  [{}, {}]  sites [{sites}]{via}",
                     f.bits,
                     f.action,
                     f.proposed_type,
@@ -439,7 +458,7 @@ pub(crate) fn write_type_report(
                     } else {
                         "unverified"
                     },
-                    sites
+                    f.provenance
                 )?;
                 for u in &f.signedness_uses {
                     writeln!(
@@ -454,8 +473,13 @@ pub(crate) fn write_type_report(
             for st in &lay.strides {
                 writeln!(
                     out,
-                    "  stride {}*{} + {:#x}  {}-bit  {}  at {:#x}  (bounds unknown)",
-                    st.index_register, st.scale, st.displacement, st.bits, st.action, st.site
+                    "  stride {}*{} {}  {}-bit  {}  at {:#x}  (bounds unknown)",
+                    st.index_register,
+                    st.scale,
+                    format_signed_offset(st.displacement),
+                    st.bits,
+                    st.action,
+                    st.site
                 )?;
             }
             for c in &lay.conflicts {
@@ -472,6 +496,133 @@ pub(crate) fn write_type_report(
                 )?;
             }
         }
+    }
+    if !report.strings.is_empty() {
+        writeln!(out, "Strings")?;
+        for s in &report.strings {
+            let sites = s
+                .referring_sites
+                .iter()
+                .map(|v| format!("{v:#x}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            writeln!(
+                out,
+                "  {:#x}  {}  {:?}  (len={}, {}, {}, {})  sites [{}]",
+                s.target_va,
+                s.proposed_type,
+                s.value,
+                s.byte_len,
+                s.backing,
+                if s.read_only { "ro" } else { "rw" },
+                s.provenance,
+                sites
+            )?;
+        }
+    }
+    if !report.globals.is_empty() {
+        writeln!(out, "Globals")?;
+        for g in &report.globals {
+            let sites = g
+                .referring_sites
+                .iter()
+                .map(|v| format!("{v:#x}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let preview = g
+                .value_preview
+                .as_deref()
+                .map_or_else(String::new, |p| format!("  preview={p}"));
+            writeln!(
+                out,
+                "  {:#x}  {}  {}  {}  {}-bit  [{}]  ({}){preview}  sites [{}]",
+                g.target_va,
+                g.proposed_type,
+                g.backing,
+                if g.read_only { "ro" } else { "rw" },
+                g.bits,
+                g.actions.join(", "),
+                g.provenance,
+                sites
+            )?;
+            for c in &g.conflicts {
+                let csites = c
+                    .sites
+                    .iter()
+                    .map(|v| format!("{v:#x}"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                writeln!(
+                    out,
+                    "      conflict [{}] {}  sites [{}]",
+                    c.kind, c.detail, csites
+                )?;
+            }
+        }
+    }
+    if !report.imported_signatures.is_empty() {
+        writeln!(out, "Imported signatures")?;
+        for sig in &report.imported_signatures {
+            let lib = sig.library.as_deref().unwrap_or("unknown");
+            let params = sig
+                .parameters
+                .iter()
+                .map(|p| format!("#{} {}: {}", p.slot, p.register, p.declared_type))
+                .collect::<Vec<_>>()
+                .join(", ");
+            writeln!(
+                out,
+                "  {:#x} -> {:#x}  {}  ({}, {}, {})  fn({}) -> {}",
+                sig.call_site,
+                sig.target_va,
+                sig.import_name,
+                lib,
+                sig.provenance,
+                sig.abi,
+                params,
+                sig.return_type
+            )?;
+            for arg in &sig.observed_args {
+                let extra = if let Some(va) = arg.string_va {
+                    format!("  string={va:#x}")
+                } else if let Some(va) = arg.global_va {
+                    format!("  global={va:#x}")
+                } else if let Some(val) = arg.constant_value {
+                    format!("  val={val}")
+                } else {
+                    String::new()
+                };
+                writeln!(
+                    out,
+                    "      observed #{} {}: {} ({}){extra}",
+                    arg.slot, arg.register, arg.observed_type, arg.provenance
+                )?;
+            }
+            for c in &sig.conflicts {
+                let csites = c
+                    .sites
+                    .iter()
+                    .map(|v| format!("{v:#x}"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                writeln!(
+                    out,
+                    "      conflict [{}] {}  sites [{}]",
+                    c.kind, c.detail, csites
+                )?;
+            }
+        }
+    }
+    if let Some(sp) = &report.summary_propagation {
+        writeln!(
+            out,
+            "Summary propagation  iterations={}  converged={}  summaries_applied={}  propagated_fields={}  preserved_origins={}",
+            sp.iterations,
+            sp.converged,
+            sp.summaries_applied,
+            sp.propagated_fields,
+            sp.preserved_origins_across_calls
+        )?;
     }
     for ex in &report.excluded_sites {
         let stop = ex
@@ -529,9 +680,9 @@ pub fn write_pseudocode_with_overlay_and_partial(
                 for site in field.sites {
                     writeln!(
                         out,
-                        "Possible field    {} + {:#x}    {}word{} {} at {:#x}",
+                        "Possible field    {} {}    {}word{} {} at {:#x}",
                         field.register,
-                        field.offset,
+                        format_signed_offset(i64::from(field.offset)),
                         if field.signed { "signed " } else { "" },
                         field.bits,
                         if field.write { "write" } else { "read" },

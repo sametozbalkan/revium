@@ -180,8 +180,24 @@ pub(super) fn validate_memory_op(
         } => {
             ensure!(table_va != 0 && scale == 4, "invalid static table read");
         }
-        Op::ReadRip64 { va } => {
-            ensure!(va != 0, "null RIP-relative read");
+        Op::ReadRip64 { va }
+        | Op::ReadRip32 { va }
+        | Op::WriteRip32 { va, .. }
+        | Op::WriteRip64 { va, .. } => {
+            ensure!(va != 0, "null RIP-relative access");
+        }
+        Op::WriteFieldSignedOff {
+            base, offset, bits, ..
+        }
+        | Op::FieldEqualImmSignedOff {
+            base, offset, bits, ..
+        } => {
+            ensure!(
+                validate_base(base, definitions, true)
+                    && (-65_536..=65_536).contains(&offset)
+                    && matches!(bits, 32 | 64),
+                "signed-offset field access width or offset out of bounds"
+            );
         }
         Op::FloatFieldLoad {
             base,

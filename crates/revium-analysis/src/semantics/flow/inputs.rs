@@ -20,7 +20,7 @@ pub struct InputHint {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FieldHint {
     pub register: &'static str,
-    pub offset: u32,
+    pub offset: i32,
     pub bits: u32,
     pub signed: bool,
     pub write: bool,
@@ -52,6 +52,12 @@ impl Program {
             SignExtend32To64(..) => "Signed 32-bit to 64-bit extension",
             FieldEqualImm32 { .. } => "Little-endian 32-bit field comparison",
             FieldEqualImm64 { .. } => "Little-endian 64-bit field comparison",
+            FieldEqualImmSignedOff { .. } => "Signed-offset field comparison",
+            WriteFieldSignedOff { .. } => "Signed-offset field store",
+            ReadRip32 { .. } => "RIP-relative 32-bit global load",
+            ReadRip64 { .. } => "RIP-relative 64-bit global load",
+            WriteRip32 { .. } => "RIP-relative 32-bit global store",
+            WriteRip64 { .. } => "RIP-relative 64-bit global store",
             CallResult { .. } => "Verified interprocedural call",
             AbiCall { provenance, .. } => match provenance {
                 super::super::CallProvenance::VerifiedSummary => "Verified interprocedural call",
@@ -102,14 +108,20 @@ impl Program {
     pub fn field_hints(&self) -> Vec<FieldHint> {
         let mut groups = Map::new();
         for a in self.nodes.iter().flat_map(|n| &n.body) {
-            if let Some((Use::Input(base), offset, bits)) = a.expr.field() {
+            if let Some((Use::Input(base), offset, bits)) = a.expr.field_signed() {
                 groups
                     .entry((
                         super::display::slot(base),
                         offset,
                         bits,
-                        matches!(a.expr, Op::SignedField { .. }),
-                        matches!(a.expr, Op::WriteField32 { .. } | Op::WriteField64 { .. }),
+                        matches!(
+                            a.expr,
+                            Op::SignedField { .. }
+                                | Op::FieldLoadSignedOff { signed: true, .. }
+                                | Op::FieldLoadExt64 { signed: true, .. }
+                                | Op::SignedField32To64 { .. }
+                        ),
+                        a.expr.is_memory_write(),
                     ))
                     .or_insert_with(Vec::new)
                     .push(a.source);
@@ -584,6 +596,7 @@ mod tests {
         let program = Program {
             call: None,
             extra_calls: vec![],
+            ro_strings: BTreeMap::new(),
             nodes: vec![
                 Node {
                     padding: vec![],

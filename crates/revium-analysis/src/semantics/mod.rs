@@ -1,8 +1,12 @@
 //! Translate a bounded, owned arithmetic example into inspectable value flow.
 //! Local effects remain available when a closed SSA region cannot be proven.
+pub mod api_sigs;
+pub use api_sigs::{ImportedCallSignature, ImportedParamSig, ObservedCallArg};
 mod arithmetic;
 mod base_flow;
 pub use base_flow::BaseFlow;
+pub mod data_ref;
+pub use data_ref::{DataBacking, DataRef};
 pub mod llil;
 pub use llil::{LlilBlock, LlilKind, LlilOp, LlilReport, OpaqueBarrier};
 mod summaries;
@@ -13,9 +17,9 @@ pub use summaries::{
 };
 mod types;
 pub use types::{
-    AnalystTypeDecision, ExcludedSite, FieldProposal, LayoutKindProposal, LayoutProposal,
-    ParameterProposal, SignatureProposal, StrideEvidence, TypeConflict, TypeReport,
-    UseInterpretation,
+    AnalystTypeDecision, ExcludedSite, FieldProposal, GlobalProposal, LayoutKindProposal,
+    LayoutProposal, ParameterProposal, SignatureProposal, StrideEvidence, StringProposal,
+    SummaryPropagationStats, TypeConflict, TypeReport, UseInterpretation,
 };
 mod frames;
 mod memory;
@@ -64,6 +68,8 @@ pub struct Report {
     pub diagnostics: Option<FlowDiagnostics>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub partial_pseudocode: Option<PartialPseudocode>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub data_refs: Vec<DataRef>,
 }
 
 impl Report {
@@ -262,6 +268,45 @@ impl Report {
             (None, Some(sparse)) => Image::parse_sparse(sparse)?,
             (None, None) => unreachable!(),
         };
+        for step in self.traces.values().flat_map(|t| &t.steps) {
+            match step.raw {
+                Op::ReadRip32 { va } => {
+                    let (backing, _) = data_ref::classify_va(&image, va, 4);
+                    ensure!(
+                        matches!(
+                            backing,
+                            DataBacking::RoFile | DataBacking::RwFile | DataBacking::ZeroFill
+                        ),
+                        "ReadRip32 target is not readable data"
+                    );
+                }
+                Op::ReadRip64 { va } => {
+                    let (backing, _) = data_ref::classify_va(&image, va, 8);
+                    ensure!(
+                        matches!(
+                            backing,
+                            DataBacking::RoFile | DataBacking::RwFile | DataBacking::ZeroFill
+                        ),
+                        "ReadRip64 target is not readable data"
+                    );
+                }
+                Op::WriteRip32 { va, .. } => {
+                    let (backing, _) = data_ref::classify_va(&image, va, 4);
+                    ensure!(
+                        matches!(backing, DataBacking::RwFile | DataBacking::ZeroFill),
+                        "WriteRip32 target is not writable data"
+                    );
+                }
+                Op::WriteRip64 { va, .. } => {
+                    let (backing, _) = data_ref::classify_va(&image, va, 8);
+                    ensure!(
+                        matches!(backing, DataBacking::RwFile | DataBacking::ZeroFill),
+                        "WriteRip64 target is not writable data"
+                    );
+                }
+                _ => {}
+            }
+        }
         image.verify_call_listing(&self.graph)?;
         crate::structure::jump_table::verify_structure_jump_tables(&image, &self.graph, source)?;
         // Unconditionally replay lifting from checked bytes so no basic op or
@@ -270,17 +315,30 @@ impl Report {
             image.lift_graph(&self.graph)? == self.traces,
             "instruction evidence mismatch"
         );
-        let (expected_flow, expected_diagnostics) = Flow::derive_with_image_budget_cancellable(
+        let (mut expected_flow, expected_diagnostics) = Flow::derive_with_image_budget_cancellable(
             &self.graph,
             &self.traces,
             Some(&image),
             budget,
             &|| false,
         );
+        let expected_data_refs =
+            data_ref::collect_data_refs_iter(&image, self.traces.values(), &expected_flow);
+        if let Flow::Ready(ref mut prog) = expected_flow {
+            prog.ro_strings = data_ref::ro_string_map(&expected_data_refs);
+        }
         ensure!(
             self.flow == expected_flow,
             "derived flow disagrees with source traces"
         );
+        data_ref::verify_data_refs_iter(
+            source,
+            &image,
+            self.traces.values(),
+            &self.flow,
+            &self.data_refs,
+        )
+        .map_err(|e| anyhow::anyhow!(e))?;
         ensure!(
             self.diagnostics.as_ref() == Some(&expected_diagnostics),
             "derived flow diagnostics disagree with source traces"
@@ -381,7 +439,7 @@ impl Image<'_> {
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Report> {
         let traces = self.lift_graph_cancellable(&graph, cancelled)?;
-        let (flow, diagnostics) = Flow::derive_with_image_budget_cancellable(
+        let (mut flow, diagnostics) = Flow::derive_with_image_budget_cancellable(
             &graph,
             &traces,
             Some(self),
@@ -391,6 +449,10 @@ impl Image<'_> {
         if cancelled() || matches!(&flow, Flow::Partial(r) if r.contains("analysis cancelled")) {
             bail!("analysis cancelled");
         }
+        let data_refs = data_ref::collect_data_refs_iter(self, traces.values(), &flow);
+        if let Flow::Ready(ref mut prog) = flow {
+            prog.ro_strings = data_ref::ro_string_map(&data_refs);
+        }
         let partial_pseudocode = PartialPseudocode::derive(&graph, &traces, &flow, &diagnostics);
         Ok(Report {
             graph,
@@ -398,6 +460,7 @@ impl Image<'_> {
             flow,
             diagnostics: Some(diagnostics),
             partial_pseudocode,
+            data_refs,
         })
     }
 
@@ -909,7 +972,16 @@ impl Image<'_> {
             }
             Mov_r32_rm32 if dst.is_gpr32() && rip => {
                 let va = ins.ip_rel_memory_address();
-                let Some((span, bytes)) = self.word_at(va) else {
+                let (backing, Some(span)) = data_ref::classify_va(self, va, 4) else {
+                    return (None, Opaque(Stop::MissingBytes));
+                };
+                if backing != DataBacking::RoFile {
+                    return (None, Opaque(Stop::Unsupported));
+                }
+                let Some(raw) = self.bytes.get_slice(span.file, 4) else {
+                    return (None, Opaque(Stop::MissingBytes));
+                };
+                let Ok(bytes) = raw.try_into() else {
                     return (None, Opaque(Stop::MissingBytes));
                 };
                 ReadLe32 { span, bytes }

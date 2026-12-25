@@ -2,12 +2,19 @@
 //! and closed SSA evidence. Preserves competing interpretations and conflicts.
 
 use super::{
-    BaseFlow, Flow, MemoryAccess, Report, Slot, Span, address_parts, display,
+    ANALYSIS_VERSION, BaseFlow, CallSummary, Flow, ImportedCallSignature, MemoryAccess, Op, Report,
+    Slot, Span, SummaryBudget, SummaryStatus, SummaryStore, address_parts, api_sigs, data_ref,
+    display,
     flow::{Exit, Type, Use},
 };
-use iced_x86::{Decoder, DecoderOptions, Mnemonic};
+use crate::Image;
+use iced_x86::{Code, Decoder, DecoderOptions, Mnemonic};
+use revium_core::Va;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
+
+const MAX_TYPE_ITERS: usize = 3;
+const MAX_FIELD_OFFSET: i64 = 65_536;
 
 const SYSV_ARGS: [(usize, &str); 6] = [
     (1, "rdi"),
@@ -20,6 +27,10 @@ const SYSV_ARGS: [(usize, &str); 6] = [
 
 const WIN64_ARGS: [(usize, &str); 4] = [(1, "rcx"), (2, "rdx"), (3, "r8"), (4, "r9")];
 
+fn default_observed_provenance() -> String {
+    "observed".into()
+}
+
 /// Analyst-visible type recovery report for one analyzed root.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TypeReport {
@@ -31,6 +42,58 @@ pub struct TypeReport {
     pub excluded_sites: Vec<ExcludedSite>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub analyst_decisions: Vec<AnalystTypeDecision>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub strings: Vec<StringProposal>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub globals: Vec<GlobalProposal>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub imported_signatures: Vec<ImportedCallSignature>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary_propagation: Option<SummaryPropagationStats>,
+}
+
+/// Verified read-only null-terminated C-string proposal (R4.18.8).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StringProposal {
+    pub target_va: u64,
+    pub file_offset: u64,
+    pub backing: String,
+    pub read_only: bool,
+    pub terminated: bool,
+    pub byte_len: u32,
+    pub value: String,
+    pub proposed_type: String,
+    pub provenance: String,
+    pub referring_sites: Vec<u64>,
+}
+
+/// Backing-aware global variable proposal over `.rodata`, `.data`, or `.bss` (R4.18.8).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GlobalProposal {
+    pub target_va: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_offset: Option<u64>,
+    pub backing: String,
+    pub read_only: bool,
+    pub proposed_type: String,
+    pub bits: u32,
+    pub actions: Vec<String>,
+    pub referring_sites: Vec<u64>,
+    pub provenance: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value_preview: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub conflicts: Vec<TypeConflict>,
+}
+
+/// Convergence metrics for narrowed iterative `SummaryStore -> type_recovery` propagation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SummaryPropagationStats {
+    pub iterations: usize,
+    pub converged: bool,
+    pub summaries_applied: usize,
+    pub propagated_fields: usize,
+    pub preserved_origins_across_calls: usize,
 }
 
 /// Overlay record representing a persisted human choice from the project journal.
@@ -90,7 +153,7 @@ pub struct LayoutKindProposal {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FieldProposal {
-    pub offset: u32,
+    pub offset: i64,
     pub bits: u32,
     pub action: String,
     pub proposed_type: String,
@@ -99,6 +162,10 @@ pub struct FieldProposal {
     pub copy_sites: Vec<u64>,
     pub verified_flow: bool,
     pub conflicts: Vec<TypeConflict>,
+    #[serde(default = "default_observed_provenance")]
+    pub provenance: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub via_call_sites: Vec<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -143,13 +210,23 @@ struct FieldAcc {
     sites: BTreeSet<u64>,
     copies: BTreeSet<u64>,
     signedness_uses: Vec<UseInterpretation>,
+    provenance: Option<&'static str>,
+    via_call_sites: BTreeSet<u64>,
 }
 
 #[derive(Default)]
 struct BaseAcc {
     copies: BTreeSet<u64>,
-    fields: BTreeMap<(u32, u32), FieldAcc>,
+    fields: BTreeMap<(i64, u32), FieldAcc>,
     strides: Vec<StrideEvidence>,
+}
+
+fn format_signed_offset(offset: i64) -> String {
+    if offset < 0 {
+        format!("-0x{:x}", offset.unsigned_abs())
+    } else {
+        format!("+0x{offset:x}")
+    }
 }
 
 fn abi_slot(pe: bool, reg: &str) -> Option<usize> {
@@ -264,29 +341,48 @@ fn infer_return(report: &Report) -> (String, Vec<u64>, Option<String>) {
         };
         return ("unknown".into(), Vec::new(), reason);
     };
-    let bindings: BTreeMap<usize, Type> = program
-        .nodes
-        .iter()
-        .flat_map(|n| {
-            n.phis
-                .iter()
-                .map(|p| p.output)
-                .chain(n.body.iter().map(|a| a.output))
-        })
-        .map(|b| (b.id, b.ty))
-        .collect();
+    let ro_strings = data_ref::ro_string_map(&report.data_refs);
+    let mut def_map: BTreeMap<usize, &Op<Use>> = BTreeMap::new();
+    let mut bindings: BTreeMap<usize, Type> = BTreeMap::new();
+    for node in &program.nodes {
+        for phi in &node.phis {
+            bindings.insert(phi.output.id, phi.output.ty);
+        }
+        for assign in &node.body {
+            def_map.insert(assign.output.id, &assign.expr);
+            bindings.insert(assign.output.id, assign.output.ty);
+        }
+    }
+    let resolve_ro_string = |mut id: usize| -> bool {
+        for _ in 0..8 {
+            match def_map.get(&id) {
+                Some(Op::Address64(va)) => return ro_strings.contains_key(va),
+                Some(Op::CopyWide(Use::Def(inner)) | Op::Move64(Use::Def(inner))) => {
+                    id = *inner;
+                }
+                _ => return false,
+            }
+        }
+        false
+    };
     let mut exits = BTreeSet::new();
     let mut sites = BTreeSet::new();
     for node in &program.nodes {
         if let Exit::Return(val) = node.exit {
             sites.insert(node.end.va);
             let ty = match val {
-                Some(Use::Def(id)) => match bindings.get(&id) {
-                    Some(Type::Word32) => "eax word32",
-                    Some(Type::Wide64) => "rax word64",
-                    Some(Type::Address64) => "rax address64",
-                    _ => "unknown",
-                },
+                Some(Use::Def(id)) => {
+                    if resolve_ro_string(id) {
+                        "const char *"
+                    } else {
+                        match bindings.get(&id) {
+                            Some(Type::Word32) => "eax word32",
+                            Some(Type::Wide64) => "rax word64",
+                            Some(Type::Address64) => "rax address64",
+                            _ => "unknown",
+                        }
+                    }
+                }
                 _ => "unknown",
             };
             exits.insert(ty);
@@ -312,6 +408,156 @@ fn infer_return(report: &Report) -> (String, Vec<u64>, Option<String>) {
     }
 }
 
+fn collect_strings(report: &Report) -> Vec<StringProposal> {
+    struct StrAcc {
+        file_offset: u64,
+        backing: String,
+        byte_len: u32,
+        value: String,
+        sites: BTreeSet<u64>,
+    }
+    let mut by_va: BTreeMap<u64, StrAcc> = BTreeMap::new();
+    for d in &report.data_refs {
+        if d.kind != "ro_string"
+            || !d.read_only
+            || d.backing != "ro_file"
+            || d.terminated != Some(true)
+        {
+            continue;
+        }
+        let Some(ref val) = d.string_value else {
+            continue;
+        };
+        let file_offset = d.span.map(|s| s.file).unwrap_or(0);
+        let entry = by_va.entry(d.target_va).or_insert_with(|| StrAcc {
+            file_offset,
+            backing: d.backing.clone(),
+            byte_len: d.byte_len.unwrap_or(val.len() as u32),
+            value: val.clone(),
+            sites: BTreeSet::new(),
+        });
+        entry.sites.insert(d.site);
+    }
+    by_va
+        .into_iter()
+        .map(|(target_va, acc)| StringProposal {
+            target_va,
+            file_offset: acc.file_offset,
+            backing: acc.backing,
+            read_only: true,
+            terminated: true,
+            byte_len: acc.byte_len,
+            value: acc.value,
+            proposed_type: "const char *".into(),
+            provenance: "observed".into(),
+            referring_sites: acc.sites.into_iter().collect(),
+        })
+        .collect()
+}
+
+fn collect_globals(report: &Report, image: Option<&Image>) -> Vec<GlobalProposal> {
+    struct GlobAcc {
+        file_offset: Option<u64>,
+        backing: String,
+        read_only: bool,
+        bits: u32,
+        distinct_bits: BTreeSet<u32>,
+        actions: BTreeSet<String>,
+        sites: BTreeSet<u64>,
+    }
+    let mut by_va: BTreeMap<u64, GlobAcc> = BTreeMap::new();
+    for d in &report.data_refs {
+        if !matches!(d.kind.as_str(), "ro_data" | "rw_global" | "bss_global") {
+            continue;
+        }
+        let entry = by_va.entry(d.target_va).or_insert_with(|| GlobAcc {
+            file_offset: d.span.map(|s| s.file),
+            backing: d.backing.clone(),
+            read_only: d.read_only,
+            bits: d.bits.unwrap_or(0),
+            distinct_bits: BTreeSet::new(),
+            actions: BTreeSet::new(),
+            sites: BTreeSet::new(),
+        });
+        if entry.file_offset.is_none() {
+            entry.file_offset = d.span.map(|s| s.file);
+        }
+        if let Some(b) = d.bits {
+            if b > 0 {
+                entry.distinct_bits.insert(b);
+            }
+            entry.bits = entry.bits.max(b);
+        }
+        entry.actions.insert(d.access.clone());
+        entry.sites.insert(d.site);
+    }
+    by_va
+        .into_iter()
+        .map(|(target_va, acc)| {
+            let bits = if acc.bits == 0 { 64 } else { acc.bits };
+            let proposed_type = match (acc.read_only, acc.bits) {
+                (true, 8 | 16 | 32 | 64) => format!("const uint{}_t", acc.bits),
+                (false, 8 | 16 | 32 | 64) => format!("uint{}_t", acc.bits),
+                (true, _) => "const void *".into(),
+                (false, _) => "void *".into(),
+            };
+            let value_preview =
+                if acc.read_only && acc.backing == "ro_file" && matches!(acc.bits, 32 | 64) {
+                    let byte_len = (acc.bits / 8) as usize;
+                    image.zip(acc.file_offset).and_then(|(img, foff)| {
+                        if data_ref::classify_va(img, target_va, byte_len).0
+                            != super::DataBacking::RoFile
+                        {
+                            return None;
+                        }
+                        match acc.bits {
+                            32 => img
+                                .bytes
+                                .get_slice(foff, 4)
+                                .and_then(|b| b.try_into().ok())
+                                .map(|arr| format!("{:#x}", u32::from_le_bytes(arr))),
+                            64 => img
+                                .bytes
+                                .get_slice(foff, 8)
+                                .and_then(|b| b.try_into().ok())
+                                .map(|arr| format!("{:#x}", u64::from_le_bytes(arr))),
+                            _ => None,
+                        }
+                    })
+                } else {
+                    None
+                };
+            let referring_sites: Vec<u64> = acc.sites.into_iter().collect();
+            let mut conflicts = Vec::new();
+            if acc.distinct_bits.len() > 1 {
+                let widths: Vec<String> =
+                    acc.distinct_bits.iter().map(|b| format!("{b}")).collect();
+                conflicts.push(TypeConflict {
+                    kind: "width_conflict".into(),
+                    sites: referring_sites.clone(),
+                    detail: format!(
+                        "Global {target_va:#x} observed at multiple widths: {}-bit",
+                        widths.join("/")
+                    ),
+                });
+            }
+            GlobalProposal {
+                target_va,
+                file_offset: acc.file_offset,
+                backing: acc.backing,
+                read_only: acc.read_only,
+                proposed_type,
+                bits,
+                actions: acc.actions.into_iter().collect(),
+                referring_sites,
+                provenance: "observed".into(),
+                value_preview,
+                conflicts,
+            }
+        })
+        .collect()
+}
+
 fn build_layout(base_register: String, pe: bool, acc: BaseAcc) -> LayoutProposal {
     let mut fields = Vec::new();
     let mut conflicts = Vec::new();
@@ -332,7 +578,8 @@ fn build_layout(base_register: String, pe: bool, acc: BaseAcc) -> LayoutProposal
                 kind: "signedness_conflict".into(),
                 sites: conflict_sites,
                 detail: format!(
-                    "Field {base_register} + 0x{offset:x} ({bits}-bit) has both signed and unsigned interpretations"
+                    "Field {base_register} {} ({bits}-bit) has both signed and unsigned interpretations",
+                    format_signed_offset(offset)
                 ),
             };
             field_conflicts.push(c.clone());
@@ -348,17 +595,19 @@ fn build_layout(base_register: String, pe: bool, acc: BaseAcc) -> LayoutProposal
             copy_sites,
             verified_flow: f.verified_flow.unwrap_or(false),
             conflicts: field_conflicts,
+            provenance: f.provenance.unwrap_or("observed").into(),
+            via_call_sites: f.via_call_sites.into_iter().collect(),
         });
     }
 
     // Detect overlapping field byte ranges across all fields on this base.
     let mut has_overlap = false;
     for i in 0..fields.len() {
-        let a_start = u64::from(fields[i].offset);
-        let a_end = a_start + u64::from(fields[i].bits / 8).max(1);
+        let a_start = fields[i].offset;
+        let a_end = a_start + i64::from(fields[i].bits / 8).max(1);
         for j in (i + 1)..fields.len() {
-            let b_start = u64::from(fields[j].offset);
-            let b_end = b_start + u64::from(fields[j].bits / 8).max(1);
+            let b_start = fields[j].offset;
+            let b_end = b_start + i64::from(fields[j].bits / 8).max(1);
             if a_start < b_end && b_start < a_end {
                 has_overlap = true;
                 let mut sites: Vec<u64> = fields[i]
@@ -373,8 +622,11 @@ fn build_layout(base_register: String, pe: bool, acc: BaseAcc) -> LayoutProposal
                     kind: "overlapping_field".into(),
                     sites,
                     detail: format!(
-                        "Accesses at +0x{:x} ({}-bit) and +0x{:x} ({}-bit) overlap on {base_register}",
-                        fields[i].offset, fields[i].bits, fields[j].offset, fields[j].bits
+                        "Accesses at {} ({}-bit) and {} ({}-bit) overlap on {base_register}",
+                        format_signed_offset(fields[i].offset),
+                        fields[i].bits,
+                        format_signed_offset(fields[j].offset),
+                        fields[j].bits
                     ),
                 };
                 fields[i].conflicts.push(conflict.clone());
@@ -393,7 +645,7 @@ fn build_layout(base_register: String, pe: bool, acc: BaseAcc) -> LayoutProposal
         // Check if fixed accesses also fit a uniform-width, uniform-stride array.
         let uniform_array_stride = if fields.len() >= 2 && !has_overlap {
             let bits = fields[0].bits;
-            let width_bytes = bits / 8;
+            let width_bytes = i64::from(bits / 8);
             let stride = fields[1].offset.saturating_sub(fields[0].offset);
             let all_same_width = fields.iter().all(|f| f.bits == bits);
             let uniform_step = stride >= width_bytes
@@ -401,7 +653,7 @@ fn build_layout(base_register: String, pe: bool, acc: BaseAcc) -> LayoutProposal
                 && fields
                     .windows(2)
                     .all(|w| w[1].offset.saturating_sub(w[0].offset) == stride);
-            (all_same_width && uniform_step).then_some((bits, stride, i64::from(fields[0].offset)))
+            (all_same_width && uniform_step).then_some((bits, stride as u32, fields[0].offset))
         } else {
             None
         };
@@ -482,7 +734,189 @@ impl Report {
     pub fn type_recovery(&self, pe: bool) -> TypeReport {
         let memory = self.memory_accesses();
         let base_flow = self.base_flow(&memory);
-        self.type_recovery_from(pe, &memory, &base_flow)
+        let mut out = self.type_recovery_from(pe, &memory, &base_flow);
+        out.strings = collect_strings(self);
+        out.globals = collect_globals(self, None);
+        out
+    }
+
+    /// Recover types using optional verified callee summaries with bounded
+    /// fixed-point propagation (`MAX_TYPE_ITERS = 3`).
+    pub fn type_recovery_with_summaries(
+        &self,
+        pe: bool,
+        summaries: Option<&SummaryStore>,
+    ) -> TypeReport {
+        self.type_recovery_inner(pe, None, summaries)
+    }
+
+    /// Recover types using image backing context, imported API signatures, and
+    /// optional callee summaries (auto-collecting direct callees when omitted).
+    pub fn type_recovery_with_context(
+        &self,
+        image: &Image,
+        summaries: Option<&SummaryStore>,
+    ) -> TypeReport {
+        let pe = image.format() == "PE32+";
+        let mut local_store;
+        let effective = match summaries {
+            Some(s) => s.matches_context(&image.sha256(), pe).then_some(s),
+            None => {
+                local_store = SummaryStore::new(image.sha256(), pe);
+                let _ = image.analyze_interprocedural_with_store(
+                    Some(Va(self.graph.root)),
+                    SummaryBudget::default(),
+                    &mut local_store,
+                );
+                Some(&local_store)
+            }
+        };
+        self.type_recovery_inner(pe, Some(image), effective)
+    }
+
+    fn type_recovery_inner(
+        &self,
+        pe: bool,
+        image: Option<&Image>,
+        summaries: Option<&SummaryStore>,
+    ) -> TypeReport {
+        let memory = self.memory_accesses();
+        let abi = if pe { "win64" } else { "sysv_amd64" };
+        let verified_map: BTreeMap<u64, CallSummary> = summaries
+            .map(|store| {
+                store
+                    .entries()
+                    .iter()
+                    .filter(|(_, s)| {
+                        s.status == SummaryStatus::Verified
+                            && s.abi == abi
+                            && s.analysis_version == ANALYSIS_VERSION
+                            && s.rsp_delta == Some(0)
+                    })
+                    .map(|(&va, s)| (va, s.clone()))
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        let (base_flow, prop_fields, prop_stats) = if verified_map.is_empty() {
+            (self.base_flow(&memory), BTreeMap::new(), None)
+        } else {
+            let baseline = self.base_flow(&memory);
+            let direct_calls: Vec<(u64, u64)> = self
+                .graph
+                .lines
+                .iter()
+                .filter_map(|(&va, line)| {
+                    let ins = Decoder::with_ip(64, &line.bytes, va, DecoderOptions::NONE).decode();
+                    (ins.code() == Code::Call_rel32_64).then(|| (va, ins.near_branch_target()))
+                })
+                .collect();
+
+            struct PropFieldAcc {
+                read: bool,
+                write: bool,
+                via_call_sites: BTreeSet<u64>,
+                copy_sites: BTreeSet<u64>,
+                supporting_sites: BTreeSet<u64>,
+            }
+            let mut prop: BTreeMap<(u8, i64, u32), PropFieldAcc> = BTreeMap::new();
+            let mut applied_call_sites: BTreeSet<u64> = BTreeSet::new();
+            let (bf_map, call_origins) =
+                self.base_flow_with_call_origins(&memory, Some(&verified_map), Some(abi));
+            let preserved_origins_across_calls = bf_map
+                .iter()
+                .filter(|(site, bf)| {
+                    bf.origin.is_some()
+                        && baseline.get(site).is_some_and(|base| base.origin.is_none())
+                })
+                .count();
+
+            for &(call_va, callee_va) in &direct_calls {
+                let Some(summary) = verified_map.get(&callee_va) else {
+                    continue;
+                };
+                if summary.memory.kind != "Proven" {
+                    continue;
+                }
+                let Some(snap) = call_origins.get(&call_va) else {
+                    continue;
+                };
+                for eff in &summary.memory.effects {
+                    if !eff.verified
+                        || !matches!(eff.width_bits, 8 | 16 | 32 | 64)
+                        || !(-MAX_FIELD_OFFSET..=MAX_FIELD_OFFSET).contains(&eff.offset)
+                    {
+                        continue;
+                    }
+                    let Some(co) = snap.origins.get(&eff.base_slot) else {
+                        continue;
+                    };
+                    if co.origin_reg == 4 {
+                        continue;
+                    }
+                    // Refuse to propagate a callee memory effect across an active
+                    // unknown write barrier or potentially aliasing store at `call_va`.
+                    if snap.has_alias_barrier(co.origin_reg, eff.offset, eff.width_bits) {
+                        continue;
+                    }
+                    let key = (co.origin_reg, eff.offset, u32::from(eff.width_bits));
+                    let entry = prop.entry(key).or_insert_with(|| PropFieldAcc {
+                        read: false,
+                        write: false,
+                        via_call_sites: BTreeSet::new(),
+                        copy_sites: BTreeSet::new(),
+                        supporting_sites: BTreeSet::new(),
+                    });
+                    match eff.direction.as_str() {
+                        "write" => entry.write = true,
+                        "read_write" => {
+                            entry.read = true;
+                            entry.write = true;
+                        }
+                        _ => entry.read = true,
+                    }
+                    entry.via_call_sites.insert(call_va);
+                    entry.copy_sites.extend(co.copies.iter().copied());
+                    entry.supporting_sites.insert(eff.site);
+                    applied_call_sites.insert(call_va);
+                }
+            }
+
+            let stats = (!applied_call_sites.is_empty() || preserved_origins_across_calls > 0)
+                .then_some(SummaryPropagationStats {
+                    iterations: 1.min(MAX_TYPE_ITERS),
+                    converged: true,
+                    summaries_applied: applied_call_sites.len(),
+                    propagated_fields: prop.len(),
+                    preserved_origins_across_calls,
+                });
+            type PropagatedFieldEntry = (bool, bool, Vec<u64>, Vec<u64>, Vec<u64>);
+            type PropagatedFieldMap = BTreeMap<(u8, i64, u32), PropagatedFieldEntry>;
+            let normalized: PropagatedFieldMap = prop
+                .into_iter()
+                .map(|(k, v)| {
+                    (
+                        k,
+                        (
+                            v.read,
+                            v.write,
+                            v.via_call_sites.into_iter().collect(),
+                            v.copy_sites.into_iter().collect(),
+                            v.supporting_sites.into_iter().collect(),
+                        ),
+                    )
+                })
+                .collect();
+            (bf_map, normalized, stats)
+        };
+
+        let mut report_types =
+            self.type_recovery_from_with_propagated(pe, &memory, &base_flow, &prop_fields);
+        report_types.strings = collect_strings(self);
+        report_types.globals = collect_globals(self, image);
+        report_types.imported_signatures = api_sigs::collect_imported_signatures(self, image, pe);
+        report_types.summary_propagation = prop_stats;
+        report_types
     }
 
     /// Reuse precomputed memory accesses and BaseFlow maps when available.
@@ -491,6 +925,17 @@ impl Report {
         pe: bool,
         memory: &[MemoryAccess],
         base_flow: &BTreeMap<u64, BaseFlow>,
+    ) -> TypeReport {
+        self.type_recovery_from_with_propagated(pe, memory, base_flow, &BTreeMap::new())
+    }
+
+    #[allow(clippy::type_complexity)]
+    fn type_recovery_from_with_propagated(
+        &self,
+        pe: bool,
+        memory: &[MemoryAccess],
+        base_flow: &BTreeMap<u64, BaseFlow>,
+        propagated: &BTreeMap<(u8, i64, u32), (bool, bool, Vec<u64>, Vec<u64>, Vec<u64>)>,
     ) -> TypeReport {
         let abi = if pe { "win64" } else { "sysv_amd64" };
         let flow_scope = match &self.flow {
@@ -502,7 +947,7 @@ impl Report {
         let mut excluded_sites = Vec::new();
 
         for row in memory {
-            if matches!(row.kind.as_str(), "Stack" | "Static" | "Table") {
+            if matches!(row.kind.as_str(), "Stack" | "Static" | "Table" | "Global") {
                 continue;
             }
             let Some(bf) = base_flow.get(&row.site) else {
@@ -565,14 +1010,15 @@ impl Report {
                 continue;
             }
 
-            let Ok(offset) = u32::try_from(parts.displacement) else {
+            let offset = parts.displacement;
+            if !(-MAX_FIELD_OFFSET..=MAX_FIELD_OFFSET).contains(&offset) {
                 excluded_sites.push(ExcludedSite {
                     site: row.site,
-                    reason: "Negative or out-of-range displacement".into(),
+                    reason: "Out-of-range displacement".into(),
                     stop_site: Some(row.site),
                 });
                 continue;
-            };
+            }
 
             let field = acc.fields.entry((offset, row.bits)).or_default();
             match row.action.as_str() {
@@ -584,6 +1030,7 @@ impl Report {
                 }
                 _ => field.read = true,
             }
+            field.provenance = Some("observed");
             field.verified_flow = Some(
                 field
                     .verified_flow
@@ -598,6 +1045,26 @@ impl Report {
                     detail: detail.into(),
                 });
             }
+        }
+
+        // Merge verified callee summary memory effects mapped back to caller entry bases.
+        for (&(origin_slot, offset, bits), (read, write, via_calls, copies, sup_sites)) in
+            propagated
+        {
+            let origin_name = display::slot(Slot(origin_slot)).to_owned();
+            let acc = bases.entry(origin_name).or_default();
+            acc.copies.extend(copies.iter().copied());
+            let field = acc.fields.entry((offset, bits)).or_default();
+            field.read |= *read;
+            field.write |= *write;
+            if field.provenance.is_none() {
+                // Newly projected exclusively from a verified callee summary.
+                field.provenance = Some("summary");
+                field.verified_flow = Some(true);
+                field.sites.extend(sup_sites.iter().copied());
+                field.copies.extend(copies.iter().copied());
+            }
+            field.via_call_sites.extend(via_calls.iter().copied());
         }
 
         let layouts: Vec<LayoutProposal> = bases
@@ -703,6 +1170,10 @@ impl Report {
             layouts,
             excluded_sites,
             analyst_decisions: Vec::new(),
+            strings: Vec::new(),
+            globals: Vec::new(),
+            imported_signatures: Vec::new(),
+            summary_propagation: None,
         }
     }
 }

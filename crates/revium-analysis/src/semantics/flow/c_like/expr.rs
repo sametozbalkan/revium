@@ -446,6 +446,31 @@ pub(super) fn render(
             }
         }
         ReadRip64 { va } => format!("read_le64({va:#x}ull)"),
+        ReadRip32 { va } => format!("read_le32({va:#x}ull)"),
+        WriteRip32 { va, src } => format!("store_le32({va:#x}ull, {})", word(src)),
+        WriteRip64 { va, src } => format!("store_le64({va:#x}ull, {})", raw(src)),
+        WriteFieldSignedOff {
+            base,
+            offset,
+            bits,
+            src,
+        } => {
+            let val = if bits == 64 { raw(src) } else { word(src) };
+            format!("store_le{bits}({}, {val})", fmt_addr(&raw(base), offset))
+        }
+        FieldEqualImmSignedOff {
+            base,
+            offset,
+            bits,
+            imm,
+        } => {
+            let rhs = if bits == 64 {
+                format!("{:#x}ull", imm as u64)
+            } else {
+                format!("{:#x}u", imm as u32)
+            };
+            format!("(read_le{bits}({}) == {rhs})", fmt_addr(&raw(base), offset))
+        }
         SetByte {
             dst, cond, invert, ..
         } => {
@@ -587,6 +612,19 @@ pub(super) fn render_negated(
         }
         FieldEqualImm64 { base, offset, imm } if allow_equality => {
             format!("(read_le64({} + {offset:#x}u) != {imm}ull)", raw(base))
+        }
+        FieldEqualImmSignedOff {
+            base,
+            offset,
+            bits,
+            imm,
+        } if allow_equality => {
+            let rhs = if bits == 64 {
+                format!("{:#x}ull", imm as u64)
+            } else {
+                format!("{:#x}u", imm as u32)
+            };
+            format!("(read_le{bits}({}) != {rhs})", fmt_addr(&raw(base), offset))
         }
         SignLtZero32(x) => format!("((int32_t){} >= 0)", word(x)),
         SignLtZero64(x) => format!("((int64_t){} >= 0ll)", raw(x)),

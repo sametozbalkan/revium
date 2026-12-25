@@ -430,6 +430,36 @@ pub(super) fn expression_with<T: Copy>(
             }
         }
         ReadRip64 { va } => format!("read_le64({va:#x})"),
+        ReadRip32 { va } => format!("read_le32({va:#x})"),
+        WriteRip32 { va, src } => format!("store_le32({va:#x}, {})", word(src)),
+        WriteRip64 { va, src } => format!("store_le64({va:#x}, {})", read(src)),
+        WriteFieldSignedOff {
+            base,
+            offset,
+            bits,
+            src,
+        } => {
+            let val = if bits == 64 { read(src) } else { word(src) };
+            let sign = if offset < 0 { "-" } else { "+" };
+            format!(
+                "store_le{bits}({} {sign} {:#x}, {val})",
+                read(base),
+                offset.unsigned_abs()
+            )
+        }
+        FieldEqualImmSignedOff {
+            base,
+            offset,
+            bits,
+            imm,
+        } => {
+            let sign = if offset < 0 { "-" } else { "+" };
+            format!(
+                "(read_le{bits}({} {sign} {:#x}) == {imm:#x})",
+                read(base),
+                offset.unsigned_abs()
+            )
+        }
         Store64 { offset, source } => format!("store_le64(rsp{offset:+}, {})", read(source)),
         StackRmw64 {
             offset,
@@ -924,7 +954,12 @@ impl Step {
             Some(_)
                 if matches!(
                     self.raw,
-                    Op::Store32 { .. } | Op::WriteField32 { .. } | Op::WriteField64 { .. }
+                    Op::Store32 { .. }
+                        | Op::WriteField32 { .. }
+                        | Op::WriteField64 { .. }
+                        | Op::WriteRip32 { .. }
+                        | Op::WriteRip64 { .. }
+                        | Op::WriteFieldSignedOff { .. }
                 ) =>
             {
                 rhs

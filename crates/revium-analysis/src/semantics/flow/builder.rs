@@ -725,6 +725,7 @@ impl Program {
             nodes,
             call: calls.next(),
             extra_calls: calls.collect(),
+            ro_strings: Map::new(),
         };
         result.validate()?;
         if !switches.is_empty() {

@@ -204,10 +204,13 @@ fn decoded_memory_preserves_direction_and_width_without_proof() {
                 (update, "ReadWrite"),
                 (load, "Read"),
             ] {
-                let code = [prefix, &[opcode, base, 0xfc, 0xc3]].concat();
-                let r = report(&arithmetic(pe, &code));
+                // Append an opaque `cpuid` so the trace has no closed-flow proof,
+                // verifying decoded memory still preserves direction and width.
+                let unproved = [prefix, &[opcode, base, 0xfc, 0x0f, 0xa2, 0xc3]].concat();
+                let r = report(&arithmetic(pe, &unproved));
+                assert!(matches!(r.flow, Flow::Partial(_)), "{unproved:x?}");
                 let rows = r.memory_accesses();
-                assert_eq!(rows.len(), 1, "{code:x?}");
+                assert_eq!(rows.len(), 1, "{unproved:x?}");
                 let row = &rows[0];
                 assert_eq!(row.site, r.graph.root);
                 assert_eq!(
@@ -217,6 +220,25 @@ fn decoded_memory_preserves_direction_and_width_without_proof() {
                 assert!(!row.verified && row.data.is_none());
                 let parts = crate::semantics::address_parts(&r.graph.lines[&row.site]).unwrap();
                 assert_eq!((parts.bits, parts.displacement), (bits, -4));
+
+                // Without the opaque stop, lifted FieldRmw (`update`) is now verified in Ready flow.
+                if opcode == update {
+                    let proved = [prefix, &[opcode, base, 0xfc, 0xc3]].concat();
+                    let rp = report(&arithmetic(pe, &proved));
+                    if matches!(rp.flow, Flow::Ready(_)) {
+                        let prows = rp.memory_accesses();
+                        assert_eq!(prows.len(), 1, "{proved:x?}");
+                        assert_eq!(
+                            (
+                                prows[0].kind.as_str(),
+                                prows[0].action.as_str(),
+                                prows[0].bits
+                            ),
+                            ("Field", "ReadWrite", bits)
+                        );
+                        assert!(prows[0].verified);
+                    }
+                }
             }
         }
     }
@@ -270,7 +292,7 @@ fn field_copy_requires_one_unchanged_base_and_disjoint_words() {
         let hints = p.field_hints();
         assert_eq!(hints.len(), 2);
         for (i, h) in hints.iter().enumerate() {
-            assert_eq!((h.offset, h.bits, h.write), (32 + i as u32 * 4, 32, i == 1));
+            assert_eq!((h.offset, h.bits, h.write), (32 + i as i32 * 4, 32, i == 1));
             assert_eq!(h.sites.len(), 1);
             assert_eq!(h.sites[0].va, rows[i].site);
             assert!(rows[i].verified);

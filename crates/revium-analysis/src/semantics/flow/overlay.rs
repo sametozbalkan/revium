@@ -76,9 +76,10 @@ impl AnalystOverlay {
         matched
     }
 
-    /// Return an analyst field override matching `(base_slot, offset)`.
-    /// Supports `field:<reg>:+0x<hex>`, `field:<reg>+0x<hex>`, and `field:arg<n>:+0x<hex>`.
-    pub(crate) fn field_override(&self, base: Slot, offset: u32, pe: bool) -> Option<FieldOverlay> {
+    /// Return an analyst field override matching `(base_slot, signed_offset)`.
+    /// Supports `field:<reg>:+0x<hex>`, `field:<reg>:-0x<hex>`,
+    /// `field:<reg>+0x<hex>`, `field:<reg>-0x<hex>`, and `field:arg<n>:±0x<hex>`.
+    pub(crate) fn field_override(&self, base: Slot, offset: i64, pe: bool) -> Option<FieldOverlay> {
         let mut matched = None;
         for dec in &self.type_decisions {
             let Some((target_slot, target_offset)) = parse_field_target(&dec.target, pe) else {
@@ -130,25 +131,43 @@ fn arg_slot(name: &str, pe: bool) -> Option<Slot> {
     None
 }
 
-fn parse_field_target(target: &str, pe: bool) -> Option<(Slot, u32)> {
+fn parse_field_target(target: &str, pe: bool) -> Option<(Slot, i64)> {
     let rest = target.trim().strip_prefix("field:")?.trim();
-    let (base_part, off_part) = if let Some((b, o)) = rest.split_once(':') {
-        (b.trim(), o.trim())
+    let (base_part, off_part, forced_neg) = if let Some((b, o)) = rest.split_once(':') {
+        (b.trim(), o.trim(), false)
     } else if let Some((b, o)) = rest.split_once('+') {
-        (b.trim(), o.trim())
+        (b.trim(), o.trim(), false)
+    } else if let Some((b, o)) = rest.split_once('-') {
+        (b.trim(), o.trim(), true)
     } else {
         return None;
     };
     let slot = arg_slot(base_part, pe)?;
-    let off_str = off_part.trim_start_matches('+').trim();
-    let offset = if let Some(hex) = off_str
-        .strip_prefix("0x")
-        .or_else(|| off_str.strip_prefix("0X"))
-    {
-        u32::from_str_radix(hex, 16).ok()?
+    let (neg, unsigned_str) = if forced_neg {
+        (true, off_part)
+    } else if let Some(s) = off_part.strip_prefix('-') {
+        (true, s)
+    } else if let Some(s) = off_part.strip_prefix('+') {
+        (false, s)
     } else {
-        off_str.parse::<u32>().ok()?
+        (false, off_part)
     };
+    let mag_u64 = if let Some(hex) = unsigned_str
+        .strip_prefix("0x")
+        .or_else(|| unsigned_str.strip_prefix("0X"))
+    {
+        if hex.is_empty() || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        u64::from_str_radix(hex, 16).ok()?
+    } else {
+        if unsigned_str.is_empty() || !unsigned_str.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        unsigned_str.parse::<u64>().ok()?
+    };
+    let mag = i64::try_from(mag_u64).ok()?;
+    let offset = if neg { mag.checked_neg()? } else { mag };
     Some((slot, offset))
 }
 

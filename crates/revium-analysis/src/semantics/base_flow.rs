@@ -34,7 +34,7 @@ impl Origin {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Range {
     reg: usize,
     offset: i64,
@@ -62,10 +62,53 @@ struct State {
     // Record possible stores on either path. A different register does not
     // imply a different object. An unknown range is a barrier to every use.
     stores: Vec<(u64, Option<Range>)>,
+    // Track unescaped local stack-frame depth allocated via `sub rsp, imm`.
+    // Writes strictly within `[rsp + 0, rsp + depth)` cannot alias incoming
+    // caller object pointers while `stack_escaped == false`.
+    stack_frame_depth: Option<i64>,
+    stack_escaped: bool,
 }
 
 fn gpr(reg: Register) -> usize {
     reg.full_register().number()
+}
+
+fn op1_immediate_i64(ins: &Instruction) -> Option<i64> {
+    match ins.op1_kind() {
+        OpKind::Immediate8 => Some(i64::from(ins.immediate8())),
+        OpKind::Immediate8to16 => Some(i64::from(ins.immediate8to16())),
+        OpKind::Immediate8to32 => Some(i64::from(ins.immediate8to32())),
+        OpKind::Immediate8to64 => Some(ins.immediate8to64()),
+        OpKind::Immediate16 => Some(i64::from(ins.immediate16())),
+        OpKind::Immediate32 => Some(i64::from(ins.immediate32())),
+        OpKind::Immediate32to64 => Some(ins.immediate32to64()),
+        OpKind::Immediate64 => Some(ins.immediate64() as i64),
+        _ => None,
+    }
+}
+
+fn is_frame_rsp_use(ins: &Instruction) -> bool {
+    let plain = !ins.has_segment_prefix() && !ins.has_lock_prefix() && !ins.has_rep_prefix();
+    if !plain {
+        return false;
+    }
+    match ins.mnemonic() {
+        Mnemonic::Sub | Mnemonic::Add => {
+            ins.op0_register() == Register::RSP && op1_immediate_i64(ins).is_some()
+        }
+        Mnemonic::Push | Mnemonic::Pop => {
+            ins.op0_kind() == OpKind::Register
+                && ins.op0_register().full_register() != Register::RSP
+        }
+        Mnemonic::Ret | Mnemonic::Call => true,
+        Mnemonic::Mov => {
+            ins.memory_base() == Register::RSP
+                && ins.memory_index() == Register::None
+                && ins.op0_register().full_register() != Register::RSP
+                && ins.op1_register().full_register() != Register::RSP
+        }
+        _ => false,
+    }
 }
 
 impl State {
@@ -78,6 +121,8 @@ impl State {
                 })
             }),
             stores: vec![],
+            stack_frame_depth: Some(0),
+            stack_escaped: false,
         }
     }
 
@@ -114,6 +159,10 @@ impl State {
         for &(site, range) in &incoming.stores {
             self.store(site, range);
         }
+        if self.stack_frame_depth != incoming.stack_frame_depth {
+            self.stack_frame_depth = None;
+        }
+        self.stack_escaped |= incoming.stack_escaped;
     }
 
     fn base(&self, ins: &Instruction) -> Fact {
@@ -144,6 +193,7 @@ impl State {
         ins: &Instruction,
         factory: &mut InstructionInfoFactory,
         summaries: Option<&BTreeMap<u64, CallSummary>>,
+        expected_abi: Option<&str>,
     ) {
         let at = ins.ip();
         if matches!(
@@ -154,6 +204,9 @@ impl State {
                 && let Some(table) = summaries
                 && let Some(summary) = table.get(&ins.near_branch_target())
                 && summary.status == SummaryStatus::Verified
+                && summary.analysis_version == ANALYSIS_VERSION
+                && summary.rsp_delta == Some(0)
+                && expected_abi.is_none_or(|abi| summary.abi == abi)
             {
                 let preserved = summary.preserved_mask();
                 for (slot, fact) in self.regs.iter_mut().enumerate() {
@@ -181,29 +234,104 @@ impl State {
         if matches!(ins.mnemonic(), Mnemonic::Cpuid | Mnemonic::Syscall) {
             self.store(at, None);
         }
+        // Track local unescaped stack-frame allocations/releases (`sub/add rsp, imm`, `push/pop`).
+        if !ins.has_segment_prefix() && ins.op0_register() == Register::RSP {
+            if ins.mnemonic() == Mnemonic::Sub
+                && let Some(imm) = op1_immediate_i64(ins)
+            {
+                self.stack_frame_depth = if imm >= 0 {
+                    self.stack_frame_depth.and_then(|d| d.checked_add(imm))
+                } else {
+                    None
+                };
+            } else if ins.mnemonic() == Mnemonic::Add
+                && let Some(imm) = op1_immediate_i64(ins)
+            {
+                self.stack_frame_depth = if imm >= 0 {
+                    self.stack_frame_depth
+                        .and_then(|d| (imm <= d).then_some(d - imm))
+                } else {
+                    None
+                };
+            }
+        } else if matches!(ins.mnemonic(), Mnemonic::Push | Mnemonic::Pop) {
+            if ins.has_segment_prefix()
+                || (ins.op0_kind() == OpKind::Register
+                    && ins.op0_register().full_register() == Register::RSP)
+            {
+                self.stack_escaped = true;
+                self.stack_frame_depth = None;
+            } else if ins.mnemonic() == Mnemonic::Push {
+                self.stack_frame_depth = self.stack_frame_depth.and_then(|d| d.checked_add(8));
+            } else {
+                self.stack_frame_depth = self
+                    .stack_frame_depth
+                    .and_then(|d| (d >= 8).then_some(d - 8));
+            }
+        }
         if ins.mnemonic() == Mnemonic::Mov
             && ins.op0_register().is_gpr64()
             && ins.op1_register().is_gpr64()
         {
+            if ins.op0_register().full_register() == Register::RSP
+                || ins.op1_register().full_register() == Register::RSP
+            {
+                self.stack_escaped = true;
+                self.stack_frame_depth = None;
+            }
             let src = self.regs[gpr(ins.op1_register())].clone();
             self.regs[gpr(ins.op0_register())] = src.and_then(|o| o.extend([at], at));
             return;
         }
         let info = factory.info(ins);
+        let touches_rsp = info
+            .used_registers()
+            .iter()
+            .any(|u| u.register().full_register() == Register::RSP);
+        if touches_rsp && !is_frame_rsp_use(ins) {
+            self.stack_escaped = true;
+            self.stack_frame_depth = None;
+        }
         let memory = info.used_memory();
         if memory.iter().any(|m| frames::writes(m.access())) {
-            let range = match memory {
-                // Other instructions can adjust the effective address (e.g.
-                // bit-string updates) or write more than one element.
-                [m] if matches!(ins.mnemonic(), Mnemonic::Mov | Mnemonic::Add)
-                    && m.base() == ins.memory_base()
-                    && m.memory_size() == ins.memory_size() =>
-                {
-                    self.base(ins).ok().and_then(|o| Range::simple(ins, o.reg))
-                }
-                _ => None,
-            };
-            self.store(at, range);
+            let unescaped_frame_push = !self.stack_escaped
+                && ins.mnemonic() == Mnemonic::Push
+                && !ins.has_segment_prefix()
+                && ins.op0_kind() == OpKind::Register
+                && ins.op0_register().full_register() != Register::RSP
+                && self.stack_frame_depth.is_some();
+            let unescaped_frame_spill = unescaped_frame_push
+                || match memory {
+                    [m] if !self.stack_escaped
+                        && ins.mnemonic() == Mnemonic::Mov
+                        && !ins.has_segment_prefix()
+                        && m.base() == Register::RSP
+                        && ins.memory_index() == Register::None =>
+                    {
+                        let disp = ins.memory_displacement64() as i32 as i64;
+                        let size = ins.memory_size().size() as i64;
+                        self.stack_frame_depth.is_some_and(|depth| {
+                            disp >= 0
+                                && size > 0
+                                && disp.checked_add(size).is_some_and(|end| end <= depth)
+                        })
+                    }
+                    _ => false,
+                };
+            if !unescaped_frame_spill {
+                let range = match memory {
+                    // Other instructions can adjust the effective address (e.g.
+                    // bit-string updates) or write more than one element.
+                    [m] if matches!(ins.mnemonic(), Mnemonic::Mov | Mnemonic::Add)
+                        && m.base() == ins.memory_base()
+                        && m.memory_size() == ins.memory_size() =>
+                    {
+                        self.base(ins).ok().and_then(|o| Range::simple(ins, o.reg))
+                    }
+                    _ => None,
+                };
+                self.store(at, range);
+            }
         }
         for used in info.used_registers() {
             let reg = used.register();
@@ -248,6 +376,36 @@ impl BaseFlow {
     }
 }
 
+/// Proven entry-register origin for one live GPR slot immediately before a call site.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct CallSiteOrigin {
+    pub(super) origin_reg: u8,
+    pub(super) copies: Vec<u64>,
+}
+
+/// Captured live origins and active memory write barriers immediately before a direct call site.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct CallSiteSnapshot {
+    pub(super) origins: BTreeMap<u8, CallSiteOrigin>,
+    stores: Vec<(u64, Option<Range>)>,
+}
+
+impl CallSiteSnapshot {
+    /// Returns `true` if any active write barrier or potentially aliasing store
+    /// precedes this call site for `(origin_reg, offset, width_bits)`.
+    pub(super) fn has_alias_barrier(&self, origin_reg: u8, offset: i64, width_bits: u8) -> bool {
+        let size = i64::from(width_bits / 8);
+        let here = matches!(size, 1 | 2 | 4 | 8).then_some(Range {
+            reg: usize::from(origin_reg),
+            offset,
+            size,
+        });
+        self.stores
+            .iter()
+            .any(|&(_, prior)| !prior.zip(here).is_some_and(|(a, b)| a.disjoint(b)))
+    }
+}
+
 impl Report {
     /// Derive only from the selected report, including after a verified cache hit.
     pub fn base_flow(&self, accesses: &[MemoryAccess]) -> BTreeMap<u64, BaseFlow> {
@@ -264,15 +422,42 @@ impl Report {
         self.base_flow_with_budget(accesses, 16 * self.graph.lines.len(), Some(summaries))
     }
 
+    pub(super) fn base_flow_with_call_origins(
+        &self,
+        accesses: &[MemoryAccess],
+        summaries: Option<&BTreeMap<u64, CallSummary>>,
+        expected_abi: Option<&str>,
+    ) -> (BTreeMap<u64, BaseFlow>, BTreeMap<u64, CallSiteSnapshot>) {
+        self.base_flow_core(
+            accesses,
+            16 * self.graph.lines.len().max(1),
+            summaries,
+            expected_abi,
+            true,
+        )
+    }
+
     fn base_flow_with_budget(
         &self,
         accesses: &[MemoryAccess],
-        mut budget: usize,
+        budget: usize,
         summaries: Option<&BTreeMap<u64, CallSummary>>,
     ) -> BTreeMap<u64, BaseFlow> {
         if accesses.is_empty() {
             return BTreeMap::new();
         }
+        self.base_flow_core(accesses, budget, summaries, None, false)
+            .0
+    }
+
+    fn base_flow_core(
+        &self,
+        accesses: &[MemoryAccess],
+        mut budget: usize,
+        summaries: Option<&BTreeMap<u64, CallSummary>>,
+        expected_abi: Option<&str>,
+        record_calls: bool,
+    ) -> (BTreeMap<u64, BaseFlow>, BTreeMap<u64, CallSiteSnapshot>) {
         let graph = &self.graph;
         let partial = matches!(self.flow, Flow::Partial(_));
         let ops: BTreeMap<_, _> = self
@@ -283,6 +468,7 @@ impl Report {
             .collect();
         let sites: BTreeSet<_> = accesses.iter().map(|a| a.site).collect();
         let mut facts = BTreeMap::new();
+        let mut call_origins: BTreeMap<u64, CallSiteSnapshot> = BTreeMap::new();
         let mut factory = InstructionInfoFactory::new();
         let ambiguous = frames::ambiguous_sites(graph);
         let blocks: BTreeMap<_, _> = graph.blocks.iter().map(|b| (b.start, b.last)).collect();
@@ -303,6 +489,7 @@ impl Report {
                         .iter()
                         .map(|&s| (s, Err(Barrier(at, "Base flow work limit"))))
                         .collect();
+                    call_origins.clear();
                     break 'work;
                 }
                 budget -= 1;
@@ -321,7 +508,28 @@ impl Report {
                 if sites.contains(&at) {
                     facts.insert(at, state.observe(&ins));
                 }
-                state.transfer(&ins, &mut factory, summaries);
+                if record_calls && ins.code() == iced_x86::Code::Call_rel32_64 {
+                    let mut snap = BTreeMap::new();
+                    for (slot, fact) in state.regs.iter().enumerate() {
+                        if let Ok(origin) = fact {
+                            snap.insert(
+                                slot as u8,
+                                CallSiteOrigin {
+                                    origin_reg: origin.reg as u8,
+                                    copies: origin.copies.iter().copied().collect(),
+                                },
+                            );
+                        }
+                    }
+                    call_origins.insert(
+                        at,
+                        CallSiteSnapshot {
+                            origins: snap,
+                            stores: state.stores.clone(),
+                        },
+                    );
+                }
+                state.transfer(&ins, &mut factory, summaries, expected_abi);
             }
             for target in graph
                 .outgoing(last)
@@ -346,7 +554,7 @@ impl Report {
                 }
             }
         }
-        sites
+        let access_map = sites
             .into_iter()
             .map(|site| {
                 let status = match ops.get(&site) {
@@ -360,7 +568,8 @@ impl Report {
                     .unwrap_or(Err(Barrier(site, "Outside the selected entry flow")));
                 (site, BaseFlow::from_fact(status, fact))
             })
-            .collect()
+            .collect();
+        (access_map, call_origins)
     }
 }
 

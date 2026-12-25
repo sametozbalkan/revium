@@ -255,7 +255,9 @@ impl Workbench {
         let frame = report.frame_analysis(pe);
         let memory_rows = report.memory_accesses();
         let base_flow = report.base_flow(&memory_rows);
-        let type_report = report.type_recovery_from(pe, &memory_rows, &base_flow);
+        let type_report = revium_analysis::Image::parse(&view.bytes)
+            .map(|image| report.type_recovery_with_context(&image, None))
+            .unwrap_or_else(|_| report.type_recovery_from(pe, &memory_rows, &base_flow));
         let Report {
             graph,
             traces,

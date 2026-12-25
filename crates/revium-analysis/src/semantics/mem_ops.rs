@@ -6,6 +6,7 @@
 //!   pointer traps (`mov [0], rcx`, `mov [8], eax`).
 //! - Lifts indirect RIP-relative `call`/`jmp [rip+disp]` ONLY when R4.18.2
 //!   import metadata proves the target slot is a real ELF GOT / PE IAT import.
+use super::data_ref::{DataBacking, classify_va};
 use super::ir::{CallSymbol, CmpPred, MemRmwOp, Narrow, ZF};
 use super::*;
 use iced_x86::{Code, Instruction, Mnemonic, OpKind, Register};
@@ -121,21 +122,63 @@ pub(super) fn lift(
         return allow_stack64.then(|| lift_stack64(i, slots, external_stack))?;
     }
 
-    // 3. RIP-relative 64-bit global / GOT slot load (`mov r64, [rip+disp]`).
+    // 3. RIP-relative 32/64-bit global / GOT slot loads and RW/.bss stores.
     if i.memory_base() == Register::RIP && i.memory_index() == Register::None {
-        if i.code() == Code::Mov_r64_rm64
-            && i.op0_register().is_gpr64()
-            && i.op0_register() != Register::RSP
-        {
-            let va = i.ip_rel_memory_address();
-            if va != 0
-                && !matches!(
-                    image.backing(Va(va)),
-                    Resolution::Unmapped | Resolution::Ambiguous
-                )
+        let va = i.ip_rel_memory_address();
+        match i.code() {
+            Code::Mov_r64_rm64
+                if i.op0_register().is_gpr64() && i.op0_register() != Register::RSP =>
             {
-                return Some((Some(slot(i.op0_register())), Op::ReadRip64 { va }));
+                let (backing, _) = classify_va(image, va, 8);
+                if matches!(
+                    backing,
+                    DataBacking::RoFile | DataBacking::RwFile | DataBacking::ZeroFill
+                ) {
+                    return Some((Some(slot(i.op0_register())), Op::ReadRip64 { va }));
+                }
             }
+            Code::Mov_r32_rm32
+                if i.op0_register().is_gpr32() && i.op0_register() != Register::ESP =>
+            {
+                let (backing, _) = classify_va(image, va, 4);
+                // Keep read-only 32-bit RIP loads on Op::ReadLe32 (fall through).
+                if matches!(backing, DataBacking::RwFile | DataBacking::ZeroFill) {
+                    return Some((Some(slot(i.op0_register())), Op::ReadRip32 { va }));
+                }
+            }
+            Code::Mov_rm32_r32
+                if i.op0_kind() == OpKind::Memory
+                    && i.op1_register().is_gpr32()
+                    && i.op1_register() != Register::ESP =>
+            {
+                let (backing, _) = classify_va(image, va, 4);
+                if matches!(backing, DataBacking::RwFile | DataBacking::ZeroFill) {
+                    return Some((
+                        Some(stack::FIELD_WRITE),
+                        Op::WriteRip32 {
+                            va,
+                            src: slot(i.op1_register()),
+                        },
+                    ));
+                }
+            }
+            Code::Mov_rm64_r64
+                if i.op0_kind() == OpKind::Memory
+                    && i.op1_register().is_gpr64()
+                    && i.op1_register() != Register::RSP =>
+            {
+                let (backing, _) = classify_va(image, va, 8);
+                if matches!(backing, DataBacking::RwFile | DataBacking::ZeroFill) {
+                    return Some((
+                        Some(stack::FIELD_WRITE),
+                        Op::WriteRip64 {
+                            va,
+                            src: slot(i.op1_register()),
+                        },
+                    ));
+                }
+            }
+            _ => {}
         }
         return None;
     }
@@ -417,31 +460,55 @@ fn lift_field(i: &Instruction, base: Slot, disp: i32) -> Option<(Option<Slot>, O
         match i.mnemonic() {
             Mnemonic::Mov => {
                 if i.op1_kind() == OpKind::Register && src.full_register() != Register::RSP {
-                    if src.is_gpr64()
-                        && let Some(off) = non_neg_u32
-                        && off <= 65_528
-                    {
-                        return Some((
-                            Some(stack::FIELD_WRITE),
-                            Op::WriteField64 {
-                                base,
-                                offset: off,
-                                source: slot(src),
-                            },
-                        ));
+                    if src.is_gpr64() {
+                        if let Some(off) = non_neg_u32
+                            && off <= 65_528
+                        {
+                            return Some((
+                                Some(stack::FIELD_WRITE),
+                                Op::WriteField64 {
+                                    base,
+                                    offset: off,
+                                    source: slot(src),
+                                },
+                            ));
+                        }
+                        if disp < 0 {
+                            return Some((
+                                Some(stack::FIELD_WRITE),
+                                Op::WriteFieldSignedOff {
+                                    base,
+                                    offset: disp,
+                                    bits: 64,
+                                    src: slot(src),
+                                },
+                            ));
+                        }
                     }
-                    if src.is_gpr32()
-                        && let Some(off) = non_neg_u32
-                        && off <= 65_532
-                    {
-                        return Some((
-                            Some(stack::FIELD_WRITE),
-                            Op::WriteField32 {
-                                base,
-                                offset: off,
-                                source: slot(src),
-                            },
-                        ));
+                    if src.is_gpr32() {
+                        if let Some(off) = non_neg_u32
+                            && off <= 65_532
+                        {
+                            return Some((
+                                Some(stack::FIELD_WRITE),
+                                Op::WriteField32 {
+                                    base,
+                                    offset: off,
+                                    source: slot(src),
+                                },
+                            ));
+                        }
+                        if disp < 0 {
+                            return Some((
+                                Some(stack::FIELD_WRITE),
+                                Op::WriteFieldSignedOff {
+                                    base,
+                                    offset: disp,
+                                    bits: 32,
+                                    src: slot(src),
+                                },
+                            ));
+                        }
                     }
                     if low_byte(src) || src.is_gpr16() {
                         let width = if low_byte(src) {
@@ -524,6 +591,17 @@ fn lift_field(i: &Instruction, base: Slot, disp: i32) -> Option<(Option<Slot>, O
                                 },
                             ));
                         }
+                        32 if disp < 0 => {
+                            return Some((
+                                Some(ZF),
+                                Op::FieldEqualImmSignedOff {
+                                    base,
+                                    offset: disp,
+                                    bits: 32,
+                                    imm: imm as i32 as i64,
+                                },
+                            ));
+                        }
                         64 if non_neg_u32.is_some_and(|o| o <= 65_528) => {
                             return Some((
                                 Some(ZF),
@@ -531,6 +609,17 @@ fn lift_field(i: &Instruction, base: Slot, disp: i32) -> Option<(Option<Slot>, O
                                     base,
                                     offset: non_neg_u32.unwrap(),
                                     imm,
+                                },
+                            ));
+                        }
+                        64 if disp < 0 => {
+                            return Some((
+                                Some(ZF),
+                                Op::FieldEqualImmSignedOff {
+                                    base,
+                                    offset: disp,
+                                    bits: 64,
+                                    imm: imm as i64,
                                 },
                             ));
                         }

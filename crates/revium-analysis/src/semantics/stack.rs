@@ -144,6 +144,22 @@ impl Slots {
                 && is_xmm(source)
                 && (-65_536..=(65_536 - width)).contains(&offset);
         }
+        if let Op::WriteFieldSignedOff {
+            base,
+            offset,
+            bits,
+            src,
+        } = op
+        {
+            return dest == Some(FIELD_WRITE)
+                && matches!(base.0, 0..=3 | 5..=15)
+                && src.0 < 16
+                && (-65_536..=65_536).contains(&offset)
+                && matches!(bits, 32 | 64);
+        }
+        if let Op::WriteRip32 { va, src } | Op::WriteRip64 { va, src } = op {
+            return dest == Some(FIELD_WRITE) && va != 0 && src.0 < 16;
+        }
         if matches!(
             op,
             Op::FieldWriteNarrow { .. }

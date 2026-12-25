@@ -41,6 +41,11 @@ pub(super) fn is_pure(op: Op<Use>) -> bool {
             | Op::IndexedEqualReg { .. }
             | Op::StaticTableWord { .. }
             | Op::ReadRip64 { .. }
+            | Op::ReadRip32 { .. }
+            | Op::WriteRip32 { .. }
+            | Op::WriteRip64 { .. }
+            | Op::WriteFieldSignedOff { .. }
+            | Op::FieldEqualImmSignedOff { .. }
             | Op::Store64 { .. }
             | Op::StackRmw64 { .. }
             | Op::StackBinOp64 { .. }

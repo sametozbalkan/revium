@@ -30,6 +30,23 @@ fn variable(b: Binding) -> String {
     format!("{prefix}{}", b.id)
 }
 
+fn c_escape_string(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for ch in s.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            _ => out.push(ch),
+        }
+    }
+    out.push('"');
+    out
+}
+
 struct Inline {
     text: String,
     sites: Vec<Span>,
@@ -37,6 +54,7 @@ struct Inline {
 struct View {
     pe: bool,
     overlay: AnalystOverlay,
+    ro_strings: Map<u64, String>,
     plan: Plan,
     inputs: Map<u8, String>,
     input_positions: Map<u8, usize>,
@@ -108,7 +126,7 @@ impl View {
             for a in &n.body {
                 let id = a.output.id;
                 bindings.insert(id, a.output);
-                if let Some((Use::Input(r), _, _)) = a.expr.field() {
+                if let Some((Use::Input(r), _, _)) = a.expr.field_signed() {
                     pointers.insert(r.0);
                 }
                 if let Op::FloatFieldLoad {
@@ -124,10 +142,6 @@ impl View {
                     ..
                 }
                 | Op::TestFieldReg {
-                    base: Use::Input(r),
-                    ..
-                }
-                | Op::FieldLoadExt64 {
                     base: Use::Input(r),
                     ..
                 } = a.expr
@@ -157,6 +171,7 @@ impl View {
         Self {
             pe,
             overlay,
+            ro_strings: p.ro_strings.clone(),
             plan,
             inputs,
             input_positions,
@@ -358,6 +373,10 @@ impl View {
                     .map(|s| s.as_str().to_owned())
                     .unwrap_or_else(|| self.overlay.function_name(target));
                 format!("{callee_name}({rendered})")
+            } else if let Op::Address64(va) = op
+                && let Some(s) = self.ro_strings.get(&va)
+            {
+                c_escape_string(s)
             } else {
                 expr::render(
                     op,
@@ -374,8 +393,11 @@ impl View {
                     },
                 )
             };
-            let field_ov = op.field().and_then(|(base, offset, _)| match base {
-                Use::Input(slot) => self.overlay.field_override(slot, offset, self.pe),
+            let is_ro_string = matches!(op, Op::Address64(va) if self.ro_strings.contains_key(&va));
+            let field_ov = op.field_signed().and_then(|(base, offset, _)| match base {
+                Use::Input(slot) => self
+                    .overlay
+                    .field_override(slot, i64::from(offset), self.pe),
                 _ => None,
             });
             if !n.frame.is_empty() && matches!(op, Op::Store32 { .. }) {
@@ -438,6 +460,11 @@ impl View {
                     | Op::Div64(..)
                     | Op::ReadLe32 { .. }
                     | Op::ReadRip64 { .. }
+                    | Op::ReadRip32 { .. }
+                    | Op::WriteRip32 { .. }
+                    | Op::WriteRip64 { .. }
+                    | Op::WriteFieldSignedOff { .. }
+                    | Op::FieldEqualImmSignedOff { .. }
                     | Op::FloatConst32 { .. }
                     | Op::FloatConst64 { .. }
                     | Op::FloatFieldLoad { .. }
@@ -482,15 +509,25 @@ impl View {
                 self.inline.insert(id, Inline { text, sites });
             } else {
                 let b = a.output;
-                let (decl_ty, decl_name, comment) = if let Some(ov) = field_ov {
-                    let chosen_ty = ov.ty.unwrap_or_else(|| ty(b.ty).to_owned());
-                    let chosen_name = self.allocate_var_name(b, ov.name.as_deref());
-                    let c = if ov.name.is_none() && chosen_ty == ty(b.ty) {
-                        format!(" /* {} */", ov.raw_spec)
+                let (decl_ty, decl_name, comment) = if is_ro_string {
+                    ("const char *".to_owned(), self.var_name(b), String::new())
+                } else if let Some(ov) = field_ov {
+                    if op.is_predicate() {
+                        (
+                            ty(b.ty).to_owned(),
+                            self.var_name(b),
+                            format!(" /* {} */", ov.raw_spec),
+                        )
                     } else {
-                        String::new()
-                    };
-                    (chosen_ty, chosen_name, c)
+                        let chosen_ty = ov.ty.unwrap_or_else(|| ty(b.ty).to_owned());
+                        let chosen_name = self.allocate_var_name(b, ov.name.as_deref());
+                        let c = if ov.name.is_none() && chosen_ty == ty(b.ty) {
+                            format!(" /* {} */", ov.raw_spec)
+                        } else {
+                            String::new()
+                        };
+                        (chosen_ty, chosen_name, c)
+                    }
                 } else {
                     let c = if let Op::AbiCall { provenance, .. } = op {
                         match provenance {

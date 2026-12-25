@@ -58,6 +58,15 @@ pub fn address_parts(line: &Line) -> Option<AddressParts> {
     })
 }
 
+fn fmt_mem_offset(base: Slot, offset: i32) -> String {
+    let b = display::slot(base);
+    if offset < 0 {
+        format!("{b} - {:#x}", offset.unsigned_abs())
+    } else {
+        format!("{b} + {offset:#x}")
+    }
+}
+
 impl Report {
     pub fn memory_accesses(&self) -> Vec<MemoryAccess> {
         let mut rows = BTreeMap::new();
@@ -75,8 +84,23 @@ impl Report {
             let op = step.raw;
             // Without closed flow even the base may have been reassigned.
             // Keep the decoded operand below, without a symbolic field claim.
-            if matches!(op, Op::Field64 { .. } | Op::WriteField64 { .. })
-                && !matches!(self.flow, Flow::Ready(_))
+            if matches!(
+                op,
+                Op::Field64 { .. }
+                    | Op::WriteField64 { .. }
+                    | Op::WriteFieldSignedOff { .. }
+                    | Op::FieldEqualImmSignedOff { .. }
+                    | Op::FieldLoadSignedOff { .. }
+                    | Op::FieldLoadExt64 { .. }
+                    | Op::SignedField32To64 { .. }
+                    | Op::FieldWriteNarrow { .. }
+                    | Op::FieldWriteImm { .. }
+                    | Op::FieldRmw { .. }
+                    | Op::FloatFieldLoad { .. }
+                    | Op::FloatFieldStore { .. }
+                    | Op::TestFieldImm { .. }
+                    | Op::TestFieldReg { .. }
+            ) && !matches!(self.flow, Flow::Ready(_))
             {
                 continue;
             }
@@ -109,6 +133,196 @@ impl Report {
                         format!("Little-endian word at file offset {:#x}", span.file),
                     )
                 }
+                Op::ReadRip32 { va } => {
+                    data = Some(va);
+                    (
+                        "Global",
+                        32,
+                        format!("{va:#x}"),
+                        "RIP-relative 32-bit global load".into(),
+                    )
+                }
+                Op::ReadRip64 { va } => {
+                    data = Some(va);
+                    (
+                        "Global",
+                        64,
+                        format!("{va:#x}"),
+                        "RIP-relative 64-bit global load".into(),
+                    )
+                }
+                Op::WriteRip32 { va, src } => {
+                    data = Some(va);
+                    action = "Write";
+                    (
+                        "Global",
+                        32,
+                        format!("{va:#x}"),
+                        format!("RIP-relative 32-bit store from {}", display::slot(src)),
+                    )
+                }
+                Op::WriteRip64 { va, src } => {
+                    data = Some(va);
+                    action = "Write";
+                    (
+                        "Global",
+                        64,
+                        format!("{va:#x}"),
+                        format!("RIP-relative 64-bit store from {}", display::slot(src)),
+                    )
+                }
+                Op::FieldLoadSignedOff {
+                    base,
+                    offset,
+                    bits,
+                    signed: is_signed,
+                } => {
+                    signed = is_signed;
+                    (
+                        "Field",
+                        u32::from(bits),
+                        fmt_mem_offset(base, offset),
+                        if is_signed {
+                            format!("Sign-extended {bits}-bit field load")
+                        } else {
+                            format!("Symbolic {bits}-bit field load")
+                        },
+                    )
+                }
+                Op::WriteFieldSignedOff {
+                    base,
+                    offset,
+                    bits,
+                    src,
+                } => {
+                    action = "Write";
+                    (
+                        "Field",
+                        bits,
+                        fmt_mem_offset(base, offset),
+                        format!("Symbolic {bits}-bit store from {}", display::slot(src)),
+                    )
+                }
+                Op::FieldEqualImmSignedOff {
+                    base,
+                    offset,
+                    bits,
+                    imm,
+                } => (
+                    "Field",
+                    bits,
+                    fmt_mem_offset(base, offset),
+                    format!("Compare {bits}-bit field with {imm:#x}"),
+                ),
+                Op::FieldLoadExt64 {
+                    base,
+                    offset,
+                    bits,
+                    signed: is_signed,
+                } => {
+                    signed = is_signed;
+                    (
+                        "Field",
+                        u32::from(bits),
+                        fmt_mem_offset(base, offset),
+                        if is_signed {
+                            format!("Sign-extended {bits}-bit load to 64 bits")
+                        } else {
+                            format!("Zero-extended {bits}-bit load to 64 bits")
+                        },
+                    )
+                }
+                Op::SignedField32To64 { base, offset } => {
+                    signed = true;
+                    (
+                        "Field",
+                        32,
+                        fmt_mem_offset(base, offset),
+                        "Sign-extended 32-bit load to 64 bits".into(),
+                    )
+                }
+                Op::FieldWriteNarrow {
+                    base,
+                    offset,
+                    width,
+                    source,
+                } => {
+                    action = "Write";
+                    (
+                        "Field",
+                        width.bits(),
+                        fmt_mem_offset(base, offset),
+                        format!("Narrow store from {}", display::slot(source)),
+                    )
+                }
+                Op::FieldWriteImm {
+                    base,
+                    offset,
+                    bits,
+                    imm,
+                } => {
+                    action = "Write";
+                    (
+                        "Field",
+                        u32::from(bits),
+                        fmt_mem_offset(base, offset),
+                        format!("Immediate {bits}-bit store of {imm:#x}"),
+                    )
+                }
+                Op::FieldRmw {
+                    base,
+                    offset,
+                    bits,
+                    op: rmw,
+                    ..
+                } => {
+                    action = "ReadWrite";
+                    (
+                        "Field",
+                        u32::from(bits),
+                        fmt_mem_offset(base, offset),
+                        format!("{rmw:?} read-modify-write ({bits}-bit)"),
+                    )
+                }
+                Op::FloatFieldLoad {
+                    base,
+                    offset,
+                    double,
+                } => {
+                    let bits = if double { 64 } else { 32 };
+                    (
+                        "Field",
+                        bits,
+                        fmt_mem_offset(base, offset),
+                        format!("Scalar f{bits} load"),
+                    )
+                }
+                Op::FloatFieldStore {
+                    base,
+                    offset,
+                    source,
+                    double,
+                } => {
+                    let bits = if double { 64 } else { 32 };
+                    action = "Write";
+                    (
+                        "Field",
+                        bits,
+                        fmt_mem_offset(base, offset),
+                        format!("Scalar f{bits} store from {}", display::slot(source)),
+                    )
+                }
+                Op::TestFieldImm {
+                    base, offset, bits, ..
+                }
+                | Op::TestFieldReg {
+                    base, offset, bits, ..
+                } => (
+                    "Field",
+                    u32::from(bits),
+                    fmt_mem_offset(base, offset),
+                    format!("Bitmask test on {bits}-bit field"),
+                ),
                 Op::WriteField64 {
                     base,
                     offset,

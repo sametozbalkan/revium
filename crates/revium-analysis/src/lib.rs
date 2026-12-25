@@ -2,6 +2,10 @@
 pub mod functions;
 mod pe;
 pub mod semantics;
+pub use semantics::{
+    DataBacking, DataRef, GlobalProposal, ImportedCallSignature, ImportedParamSig, ObservedCallArg,
+    StringProposal, SummaryPropagationStats,
+};
 pub mod source;
 pub mod structure;
 pub mod symbols;

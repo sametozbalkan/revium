@@ -1358,6 +1358,7 @@ fn program_validate_rejects_clobbered_xmm_read_and_indexed_load_on_address64() {
     let make_xmm_prog = |xmm_clobbered_mask: u16, fp_return: Option<FpType>| Program {
         call: None,
         extra_calls: vec![],
+        ro_strings: Map::new(),
         nodes: vec![Node {
             padding: vec![],
             frame: vec![],
@@ -1432,6 +1433,7 @@ fn program_validate_rejects_clobbered_xmm_read_and_indexed_load_on_address64() {
     let make_idx_prog = |use_addr: bool| Program {
         call: None,
         extra_calls: vec![],
+        ro_strings: Map::new(),
         nodes: vec![Node {
             padding: vec![],
             frame: vec![],
@@ -1748,6 +1750,7 @@ fn m9_m10_wide_cvtsi2sd_signature_and_program_validate_tampers() -> Result<()> {
     let one_block = |body: Vec<Assign>, exit: Exit, end_va: u64, end_file: u64| Program {
         call: None,
         extra_calls: vec![],
+        ro_strings: Map::new(),
         nodes: vec![Node {
             padding: vec![],
             frame: vec![],
@@ -1947,6 +1950,7 @@ fn m9_m10_wide_cvtsi2sd_signature_and_program_validate_tampers() -> Result<()> {
     let make_loop_store = |with_float_store: bool| Program {
         call: None,
         extra_calls: vec![],
+        ro_strings: Map::new(),
         nodes: vec![
             Node {
                 padding: vec![],

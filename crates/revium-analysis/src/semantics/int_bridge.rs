@@ -443,6 +443,7 @@ fn existing_pred(raw: Op<Slot>) -> Option<CmpPred> {
         | MaskedZero(..)
         | FieldEqualImm32 { .. }
         | FieldEqualImm64 { .. }
+        | FieldEqualImmSignedOff { .. }
         | FieldEqualImmNarrow { .. }
         | IndexedEqualImm { .. } => CmpPred::Eq,
         SignedLt32(..) | SignedLt64(..) | SignedLtImmediate(..) | SignedLtImm64(..) => {

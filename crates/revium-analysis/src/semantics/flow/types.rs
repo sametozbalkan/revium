@@ -124,6 +124,8 @@ pub struct Program {
     pub call: Option<Call>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(in crate::semantics::flow) extra_calls: Vec<Call>,
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    pub ro_strings: Map<u64, String>,
     pub nodes: Vec<Node>,
 }
 
@@ -193,6 +195,7 @@ pub(in crate::semantics::flow) fn infer(expr: Op<Use>) -> Result<Type> {
         | Op::UnsignedLeImm64(..)
         | Op::FieldEqualImm32 { .. }
         | Op::FieldEqualImm64 { .. }
+        | Op::FieldEqualImmSignedOff { .. }
         | Op::FieldEqualImmNarrow { .. }
         | Op::FieldUnsignedLtImm32 { .. }
         | Op::FieldEqualReg { .. }
@@ -317,6 +320,8 @@ pub(in crate::semantics::flow) fn infer(expr: Op<Use>) -> Result<Type> {
         | Op::IndexedLoad { bits: 64, .. }
         | Op::IndexedStore { bits: 64, .. }
         | Op::ReadRip64 { .. }
+        | Op::WriteRip64 { .. }
+        | Op::WriteFieldSignedOff { bits: 64, .. }
         | Op::Store64 { .. }
         | Op::StackRmw64 { .. }
         | Op::StackBinOp64 { .. }
@@ -337,6 +342,9 @@ pub(in crate::semantics::flow) fn infer(expr: Op<Use>) -> Result<Type> {
         | Op::Product64(..) => Ok(Type::Wide64),
         Op::Address64(_) => Ok(Type::Address64),
         Op::ReadLe32 { .. }
+        | Op::ReadRip32 { .. }
+        | Op::WriteRip32 { .. }
+        | Op::WriteFieldSignedOff { .. }
         | Op::StaticTableWord { .. }
         | Op::FieldLoadSignedOff { .. }
         | Op::FieldWriteNarrow { .. }

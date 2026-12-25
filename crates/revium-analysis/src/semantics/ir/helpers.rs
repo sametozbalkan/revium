@@ -33,6 +33,11 @@ impl<T: Copy> Op<T> {
                         | Self::IndexedEqualReg { .. }
                         | Self::StaticTableWord { .. }
                         | Self::ReadRip64 { .. }
+                        | Self::ReadRip32 { .. }
+                        | Self::WriteRip32 { .. }
+                        | Self::WriteRip64 { .. }
+                        | Self::WriteFieldSignedOff { .. }
+                        | Self::FieldEqualImmSignedOff { .. }
                         | Self::ImportCallSlot { .. }
                         | Self::ImportTailSlot { .. }
                         | Self::PushArg { .. }
@@ -92,6 +97,8 @@ impl<T: Copy> Op<T> {
                 | Self::FieldBinOpReg { bits: 64, .. }
                 | Self::IndexedLoad { bits: 64, .. }
                 | Self::ReadRip64 { .. }
+                | Self::WriteRip64 { .. }
+                | Self::WriteFieldSignedOff { bits: 64, .. }
                 | Self::Store64 { .. }
                 | Self::StackRmw64 { .. }
                 | Self::StackBinOp64 { .. }
@@ -148,6 +155,9 @@ impl<T: Copy> Op<T> {
             self,
             Self::WriteField32 { .. }
                 | Self::WriteField64 { .. }
+                | Self::WriteRip32 { .. }
+                | Self::WriteRip64 { .. }
+                | Self::WriteFieldSignedOff { .. }
                 | Self::FieldWriteNarrow { .. }
                 | Self::FieldWriteImm { .. }
                 | Self::FieldRmw { .. }
@@ -172,6 +182,7 @@ impl<T: Copy> Op<T> {
                 | Self::UnsignedLeImm64(..)
                 | Self::FieldEqualImm32 { .. }
                 | Self::FieldEqualImm64 { .. }
+                | Self::FieldEqualImmSignedOff { .. }
                 | Self::FieldEqualImmNarrow { .. }
                 | Self::FieldUnsignedLtImm32 { .. }
                 | Self::FieldEqualReg { .. }
@@ -236,6 +247,72 @@ impl<T: Copy> Op<T> {
                 offset,
                 width,
             } => Some((base, offset, width.bits())),
+            _ => None,
+        }
+    }
+
+    pub fn field_signed(&self) -> Option<(T, i32, u32)> {
+        match *self {
+            Self::Field64 { base, offset }
+            | Self::WriteField64 { base, offset, .. }
+            | Self::FieldEqualImm64 { base, offset, .. } => {
+                i32::try_from(offset).ok().map(|off| (base, off, 64))
+            }
+            Self::Field32 { base, offset }
+            | Self::WriteField32 { base, offset, .. }
+            | Self::FieldEqualImm32 { base, offset, .. } => {
+                i32::try_from(offset).ok().map(|off| (base, off, 32))
+            }
+            Self::SignedField {
+                base,
+                offset,
+                width,
+            }
+            | Self::NarrowField {
+                base,
+                offset,
+                width,
+            } => i32::try_from(offset)
+                .ok()
+                .map(|off| (base, off, width.bits())),
+            Self::WriteFieldSignedOff {
+                base, offset, bits, ..
+            }
+            | Self::FieldEqualImmSignedOff {
+                base, offset, bits, ..
+            } => Some((base, offset, bits)),
+            Self::FieldLoadSignedOff {
+                base, offset, bits, ..
+            }
+            | Self::FieldLoadExt64 {
+                base, offset, bits, ..
+            }
+            | Self::FieldWriteImm {
+                base, offset, bits, ..
+            }
+            | Self::FieldRmw {
+                base, offset, bits, ..
+            }
+            | Self::FieldEqualReg {
+                base, offset, bits, ..
+            }
+            | Self::FieldBinOpReg {
+                base, offset, bits, ..
+            } => Some((base, offset, u32::from(bits))),
+            Self::FieldWriteNarrow {
+                base,
+                offset,
+                width,
+                ..
+            }
+            | Self::FieldEqualImmNarrow {
+                base,
+                offset,
+                width,
+                ..
+            } => Some((base, offset, width.bits())),
+            Self::SignedField32To64 { base, offset }
+            | Self::FieldUnsignedLtImm32 { base, offset, .. } => Some((base, offset, 32)),
             _ => None,
         }
     }

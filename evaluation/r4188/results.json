@@ -1,0 +1,107 @@
+{
+  "suite": "r4.18.8",
+  "cli": "target\\release\\revium.exe",
+  "platform": "win32",
+  "summary": {
+    "passed_groups": 10,
+    "total_groups": 10,
+    "all_passed": true
+  },
+  "groups": {
+    "ro_string_literal_provenance": {
+      "passed": true,
+      "errors": []
+    },
+    "integer_lookalikes_and_negatives": {
+      "passed": true,
+      "errors": []
+    },
+    "global_loads_and_stores": {
+      "passed": true,
+      "errors": []
+    },
+    "negative_field_offsets": {
+      "passed": true,
+      "errors": []
+    },
+    "imported_api_signatures": {
+      "passed": true,
+      "errors": []
+    },
+    "summary_propagation_multicall": {
+      "passed": true,
+      "errors": []
+    },
+    "analyst_decisions_and_persistence": {
+      "passed": true,
+      "errors": []
+    },
+    "cli_view_mcp_parity": {
+      "passed": true,
+      "errors": [],
+      "mcp_mode": "live_stdio"
+    },
+    "tamper_cache_and_versioning": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "cold": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 135.747,
+          "cache_state": "miss"
+        },
+        "warm": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 124.556,
+          "cache_state": "hit"
+        },
+        "no_cache": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 198.003,
+          "cache_state": "bypass"
+        },
+        "schema": {
+          "user_version": 5,
+          "tables": [
+            "analysis_cache",
+            "artifact",
+            "artifact_chunk",
+            "edit",
+            "event",
+            "large_artifact",
+            "snapshot"
+          ],
+          "analysis_cache_columns": [
+            "input_sha256",
+            "debug_sha256",
+            "recipe_hash",
+            "analysis_version",
+            "schema_version",
+            "query_kind",
+            "scope",
+            "flags_hash",
+            "payload",
+            "payload_sha256",
+            "last_used"
+          ],
+          "analysis_versions": [
+            18
+          ]
+        },
+        "stale": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 742.682,
+          "cache_state": "miss"
+        }
+      }
+    },
+    "multi_function_isolation": {
+      "passed": true,
+      "errors": []
+    }
+  }
+}

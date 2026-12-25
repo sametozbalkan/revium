@@ -506,6 +506,7 @@ fn forged_loop_call_missing_slot0_phi_mul_rdx_frame_and_readle32_rejected() -> R
     let p_missing_phi = Program {
         call: None,
         extra_calls: vec![],
+        ro_strings: Map::new(),
         nodes: vec![
             Node {
                 padding: vec![],
@@ -577,6 +578,7 @@ fn forged_loop_call_missing_slot0_phi_mul_rdx_frame_and_readle32_rejected() -> R
     let p_mul_rdx = Program {
         call: None,
         extra_calls: vec![],
+        ro_strings: Map::new(),
         nodes: vec![
             Node {
                 padding: vec![],
@@ -662,6 +664,7 @@ fn forged_loop_call_missing_slot0_phi_mul_rdx_frame_and_readle32_rejected() -> R
         let p_frame = Program {
             call: None,
             extra_calls: vec![],
+            ro_strings: Map::new(),
             nodes: vec![
                 Node {
                     padding: vec![],
@@ -728,6 +731,7 @@ fn forged_loop_call_missing_slot0_phi_mul_rdx_frame_and_readle32_rejected() -> R
     let p_read_le32 = Program {
         call: None,
         extra_calls: vec![],
+        ro_strings: Map::new(),
         nodes: vec![
             Node {
                 padding: vec![],

@@ -32,6 +32,9 @@ fn pure(raw: Op<Slot>, output: Option<Slot>) -> bool {
                 | Op::ScaleRemainder(..)
                 | Op::BorrowBranch { .. }
                 | Op::ReadLe32 { .. }
+                | Op::ReadRip32 { .. }
+                | Op::ReadRip64 { .. }
+                | Op::FieldEqualImmSignedOff { .. }
                 | Op::Address64(_)
                 | Op::Opaque(_)
                 | Op::Jump(_)

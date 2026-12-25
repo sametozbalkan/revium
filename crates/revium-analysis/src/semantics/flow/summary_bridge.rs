@@ -813,6 +813,7 @@ pub(super) fn build_with_summaries_budget_cancellable(
         nodes,
         call: None,
         extra_calls: Vec::new(),
+        ro_strings: Map::new(),
     };
     result.validate()?;
     if !switches.is_empty() {

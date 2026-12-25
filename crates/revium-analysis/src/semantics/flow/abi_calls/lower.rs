@@ -523,6 +523,7 @@ pub(super) fn build_abi_program_budget_cancellable(
     let mut program = Program {
         call: None,
         extra_calls: vec![],
+        ro_strings: Map::new(),
         nodes,
     };
     for c in &cycles {

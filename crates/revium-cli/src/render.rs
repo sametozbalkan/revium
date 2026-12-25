@@ -142,7 +142,7 @@ fn render_image(
             } else {
                 image.explain(start.map(Va))?
             };
-            let types = report.type_recovery(is_pe);
+            let types = report.type_recovery_with_context(image, None);
             if json {
                 serde_json::to_writer(&mut out, &types)?;
                 writeln!(out)?;

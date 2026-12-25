@@ -408,6 +408,31 @@ impl<T: Copy> Op<T> {
                 xor_dst: xor_dst.map(read),
             },
             Self::ReadRip64 { va } => Op::ReadRip64 { va },
+            Self::ReadRip32 { va } => Op::ReadRip32 { va },
+            Self::WriteRip32 { va, src } => Op::WriteRip32 { va, src: read(src) },
+            Self::WriteRip64 { va, src } => Op::WriteRip64 { va, src: read(src) },
+            Self::WriteFieldSignedOff {
+                base,
+                offset,
+                bits,
+                src,
+            } => Op::WriteFieldSignedOff {
+                base: read(base),
+                offset,
+                bits,
+                src: read(src),
+            },
+            Self::FieldEqualImmSignedOff {
+                base,
+                offset,
+                bits,
+                imm,
+            } => Op::FieldEqualImmSignedOff {
+                base: read(base),
+                offset,
+                bits,
+                imm,
+            },
             Self::Store64 { offset, source } => Op::Store64 {
                 offset,
                 source: read(source),

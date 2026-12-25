@@ -58,6 +58,22 @@ impl Trace {
                     s.raw,
                     Op::FieldLoadExt64 { bits, .. } if !matches!(bits, 8 | 16)
                 )
+                || matches!(
+                    s.raw,
+                    Op::ReadRip32 { va }
+                        | Op::ReadRip64 { va }
+                        | Op::WriteRip32 { va, .. }
+                        | Op::WriteRip64 { va, .. }
+                        if va == 0
+                )
+                || matches!(
+                    s.raw,
+                    Op::WriteFieldSignedOff { bits, .. } | Op::FieldEqualImmSignedOff { bits, .. }
+                        if !matches!(bits, 32 | 64)
+                )
+                || s.raw.field_signed().is_some_and(|(base, offset, _)| {
+                    !(-65_536..=65_536).contains(&offset) || matches!(base.0, 4 | 16..)
+                })
                 || s.raw.field().is_some_and(|(base, offset, bits)| {
                     offset > 65536 - (bits / 8).max(4) || matches!(base.0, 4 | 16..)
                 })

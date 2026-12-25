@@ -328,6 +328,7 @@ fn m10_validate_rejects_crafted_mul_overflow_div64_and_invalid_field_widths() {
     let bad_ovf = Program {
         call: None,
         extra_calls: vec![],
+        ro_strings: Map::new(),
         nodes: vec![Node {
             padding: vec![],
             frame: vec![],
@@ -369,6 +370,7 @@ fn m10_validate_rejects_crafted_mul_overflow_div64_and_invalid_field_widths() {
     let bad_bits = Program {
         call: None,
         extra_calls: vec![],
+        ro_strings: Map::new(),
         nodes: vec![Node {
             padding: vec![],
             frame: vec![],

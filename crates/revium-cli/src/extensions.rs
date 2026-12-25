@@ -157,8 +157,16 @@ pub fn run(path: &Path, command: Command, stats: bool, out: &mut impl Write) -> 
                 report.verify_sources(&snapshot.bytes)?;
                 let pe = snapshot.bytes.starts_with(b"MZ");
                 if types {
+                    let image = revium_analysis::Image::parse(&snapshot.bytes)?;
+                    let types_report = report.type_recovery_with_context(&image, None);
                     let decisions = journal.decisions_for_root(report.graph.root);
-                    View::project_types(&report, snapshot.id, revision, pe, &decisions)
+                    View::project_type_report(
+                        &report,
+                        &types_report,
+                        snapshot.id,
+                        revision,
+                        &decisions,
+                    )
                 } else if calls {
                     let ip = revium_analysis::Image::parse(&snapshot.bytes)?
                         .analyze_interprocedural(

@@ -418,3 +418,47 @@ pub(super) fn summarize_callee(
     store.insert(summary.clone());
     summary
 }
+
+/// Summarize direct internal `Call` targets from `report.graph` into `store`,
+/// skipping self-recursion and PLT/IAT import thunks.
+#[allow(dead_code)]
+pub fn collect_direct_callee_summaries(
+    image: &Image<'_>,
+    report: &crate::semantics::Report,
+    store: &mut SummaryStore,
+) {
+    let pe = image.format() == "PE32+";
+    store.ensure_context(&image.sha256(), pe);
+    let budget = SummaryBudget::default();
+    let (plt_thunks, _) = crate::semantics::flow::abi_import_maps(image);
+    let mut ephemeral = BTreeMap::new();
+    let mut visiting = vec![report.graph.root];
+    let mut recursive_nodes = BTreeSet::new();
+
+    let mut targets = BTreeSet::new();
+    for edge in report.graph.edges.iter().filter(|e| e.kind == Kind::Call) {
+        if let Some(target) = edge.to
+            && target != report.graph.root
+            && !plt_thunks.contains_key(&target)
+        {
+            targets.insert(target);
+        }
+    }
+
+    for target in targets {
+        if store.get(target).is_some() {
+            continue;
+        }
+        let _ = summarize_callee(
+            image,
+            target,
+            pe,
+            budget,
+            store,
+            &mut ephemeral,
+            &mut visiting,
+            &mut recursive_nodes,
+            0,
+        );
+    }
+}
