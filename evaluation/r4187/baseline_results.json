@@ -1,0 +1,172 @@
+{
+  "suite": "r4.18.7",
+  "revium": "target\\r4186-baseline-revium.exe",
+  "platform": "win32",
+  "summary": {
+    "passed_groups": 1,
+    "total_groups": 10,
+    "all_passed": false,
+    "whole_function_ready": 0,
+    "partial_with_linked_pseudocode": 0
+  },
+  "groups": {
+    "loop_verified_calls_and_joins": {
+      "passed": false,
+      "errors": [
+        "elf_functions:loop_single_verified_call: expected Ready, got Partial ({'Partial': 'requires distinct direct arithmetic leaves in a straight-line caller'})",
+        "elf_functions:loop_multi_call: expected Ready, got Partial ({'Partial': 'requires distinct direct arithmetic leaves in a straight-line caller'})",
+        "elf_functions:loop_zero_trip_bypass: expected Ready, got Partial ({'Partial': 'requires distinct direct arithmetic leaves in a straight-line caller'})",
+        "pe_functions:pe_loop_single_verified_call: expected Ready, got Partial ({'Partial': 'requires distinct direct arithmetic leaves in a straight-line caller'})"
+      ]
+    },
+    "loop_abi_calls_and_callee_saves": {
+      "passed": false,
+      "errors": [
+        "elf_functions:sysv_loop_abi_call: expected Ready, got Partial ({'Partial': 'requires distinct direct arithmetic leaves in a straight-line caller'})",
+        "elf_functions:sysv_loop_abi_zero_trip_join: expected Ready, got Partial ({'Partial': 'requires distinct direct arithmetic leaves in a straight-line caller'})",
+        "pe_functions:pe_loop_abi_call: expected Ready, got Partial ({'Partial': 'requires distinct direct arithmetic leaves in a straight-line caller'})"
+      ]
+    },
+    "loop_call_clobber_and_alias_negatives": {
+      "passed": true,
+      "errors": []
+    },
+    "ro_jump_table_switch_elf_and_pe": {
+      "passed": false,
+      "errors": [
+        "elf_functions:elf_pic_rel32_switch: expected Ready, got Partial ({'Partial': 'opaque effect at 0x402015'})",
+        "elf_functions:elf_abs64_switch: expected Ready, got Partial ({'Partial': 'opaque effect at 0x402043'})",
+        "pe_functions:pe_rva32_switch: expected Ready, got Partial ({'Partial': 'opaque effect at 0x140001019'})"
+      ]
+    },
+    "indirect_transfer_negatives": {
+      "passed": false,
+      "errors": [
+        "neg_indirect_call_reg: expected ambiguous_exit boundary in graph.boundaries",
+        "neg_indirect_call_mem: expected ambiguous_exit boundary in graph.boundaries"
+      ]
+    },
+    "larger_regions_beyond_128_blocks": {
+      "passed": false,
+      "errors": [
+        "elf_functions:large_178_blocks: expected Ready, got Partial ({'Partial': 'region exceeds 128 blocks or 512 instructions'})",
+        "pe_functions:pe_large_178_blocks: expected Ready, got Partial ({'Partial': 'region exceeds 128 blocks or 512 instructions'})"
+      ],
+      "metrics": {
+        "large_178_blocks": {
+          "blocks": 177,
+          "lines": 645
+        },
+        "pe_large_178_blocks": {
+          "blocks": 177,
+          "lines": 645
+        }
+      }
+    },
+    "region_budget_and_cancellation": {
+      "passed": false,
+      "errors": [
+        "over_512_blocks: Partial report missing partial_pseudocode object",
+        "explain --max-blocks 4: command failed (rc=2): error: unexpected argument '--max-blocks' found\n\nUsage: r4186-baseline-revium.exe inspect explain --start <START>\n\nFor more information, try '--help'."
+      ],
+      "metrics": {
+        "over_512_blocks": {
+          "blocks": 541,
+          "lines": 902
+        },
+        "structure_max_lines_8": {
+          "mode": "fail_closed_budget_exceeded",
+          "rc": 1
+        }
+      }
+    },
+    "partial_pseudocode_source_linked": {
+      "passed": false,
+      "errors": [
+        "partial_cpuid_after_prefix: Partial report missing partial_pseudocode object",
+        "partial_indirect_call_after_prefix: Partial report missing partial_pseudocode object",
+        "partial_writable_jt: Partial report missing partial_pseudocode object",
+        "over_512_blocks: Partial report missing partial_pseudocode object"
+      ]
+    },
+    "separate_partial_vs_ready_scoring": {
+      "passed": false,
+      "errors": [
+        "ready:ready_loop_call: expected Ready, got Partial ({'Partial': 'requires distinct direct arithmetic leaves in a straight-line caller'})",
+        "ready:ready_ro_switch: expected Ready, got Partial ({'Partial': 'opaque effect at 0x402051'})",
+        "partial:partial_call_rax: Partial report missing partial_pseudocode object",
+        "partial:partial_cpuid: Partial report missing partial_pseudocode object",
+        "scoring: whole_function_ready=0, expected 2",
+        "scoring: partial_with_linked_pseudocode=0, expected 2"
+      ],
+      "metrics": {
+        "whole_function_ready": 0,
+        "partial_with_linked_pseudocode": 0
+      }
+    },
+    "cache_version_17_and_mcp_parity": {
+      "passed": false,
+      "errors": [
+        "cache: analysis_versions=[16], expected [17]",
+        "cache: stale analysis_version=16 expected miss, got hit",
+        "mcp_ready: CLI --c-like produced zero parseable pseudocode rows",
+        "mcp_partial: get_listing(representation='partial_pseudocode') returned error: [{'type': 'text', 'text': 'INVALID_ARGUMENTS'}]"
+      ],
+      "metrics": {
+        "cold": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 117.224,
+          "cache_state": "miss"
+        },
+        "warm": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 98.687,
+          "cache_state": "hit"
+        },
+        "no_cache": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 115.092,
+          "cache_state": "bypass"
+        },
+        "schema": {
+          "user_version": 5,
+          "tables": [
+            "analysis_cache",
+            "artifact",
+            "artifact_chunk",
+            "edit",
+            "event",
+            "large_artifact",
+            "snapshot"
+          ],
+          "analysis_cache_columns": [
+            "input_sha256",
+            "debug_sha256",
+            "recipe_hash",
+            "analysis_version",
+            "schema_version",
+            "query_kind",
+            "scope",
+            "flags_hash",
+            "payload",
+            "payload_sha256",
+            "last_used"
+          ],
+          "analysis_versions": [
+            16
+          ]
+        },
+        "stale": {
+          "ok": true,
+          "rc": 0,
+          "elapsed_ms": 101.116,
+          "cache_state": "hit"
+        }
+      },
+      "mcp_mode": "live_stdio"
+    }
+  }
+}
