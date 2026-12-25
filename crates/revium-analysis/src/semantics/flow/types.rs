@@ -129,7 +129,7 @@ pub struct Program {
     pub nodes: Vec<Node>,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SourceRow {
     pub text: String,
     pub origins: Vec<Span>,

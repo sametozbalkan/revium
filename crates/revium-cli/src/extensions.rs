@@ -24,6 +24,9 @@ pub enum Command {
         /// Include C-like pseudocode in this projection instead of the default rendering
         #[arg(long)]
         c_like: bool,
+        /// Include self-contained valid C99 records (`kind = "c_valid"`) for Ready regions
+        #[arg(long, conflicts_with_all = ["c_like", "types", "calls", "functions", "symbols"])]
+        c_valid: bool,
         /// Include recovered types, conflicts and saved analyst type decisions for this root
         #[arg(long, conflicts_with = "c_like")]
         types: bool,
@@ -81,6 +84,7 @@ pub fn run(path: &Path, command: Command, stats: bool, out: &mut impl Write) -> 
         Command::Prepare {
             destination,
             c_like,
+            c_valid,
             types,
             calls,
             functions,
@@ -174,6 +178,25 @@ pub fn run(path: &Path, command: Command, stats: bool, out: &mut impl Write) -> 
                             revium_analysis::semantics::SummaryBudget::default(),
                         )?;
                     View::project_calls(&report, &ip, snapshot.id, revision)
+                } else if c_valid {
+                    let overlay =
+                        revium_analysis::semantics::AnalystOverlay {
+                            labels: journal.labels.clone(),
+                            type_decisions: journal
+                                .decisions_for_root(report.graph.root)
+                                .into_iter()
+                                .map(|(target, spec)| {
+                                    revium_analysis::semantics::AnalystTypeDecision { target, spec }
+                                })
+                                .collect(),
+                        };
+                    View::project_c_valid_with_overlay(
+                        &report,
+                        snapshot.id,
+                        revision,
+                        pe,
+                        &overlay,
+                    )?
                 } else if c_like {
                     let overlay =
                         revium_analysis::semantics::AnalystOverlay {

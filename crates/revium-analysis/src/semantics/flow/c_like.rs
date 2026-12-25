@@ -1,11 +1,15 @@
 //! C-like projection of verified values. SSA and the analysis graph stay immutable.
 use super::*;
 use reduce::Plan;
+mod c_valid;
+mod cond;
 mod expr;
 mod fp_expr;
 mod int_expr_r4186;
 mod paths;
 mod structure;
+
+pub use c_valid::{CValidCallee, CValidOutput};
 
 fn ty(t: Type) -> &'static str {
     match t {
@@ -28,6 +32,132 @@ fn variable(b: Binding) -> String {
         Type::Word32 => "value",
     };
     format!("{prefix}{}", b.id)
+}
+
+fn has_outer_cast(s: &str, cast_prefix: &str) -> bool {
+    let Some(rest) = s.strip_prefix(cast_prefix) else {
+        return false;
+    };
+    if !rest.starts_with('(') {
+        // Bare identifier/literal cast like `(uint32_t)arg1` or `(uint32_t)read_le64(...)`.
+        return !rest.contains(|c: char| {
+            matches!(
+                c,
+                '+' | '-' | '*' | '/' | '%' | '&' | '|' | '^' | '<' | '>' | '=' | '!' | '?' | ' '
+            )
+        });
+    }
+    let mut depth = 0usize;
+    for (idx, ch) in rest.char_indices() {
+        match ch {
+            '(' => depth += 1,
+            ')' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return idx + 1 == rest.len();
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+fn wrap_u32_cast(s: String) -> String {
+    if has_outer_cast(&s, "(uint32_t)") {
+        s
+    } else {
+        format!("(uint32_t){s}")
+    }
+}
+
+fn wrap_u64_cast(s: String) -> String {
+    if has_outer_cast(&s, "(uint64_t)") || has_outer_cast(&s, "(uintptr_t)") {
+        s
+    } else {
+        format!("(uint64_t)({s})")
+    }
+}
+
+fn fmt_step_rhs(
+    op: Op<Use>,
+    phi_id: usize,
+    word: impl Fn(Use) -> String,
+    raw: impl Fn(Use) -> String,
+) -> Option<(String, String)> {
+    let is_self = |u: Use| u == Use::Def(phi_id);
+    match op {
+        Op::AddImmediate(x, k) if is_self(x) && k != 0 => Some(("+=".to_owned(), format!("{k}u"))),
+        Op::SubImmediate(x, k) if is_self(x) && k != 0 => Some(("-=".to_owned(), format!("{k}u"))),
+        Op::AddImm64(x, k) if is_self(x) && k != 0 => Some(("+=".to_owned(), format!("{k}ull"))),
+        Op::SubImm64(x, k) if is_self(x) && k != 0 => Some(("-=".to_owned(), format!("{k}ull"))),
+        Op::Add32(x, y) if is_self(x) && !is_self(y) => Some(("+=".to_owned(), word(y))),
+        Op::Add32(x, y) if is_self(y) && !is_self(x) => Some(("+=".to_owned(), word(x))),
+        Op::Sub32(x, y) if is_self(x) && !is_self(y) => Some(("-=".to_owned(), word(y))),
+        Op::Add64(x, y) if is_self(x) && !is_self(y) => Some(("+=".to_owned(), raw(y))),
+        Op::Add64(x, y) if is_self(y) && !is_self(x) => Some(("+=".to_owned(), raw(x))),
+        Op::Sub64(x, y) if is_self(x) && !is_self(y) => Some(("-=".to_owned(), raw(y))),
+        Op::StackRmwImm32 {
+            op: crate::semantics::MemRmwOp::Add,
+            prev,
+            imm,
+            ..
+        } if is_self(prev) && imm != 0 => Some(("+=".to_owned(), format!("{imm}u"))),
+        Op::StackRmwImm32 {
+            op: crate::semantics::MemRmwOp::Sub,
+            prev,
+            imm,
+            ..
+        } if is_self(prev) && imm != 0 => Some(("-=".to_owned(), format!("{imm}u"))),
+        _ => None,
+    }
+}
+
+fn is_ordering_pred(op: Op<Use>) -> bool {
+    matches!(
+        op,
+        Op::SignedLt32(..)
+            | Op::SignedLe32(..)
+            | Op::UnsignedLt32(..)
+            | Op::UnsignedLe32(..)
+            | Op::SignedLtImmediate(..)
+            | Op::SignedLeImmediate(..)
+            | Op::UnsignedLtImmediate(..)
+            | Op::UnsignedLeImmediate(..)
+            | Op::SignedLt64(..)
+            | Op::SignedLe64(..)
+            | Op::UnsignedLt64(..)
+            | Op::UnsignedLe64(..)
+            | Op::SignedLtImm64(..)
+            | Op::SignedLeImm64(..)
+            | Op::UnsignedLtImm64(..)
+            | Op::UnsignedLeImm64(..)
+            | Op::Borrow32(..)
+    )
+}
+
+fn step_rhs_is_loop_invariant(
+    op: Op<Use>,
+    ind_id: usize,
+    loop_defs: &Set<usize>,
+    hdr_phi_ids: &Set<usize>,
+) -> bool {
+    let invariant = |u: Use| match u {
+        Use::Input(_) => true,
+        Use::Def(id) => !loop_defs.contains(&id) && !hdr_phi_ids.contains(&id),
+    };
+    let is_self = |u: Use| u == Use::Def(ind_id);
+    match op {
+        Op::AddImmediate(x, _)
+        | Op::SubImmediate(x, _)
+        | Op::AddImm64(x, _)
+        | Op::SubImm64(x, _) => is_self(x),
+        Op::StackRmwImm32 { prev, .. } => is_self(prev),
+        Op::Add32(x, y) | Op::Add64(x, y) if is_self(x) => invariant(y),
+        Op::Add32(x, y) | Op::Add64(x, y) if is_self(y) => invariant(x),
+        Op::Sub32(x, y) | Op::Sub64(x, y) if is_self(x) => invariant(y),
+        _ => false,
+    }
 }
 
 fn c_escape_string(s: &str) -> String {
@@ -66,6 +196,7 @@ struct View {
     used_var_names: Set<String>,
     uses: Map<usize, Vec<Option<u64>>>,
     inline: Map<usize, Inline>,
+    declared_phis: Set<usize>,
     rows: Vec<SourceRow>,
 }
 impl View {
@@ -183,6 +314,7 @@ impl View {
             used_var_names,
             uses,
             inline: Map::new(),
+            declared_phis: Set::new(),
             rows: vec![],
         }
     }
@@ -229,7 +361,7 @@ impl View {
             Use::Input(s) => self.pointers.contains(&s.0) || self.wide.contains(&s.0),
         };
         if wide {
-            format!("(uint32_t){}", self.raw(v))
+            wrap_u32_cast(self.raw(v))
         } else {
             self.raw(v)
         }
@@ -302,14 +434,15 @@ impl View {
         }
         sites
     }
-    fn body(&mut self, n: &Node, depth: usize) {
+    fn body_skipping(&mut self, n: &Node, depth: usize, skip_id: Option<usize>) {
         if let Some(m) = n.marker {
             self.push(depth, m, "// entry marker");
         }
         let start = self.rows.len();
         for (pos, a) in n.body.iter().enumerate() {
             let id = a.output.id;
-            if self.plan.dead_absorbed.contains(&id)
+            if Some(id) == skip_id
+                || self.plan.dead_absorbed.contains(&id)
                 || (self.plan.absorbed.contains(&id) && !self.uses.contains_key(&id))
             {
                 continue;
@@ -386,7 +519,7 @@ impl View {
                         if (op.wide_effect() || op.wide_predicate())
                             && matches!(v, Use::Def(id) if self.bindings[&id].ty == Type::Word32)
                         {
-                            format!("(uint64_t)({raw})")
+                            wrap_u64_cast(raw)
                         } else {
                             raw
                         }
@@ -514,22 +647,12 @@ impl View {
             // A read or store is always printed exactly once, even if unused.
             // Keep the selection and address visible as distinct evidence sites.
             if !effect
-                && !matches!(
-                    op,
-                    Op::Select32(..)
-                        | Op::Select64(..)
-                        | Op::SelectBelow32(..)
-                        | Op::SelectCmp64 { .. }
-                        | Op::SelectCmp32 { .. }
-                        | Op::SelectPred32 { .. }
-                        | Op::SelectNonZero64(..)
-                        | Op::Address64(..)
-                )
+                && !matches!(op, Op::SelectBelow32(..) | Op::Address64(..))
                 && self
                     .uses
                     .get(&id)
                     .is_some_and(|v| v.as_slice() == [Some(n.start)])
-                && text.len() <= 64
+                && text.len() <= 80
                 && sites.len() <= 8
             {
                 self.inline.insert(id, Inline { text, sites });
@@ -589,6 +712,181 @@ impl View {
             self.rows[start..].sort_by_key(|r| r.origins.iter().map(|s| s.va).max());
         }
     }
+    fn body(&mut self, n: &Node, depth: usize) {
+        self.body_skipping(n, depth, None);
+    }
+
+    /// Materialize a pure condition-only block into `self.inline` without
+    /// emitting statements. Returns `(collected_origins, newly_inserted_ids)`
+    /// so callers can call `rollback_inline` if a folding cap rejects it.
+    pub(super) fn prepare_pure_cond_block(
+        &mut self,
+        n: &Node,
+        cond: Use,
+        allow_phis: bool,
+    ) -> Option<(Vec<Span>, Vec<usize>)> {
+        if !cond::is_pure_cond_block(n, cond, self, allow_phis) {
+            return None;
+        }
+        let mut all_sites = vec![n.end];
+        let mut inserted: Vec<usize> = Vec::new();
+        for a in &n.body {
+            let id = a.output.id;
+            if self.plan.dead_absorbed.contains(&id)
+                || (self.plan.absorbed.contains(&id) && !self.uses.contains_key(&id))
+            {
+                for &s in &self.plan.evidence[&id] {
+                    all_sites.push(s);
+                }
+                continue;
+            }
+            let op = self.plan.exprs[&id];
+            let text = expr::render(
+                op,
+                |v| self.word(v),
+                |v| {
+                    let raw = self.raw(v);
+                    if (op.wide_effect() || op.wide_predicate())
+                        && matches!(v, Use::Def(did) if self.bindings[&did].ty == Type::Word32)
+                    {
+                        wrap_u64_cast(raw)
+                    } else {
+                        raw
+                    }
+                },
+            );
+            let mut sites = self.plan.evidence[&id].clone();
+            op.map(|v| {
+                if let Use::Def(i) = v
+                    && let Some(e) = self.inline.get(&i)
+                {
+                    sites.extend_from_slice(&e.sites);
+                }
+            });
+            sites.sort_unstable_by_key(|s| s.va);
+            sites.dedup();
+            all_sites.extend_from_slice(&sites);
+            if let std::collections::btree_map::Entry::Vacant(e) = self.inline.entry(id) {
+                e.insert(Inline { text, sites });
+                inserted.push(id);
+            }
+        }
+        all_sites.sort_unstable_by_key(|s| s.va);
+        all_sites.dedup();
+        Some((all_sites, inserted))
+    }
+
+    pub(super) fn rollback_inline(&mut self, ids: &[usize]) {
+        for id in ids {
+            self.inline.remove(id);
+        }
+    }
+
+    /// Transitively check whether `u` depends on any definition ID in `targets`
+    /// through `self.inline` / `self.plan.exprs` (with cycle guard).
+    pub(super) fn use_refs_any_def(&self, u: Use, targets: &Set<usize>) -> bool {
+        let mut stack = vec![u];
+        let mut seen = Set::new();
+        while let Some(cur) = stack.pop() {
+            let Use::Def(id) = cur else {
+                continue;
+            };
+            if targets.contains(&id) {
+                return true;
+            }
+            if !seen.insert(id) {
+                continue;
+            }
+            if self.inline.contains_key(&id)
+                && let Some(op) = self.plan.exprs.get(&id)
+            {
+                op.map(|dep| stack.push(dep));
+            }
+        }
+        false
+    }
+
+    pub(super) fn emit_phi_decl_once(&mut self, depth: usize, site: Span, phi: &Phi) {
+        if self.declared_phis.insert(phi.output.id) {
+            self.push(
+                depth,
+                site,
+                format!("{} {};", ty(phi.output.ty), self.var_name(phi.output)),
+            );
+        }
+    }
+
+    pub(super) fn emit_phi_decl_or_assign(
+        &mut self,
+        depth: usize,
+        site: Span,
+        phi: &Phi,
+        val: Use,
+    ) {
+        if self.declared_phis.insert(phi.output.id) {
+            self.push(
+                depth,
+                site,
+                format!(
+                    "{} {} = {};",
+                    ty(phi.output.ty),
+                    self.var_name(phi.output),
+                    self.phi_value(phi.output, val)
+                ),
+            );
+        } else {
+            self.push(
+                depth,
+                site,
+                format!(
+                    "{} = {};",
+                    self.var_name(phi.output),
+                    self.phi_value(phi.output, val)
+                ),
+            );
+        }
+    }
+
+    pub(super) fn render_cond_atom(&self, v: Use, negate: bool, allow_equality: bool) -> String {
+        if negate
+            && let Use::Def(id) = v
+            && self.inline.contains_key(&id)
+            && let Some(&op) = self.plan.exprs.get(&id)
+            && let Some(inverted) = expr::render_negated(
+                op,
+                allow_equality,
+                |u| self.word(u),
+                |u| {
+                    let raw = self.raw(u);
+                    if (op.wide_effect() || op.wide_predicate())
+                        && matches!(u, Use::Def(did) if self.bindings[&did].ty == Type::Word32)
+                    {
+                        wrap_u64_cast(raw)
+                    } else {
+                        raw
+                    }
+                },
+            )
+        {
+            return inverted;
+        }
+        let neg = if negate { "!" } else { "" };
+        format!("{neg}{}", self.raw(v))
+    }
+
+    pub(super) fn emit_cond(&mut self, depth: usize, cond: &cond::Cond, allow_equality: bool) {
+        let mut origins = Vec::new();
+        cond.collect_origins(self, &mut origins);
+        origins.sort_unstable_by_key(|s| s.va);
+        origins.dedup();
+        let text = cond.render(self, allow_equality);
+        self.rows.push(SourceRow {
+            depth,
+            origins,
+            text: format!("if ({text}) {{"),
+        });
+    }
+
     fn ret(&mut self, n: &Node, depth: usize) {
         if let Exit::Return(Some(v)) = n.exit {
             self.rows.push(SourceRow {
@@ -614,38 +912,11 @@ impl View {
         negate: bool,
         allow_equality: bool,
     ) {
-        if negate
-            && let Use::Def(id) = v
-            && self.inline.contains_key(&id)
-            && let Some(&op) = self.plan.exprs.get(&id)
-            && let Some(inverted) = expr::render_negated(
-                op,
-                allow_equality,
-                |u| self.word(u),
-                |u| {
-                    let raw = self.raw(u);
-                    if (op.wide_effect() || op.wide_predicate())
-                        && matches!(u, Use::Def(did) if self.bindings[&did].ty == Type::Word32)
-                    {
-                        format!("(uint64_t)({raw})")
-                    } else {
-                        raw
-                    }
-                },
-            )
-        {
-            self.rows.push(SourceRow {
-                depth,
-                origins: self.sites(n.end, v),
-                text: format!("if ({inverted}) {{"),
-            });
-            return;
-        }
-        let neg = if negate { "!" } else { "" };
+        let text = self.render_cond_atom(v, negate, allow_equality);
         self.rows.push(SourceRow {
             depth,
             origins: self.sites(n.end, v),
-            text: format!("if ({neg}{}) {{", self.raw(v)),
+            text: format!("if ({text}) {{"),
         });
     }
     fn control(&mut self, p: &Program) {
@@ -705,6 +976,248 @@ impl View {
             l.copies
                 .retain(|(b, _, _)| self.bindings.contains_key(&b.id));
             self.body(l.entry, 1);
+            let stage = l
+                .copies
+                .iter()
+                .any(|(_, _, v)| l.copies.iter().any(|(b, _, _)| *v == Use::Def(b.id)));
+            // Only move a pure, solitary comparison (or a single `u32` mem2reg
+            // stack reload immediately feeding a pure comparison) into a pre-test.
+            // A header with any other work must still run on the last visit.
+            let solitary_pretest = if l.after.is_some()
+                && l.body.marker.is_none()
+                && l.body.padding.is_empty()
+                && l.body.frame.is_empty()
+            {
+                match l.body.body.as_slice() {
+                    [test]
+                        if test.output.ty == Type::Bool
+                            && l.condition == Use::Def(test.output.id)
+                            && !matches!(test.expr, Op::Borrow32(..) | Op::IsZero(..))
+                            && optimize::is_pure_op(self.plan.exprs[&test.output.id]) =>
+                    {
+                        Some((test, None))
+                    }
+                    [reload, test]
+                        if test.output.ty == Type::Bool
+                            && l.condition == Use::Def(test.output.id)
+                            && optimize::is_pure_op(self.plan.exprs[&test.output.id])
+                            && matches!(
+                                reload.expr,
+                                Op::Reload {
+                                    source: Use::Def(_),
+                                    base,
+                                    offset,
+                                    width: crate::semantics::Width::Word,
+                                } if base == offset
+                            )
+                            && self
+                                .uses
+                                .get(&reload.output.id)
+                                .is_some_and(|u| u.as_slice() == [Some(l.body.start)]) =>
+                    {
+                        let Op::Reload {
+                            source: Use::Def(phi_id),
+                            ..
+                        } = reload.expr
+                        else {
+                            unreachable!()
+                        };
+                        Some((test, Some((reload, phi_id))))
+                    }
+                    _ => None,
+                }
+            } else {
+                None
+            };
+            // Check canonical counted `for (init; cond; step)` on a solitary pre-test loop:
+            // constant-initialized induction phi (register OR `mem2reg` stack local) +
+            // ordering comparison + pure self-update step.
+            let for_info = if let Some((test, hdr_reload)) = solitary_pretest
+                && let Some(after) = l.after
+                && !stage
+                && after.marker.is_none()
+                && after.frame.is_empty()
+                && after.padding.is_empty()
+                && is_ordering_pred(self.plan.exprs[&test.output.id])
+            {
+                let test_op = self.plan.exprs[&test.output.id];
+                let mut found = None;
+                for &(b, init, next) in &l.copies {
+                    // Accept both pure register constants and `mem2reg` `StoreImm32` inits.
+                    let (init_text, init_origins, init_stack_off) = match init {
+                        Use::Def(id) => match self.plan.exprs.get(&id).copied() {
+                            Some(Op::Constant32(_) | Op::Constant64(_)) => (
+                                self.phi_value(b, init),
+                                self.plan.evidence[&id].clone(),
+                                None,
+                            ),
+                            Some(Op::StoreImm32 { offset, value }) if hdr_reload.is_some() => (
+                                format!("{value}u"),
+                                self.plan.evidence[&id].clone(),
+                                Some(offset),
+                            ),
+                            _ => continue,
+                        },
+                        Use::Input(_) => continue,
+                    };
+                    let mut refs_b = false;
+                    let reload_id =
+                        hdr_reload.and_then(|(r, phi_id)| (phi_id == b.id).then_some(r.output.id));
+                    test_op.map(|u| {
+                        if u == Use::Def(b.id) || reload_id.is_some_and(|rid| u == Use::Def(rid)) {
+                            refs_b = true;
+                        }
+                    });
+                    if !refs_b {
+                        continue;
+                    }
+                    let Use::Def(step_id) = next else {
+                        continue;
+                    };
+                    if !after.body.iter().any(|a| a.output.id == step_id) {
+                        continue;
+                    }
+                    let step_op = self.plan.exprs[&step_id];
+                    let is_matching_stack_step = matches!(
+                        step_op,
+                        Op::StackRmwImm32 { offset, .. } if init_stack_off == Some(offset)
+                    );
+                    if init_stack_off.is_some() && !is_matching_stack_step {
+                        continue;
+                    }
+                    if !is_matching_stack_step && !optimize::is_pure_op(step_op) {
+                        continue;
+                    }
+                    // Ensure `step_id` has no other uses inside `after` or `body` or `tail`.
+                    if self.uses.get(&step_id).is_some_and(|u| u.len() > 1) {
+                        continue;
+                    }
+                    let mut loop_defs: Set<usize> =
+                        after.body.iter().map(|a| a.output.id).collect();
+                    loop_defs.extend(l.body.body.iter().map(|a| a.output.id));
+                    if let Some(bf) = l.before {
+                        loop_defs.extend(bf.body.iter().map(|a| a.output.id));
+                    }
+                    let hdr_phi_ids: Set<usize> = l.copies.iter().map(|(cb, _, _)| cb.id).collect();
+                    if !step_rhs_is_loop_invariant(step_op, b.id, &loop_defs, &hdr_phi_ids) {
+                        continue;
+                    }
+                    if let Some((assign_op, rhs)) =
+                        fmt_step_rhs(step_op, b.id, |u| self.word(u), |u| self.raw(u))
+                    {
+                        let used_in_tail = match l.tail.exit {
+                            Exit::Return(Some(u)) => u == Use::Def(b.id),
+                            _ => false,
+                        } || l.tail.body.iter().any(|a| {
+                            let mut hit = false;
+                            self.plan.exprs[&a.output.id].map(|u| {
+                                if u == Use::Def(b.id) {
+                                    hit = true;
+                                }
+                            });
+                            hit
+                        });
+                        let mut extra_origins = self.plan.evidence[&step_id].clone();
+                        extra_origins.extend(init_origins);
+                        if let Some((r, _)) = hdr_reload {
+                            extra_origins.extend_from_slice(&self.plan.evidence[&r.output.id]);
+                        }
+                        found = Some((
+                            b,
+                            init_text,
+                            assign_op,
+                            rhs,
+                            step_id,
+                            extra_origins,
+                            used_in_tail,
+                        ));
+                        break;
+                    }
+                }
+                found
+            } else {
+                None
+            };
+
+            if let Some((ind, init_text, assign_op, rhs, step_id, extra_origins, used_in_tail)) =
+                for_info
+                && let Some((test, hdr_reload)) = solitary_pretest
+            {
+                let ind_name = self.var_name(ind);
+                for &(b, b_init, _) in &l.copies {
+                    if b.id == ind.id && !used_in_tail {
+                        continue;
+                    }
+                    self.push(
+                        1,
+                        l.entry.end,
+                        format!(
+                            "{} {} = {};",
+                            ty(b.ty),
+                            self.var_name(b),
+                            self.phi_value(b, b_init)
+                        ),
+                    );
+                }
+                let pred_op = self.plan.exprs[&test.output.id];
+                let reload_id =
+                    hdr_reload.and_then(|(r, phi_id)| (phi_id == ind.id).then_some(r.output.id));
+                let fmt_w = |v: Use| {
+                    if reload_id.is_some_and(|rid| v == Use::Def(rid)) {
+                        ind_name.clone()
+                    } else {
+                        self.word(v)
+                    }
+                };
+                let fmt_r = |v: Use| {
+                    if reload_id.is_some_and(|rid| v == Use::Def(rid)) {
+                        ind_name.clone()
+                    } else {
+                        self.raw(v)
+                    }
+                };
+                let cond_text = if l.exit_on_true {
+                    expr::render_negated(pred_op, true, fmt_w, fmt_r)
+                        .unwrap_or_else(|| format!("!{}", expr::render(pred_op, fmt_w, fmt_r)))
+                } else {
+                    expr::render(pred_op, fmt_w, fmt_r)
+                };
+                let init_part = if used_in_tail {
+                    format!("{ind_name} = {init_text}")
+                } else {
+                    format!("{} {ind_name} = {init_text}", ty(ind.ty))
+                };
+                let back = l.after.unwrap_or(l.body).end;
+                let mut origins = vec![l.body.end, test.source, l.entry.end, back];
+                origins.extend(extra_origins);
+                origins.sort_unstable_by_key(|s| s.va);
+                origins.dedup();
+                self.rows.push(SourceRow {
+                    depth: 1,
+                    origins,
+                    text: format!(
+                        "for ({init_part}; {cond_text}; {ind_name} {assign_op} {rhs}) {{"
+                    ),
+                });
+                if let Some(n) = l.after {
+                    self.body_skipping(n, 2, Some(step_id));
+                }
+                for &(b, _, v) in &l.copies {
+                    if b.id == ind.id {
+                        continue;
+                    }
+                    self.push(
+                        2,
+                        back,
+                        format!("{} = {};", self.var_name(b), self.phi_value(b, v)),
+                    );
+                }
+                self.push(1, back, "}");
+                self.body(l.tail, 1);
+                self.ret(l.tail, 1);
+                return;
+            }
+
             for &(b, init, _) in &l.copies {
                 self.push(
                     1,
@@ -717,22 +1230,92 @@ impl View {
                     ),
                 );
             }
-            // Only move a pure, solitary comparison into a pre-test.
-            // A header with any other work must still run on the last visit.
-            let pretest = if let [test] = l.body.body.as_slice()
-                && l.after.is_some()
-                && l.body.marker.is_none()
-                && l.body.padding.is_empty()
-                && test.output.ty == Type::Bool
-                && l.condition == Use::Def(test.output.id)
-                && !matches!(test.expr, Op::Borrow32(..) | Op::IsZero(..))
-            {
-                let predicate = expr::render(test.expr, |v| self.word(v), |v| self.raw(v));
-                let neg = if l.exit_on_true { "!" } else { "" };
+            // Post-test loop (`do { ... } while (cond);`) when there is no `after`
+            // block and `tail` is an empty return block.
+            let can_do_while = l.after.is_none()
+                && l.tail.body.is_empty()
+                && l.tail.marker.is_none()
+                && l.tail.padding.is_empty()
+                && l.tail.frame.is_empty()
+                && !stage;
+            if can_do_while {
+                let back = l.body.end;
+                let phi_ids: Set<usize> = l.copies.iter().map(|(b, _, _)| b.id).collect();
+                let mut body_defs: Set<usize> = l.body.body.iter().map(|a| a.output.id).collect();
+                if let Some(n) = l.before {
+                    body_defs.extend(n.body.iter().map(|a| a.output.id));
+                }
+                let saved_rows_len = self.rows.len();
+                let mut body_rows = Vec::new();
+                std::mem::swap(&mut self.rows, &mut body_rows);
+                if let Some(n) = l.before {
+                    self.body(n, 2);
+                    self.push(2, n.end, "// fall through");
+                }
+                self.body(l.body, 2);
+                std::mem::swap(&mut self.rows, &mut body_rows);
+                let _ = saved_rows_len;
+                let cond_refs_phi = self.use_refs_any_def(l.condition, &phi_ids);
+                let cond_refs_local = matches!(l.condition, Use::Def(cid) if !self.inline.contains_key(&cid) && body_defs.contains(&cid));
+                let cond_text = self.render_cond_atom(l.condition, l.exit_on_true, true);
+                let needs_hoisted_cond = cond_refs_phi || cond_refs_local;
+                let cond_var = format!("loop_cond{}", l.body.start);
+                if needs_hoisted_cond {
+                    self.push(1, l.entry.end, format!("bool {cond_var};"));
+                }
+                self.push(1, l.entry.end, "do {");
+                self.rows.extend(body_rows);
+                if needs_hoisted_cond {
+                    self.rows.push(SourceRow {
+                        depth: 2,
+                        origins: self.sites(back, l.condition),
+                        text: format!("{cond_var} = {cond_text};"),
+                    });
+                    for &(b, _, v) in &l.copies {
+                        self.push(
+                            2,
+                            back,
+                            format!("{} = {};", self.var_name(b), self.phi_value(b, v)),
+                        );
+                    }
+                    self.push(1, back, format!("}} while ({cond_var});"));
+                } else {
+                    for &(b, _, v) in &l.copies {
+                        self.push(
+                            2,
+                            back,
+                            format!("{} = {};", self.var_name(b), self.phi_value(b, v)),
+                        );
+                    }
+                    let mut origins = self.sites(back, l.condition);
+                    origins.sort_unstable_by_key(|s| s.va);
+                    origins.dedup();
+                    self.rows.push(SourceRow {
+                        depth: 1,
+                        origins,
+                        text: format!("}} while ({cond_text});"),
+                    });
+                }
+                self.ret(l.tail, 1);
+                return;
+            }
+            let pretest = if let Some((test, None)) = solitary_pretest {
+                let predicate = self.plan.exprs[&test.output.id];
+                let cond_text = if l.exit_on_true {
+                    expr::render_negated(predicate, true, |v| self.word(v), |v| self.raw(v))
+                        .unwrap_or_else(|| {
+                            format!(
+                                "!{}",
+                                expr::render(predicate, |v| self.word(v), |v| self.raw(v))
+                            )
+                        })
+                } else {
+                    expr::render(predicate, |v| self.word(v), |v| self.raw(v))
+                };
                 self.rows.push(SourceRow {
                     depth: 1,
                     origins: vec![l.body.end, test.source, l.entry.end],
-                    text: format!("while ({neg}{predicate}) {{"),
+                    text: format!("while ({cond_text}) {{"),
                 });
                 true
             } else {
@@ -756,10 +1339,6 @@ impl View {
             let back = l.after.unwrap_or(l.body).end;
             // Direct assignments are safe if every RHS has its own SSA
             // temporary. Otherwise stage the parallel copy before any write.
-            let stage = l
-                .copies
-                .iter()
-                .any(|(_, _, v)| l.copies.iter().any(|(b, _, _)| *v == Use::Def(b.id)));
             for &(b, _, v) in &l.copies {
                 let name = if stage {
                     format!("{} next{}", ty(b.ty), b.id)

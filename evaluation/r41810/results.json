@@ -1,0 +1,216 @@
+{
+  "suite": "r4.18.10",
+  "cli": "target\\release\\revium.exe",
+  "platform": "win32",
+  "compiler_check": "gcc.EXE",
+  "summary": {
+    "passed_groups": 10,
+    "total_groups": 10,
+    "all_passed": true
+  },
+  "groups": {
+    "compound_and_short_circuit": {
+      "passed": true,
+      "errors": [],
+      "compiler_check": "gcc.EXE",
+      "cc_details": {
+        "elf_and_two_guards": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "runtime_ok": true
+        },
+        "elf_and_three_guards": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "runtime_ok": true
+        },
+        "elf_and_side_effect_no_fold": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "runtime_ok": true
+        },
+        "pe_and_two_guards": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "runtime_ok": true
+        }
+      }
+    },
+    "compound_or_and_nan_safety": {
+      "passed": true,
+      "errors": [],
+      "compiler_check": "gcc.EXE",
+      "cc_details": {
+        "elf_or_two_guards": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "runtime_ok": true
+        },
+        "elf_fp_ucomisd_ja_nan": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "runtime_ok": true
+        },
+        "elf_fp_comisd_jbe_nan": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "runtime_ok": true
+        },
+        "pe_or_two_guards": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "runtime_ok": true
+        },
+        "pe_fp_comisd_jbe_nan": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "runtime_ok": true
+        }
+      }
+    },
+    "canonical_loop_structuring": {
+      "passed": true,
+      "errors": [],
+      "compiler_check": "gcc.EXE",
+      "cc_details": {
+        "elf_for_counted_sum": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "runtime_ok": true
+        },
+        "elf_for_mem2reg_sum": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "runtime_ok": true
+        },
+        "elf_while_pretest": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "runtime_ok": true
+        },
+        "elf_dowhile_posttest": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "runtime_ok": true
+        },
+        "pe_for_counted_sum": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "runtime_ok": true
+        }
+      }
+    },
+    "temp_copy_cast_simplification": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "elf_arith_chain": {
+          "temp_decls": 0,
+          "casts": 0
+        },
+        "elf_bitmask_blend": {
+          "temp_decls": 0,
+          "casts": 0
+        },
+        "elf_redundant_copy_chain": {
+          "temp_decls": 0,
+          "casts": 0
+        }
+      }
+    },
+    "clean_switch_and_ifelse": {
+      "passed": true,
+      "errors": [],
+      "compiler_check": "gcc.EXE",
+      "cc_details": {
+        "elf_dense_switch_abs64": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "runtime_ok": true
+        },
+        "elf_dense_switch_rel32": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "runtime_ok": true
+        },
+        "elf_nested_ifelse_chain": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "runtime_ok": true
+        },
+        "pe_nested_ifelse_chain": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "runtime_ok": true
+        }
+      }
+    },
+    "valid_c99_emission": {
+      "passed": true,
+      "errors": [],
+      "compiler_check": "gcc.EXE",
+      "cc_details": {
+        "elf_arith_loop_c99": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "runtime_ok": true
+        },
+        "elf_struct_field_rw": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "runtime_ok": true
+        },
+        "elf_rodata_const_add": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "runtime_ok": null
+        },
+        "elf_switch_c99": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "runtime_ok": true
+        },
+        "elf_fp_double_c99": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "runtime_ok": true
+        },
+        "elf_canary_c99": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "runtime_ok": null
+        },
+        "pe_arith_loop_c99": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "runtime_ok": true
+        }
+      }
+    },
+    "callees_phis_and_overlay_sanitization": {
+      "passed": true,
+      "errors": []
+    },
+    "c_valid_fail_closed_negatives": {
+      "passed": true,
+      "errors": []
+    },
+    "span_provenance_and_determinism": {
+      "passed": true,
+      "errors": []
+    },
+    "mcp_parity_and_version_gate": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "schema": {
+          "user_version": 5,
+          "analysis_versions": [
+            20
+          ]
+        }
+      },
+      "mcp_mode": "live_stdio"
+    }
+  }
+}

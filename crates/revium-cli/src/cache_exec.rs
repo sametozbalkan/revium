@@ -345,6 +345,8 @@ pub(crate) fn run_inspect(
             ssa,
             c_like,
             partial,
+            c_valid,
+            json,
             dependencies,
             ..
         } => {
@@ -379,16 +381,26 @@ pub(crate) fn run_inspect(
                     )
                     .collect(),
             };
-            render::write_pseudocode_with_overlay_and_partial(
-                &report,
-                meta.manifest.is_pe(),
-                ssa,
-                c_like,
-                partial,
-                dependencies,
-                &overlay,
-                &mut out,
-            )?;
+            if c_valid {
+                render::write_c_valid_with_overlay(
+                    &report,
+                    meta.manifest.is_pe(),
+                    json,
+                    &overlay,
+                    &mut out,
+                )?;
+            } else {
+                render::write_pseudocode_with_overlay_and_partial(
+                    &report,
+                    meta.manifest.is_pe(),
+                    ssa,
+                    c_like,
+                    partial,
+                    dependencies,
+                    &overlay,
+                    &mut out,
+                )?;
+            }
         }
         Query::Xrefs { json, .. } => {
             let raw = fetch_or_compute(

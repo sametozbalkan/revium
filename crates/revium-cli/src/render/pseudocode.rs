@@ -640,6 +640,74 @@ pub(crate) fn write_type_report(
     Ok(())
 }
 
+pub fn write_c_valid_with_overlay(
+    report: &revium_analysis::semantics::Report,
+    pe: bool,
+    json: bool,
+    overlay: &revium_analysis::semantics::AnalystOverlay,
+    mut out: impl Write,
+) -> Result<()> {
+    use revium_analysis::semantics::Flow;
+    match &report.flow {
+        Flow::Ready(p) => {
+            let cv = p.c_valid_with_overlay(pe, overlay)?;
+            if json {
+                let rows: Vec<serde_json::Value> = cv
+                    .rows
+                    .iter()
+                    .map(|r| {
+                        serde_json::json!({
+                            "depth": r.depth,
+                            "origins": r.origins.iter().map(|s| s.va).collect::<Vec<_>>(),
+                            "text": r.text,
+                        })
+                    })
+                    .collect();
+                serde_json::to_writer(
+                    &mut out,
+                    &serde_json::json!({
+                        "root": report.graph.root,
+                        "analysis_version": revium_analysis::semantics::ANALYSIS_VERSION,
+                        "status": "ready",
+                        "signature": cv.signature,
+                        "source": cv.source,
+                        "rows": rows,
+                        "helpers": cv.helpers,
+                        "callees": cv.callees,
+                        "partial": serde_json::Value::Null,
+                    }),
+                )?;
+                writeln!(out)?;
+            } else {
+                out.write_all(cv.source.as_bytes())?;
+            }
+            Ok(())
+        }
+        Flow::Partial(reason) => {
+            if json {
+                serde_json::to_writer(
+                    &mut out,
+                    &serde_json::json!({
+                        "root": report.graph.root,
+                        "analysis_version": revium_analysis::semantics::ANALYSIS_VERSION,
+                        "status": "partial",
+                        "signature": serde_json::Value::Null,
+                        "source": serde_json::Value::Null,
+                        "rows": [],
+                        "helpers": [],
+                        "callees": [],
+                        "partial": reason,
+                    }),
+                )?;
+                writeln!(out)?;
+                Ok(())
+            } else {
+                anyhow::bail!("partial analysis: {reason}");
+            }
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn write_pseudocode_with_overlay_and_partial(
     report: &revium_analysis::semantics::Report,

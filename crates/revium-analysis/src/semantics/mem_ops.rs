@@ -281,10 +281,113 @@ pub(super) fn lift(
     let base = slot(base_reg);
     let disp = signed_disp(i)?;
 
-    if i.memory_index() != Register::None {
-        return lift_indexed(i, base, disp);
+    let result = if i.memory_index() != Register::None {
+        lift_indexed(i, base, disp)
+    } else {
+        lift_field(i, base, disp)
+    }?;
+    // Fail closed if a memory write targets a static read-only, executable,
+    // unmapped, or >16-hop unresolved `Address64` base (e.g. `lea rax, [rip+ro]; mov [rax], 5`).
+    // For `IndexedStore`, reject ANY static `Address64` base unconditionally because
+    // dynamic `index * scale` can escape the section.
+    if let Op::IndexedStore { base: b, .. } = &result.1 {
+        if static_origin_is_address64(trace, *b) {
+            return None;
+        }
+    } else if let Some((b, off, byte_len)) = static_write_target(&result.1)
+        && !check_static_writable_base(image, trace, b, off, byte_len)
+    {
+        return None;
     }
-    lift_field(i, base, disp)
+    Some(result)
+}
+
+fn chase_static_base(trace: &Trace, base: Slot, offset: i32) -> Result<Option<i128>, ()> {
+    let mut cur = base;
+    let mut acc_off: i128 = i128::from(offset);
+    let mut hops = 0usize;
+    for step in trace.steps.iter().rev() {
+        if step.destination != Some(cur) {
+            continue;
+        }
+        if hops >= 16 {
+            return Err(());
+        }
+        hops += 1;
+        match step.raw {
+            Op::Address64(va) => {
+                return i128::from(va).checked_add(acc_off).map(Some).ok_or(());
+            }
+            Op::Move64(src) | Op::CopyWide(src) => cur = src,
+            Op::AddImm64(src, d) => {
+                acc_off = acc_off.checked_add(i128::from(d as i64)).ok_or(())?;
+                cur = src;
+            }
+            Op::SubImm64(src, d) => {
+                acc_off = acc_off.checked_sub(i128::from(d as i64)).ok_or(())?;
+                cur = src;
+            }
+            _ => break,
+        }
+    }
+    Ok(None)
+}
+
+/// True when `base` resolves to a static `Op::Address64` or exceeds the 16-hop cap.
+pub(super) fn static_origin_is_address64(trace: &Trace, base: Slot) -> bool {
+    !matches!(chase_static_base(trace, base, 0), Ok(None))
+}
+
+/// Chase `base` backwards through up to 16 copies and constant offsets in
+/// `trace`. If it resolves to a static `Op::Address64(va)` (or hits the 16-hop
+/// cap), verify the target range is writable (`RwFile` or `ZeroFill`); fail
+/// closed (`false`) on read-only, executable, unmapped, ambiguous, or overflowed
+/// addresses. Dynamic pointer parameters without a static `Address64` origin
+/// return `true`.
+pub(super) fn check_static_writable_base(
+    image: &Image<'_>,
+    trace: &Trace,
+    base: Slot,
+    offset: i32,
+    byte_len: usize,
+) -> bool {
+    match chase_static_base(trace, base, offset) {
+        Err(()) => false,
+        Ok(None) => true,
+        Ok(Some(target)) => {
+            let Ok(target_va) = u64::try_from(target) else {
+                return false;
+            };
+            let (backing, _) = classify_va(image, target_va, byte_len.max(1));
+            matches!(backing, DataBacking::RwFile | DataBacking::ZeroFill)
+        }
+    }
+}
+
+pub(super) fn static_write_target(op: &Op<Slot>) -> Option<(Slot, i32, usize)> {
+    Some(match op {
+        Op::WriteField32 { base, offset, .. } => (*base, *offset as i32, 4),
+        Op::WriteField64 { base, offset, .. } => (*base, *offset as i32, 8),
+        Op::WriteFieldSignedOff {
+            base, offset, bits, ..
+        } => (*base, *offset, (*bits as usize / 8).max(1)),
+        Op::FieldWriteImm {
+            base, offset, bits, ..
+        }
+        | Op::FieldRmw {
+            base, offset, bits, ..
+        } => (*base, *offset, (usize::from(*bits) / 8).max(1)),
+        Op::FieldWriteNarrow {
+            base,
+            offset,
+            width,
+            ..
+        } => (*base, *offset, (width.bits() as usize / 8).max(1)),
+        Op::IndexedStore {
+            base, disp, bits, ..
+        } => (*base, *disp, (usize::from(*bits) / 8).max(1)),
+        _ => return None,
+    })
 }
 
 fn lift_stack32(

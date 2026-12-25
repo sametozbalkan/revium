@@ -229,7 +229,7 @@ impl Session {
         if name == "get_listing"
             && matches!(
                 args["representation"].as_str(),
-                Some("pseudocode" | "partial_pseudocode")
+                Some("pseudocode" | "partial_pseudocode" | "c_valid")
             )
             && rows.is_empty()
         {
@@ -268,8 +268,7 @@ pub fn input_schema(name: &str) -> Option<Value> {
             req.push("fact");
         }
         "get_listing" => {
-            p["representation"] =
-                json!({"type":"string","enum":["instruction","pseudocode","partial_pseudocode"]});
+            p["representation"] = json!({"type":"string","enum":["instruction","pseudocode","partial_pseudocode","c_valid"]});
             req.push("representation");
         }
         "list_references" => {

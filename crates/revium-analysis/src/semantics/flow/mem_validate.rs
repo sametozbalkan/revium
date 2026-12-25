@@ -463,3 +463,197 @@ pub(super) fn validate_loops(
     }
     Ok(())
 }
+
+enum StaticBase {
+    Dynamic,
+    Static(i128),
+    Reject,
+}
+
+fn resolve_static_base(
+    base: Use,
+    exprs: &Map<usize, Op<Use>>,
+    phis: &Map<usize, &Phi>,
+    offset: i128,
+) -> StaticBase {
+    // Phase 1: Straight-line walk (no `Phi` yet, up to 16 hops), tracking exact `acc_off`.
+    let mut cur = base;
+    let mut acc_off = offset;
+    let mut straight_seen = Set::new();
+    let phi_root = loop {
+        let Use::Def(id) = cur else {
+            return StaticBase::Dynamic;
+        };
+        if straight_seen.len() >= 16 || !straight_seen.insert(id) {
+            return StaticBase::Reject;
+        }
+        if phis.contains_key(&id) {
+            break id;
+        }
+        let Some(&op) = exprs.get(&id) else {
+            return StaticBase::Dynamic;
+        };
+        match op {
+            Op::Address64(va) => {
+                return i128::from(va)
+                    .checked_add(acc_off)
+                    .map_or(StaticBase::Reject, StaticBase::Static);
+            }
+            Op::Move64(src) | Op::CopyWide(src) => cur = src,
+            Op::AddImm64(src, d) => {
+                let Some(next) = acc_off.checked_add(i128::from(d as i64)) else {
+                    return StaticBase::Reject;
+                };
+                acc_off = next;
+                cur = src;
+            }
+            Op::SubImm64(src, d) => {
+                let Some(next) = acc_off.checked_sub(i128::from(d as i64)) else {
+                    return StaticBase::Reject;
+                };
+                acc_off = next;
+                cur = src;
+            }
+            _ => return StaticBase::Dynamic,
+        }
+    };
+
+    // Phase 2: Phi-reachable ancestry DFS (bounded at 64 unique defs, never removing
+    // from `visited` so cyclic dynamic loop pointers like `p = phi(arg1, p + 4)`
+    // terminate cleanly in O(V) time).
+    let mut visited = Set::new();
+    visited.insert(phi_root);
+    let mut stack = vec![phi_root];
+    while let Some(id) = stack.pop() {
+        let push = |u: Use, visited: &mut Set<usize>, stack: &mut Vec<usize>| -> bool {
+            let Use::Def(dep) = u else {
+                return true;
+            };
+            if visited.insert(dep) {
+                if visited.len() > 64 {
+                    return false;
+                }
+                stack.push(dep);
+            }
+            true
+        };
+        if let Some(phi) = phis.get(&id) {
+            for &inc in phi.incoming.values() {
+                if !push(inc, &mut visited, &mut stack) {
+                    return StaticBase::Reject;
+                }
+            }
+        } else if let Some(&op) = exprs.get(&id) {
+            match op {
+                Op::Address64(_) => return StaticBase::Reject,
+                Op::Move64(src)
+                | Op::CopyWide(src)
+                | Op::AddImm64(src, _)
+                | Op::SubImm64(src, _)
+                    if !push(src, &mut visited, &mut stack) =>
+                {
+                    return StaticBase::Reject;
+                }
+                _ => {}
+            }
+        }
+    }
+    StaticBase::Dynamic
+}
+
+/// Whole-program cross-block check ensuring no memory write reaches a static
+/// read-only, executable, unmapped, ambiguous, or >16-hop unresolved
+/// `Op::Address64` base (including across `Phi` merges), and that
+/// `IndexedStore` / `ZeroFillField16` never write through any static
+/// `Address64` base.
+pub(in crate::semantics::flow) fn validate_program_static_writes(
+    image: &crate::Image<'_>,
+    program: &Program,
+) -> Result<()> {
+    let mut exprs: Map<usize, Op<Use>> = Map::new();
+    let mut phis: Map<usize, &Phi> = Map::new();
+    for n in &program.nodes {
+        for phi in &n.phis {
+            phis.insert(phi.output.id, phi);
+        }
+        for a in &n.body {
+            exprs.insert(a.output.id, a.expr);
+        }
+    }
+    let check_fixed = |base: Use, offset: i128, width: usize, site: u64| -> Result<()> {
+        match resolve_static_base(base, &exprs, &phis, offset) {
+            StaticBase::Dynamic => Ok(()),
+            StaticBase::Reject => bail!(
+                "write at {site:#x} through unresolved, cyclic, or phi-merged static Address64"
+            ),
+            StaticBase::Static(target) => {
+                let target_va = u64::try_from(target)
+                    .map_err(|_| anyhow::anyhow!("static write address overflow at {site:#x}"))?;
+                let (backing, _) =
+                    crate::semantics::data_ref::classify_va(image, target_va, width.max(1));
+                ensure!(
+                    matches!(
+                        backing,
+                        crate::semantics::data_ref::DataBacking::RwFile
+                            | crate::semantics::data_ref::DataBacking::ZeroFill
+                    ),
+                    "write at {site:#x} targets non-writable static address {target_va:#x}"
+                );
+                Ok(())
+            }
+        }
+    };
+    for a in program.nodes.iter().flat_map(|n| &n.body) {
+        let site = a.source.va;
+        match a.expr {
+            Op::IndexedStore { base, .. } | Op::ZeroFillField16 { base, .. } => {
+                ensure!(
+                    matches!(
+                        resolve_static_base(base, &exprs, &phis, 0),
+                        StaticBase::Dynamic
+                    ),
+                    "indexed or zero-fill write at {site:#x} through static Address64"
+                );
+            }
+            Op::WriteField32 { base, offset, .. } => {
+                check_fixed(base, i128::from(offset), 4, site)?
+            }
+            Op::WriteField64 { base, offset, .. } => {
+                check_fixed(base, i128::from(offset), 8, site)?
+            }
+            Op::WriteFieldSignedOff {
+                base, offset, bits, ..
+            } => check_fixed(base, i128::from(offset), (bits as usize / 8).max(1), site)?,
+            Op::FieldWriteImm {
+                base, offset, bits, ..
+            }
+            | Op::FieldRmw {
+                base, offset, bits, ..
+            } => check_fixed(
+                base,
+                i128::from(offset),
+                (usize::from(bits) / 8).max(1),
+                site,
+            )?,
+            Op::FieldWriteNarrow {
+                base,
+                offset,
+                width,
+                ..
+            } => check_fixed(
+                base,
+                i128::from(offset),
+                (width.bits() as usize / 8).max(1),
+                site,
+            )?,
+            Op::FloatFieldStore {
+                base,
+                offset,
+                double,
+                ..
+            } => check_fixed(base, i128::from(offset), if double { 8 } else { 4 }, site)?,
+            _ => {}
+        }
+    }
+    Ok(())
+}

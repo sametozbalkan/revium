@@ -46,8 +46,10 @@ enum Region {
         source: Span,
         /// `(case_values_for_this_arm, includes_default, target_va)`
         arms: Vec<(Vec<u32>, bool, u64)>,
-        /// True when arms terminate with `Next(join)` rather than returning.
-        breaks_to_join: bool,
+        /// Common join block when continuing arms terminate with `Next(join)`.
+        join: Option<u64>,
+        /// True when `default` bypasses directly to `join` without its own arm block.
+        default_is_join: bool,
     },
     IfSingle {
         head: u64,
@@ -216,43 +218,70 @@ impl<'a> Planner<'a> {
             }
             labels_by_target.entry(target).or_default().push(val);
         }
-        if !labels_by_target.contains_key(default) {
-            target_order.push(*default);
-        }
+        let default_in_cases = labels_by_target.contains_key(default);
 
-        // Only structure when every arm is a simple single block ending either
-        // in Return/NoReturn/Trap OR all arms share one phi-free join block.
+        // Determine single common join block across non-terminating case arms.
+        // Allow `default == join` (compiler bounds check jumping directly past the switch).
         let mut join: Option<u64> = None;
-        let mut has_next = false;
-        let mut has_term = false;
         for &target in &target_order {
             let arm = self.nodes.get(&target).copied()?;
             if !arm.phis.is_empty() || self.visited.contains(&target) {
                 return None;
             }
             match arm.exit {
-                Exit::Return(_) | Exit::NoReturn | Exit::Trap => {
-                    has_term = true;
-                }
-                Exit::Next(to) => {
-                    has_next = true;
-                    match join {
-                        None => join = Some(to),
-                        Some(j) if j == to => {}
-                        Some(_) => return None,
-                    }
-                }
+                Exit::Return(_) | Exit::NoReturn | Exit::Trap => {}
+                Exit::Next(to) => match join {
+                    None => join = Some(to),
+                    Some(j) if j == to => {}
+                    Some(_) => return None,
+                },
                 _ => return None,
             }
         }
-        if has_next && has_term {
-            // Mixed returning and continuing arms are valid when all continuing
-            // arms jump to a single phi-free join block.
+        let default_is_join = !default_in_cases && join == Some(*default);
+        if !default_in_cases && !default_is_join {
+            let def_arm = self.nodes.get(default).copied()?;
+            if !def_arm.phis.is_empty() || self.visited.contains(default) {
+                return None;
+            }
+            match def_arm.exit {
+                Exit::Return(_) | Exit::NoReturn | Exit::Trap => {}
+                Exit::Next(to) => match join {
+                    None => join = Some(to),
+                    Some(j) if j == to => {}
+                    Some(_) => return None,
+                },
+                _ => return None,
+            }
+            target_order.push(*default);
         }
         if let Some(j) = join {
             let jn = self.nodes.get(&j)?;
-            if !jn.phis.is_empty() || target_order.contains(&j) {
+            if target_order.contains(&j) {
                 return None;
+            }
+            // If `join` has phis, every incoming arm (and default bypass) must provide a value.
+            if !jn.phis.is_empty() {
+                for &target in &target_order {
+                    if matches!(self.nodes[&target].exit, Exit::Next(to) if to == j)
+                        && jn
+                            .phis
+                            .iter()
+                            .any(|phi| !phi.incoming.contains_key(&target))
+                    {
+                        return None;
+                    }
+                }
+                if default_is_join {
+                    let bypass_pred = bound_head.unwrap_or(dispatch_va);
+                    if jn
+                        .phis
+                        .iter()
+                        .any(|phi| !phi.incoming.contains_key(&bypass_pred))
+                    {
+                        return None;
+                    }
+                }
             }
         }
 
@@ -272,7 +301,8 @@ impl<'a> Planner<'a> {
                 selector: *selector,
                 source: *source,
                 arms,
-                breaks_to_join: join.is_some(),
+                join,
+                default_is_join,
             },
             join,
         ))
@@ -288,7 +318,10 @@ impl<'a> Planner<'a> {
             let Some(dn) = self.nodes.get(&dispatch_va).copied() else {
                 return false;
             };
-            if !dn.phis.is_empty() || !dn.body.is_empty() || self.visited.contains(&dispatch_va) {
+            if !dn.phis.is_empty() || self.visited.contains(&dispatch_va) {
+                return false;
+            }
+            if dn.body.iter().any(|a| !optimize::is_pure_op(a.expr)) {
                 return false;
             }
             let Exit::Switch {
@@ -304,11 +337,52 @@ impl<'a> Planner<'a> {
                 return false;
             }
             let n = cases.len() as u64;
+            let base_key = cases[0].0;
+            // Verify keys are contiguous ascending `base_key..base_key + n`.
+            if !cases
+                .iter()
+                .enumerate()
+                .all(|(idx, &(k, _))| base_key.checked_add(idx as u32) == Some(k))
+            {
+                return false;
+            }
+            let sel_matches = |sel: Use| -> bool {
+                if base_key == 0 && sel == *selector {
+                    return true;
+                }
+                // Match biased index check (`sub idx, base_key` / `add idx, -base_key`)
+                // when the switch selector remains pre-bias.
+                if base_key != 0
+                    && let Use::Def(sid) = sel
+                    && let Some(assign) = head
+                        .body
+                        .iter()
+                        .chain(dn.body.iter())
+                        .find(|a| a.output.id == sid)
+                {
+                    return matches!(
+                        assign.expr,
+                        Op::SubImmediate(orig, b) if orig == *selector && b == base_key
+                    ) || matches!(
+                        assign.expr,
+                        Op::SubImm64(orig, b) if orig == *selector && b == u64::from(base_key)
+                    ) || matches!(
+                        assign.expr,
+                        Op::AddImmediate(orig, k)
+                            if orig == *selector && k.wrapping_neg() == base_key
+                    ) || matches!(
+                        assign.expr,
+                        Op::AddImm64(orig, k)
+                            if orig == *selector && k.wrapping_neg() == u64::from(base_key)
+                    );
+                }
+                false
+            };
             match cond_assign.expr {
-                Op::UnsignedLeImmediate(sel, k) => sel == *selector && u64::from(k) + 1 == n,
-                Op::UnsignedLeImm64(sel, k) => sel == *selector && k.saturating_add(1) == n,
-                Op::UnsignedLtImmediate(sel, k) => sel == *selector && u64::from(k) == n,
-                Op::UnsignedLtImm64(sel, k) => sel == *selector && k == n,
+                Op::UnsignedLeImmediate(sel, k) => sel_matches(sel) && u64::from(k) + 1 == n,
+                Op::UnsignedLeImm64(sel, k) => sel_matches(sel) && k.saturating_add(1) == n,
+                Op::UnsignedLtImmediate(sel, k) => sel_matches(sel) && u64::from(k) == n,
+                Op::UnsignedLtImm64(sel, k) => sel_matches(sel) && k == n,
                 _ => false,
             }
         };
@@ -423,12 +497,15 @@ impl<'a> Planner<'a> {
                     let (condition, yes, no) = (*condition, *yes, *no);
                     // Recognize the 2-block bounded jump-table switch pattern:
                     // `if (sel > max) goto default; dispatch: switch (sel) { ... }`
-                    if active_loop.is_none()
+                    if active_loop.is_none_or(|(hdr, _)| no != hdr && yes != hdr)
                         && let Some(dispatch_va) =
                             self.match_bounded_switch(cur, condition, yes, no)
                     {
                         let (sw, join) =
                             self.plan_switch(Some(cur), Some(condition), dispatch_va)?;
+                        if active_loop.is_some_and(|(hdr, _)| join == Some(hdr)) {
+                            return None;
+                        }
                         items.push(sw);
                         if let Some(j) = join {
                             prev = None;
@@ -477,11 +554,19 @@ impl<'a> Planner<'a> {
                         }
                     }
 
-                    let merge = self.find_merge(yes, no, stop, active_loop);
-                    // Only accept merges that match binary phis (2 predecessors).
+                    let merge = self
+                        .find_merge(yes, no, stop, active_loop)
+                        .or_else(|| (Some(yes) == stop || Some(no) == stop).then_some(stop?));
+                    // Only accept merges that match binary phis (2 predecessors)
+                    // for `IfSingle` joins; allow >= 2 on multi-arm `IfElse` merges.
+                    let is_single_arm = merge == Some(yes) || merge == Some(no);
                     if let Some(j) = merge
                         && let Some(jn) = self.nodes.get(&j)
-                        && jn.phis.iter().any(|phi| phi.incoming.len() != 2)
+                        && if is_single_arm {
+                            jn.phis.iter().any(|phi| phi.incoming.len() != 2)
+                        } else {
+                            jn.phis.iter().any(|phi| phi.incoming.len() < 2)
+                        }
                     {
                         return None;
                     }
@@ -513,9 +598,13 @@ impl<'a> Planner<'a> {
                         cur = no;
                     } else {
                         // Two-arm if / else diamond (or both arms return/break).
+                        // Inherit `stop` when there is no closer inner merge so an
+                        // outer shared target is not prematurely consumed.
+                        let inner_stop = merge.or(stop);
                         let yes_reg =
-                            self.plan_seq(yes, Some(cur), merge, active_loop, depth + 1)?;
-                        let no_reg = self.plan_seq(no, Some(cur), merge, active_loop, depth + 1)?;
+                            self.plan_seq(yes, Some(cur), inner_stop, active_loop, depth + 1)?;
+                        let no_reg =
+                            self.plan_seq(no, Some(cur), inner_stop, active_loop, depth + 1)?;
                         items.push(Region::IfElse {
                             head: cur,
                             condition,
@@ -565,12 +654,265 @@ impl View {
             .collect()
     }
 
+    fn emit_seq(&mut self, nodes: &Map<u64, &Node>, items: &[Region], depth: usize) {
+        let mut idx = 0usize;
+        while idx < items.len() {
+            // Pattern 1: fold nested `IfSingle` chains into `if (a && b && ...) { ... }`.
+            // When all atoms are negated and the body returns directly before a shared
+            // trailing return, flip to idiomatic `if (a || b) { return join; } return arm;`.
+            if let Region::IfSingle {
+                head,
+                condition,
+                negate,
+                body,
+                join,
+            } = &items[idx]
+            {
+                let mut combined = cond::Cond::atom(*head, nodes[head].end, *condition, *negate);
+                let mut cur_body: &Region = body;
+                let mut cur_head = *head;
+                let mut folded_any = false;
+                let join_phis = self.live_phis(nodes[join]);
+
+                while combined.term_count() < cond::MAX_COND_TERMS {
+                    let Some((next_if, tail_merge_from)) = unwrap_nested_if_single(cur_body) else {
+                        break;
+                    };
+                    let Region::IfSingle {
+                        head: h2,
+                        condition: c2,
+                        negate: n2,
+                        body: b2,
+                        join: j2,
+                    } = next_if
+                    else {
+                        break;
+                    };
+                    if j2 != join {
+                        break;
+                    }
+                    if let Some(mf) = tail_merge_from
+                        && mf != *h2
+                    {
+                        break;
+                    }
+                    // Every live phi at `join` must receive the identical value from both guards.
+                    if join_phis
+                        .iter()
+                        .any(|phi| phi.incoming.get(&cur_head) != phi.incoming.get(h2))
+                    {
+                        break;
+                    }
+                    let Some((extra_sites, inserted)) =
+                        self.prepare_pure_cond_block(nodes[h2], *c2, false)
+                    else {
+                        break;
+                    };
+                    let rhs =
+                        cond::Cond::atom(*h2, nodes[h2].end, *c2, *n2).with_origins(&extra_sites);
+                    let candidate = cond::Cond::and(combined.clone(), rhs);
+                    if candidate.render(self, true).len() > cond::MAX_COND_LEN {
+                        self.rollback_inline(&inserted);
+                        break;
+                    }
+                    combined = candidate;
+                    cur_body = b2;
+                    cur_head = *h2;
+                    folded_any = true;
+                }
+
+                if folded_any {
+                    // Check De Morgan flip: `if (!a && !b) { return r; } return j;`
+                    // -> `if (a || b) { return j; } return r;`.
+                    if combined.is_all_negated()
+                        && combined.all_equality_like(self)
+                        && join_phis.is_empty()
+                        && let Some(arm_ret_va) = single_return_va(cur_body)
+                        && idx + 1 == items.len() - 1
+                        && let Region::Return(join_ret_va) = items[idx + 1]
+                        && join_ret_va == *join
+                    {
+                        self.body(nodes[head], depth);
+                        let flipped = combined.negated();
+                        self.emit_cond(depth, &flipped, true);
+                        let jn = nodes[&join_ret_va];
+                        self.body(jn, depth + 1);
+                        self.ret(jn, depth + 1);
+                        self.push(depth, nodes[head].end, "}");
+                        let an = nodes[&arm_ret_va];
+                        self.body(an, depth);
+                        self.ret(an, depth);
+                        idx += 2;
+                        continue;
+                    }
+
+                    let head_node = nodes[head];
+                    self.body(head_node, depth);
+                    for phi in join_phis {
+                        if let Some(&bypass) = phi.incoming.get(head) {
+                            self.emit_phi_decl_or_assign(depth, head_node.end, phi, bypass);
+                        }
+                    }
+                    self.emit_cond(depth, &combined, true);
+                    self.emit_region(nodes, cur_body, depth + 1);
+                    self.push(depth, head_node.end, "}");
+                    idx += 1;
+                    continue;
+                }
+
+                // Pattern 2: fold consecutive `IfSingle`s returning the identical constant
+                // or pure value into `if (a || b) { return v; }`.
+                if let Some(r1_va) = single_return_va(body)
+                    && let Exit::Return(Some(r1_val)) = nodes[&r1_va].exit
+                    && nodes[&r1_va].body.is_empty()
+                    && nodes[&r1_va].phis.is_empty()
+                    && nodes[&r1_va].frame.is_empty()
+                    && nodes[&r1_va].marker.is_none()
+                    && nodes[&r1_va].padding.is_empty()
+                {
+                    let mut or_cond = cond::Cond::atom(*head, nodes[head].end, *condition, *negate);
+                    let mut end_idx = idx + 1;
+                    let mut extra_ret_spans = vec![nodes[&r1_va].end];
+                    while end_idx < items.len() && or_cond.term_count() < cond::MAX_COND_TERMS {
+                        let Region::IfSingle {
+                            head: h2,
+                            condition: c2,
+                            negate: n2,
+                            body: b2,
+                            ..
+                        } = &items[end_idx]
+                        else {
+                            break;
+                        };
+                        let Some(r2_va) = single_return_va(b2) else {
+                            break;
+                        };
+                        let r2_node = nodes[&r2_va];
+                        if !r2_node.body.is_empty()
+                            || !r2_node.phis.is_empty()
+                            || !r2_node.frame.is_empty()
+                            || r2_node.marker.is_some()
+                            || !r2_node.padding.is_empty()
+                        {
+                            break;
+                        }
+                        let Exit::Return(Some(r2_val)) = r2_node.exit else {
+                            break;
+                        };
+                        if r2_val != r1_val {
+                            break;
+                        }
+                        let Some((extra_sites, inserted)) =
+                            self.prepare_pure_cond_block(nodes[h2], *c2, false)
+                        else {
+                            break;
+                        };
+                        let rhs = cond::Cond::atom(*h2, nodes[h2].end, *c2, *n2)
+                            .with_origins(&extra_sites);
+                        let candidate = cond::Cond::or(or_cond.clone(), rhs);
+                        if candidate.render(self, true).len() > cond::MAX_COND_LEN {
+                            self.rollback_inline(&inserted);
+                            break;
+                        }
+                        or_cond = candidate;
+                        extra_ret_spans.push(r2_node.end);
+                        end_idx += 1;
+                    }
+                    if end_idx > idx + 1 {
+                        self.body(nodes[head], depth);
+                        self.emit_cond(depth, &or_cond, true);
+                        extra_ret_spans.sort_unstable_by_key(|s| s.va);
+                        extra_ret_spans.dedup();
+                        self.rows.push(SourceRow {
+                            depth: depth + 1,
+                            origins: extra_ret_spans,
+                            text: format!("return {};", self.raw(r1_val)),
+                        });
+                        self.push(depth, nodes[head].end, "}");
+                        idx = end_idx;
+                        continue;
+                    }
+                }
+            }
+
+            // Pattern 3: fold consecutive `LoopExitGuard`s targeting the same exit
+            // with identical exit-phi values into `if (a || b) { ... break; }`.
+            if let Region::LoopExitGuard {
+                node,
+                exit,
+                condition,
+                exit_on_true,
+            } = &items[idx]
+            {
+                let exit_phis = self.live_phis(nodes[exit]);
+                let mut or_cond =
+                    cond::Cond::atom(*node, nodes[node].end, *condition, !*exit_on_true);
+                let mut end_idx = idx + 1;
+                while end_idx < items.len() && or_cond.term_count() < cond::MAX_COND_TERMS {
+                    let Region::LoopExitGuard {
+                        node: n2,
+                        exit: e2,
+                        condition: c2,
+                        exit_on_true: t2,
+                    } = &items[end_idx]
+                    else {
+                        break;
+                    };
+                    if e2 != exit
+                        || exit_phis
+                            .iter()
+                            .any(|phi| phi.incoming.get(node) != phi.incoming.get(n2))
+                    {
+                        break;
+                    }
+                    let Some((extra_sites, inserted)) =
+                        self.prepare_pure_cond_block(nodes[n2], *c2, false)
+                    else {
+                        break;
+                    };
+                    let rhs =
+                        cond::Cond::atom(*n2, nodes[n2].end, *c2, !*t2).with_origins(&extra_sites);
+                    let candidate = cond::Cond::or(or_cond.clone(), rhs);
+                    if candidate.render(self, true).len() > cond::MAX_COND_LEN {
+                        self.rollback_inline(&inserted);
+                        break;
+                    }
+                    or_cond = candidate;
+                    end_idx += 1;
+                }
+                if end_idx > idx + 1 {
+                    let n = nodes[node];
+                    self.body(n, depth);
+                    self.emit_cond(depth, &or_cond, true);
+                    for phi in exit_phis {
+                        if let Some(&val) = phi.incoming.get(node) {
+                            self.push(
+                                depth + 1,
+                                n.end,
+                                format!(
+                                    "{} = {};",
+                                    self.var_name(phi.output),
+                                    self.phi_value(phi.output, val)
+                                ),
+                            );
+                        }
+                    }
+                    self.push(depth + 1, n.end, "break;");
+                    self.push(depth, n.end, "}");
+                    idx = end_idx;
+                    continue;
+                }
+            }
+
+            self.emit_region(nodes, &items[idx], depth);
+            idx += 1;
+        }
+    }
+
     fn emit_region(&mut self, nodes: &Map<u64, &Node>, reg: &Region, depth: usize) {
         match reg {
             Region::Seq(items) => {
-                for item in items {
-                    self.emit_region(nodes, item, depth);
-                }
+                self.emit_seq(nodes, items, depth);
             }
             Region::Block(va) => {
                 self.body(nodes[va], depth);
@@ -663,13 +1005,21 @@ impl View {
                 selector,
                 source,
                 arms,
-                breaks_to_join,
+                join,
+                default_is_join,
             } => {
                 if let Some(bh) = bound_head {
                     self.body(nodes[bh], depth);
                 }
                 let dispatch = nodes[node];
                 self.body(dispatch, depth);
+                let join_phis = join.map(|j| self.live_phis(nodes[&j])).unwrap_or_default();
+                if !join_phis.is_empty() {
+                    let decl_site = bound_head.map_or(dispatch.end, |bh| nodes[&bh].end);
+                    for phi in &join_phis {
+                        self.emit_phi_decl_once(depth, decl_site, phi);
+                    }
+                }
                 let sel = self.word(*selector);
                 let mut hdr_origins = vec![*source];
                 if let Some(bh) = bound_head {
@@ -710,11 +1060,50 @@ impl View {
                         Exit::Return(_) => self.ret(arm, depth + 2),
                         Exit::NoReturn => self.push(depth + 2, arm.end, "/* noreturn */"),
                         Exit::Trap => self.push(depth + 2, arm.end, "trap();"),
-                        Exit::Next(_) if *breaks_to_join => {
+                        Exit::Next(_) if join.is_some() => {
+                            for phi in &join_phis {
+                                if let Some(&val) = phi.incoming.get(target) {
+                                    self.push(
+                                        depth + 2,
+                                        arm.end,
+                                        format!(
+                                            "{} = {};",
+                                            self.var_name(phi.output),
+                                            self.phi_value(phi.output, val)
+                                        ),
+                                    );
+                                }
+                            }
                             self.push(depth + 2, arm.end, "break;");
                         }
                         _ => {}
                     }
+                }
+                if *default_is_join {
+                    let bypass_pred = bound_head.unwrap_or(*node);
+                    let mut def_origins = vec![*source];
+                    if let Some(bh) = bound_head {
+                        def_origins.push(nodes[bh].end);
+                    }
+                    self.rows.push(SourceRow {
+                        depth: depth + 1,
+                        origins: def_origins,
+                        text: "default:".to_owned(),
+                    });
+                    for phi in &join_phis {
+                        if let Some(&val) = phi.incoming.get(&bypass_pred) {
+                            self.push(
+                                depth + 2,
+                                nodes[&bypass_pred].end,
+                                format!(
+                                    "{} = {};",
+                                    self.var_name(phi.output),
+                                    self.phi_value(phi.output, val)
+                                ),
+                            );
+                        }
+                    }
+                    self.push(depth + 2, nodes[&bypass_pred].end, "break;");
                 }
                 self.push(depth, *source, "}");
             }
@@ -756,16 +1145,7 @@ impl View {
                 self.body(head_node, depth);
                 for phi in self.live_phis(join_node) {
                     if let Some(&bypass) = phi.incoming.get(head) {
-                        self.push(
-                            depth,
-                            head_node.end,
-                            format!(
-                                "{} {} = {};",
-                                ty(phi.output.ty),
-                                self.var_name(phi.output),
-                                self.phi_value(phi.output, bypass)
-                            ),
-                        );
+                        self.emit_phi_decl_or_assign(depth, head_node.end, phi, bypass);
                     }
                 }
                 self.guard_sese(head_node, depth, *condition, *negate);
@@ -784,17 +1164,40 @@ impl View {
                 if let Some(j) = join {
                     let join_node = nodes[j];
                     for phi in self.live_phis(join_node) {
-                        self.push(
-                            depth,
-                            head_node.end,
-                            format!("{} {};", ty(phi.output.ty), self.var_name(phi.output)),
-                        );
+                        self.emit_phi_decl_once(depth, head_node.end, phi);
                     }
                 }
                 self.guard_sese(head_node, depth, *condition, false);
                 self.emit_region(nodes, yes, depth + 1);
+                // Flatten `} else { if (pure_cond) { ... } else { ... } }` into `} else if (...) {`.
+                let mut cur_no: &Region = no;
+                while let Some(Region::IfElse {
+                    head: h2,
+                    condition: c2,
+                    yes: y2,
+                    no: n2,
+                    join: j2,
+                }) = unwrap_nested_if_else(cur_no)
+                    && *j2 == *join
+                    && let Some((extra_sites, _)) =
+                        self.prepare_pure_cond_block(nodes[h2], *c2, false)
+                {
+                    let else_cond =
+                        cond::Cond::atom(*h2, nodes[h2].end, *c2, false).with_origins(&extra_sites);
+                    let mut origins = Vec::new();
+                    else_cond.collect_origins(self, &mut origins);
+                    origins.sort_unstable_by_key(|s| s.va);
+                    origins.dedup();
+                    self.rows.push(SourceRow {
+                        depth,
+                        origins,
+                        text: format!("}} else if ({}) {{", else_cond.render(self, true)),
+                    });
+                    self.emit_region(nodes, y2, depth + 1);
+                    cur_no = n2;
+                }
                 self.push(depth, head_node.end, "} else {");
-                self.emit_region(nodes, no, depth + 1);
+                self.emit_region(nodes, cur_no, depth + 1);
                 self.push(depth, head_node.end, "}");
             }
             Region::Loop {
@@ -806,18 +1209,252 @@ impl View {
                 let pred_node = nodes[entry_pred];
                 let hdr_node = nodes[header];
                 let latch_node = nodes[latch];
-                for phi in self.live_phis(hdr_node) {
+                let hdr_phis = self.live_phis(hdr_node);
+                let stage = hdr_phis.iter().any(|p| {
+                    let next = p.incoming[latch];
+                    hdr_phis
+                        .iter()
+                        .any(|other| next == Use::Def(other.output.id))
+                });
+
+                // Try canonical pre-test `while (cond)` or counted `for (init; cond; step)`.
+                if let Region::Seq(items) = body.as_ref()
+                    && items.len() >= 2
+                    && let Region::LoopExitGuard {
+                        node: guard_va,
+                        exit: exit_va,
+                        condition,
+                        exit_on_true,
+                    } = &items[0]
+                    && *guard_va == *header
+                    && let Some(Region::BackEdge {
+                        from: bk_from,
+                        header: bk_hdr,
+                    }) = items.last()
+                    && *bk_from == *latch
+                    && *bk_hdr == *header
+                {
+                    let inner = &items[1..items.len() - 1];
+                    let exit_phis = self.live_phis(nodes[exit_va]);
+                    let inner_has_break = inner.iter().any(region_has_exit_or_break);
+                    let exit_phis_ok = exit_phis.is_empty() || !inner_has_break;
+                    if exit_phis_ok
+                        && let Some((cond_sites, _)) =
+                            self.prepare_pure_cond_block(hdr_node, *condition, true)
+                    {
+                        let loop_cond =
+                            cond::Cond::atom(*header, hdr_node.end, *condition, *exit_on_true)
+                                .with_origins(&cond_sites);
+
+                        // Try upgrading pure pre-test `while` to canonical counted `for`.
+                        let for_cand = if !stage
+                            && !inner_has_break
+                            && let Some(Region::Block(last_va)) = inner.last()
+                            && *last_va == *latch
+                            && latch_node.marker.is_none()
+                            && latch_node.frame.is_empty()
+                            && latch_node.padding.is_empty()
+                        {
+                            self.match_canonical_for(
+                                nodes,
+                                inner,
+                                &hdr_phis,
+                                *entry_pred,
+                                *latch,
+                                latch_node,
+                                *condition,
+                            )
+                        } else {
+                            None
+                        };
+
+                        if let Some((ind, init_val, assign_op, rhs, step_id, step_origins)) =
+                            for_cand
+                        {
+                            let mut loop_vas = Set::new();
+                            loop_vas.insert(*header);
+                            for item in inner {
+                                collect_region_vas(item, &mut loop_vas);
+                            }
+                            let used_in_tail = exit_phis
+                                .iter()
+                                .any(|phi| phi.incoming.get(guard_va) == Some(&Use::Def(ind.id)))
+                                || nodes.iter().any(|(&va, n)| {
+                                    !loop_vas.contains(&va)
+                                        && node_refs_def(n, &self.plan.exprs, ind.id)
+                                });
+                            for phi in &hdr_phis {
+                                if phi.output.id == ind.id && !used_in_tail {
+                                    continue;
+                                }
+                                let init = phi.incoming[entry_pred];
+                                self.emit_phi_decl_or_assign(depth, pred_node.end, phi, init);
+                            }
+                            let mut hdr_origins = vec![pred_node.end, latch_node.end];
+                            loop_cond.collect_origins(self, &mut hdr_origins);
+                            hdr_origins.extend(step_origins);
+                            hdr_origins.sort_unstable_by_key(|s| s.va);
+                            hdr_origins.dedup();
+                            let ind_name = self.var_name(ind);
+                            let init_part = if used_in_tail {
+                                format!("{ind_name} = {}", self.phi_value(ind, init_val))
+                            } else {
+                                format!(
+                                    "{} {ind_name} = {}",
+                                    ty(ind.ty),
+                                    self.phi_value(ind, init_val)
+                                )
+                            };
+                            self.rows.push(SourceRow {
+                                depth,
+                                origins: hdr_origins,
+                                text: format!(
+                                    "for ({init_part}; {}; {ind_name} {assign_op} {rhs}) {{",
+                                    loop_cond.render(self, true),
+                                ),
+                            });
+                            for item in &inner[..inner.len() - 1] {
+                                self.emit_region(nodes, item, depth + 1);
+                            }
+                            self.body_skipping(latch_node, depth + 1, Some(step_id));
+                            for phi in &hdr_phis {
+                                if phi.output.id == ind.id {
+                                    continue;
+                                }
+                                let val = phi.incoming[latch];
+                                self.push(
+                                    depth + 1,
+                                    latch_node.end,
+                                    format!(
+                                        "{} = {};",
+                                        self.var_name(phi.output),
+                                        self.phi_value(phi.output, val)
+                                    ),
+                                );
+                            }
+                            self.push(depth, latch_node.end, "}");
+                            for phi in exit_phis {
+                                if let Some(&val) = phi.incoming.get(guard_va) {
+                                    self.emit_phi_decl_or_assign(depth, hdr_node.end, phi, val);
+                                }
+                            }
+                            return;
+                        }
+
+                        // Emit clean pre-test `while (cond) { ... }`.
+                        for phi in &hdr_phis {
+                            let init = phi.incoming[entry_pred];
+                            self.emit_phi_decl_or_assign(depth, pred_node.end, phi, init);
+                        }
+                        let mut hdr_origins = vec![pred_node.end];
+                        loop_cond.collect_origins(self, &mut hdr_origins);
+                        hdr_origins.sort_unstable_by_key(|s| s.va);
+                        hdr_origins.dedup();
+                        self.rows.push(SourceRow {
+                            depth,
+                            origins: hdr_origins,
+                            text: format!("while ({}) {{", loop_cond.render(self, true)),
+                        });
+                        self.emit_seq(nodes, inner, depth + 1);
+                        self.emit_region(nodes, items.last().unwrap(), depth + 1);
+                        self.push(depth, latch_node.end, "}");
+                        for phi in exit_phis {
+                            if let Some(&val) = phi.incoming.get(guard_va) {
+                                self.emit_phi_decl_or_assign(depth, hdr_node.end, phi, val);
+                            }
+                        }
+                        return;
+                    }
+                }
+
+                // Try canonical post-test `do { ... } while (cond);`.
+                if !stage
+                    && let Region::Seq(items) = body.as_ref()
+                    && items.len() >= 2
+                    && let Region::LoopExitGuard {
+                        node: guard_va,
+                        exit: exit_va,
+                        condition,
+                        exit_on_true,
+                    } = &items[items.len() - 2]
+                    && *guard_va == *latch
+                    && let Region::BackEdge {
+                        from: bk_from,
+                        header: bk_hdr,
+                    } = &items[items.len() - 1]
+                    && *bk_from == *latch
+                    && *bk_hdr == *header
+                {
+                    let inner = &items[..items.len() - 2];
+                    let exit_phis = self.live_phis(nodes[exit_va]);
+                    let inner_has_break = inner.iter().any(region_has_exit_or_break);
+                    if exit_phis.is_empty() || !inner_has_break {
+                        for phi in &hdr_phis {
+                            let init = phi.incoming[entry_pred];
+                            self.emit_phi_decl_or_assign(depth, pred_node.end, phi, init);
+                        }
+                        let mut loop_vas = Set::new();
+                        loop_vas.insert(*header);
+                        for item in inner {
+                            collect_region_vas(item, &mut loop_vas);
+                        }
+                        loop_vas.insert(*latch);
+                        let mut body_defs = Set::new();
+                        for va in &loop_vas {
+                            if let Some(n) = nodes.get(va) {
+                                for a in &n.body {
+                                    body_defs.insert(a.output.id);
+                                }
+                            }
+                        }
+                        let phi_ids: Set<usize> = hdr_phis.iter().map(|p| p.output.id).collect();
+                        let mut body_rows = Vec::new();
+                        std::mem::swap(&mut self.rows, &mut body_rows);
+                        self.emit_seq(nodes, inner, depth + 1);
+                        self.body(latch_node, depth + 1);
+                        std::mem::swap(&mut self.rows, &mut body_rows);
+                        let cond_refs_phi = self.use_refs_any_def(*condition, &phi_ids);
+                        let cond_refs_local = matches!(*condition, Use::Def(cid) if !self.inline.contains_key(&cid) && body_defs.contains(&cid));
+                        let cond_text = self.render_cond_atom(*condition, *exit_on_true, true);
+                        let needs_hoisted_cond = cond_refs_phi || cond_refs_local;
+                        let cond_var = format!("loop_cond{}", latch_node.start);
+                        if needs_hoisted_cond {
+                            self.push(depth, pred_node.end, format!("bool {cond_var};"));
+                        }
+                        self.push(depth, pred_node.end, "do {");
+                        self.rows.extend(body_rows);
+                        if needs_hoisted_cond {
+                            self.rows.push(SourceRow {
+                                depth: depth + 1,
+                                origins: self.sites(latch_node.end, *condition),
+                                text: format!("{cond_var} = {cond_text};"),
+                            });
+                            self.emit_region(nodes, &items[items.len() - 1], depth + 1);
+                            self.push(depth, latch_node.end, format!("}} while ({cond_var});"));
+                        } else {
+                            self.emit_region(nodes, &items[items.len() - 1], depth + 1);
+                            let mut origins = self.sites(latch_node.end, *condition);
+                            origins.sort_unstable_by_key(|s| s.va);
+                            origins.dedup();
+                            self.rows.push(SourceRow {
+                                depth,
+                                origins,
+                                text: format!("}} while ({cond_text});"),
+                            });
+                        }
+                        for phi in exit_phis {
+                            if let Some(&val) = phi.incoming.get(guard_va) {
+                                self.emit_phi_decl_or_assign(depth, latch_node.end, phi, val);
+                            }
+                        }
+                        return;
+                    }
+                }
+
+                // Fallback: explicit `for (;;) { ... }`.
+                for phi in hdr_phis {
                     let init = phi.incoming[entry_pred];
-                    self.push(
-                        depth,
-                        pred_node.end,
-                        format!(
-                            "{} {} = {};",
-                            ty(phi.output.ty),
-                            self.var_name(phi.output),
-                            self.phi_value(phi.output, init)
-                        ),
-                    );
+                    self.emit_phi_decl_or_assign(depth, pred_node.end, phi, init);
                 }
                 self.push(depth, pred_node.end, "for (;;) {");
                 self.emit_region(nodes, body, depth + 1);
@@ -826,10 +1463,225 @@ impl View {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
+    fn match_canonical_for(
+        &self,
+        nodes: &Map<u64, &Node>,
+        inner: &[Region],
+        hdr_phis: &[&Phi],
+        entry_pred: u64,
+        latch_va: u64,
+        latch_node: &Node,
+        cond_use: Use,
+    ) -> Option<(Binding, Use, String, String, usize, Vec<Span>)> {
+        let Use::Def(cid) = cond_use else {
+            return None;
+        };
+        let cond_op = *self.plan.exprs.get(&cid)?;
+        if !is_ordering_pred(cond_op) {
+            return None;
+        }
+        let mut loop_vas = Set::new();
+        for item in inner {
+            collect_region_vas(item, &mut loop_vas);
+        }
+        let mut loop_defs = Set::new();
+        for va in &loop_vas {
+            if let Some(n) = nodes.get(va) {
+                for a in &n.body {
+                    loop_defs.insert(a.output.id);
+                }
+            }
+        }
+        let hdr_phi_ids: Set<usize> = hdr_phis.iter().map(|p| p.output.id).collect();
+        for phi in hdr_phis {
+            let b = phi.output;
+            let init_val = *phi.incoming.get(&entry_pred)?;
+            let is_const_init = match init_val {
+                Use::Def(id) => matches!(
+                    self.plan.exprs.get(&id),
+                    Some(Op::Constant32(_) | Op::Constant64(_))
+                ),
+                Use::Input(_) => false,
+            };
+            if !is_const_init {
+                continue;
+            }
+            let mut refs_b = false;
+            cond_op.map(|u| {
+                if u == Use::Def(b.id) {
+                    refs_b = true;
+                }
+            });
+            if !refs_b {
+                continue;
+            }
+            let &Use::Def(step_id) = phi.incoming.get(&latch_va)? else {
+                continue;
+            };
+            if !latch_node.body.iter().any(|a| a.output.id == step_id) {
+                continue;
+            }
+            let step_op = *self.plan.exprs.get(&step_id)?;
+            if !optimize::is_pure_op(step_op) {
+                continue;
+            }
+            if self.uses.get(&step_id).is_some_and(|u| u.len() > 1) {
+                continue;
+            }
+            if !step_rhs_is_loop_invariant(step_op, b.id, &loop_defs, &hdr_phi_ids) {
+                continue;
+            }
+            if let Some((assign_op, rhs)) =
+                fmt_step_rhs(step_op, b.id, |u| self.word(u), |u| self.raw(u))
+            {
+                let step_origins = self.plan.evidence[&step_id].clone();
+                return Some((b, init_val, assign_op, rhs, step_id, step_origins));
+            }
+        }
+        None
+    }
+
     pub(super) fn phi_value(&self, binding: Binding, value: Use) -> String {
         match binding.ty {
             Type::Word32 => self.word(value),
             _ => self.raw(value),
         }
+    }
+}
+
+fn unwrap_nested_if_single(reg: &Region) -> Option<(&Region, Option<u64>)> {
+    match reg {
+        Region::IfSingle { .. } => Some((reg, None)),
+        Region::Seq(items) if items.len() == 1 && matches!(items[0], Region::IfSingle { .. }) => {
+            Some((&items[0], None))
+        }
+        Region::Seq(items)
+            if items.len() == 2
+                && matches!(items[0], Region::IfSingle { .. })
+                && matches!(items[1], Region::MergeEdge { .. }) =>
+        {
+            let Region::MergeEdge { from, .. } = items[1] else {
+                unreachable!()
+            };
+            Some((&items[0], Some(from)))
+        }
+        _ => None,
+    }
+}
+
+fn unwrap_nested_if_else(reg: &Region) -> Option<&Region> {
+    match reg {
+        Region::IfElse { .. } => Some(reg),
+        Region::Seq(items) if items.len() == 1 && matches!(items[0], Region::IfElse { .. }) => {
+            Some(&items[0])
+        }
+        Region::Seq(items)
+            if items.len() == 2
+                && matches!(items[0], Region::IfElse { .. })
+                && matches!(items[1], Region::MergeEdge { .. }) =>
+        {
+            Some(&items[0])
+        }
+        _ => None,
+    }
+}
+
+fn collect_region_vas(reg: &Region, out: &mut Set<u64>) {
+    match reg {
+        Region::Seq(items) => {
+            for item in items {
+                collect_region_vas(item, out);
+            }
+        }
+        Region::Block(va) | Region::Return(va) | Region::NoReturn(va) | Region::Trap(va) => {
+            out.insert(*va);
+        }
+        Region::LoopExitGuard { node, .. } => {
+            out.insert(*node);
+        }
+        Region::Switch {
+            bound_head,
+            node,
+            arms,
+            ..
+        } => {
+            if let Some(bh) = bound_head {
+                out.insert(*bh);
+            }
+            out.insert(*node);
+            for &(_, _, target) in arms {
+                out.insert(target);
+            }
+        }
+        Region::IfSingle { head, body, .. } => {
+            out.insert(*head);
+            collect_region_vas(body, out);
+        }
+        Region::IfElse { head, yes, no, .. } => {
+            out.insert(*head);
+            collect_region_vas(yes, out);
+            collect_region_vas(no, out);
+        }
+        Region::Loop { header, body, .. } => {
+            out.insert(*header);
+            collect_region_vas(body, out);
+        }
+        Region::MergeEdge { .. } | Region::BackEdge { .. } | Region::Break { .. } => {}
+    }
+}
+
+fn node_refs_def(n: &Node, exprs: &Map<usize, Op<Use>>, target: usize) -> bool {
+    if n.phis
+        .iter()
+        .any(|p| p.incoming.values().any(|&v| v == Use::Def(target)))
+    {
+        return true;
+    }
+    for a in &n.body {
+        let mut hit = false;
+        if let Some(op) = exprs.get(&a.output.id) {
+            op.map(|u| {
+                if u == Use::Def(target) {
+                    hit = true;
+                }
+            });
+        }
+        if hit {
+            return true;
+        }
+    }
+    matches!(
+        n.exit,
+        Exit::If { condition: u, .. } | Exit::Switch { selector: u, .. } | Exit::Return(Some(u))
+            if u == Use::Def(target)
+    )
+}
+
+fn single_return_va(reg: &Region) -> Option<u64> {
+    match reg {
+        Region::Return(va) => Some(*va),
+        Region::Seq(items) if items.len() == 1 => {
+            if let Region::Return(va) = items[0] {
+                Some(va)
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
+}
+
+fn region_has_exit_or_break(reg: &Region) -> bool {
+    match reg {
+        Region::Break { .. } | Region::LoopExitGuard { .. } => true,
+        Region::Seq(items) => items.iter().any(region_has_exit_or_break),
+        Region::IfSingle { body, .. } => region_has_exit_or_break(body),
+        Region::IfElse { yes, no, .. } => {
+            region_has_exit_or_break(yes) || region_has_exit_or_break(no)
+        }
+        // Breaks inside an inner loop exit the inner loop, not the outer loop.
+        Region::Loop { .. } => false,
+        _ => false,
     }
 }

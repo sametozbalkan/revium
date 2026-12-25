@@ -77,6 +77,14 @@ pub(crate) enum Query {
         #[arg(long,conflicts_with_all=["ssa","dependencies"])]
         #[serde(default)]
         partial: bool,
+        /// Emit self-contained, syntactically valid C99 source for a closed Ready region
+        #[arg(long,conflicts_with_all=["ssa","c_like","partial","dependencies"])]
+        #[serde(default)]
+        c_valid: bool,
+        /// Emit structured JSON output (with `--c-valid`)
+        #[arg(long, requires = "c_valid")]
+        #[serde(default)]
+        json: bool,
         /// List transitive producers of an instruction by link-time VA
         #[arg(long,value_parser=parse_number,conflicts_with="ssa")]
         dependencies: Option<u64>,

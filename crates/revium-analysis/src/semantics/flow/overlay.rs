@@ -41,6 +41,23 @@ impl AnalystOverlay {
         format!("sub_{va:x}")
     }
 
+    /// Return a C99-safe function identifier for `va`, sanitizing keywords,
+    /// hyphens, reserved prefixes (`__*`, `_[A-Z]*`), helper collisions, and
+    /// leading digits without mutating the stored label.
+    pub(crate) fn c99_function_name(&self, va: u64) -> String {
+        let fallback = format!("sub_{va:x}");
+        match self.labels.get(&va) {
+            Some(raw) => sanitize_c99_file_scope_ident(raw, &fallback),
+            None => fallback,
+        }
+    }
+
+    /// Return a C99-safe identifier for an external/import symbol name.
+    pub(crate) fn c99_import_name(&self, raw: &str, target: u64) -> String {
+        let fallback = format!("sub_{target:x}");
+        sanitize_c99_file_scope_ident(raw, &fallback)
+    }
+
     /// Return an analyst parameter override matching `slot` / 1-based ABI `position`.
     pub(crate) fn param_override(
         &self,
@@ -285,6 +302,233 @@ pub(crate) fn sanitize_ident(raw: &str) -> Option<String> {
         return None;
     }
     Some(out)
+}
+
+pub(crate) fn sanitize_c99_ident(raw: &str, fallback: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return fallback.to_owned();
+    }
+    let mut out = String::with_capacity(trimmed.len().min(64));
+    for ch in trimmed.chars() {
+        if out.len() >= 64 {
+            break;
+        }
+        if ch.is_ascii_alphanumeric() || ch == '_' {
+            out.push(ch);
+        } else {
+            out.push('_');
+        }
+    }
+    // Collapse empty / all-underscore names to the fallback.
+    if out.is_empty() || out.bytes().all(|b| b == b'_') {
+        return fallback.to_owned();
+    }
+    // Identifiers cannot start with a digit in C99.
+    if out.as_bytes()[0].is_ascii_digit() {
+        out = format!("id_{out}");
+    }
+    // Guard C99 §7.1.3 reserved prefixes (`__*` and `_[A-Z]*`).
+    if is_c99_reserved_prefix(&out) {
+        out = format!("r_{out}");
+    }
+    // Guard C99 keywords, standard type/macro names, helper names, and `main`.
+    if is_c99_keyword_or_reserved(&out) {
+        out = format!("{out}_ov");
+    }
+    // Keep within 64 chars without creating a trailing empty name or keyword.
+    if out.len() > 64 {
+        out.truncate(64);
+        if is_c99_reserved_prefix(&out) || is_c99_keyword_or_reserved(&out) {
+            out.truncate(60);
+            out.push_str("_ov");
+        }
+    }
+    out
+}
+
+pub(crate) fn is_c99_reserved_prefix(s: &str) -> bool {
+    let bytes = s.as_bytes();
+    bytes.len() >= 2 && bytes[0] == b'_' && (bytes[1] == b'_' || bytes[1].is_ascii_uppercase())
+}
+
+pub(crate) fn is_c99_helper_name(s: &str) -> bool {
+    matches!(
+        s,
+        "read_le8"
+            | "read_le16"
+            | "read_le32"
+            | "read_le64"
+            | "store_le8"
+            | "store_le16"
+            | "store_le32"
+            | "store_le64"
+            | "read_f32"
+            | "read_f64"
+            | "store_f32"
+            | "store_f64"
+            | "stack_reload_u8"
+            | "stack_reload_i8"
+            | "stack_reload_u16"
+            | "stack_reload_i16"
+            | "stack_reload_u32"
+            | "stack_reload_u64"
+            | "stack_reload_f32"
+            | "stack_reload_f64"
+            | "rotate_left32"
+            | "rotate_right32"
+            | "rotate_left64"
+            | "rotate_right64"
+            | "sar32"
+            | "sar64"
+            | "mul_wide32"
+            | "upper32"
+            | "div32"
+            | "div64"
+            | "mul_overflow64"
+            | "select32"
+            | "select64"
+            | "sign_extend_i8"
+            | "sign_extend_i16"
+            | "sign_extend_i32"
+            | "sign_extend_i64"
+            | "sign_extend_i64_from_i8"
+            | "sign_extend_i64_from_i16"
+            | "sign_extend_i64_from_i32"
+            | "sign_extend_i64_from_i64"
+            | "cvttsd2si32"
+            | "cvttsd2si64"
+            | "cvttss2si32"
+            | "cvttss2si64"
+            | "is_unordered"
+            | "is_ordered"
+            | "zero_init16"
+            | "read_stack_canary"
+            | "sub_stack_canary"
+            | "xor_stack_canary"
+            | "revium_read_stack_canary"
+            | "revium_trap"
+            | "push_arg"
+            | "revium_stack"
+            | "entry_rsp"
+    )
+}
+
+/// Guard file-scope C99 identifiers against leading single underscore (`_foo`)
+/// in addition to keywords, `__*`, `_[A-Z]*`, and stdlib/helper collisions (§7.1.3).
+pub(crate) fn sanitize_c99_file_scope_ident(raw: &str, fallback: &str) -> String {
+    let clean = sanitize_c99_ident(raw, fallback);
+    if clean.starts_with('_') {
+        let mut prefixed = format!("r_{clean}");
+        if prefixed.len() > 64 {
+            prefixed.truncate(64);
+        }
+        prefixed
+    } else {
+        clean
+    }
+}
+
+pub(crate) fn is_c99_keyword_or_reserved(s: &str) -> bool {
+    is_c_keyword(s)
+        || is_c99_helper_name(s)
+        || matches!(
+            s,
+            "_Bool"
+                | "_Complex"
+                | "_Imaginary"
+                | "_Alignas"
+                | "_Alignof"
+                | "_Atomic"
+                | "_Generic"
+                | "_Noreturn"
+                | "_Static_assert"
+                | "_Thread_local"
+                | "size_t"
+                | "ptrdiff_t"
+                | "intptr_t"
+                | "max_align_t"
+                | "main"
+                | "NULL"
+                // <string.h>
+                | "memcpy"
+                | "memmove"
+                | "memset"
+                | "memcmp"
+                | "memchr"
+                | "strcpy"
+                | "strncpy"
+                | "strcat"
+                | "strncat"
+                | "strcmp"
+                | "strncmp"
+                | "strchr"
+                | "strrchr"
+                | "strstr"
+                | "strspn"
+                | "strcspn"
+                | "strpbrk"
+                | "strtok"
+                | "strerror"
+                | "strlen"
+                // <math.h>
+                | "nan"
+                | "nanf"
+                | "NAN"
+                | "INFINITY"
+                | "HUGE_VAL"
+                | "HUGE_VALF"
+                | "isunordered"
+                | "isnan"
+                | "isinf"
+                | "isfinite"
+                | "isnormal"
+                | "signbit"
+                | "fpclassify"
+                | "fabs"
+                | "fabsf"
+                | "sqrt"
+                | "sqrtf"
+                | "sin"
+                | "cos"
+                | "tan"
+                | "pow"
+                | "exp"
+                | "log"
+                | "floor"
+                | "ceil"
+                | "round"
+                | "trunc"
+                | "fmod"
+                | "copysign"
+                | "fma"
+                | "fmax"
+                | "fmin"
+        )
+}
+
+/// Only accept concrete scalar C99 types for `--c-valid` signatures and locals.
+/// Struct/pointer names (like `Packet *`) return `None` so byte-offset memory
+/// arithmetic stays valid C99 `uintptr_t`.
+pub(crate) fn sanitize_c99_scalar_type(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    const SCALARS: &[&str] = &[
+        "uint8_t",
+        "int8_t",
+        "uint16_t",
+        "int16_t",
+        "uint32_t",
+        "int32_t",
+        "uint64_t",
+        "int64_t",
+        "uintptr_t",
+        "intptr_t",
+        "size_t",
+        "bool",
+        "float",
+        "double",
+    ];
+    SCALARS.contains(&trimmed).then(|| trimmed.to_owned())
 }
 
 fn sanitize_comment(raw: &str) -> String {

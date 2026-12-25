@@ -5,7 +5,7 @@ use crate::semantics::{
 use serde::{Deserialize, Serialize};
 
 /// Shared regional/interprocedural analysis contract version.
-pub const ANALYSIS_VERSION: u32 = 19;
+pub const ANALYSIS_VERSION: u32 = 20;
 
 /// Explicit bounds for interprocedural summarization.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

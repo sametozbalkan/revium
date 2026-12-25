@@ -30,9 +30,9 @@ pub use overview::{CallSite, RegisterUse, RegisterWrite, call_sites};
 mod display;
 mod flow;
 pub use flow::{
-    AnalystOverlay, Call, DEFAULT_FLOW_BLOCKS, DEFAULT_FLOW_INSNS, FieldHint, Flow, FlowBudget,
-    FlowDiagnostics, FlowStrategy, InputHint, MAX_FLOW_BLOCKS, MAX_FLOW_INSNS,
-    MAX_JUMP_TABLE_CASES, MAX_LOOP_CALL_ITERS, OptimizeMetrics, PartialBarrierKind,
+    AnalystOverlay, CValidCallee, CValidOutput, Call, DEFAULT_FLOW_BLOCKS, DEFAULT_FLOW_INSNS,
+    FieldHint, Flow, FlowBudget, FlowDiagnostics, FlowStrategy, InputHint, MAX_FLOW_BLOCKS,
+    MAX_FLOW_INSNS, MAX_JUMP_TABLE_CASES, MAX_LOOP_CALL_ITERS, OptimizeMetrics, PartialBarrierKind,
     PartialPseudocode, PartialRow, PartialRowKind, Program, SourceRow, StopDiagnostic,
     UnresolvedSite,
 };
@@ -731,7 +731,15 @@ impl Image<'_> {
                     return None;
                 }
                 let res = self.lift(ins, known_zero, slots, external_stack, previous_result);
-                (!matches!(res.1, Op::Opaque(_))).then_some(res)
+                if matches!(res.1, Op::Opaque(_)) {
+                    return None;
+                }
+                if let Some((b, off, byte_len)) = mem_ops::static_write_target(&res.1)
+                    && !mem_ops::check_static_writable_base(self, trace, b, off, byte_len)
+                {
+                    return None;
+                }
+                Some(res)
             })
             .or_else(|| {
                 int_ops_r4186::lift(
@@ -757,7 +765,15 @@ impl Image<'_> {
                     allow_stack64,
                 )
             })
-            .unwrap_or_else(|| self.lift(ins, known_zero, slots, external_stack, previous_result))
+            .unwrap_or_else(|| {
+                let res = self.lift(ins, known_zero, slots, external_stack, previous_result);
+                if let Some((b, off, byte_len)) = mem_ops::static_write_target(&res.1)
+                    && !mem_ops::check_static_writable_base(self, trace, b, off, byte_len)
+                {
+                    return (None, Op::Opaque(Stop::MemoryConflict));
+                }
+                res
+            })
     }
 
     fn lift(

@@ -10,7 +10,7 @@ use super::{OptimizeMetrics, *};
 
 /// Pure operations whose evaluation cannot trap, read memory, or mutate state.
 /// Non-pure operations are preserved in place and never dropped or hoisted.
-pub(super) fn is_pure(op: Op<Use>) -> bool {
+pub(crate) fn is_pure(op: Op<Use>) -> bool {
     !matches!(
         op,
         Op::Field32 { .. }
@@ -71,6 +71,7 @@ pub(super) fn is_pure(op: Op<Use>) -> bool {
             | Op::StoreImm32 { .. }
             | Op::StackRmw32 { .. }
             | Op::StackRmwImm32 { .. }
+            | Op::StackBinOp32 { .. }
             | Op::ZeroFillField16 { .. }
             | Op::ZeroFillStack16 { .. }
     )
@@ -88,9 +89,10 @@ pub(super) fn known_zero_mask(op: Op<Use>, prior: &Map<usize, u32>) -> Option<u3
     Some(match op {
         Constant32(c) => !c,
         Copy32(x) => lookup(x),
-        ZeroExtend(x, w) => lookup(x) | !w.mask(),
+        ZeroExtend(x, w) | ZeroExtend64(x, w) => lookup(x) | !w.mask(),
         AndImmediate(x, m) => lookup(x) | !m,
-        And32(x, y) => lookup(x) | lookup(y),
+        AndImm64(x, m) => lookup(x) | !(m as u32),
+        And32(x, y) | And64(x, y) => lookup(x) | lookup(y),
         OrImmediate(x, m) => lookup(x) & !m,
         Or32(x, y) => lookup(x) & lookup(y),
         XorImmediate(x, m) => lookup(x) & !m,
@@ -344,22 +346,80 @@ pub(super) fn rewrite_combine(
                 op
             }
         }
-        AddImm64(Use::Def(src_id), c2) => {
-            if let Some(AddImm64(x, c1)) = exprs.get(&src_id).copied() {
+        AddImm64(Use::Def(src_id), c2) => match exprs.get(&src_id).copied() {
+            Some(AddImm64(x, c1)) => {
                 origins.extend_from_slice(&evidence[&src_id]);
                 absorbed.insert(src_id);
                 metrics.combined_immediates += 1;
                 AddImm64(x, c1.wrapping_add(c2))
-            } else {
-                op
             }
-        }
-        SubImm64(Use::Def(src_id), c2) => {
-            if let Some(SubImm64(x, c1)) = exprs.get(&src_id).copied() {
+            Some(SubImm64(x, c1)) => {
+                origins.extend_from_slice(&evidence[&src_id]);
+                absorbed.insert(src_id);
+                metrics.combined_immediates += 1;
+                AddImm64(x, c2.wrapping_sub(c1))
+            }
+            _ => op,
+        },
+        SubImm64(Use::Def(src_id), c2) => match exprs.get(&src_id).copied() {
+            Some(SubImm64(x, c1)) => {
                 origins.extend_from_slice(&evidence[&src_id]);
                 absorbed.insert(src_id);
                 metrics.combined_immediates += 1;
                 SubImm64(x, c1.wrapping_add(c2))
+            }
+            Some(AddImm64(x, c1)) => {
+                origins.extend_from_slice(&evidence[&src_id]);
+                absorbed.insert(src_id);
+                metrics.combined_immediates += 1;
+                AddImm64(x, c1.wrapping_sub(c2))
+            }
+            _ => op,
+        },
+        AndImm64(Use::Def(src_id), m2) => match exprs.get(&src_id).copied() {
+            Some(AndImm64(x, m1)) => {
+                origins.extend_from_slice(&evidence[&src_id]);
+                absorbed.insert(src_id);
+                metrics.combined_bitmasks += 1;
+                AndImm64(x, m1 & m2)
+            }
+            Some(ZeroExtend64(x, w)) if (u64::from(w.mask()) & !m2) == 0 => {
+                origins.extend_from_slice(&evidence[&src_id]);
+                absorbed.insert(src_id);
+                metrics.combined_bitmasks += 1;
+                ZeroExtend64(x, w)
+            }
+            _ => op,
+        },
+        OrImm64(Use::Def(src_id), m2) => {
+            if let Some(OrImm64(x, m1)) = exprs.get(&src_id).copied() {
+                origins.extend_from_slice(&evidence[&src_id]);
+                absorbed.insert(src_id);
+                metrics.combined_bitmasks += 1;
+                OrImm64(x, m1 | m2)
+            } else {
+                op
+            }
+        }
+        XorImm64(Use::Def(src_id), m2) => {
+            if let Some(XorImm64(x, m1)) = exprs.get(&src_id).copied() {
+                origins.extend_from_slice(&evidence[&src_id]);
+                absorbed.insert(src_id);
+                metrics.combined_bitmasks += 1;
+                XorImm64(x, m1 ^ m2)
+            } else {
+                op
+            }
+        }
+        ShiftArith64(Use::Def(src_id), b) if b < 64 => {
+            if let Some(ShiftArith64(x, a)) = exprs.get(&src_id).copied()
+                && a < 64
+            {
+                origins.extend_from_slice(&evidence[&src_id]);
+                absorbed.insert(src_id);
+                metrics.combined_shifts += 1;
+                let total = (u16::from(a) + u16::from(b)).min(63) as u8;
+                ShiftArith64(x, total)
             } else {
                 op
             }

@@ -134,6 +134,76 @@ impl View {
         };
         Ok(Self::project_rows(report, snapshot, revision, rows))
     }
+
+    /// Project self-contained valid C99 source rows (`kind = "c_valid"`) for
+    /// `Flow::Ready` regions with verified instruction `parents` citations.
+    /// On `Flow::Partial`, emits zero `c_valid` records so MCP returns
+    /// `UNSUPPORTED` while keeping `instruction` and `partial_pseudocode`.
+    pub fn project_c_valid_with_overlay(
+        report: &Report,
+        snapshot: String,
+        revision: i64,
+        pe: bool,
+        overlay: &revium_analysis::semantics::AnalystOverlay,
+    ) -> Result<Self> {
+        let cv_rows = match &report.flow {
+            Flow::Ready(p) => Some(p.c_valid_with_overlay(pe, overlay)?.rows),
+            Flow::Partial(_) => None,
+        };
+        let reserve = cv_rows.as_ref().map_or(0, |r| r.len().min(10_000));
+        let mut view = Self::project_rows_inner(report, snapshot, revision, None, reserve, false);
+        let Some(rows) = cv_rows else {
+            return Ok(view);
+        };
+        let has_line = |va: u64| report.graph.lines.contains_key(&va);
+        let mut approx_bytes: usize = 512
+            + view
+                .records
+                .iter()
+                .map(|r| serde_json::to_vec(r).map_or(256, |b| b.len() + 1))
+                .sum::<usize>();
+        for (i, row) in rows.into_iter().enumerate() {
+            if view.records.len() >= 20_000 {
+                break;
+            }
+            let text = truncate_text(row.text, 4096);
+            // Cap `parents` so large absorbed-span rows (e.g. closing `}`) never breach
+            // the 12,000-byte per-record limit or abort subsequent `c_valid` rows (M13).
+            let mut parents = Vec::new();
+            let mut parent_bytes = 0usize;
+            let parent_budget = 9_500usize.saturating_sub(text.len());
+            for s in &row.origins {
+                if parents.len() >= 256 {
+                    break;
+                }
+                if has_line(s.va) {
+                    let pid = instruction(s.va);
+                    if !parents.contains(&pid) {
+                        let cost = pid.len() + 3; // quotes + comma
+                        if !parents.is_empty() && parent_bytes + cost > parent_budget {
+                            break;
+                        }
+                        parent_bytes += cost;
+                        parents.push(pid);
+                    }
+                }
+            }
+            if parents.is_empty() && has_line(report.graph.root) {
+                parents.push(instruction(report.graph.root));
+            }
+            let va = row.origins.first().map_or(report.graph.root, |s| s.va);
+            let r = native(format!("c_valid:{i}"), "c_valid", text, va, parents);
+            let Ok(encoded) = serde_json::to_vec(&r) else {
+                continue;
+            };
+            if encoded.len() > 12_000 || approx_bytes + encoded.len() + 1 > MAX_VIEW - 1024 {
+                break;
+            }
+            approx_bytes += encoded.len() + 1;
+            view.records.push(r);
+        }
+        Ok(view)
+    }
     /// Project type recovery findings (signature, layouts, fields, strides,
     /// strings, globals, imported signatures, conflicts, excluded sites, and
     /// optional analyst decisions) as bounded, parent-cited native records.
@@ -794,6 +864,17 @@ impl View {
         rows: Option<Vec<revium_analysis::semantics::SourceRow>>,
         reserve_extra: usize,
     ) -> Self {
+        Self::project_rows_inner(report, snapshot, revision, rows, reserve_extra, true)
+    }
+
+    fn project_rows_inner(
+        report: &Report,
+        snapshot: String,
+        revision: i64,
+        rows: Option<Vec<revium_analysis::semantics::SourceRow>>,
+        reserve_extra: usize,
+        include_pseudocode: bool,
+    ) -> Self {
         let graph = &report.graph;
         let mut records = vec![];
         for (&va, line) in &graph.lines {
@@ -887,21 +968,23 @@ impl View {
         let status = match &report.flow {
             Flow::Ready(p) => {
                 let c_like = rows.is_some();
-                for (i, row) in rows.unwrap_or_else(|| p.rows(true)).into_iter().enumerate() {
-                    if records.len() >= row_limit {
-                        break;
+                if include_pseudocode {
+                    for (i, row) in rows.unwrap_or_else(|| p.rows(true)).into_iter().enumerate() {
+                        if records.len() >= row_limit {
+                            break;
+                        }
+                        records.push(native(
+                            format!("expr:{i}"),
+                            "pseudocode",
+                            if c_like {
+                                format!("{}{}", "    ".repeat(row.depth), row.text)
+                            } else {
+                                row.text
+                            },
+                            row.origins[0].va,
+                            row.origins.iter().map(|s| instruction(s.va)).collect(),
+                        ));
                     }
-                    records.push(native(
-                        format!("expr:{i}"),
-                        "pseudocode",
-                        if c_like {
-                            format!("{}{}", "    ".repeat(row.depth), row.text)
-                        } else {
-                            row.text
-                        },
-                        row.origins[0].va,
-                        row.origins.iter().map(|s| instruction(s.va)).collect(),
-                    ));
                 }
                 let status = p.loop_kind().map_or_else(
                     || "closed region".to_string(),

@@ -135,12 +135,12 @@ pub(super) fn render(
         }
         TestImm32(x, k) => format!("(({} & {k:#x}u) == 0u)", word(x)),
         EqualImm64(x, k) => format!("({} == {k}ull)", raw(x)),
-        SignedLtImm64(x, k) => format!("((int64_t){} < (int64_t){k}ull)", raw(x)),
-        SignedLeImm64(x, k) => format!("((int64_t){} <= (int64_t){k}ull)", raw(x)),
+        SignedLtImm64(x, k) => format!("((int64_t){} < {})", raw(x), fmt_s64(k)),
+        SignedLeImm64(x, k) => format!("((int64_t){} <= {})", raw(x), fmt_s64(k)),
         UnsignedLtImm64(x, k) => format!("({} < {k}ull)", raw(x)),
         UnsignedLeImm64(x, k) => format!("({} <= {k}ull)", raw(x)),
-        SignedLtImmediate(x, k) => format!("((int32_t){} < (int32_t){k}u)", word(x)),
-        SignedLeImmediate(x, k) => format!("((int32_t){} <= (int32_t){k}u)", word(x)),
+        SignedLtImmediate(x, k) => format!("((int32_t){} < {})", word(x), fmt_s32(k)),
+        SignedLeImmediate(x, k) => format!("((int32_t){} <= {})", word(x), fmt_s32(k)),
         UnsignedLeImmediate(x, k) => format!("({} <= {k}u)", word(x)),
         FieldEqualImm32 { base, offset, imm } => {
             format!("(read_le32({} + {offset:#x}u) == {imm}u)", raw(base))
@@ -625,14 +625,14 @@ pub(super) fn render_negated(
         UnsignedLe32(x, y) => format!("({} > {})", word(x), word(y)),
         UnsignedLtImmediate(x, k) => format!("({} >= {k}u)", word(x)),
         UnsignedLeImmediate(x, k) => format!("({} > {k}u)", word(x)),
-        SignedLtImmediate(x, k) => format!("((int32_t){} >= (int32_t){k}u)", word(x)),
-        SignedLeImmediate(x, k) => format!("((int32_t){} > (int32_t){k}u)", word(x)),
+        SignedLtImmediate(x, k) => format!("((int32_t){} >= {})", word(x), fmt_s32(k)),
+        SignedLeImmediate(x, k) => format!("((int32_t){} > {})", word(x), fmt_s32(k)),
         SignedLt64(x, y) => format!("((int64_t){} >= (int64_t){})", raw(x), raw(y)),
         SignedLe64(x, y) => format!("((int64_t){} > (int64_t){})", raw(x), raw(y)),
         UnsignedLt64(x, y) => format!("({} >= {})", raw(x), raw(y)),
         UnsignedLe64(x, y) => format!("({} > {})", raw(x), raw(y)),
-        SignedLtImm64(x, k) => format!("((int64_t){} >= (int64_t){k}ull)", raw(x)),
-        SignedLeImm64(x, k) => format!("((int64_t){} > (int64_t){k}ull)", raw(x)),
+        SignedLtImm64(x, k) => format!("((int64_t){} >= {})", raw(x), fmt_s64(k)),
+        SignedLeImm64(x, k) => format!("((int64_t){} > {})", raw(x), fmt_s64(k)),
         UnsignedLtImm64(x, k) => format!("({} >= {k}ull)", raw(x)),
         UnsignedLeImm64(x, k) => format!("({} > {k}ull)", raw(x)),
         Borrow32(_, x, y) => format!("({} >= {})", word(x), word(y)),
@@ -681,6 +681,24 @@ pub(super) fn render_negated(
         }
         _ => return None,
     })
+}
+
+fn fmt_s32(bits: u32) -> String {
+    let v = bits as i32;
+    if v == i32::MIN {
+        "(-2147483647 - 1)".to_owned()
+    } else {
+        format!("{v}")
+    }
+}
+
+fn fmt_s64(bits: u64) -> String {
+    let v = bits as i64;
+    if v == i64::MIN {
+        "(-9223372036854775807LL - 1)".to_owned()
+    } else {
+        format!("{v}LL")
+    }
 }
 
 fn rmw_sym(op: crate::semantics::MemRmwOp) -> &'static str {

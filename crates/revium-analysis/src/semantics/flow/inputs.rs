@@ -186,12 +186,74 @@ impl Program {
                 if src_wide && let Use::Input(r) = src {
                     wide.insert(r.0);
                 }
-            } else if a.expr.wide_effect() || a.expr.wide_predicate() {
-                a.expr.map(|v| {
-                    if let Use::Input(r) = v {
+            } else if let Some((Use::Input(r), _, _)) = a.expr.field_signed() {
+                wide.insert(r.0);
+            } else {
+                match a.expr {
+                    Op::FloatFieldLoad {
+                        base: Use::Input(r),
+                        ..
+                    }
+                    | Op::FloatFieldStore {
+                        base: Use::Input(r),
+                        ..
+                    }
+                    | Op::TestFieldImm {
+                        base: Use::Input(r),
+                        ..
+                    }
+                    | Op::TestFieldReg {
+                        base: Use::Input(r),
+                        ..
+                    }
+                    | Op::TableByte {
+                        base: Use::Input(r),
+                        ..
+                    }
+                    | Op::TableByte16 {
+                        base: Use::Input(r),
+                        ..
+                    }
+                    | Op::TableWord {
+                        base: Use::Input(r),
+                        ..
+                    }
+                    | Op::TableWord4 {
+                        base: Use::Input(r),
+                        ..
+                    }
+                    | Op::ZeroFillField16 {
+                        base: Use::Input(r),
+                        ..
+                    } => {
                         wide.insert(r.0);
                     }
-                });
+                    Op::IndexedLoad { base, index, .. }
+                    | Op::IndexedStore { base, index, .. }
+                    | Op::IndexedEqualImm { base, index, .. }
+                    | Op::IndexedEqualReg { base, index, .. } => {
+                        if let Use::Input(r) = base {
+                            wide.insert(r.0);
+                        }
+                        if let Use::Input(r) = index {
+                            wide.insert(r.0);
+                        }
+                    }
+                    Op::StaticTableWord {
+                        index: Use::Input(r),
+                        ..
+                    } => {
+                        wide.insert(r.0);
+                    }
+                    _ => {}
+                }
+                if a.expr.wide_effect() || a.expr.wide_predicate() {
+                    a.expr.map(|v| {
+                        if let Use::Input(r) = v {
+                            wide.insert(r.0);
+                        }
+                    });
+                }
             }
         }
         wide

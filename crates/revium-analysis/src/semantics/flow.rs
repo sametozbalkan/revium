@@ -41,6 +41,7 @@ mod types;
 mod validate;
 
 pub(crate) use abi_calls::import_maps as abi_import_maps;
+pub use c_like::{CValidCallee, CValidOutput};
 pub use calls::Call;
 pub use diagnostics::{FlowDiagnostics, FlowStrategy, StopDiagnostic};
 pub use inputs::{FieldHint, InputHint};
@@ -134,14 +135,15 @@ impl Flow {
         };
         let pe = image.header.is_none();
         let all_blocks: Set<u64> = graph.blocks.iter().map(|b| b.start).collect();
-        let check_xmm = |program: Program| -> Result<Program> {
+        let check_final = |program: Program| -> Result<Program> {
             if pe {
                 fp_abi::check_xmm_callee_saves(graph, &all_blocks, true)?;
             }
+            mem_validate::validate_program_static_writes(image, &program)?;
             Ok(program)
         };
         match Program::build_with_budget_cancellable(graph, traces, budget, cancelled)
-            .and_then(check_xmm)
+            .and_then(check_final)
         {
             Ok(program) => (
                 Self::Ready(program),
@@ -168,7 +170,7 @@ impl Flow {
                 match summary_bridge::build_with_summaries_budget_cancellable(
                     image, graph, traces, budget, cancelled,
                 )
-                .and_then(check_xmm)
+                .and_then(check_final)
                 {
                     Ok(program) => (
                         Self::Ready(program),
@@ -194,7 +196,9 @@ impl Flow {
                         }
                         match abi_calls::build_abi_program_budget_cancellable(
                             image, graph, budget, cancelled,
-                        ) {
+                        )
+                        .and_then(check_final)
+                        {
                             Ok(program) => (
                                 Self::Ready(program),
                                 FlowDiagnostics {

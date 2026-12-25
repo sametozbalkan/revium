@@ -65,11 +65,44 @@ impl View {
         let Some(chain) = return_chain(p, &self.bindings) else {
             return false;
         };
-        for (node, condition, negate, value) in chain.guards {
+        let mut idx = 0usize;
+        while idx < chain.guards.len() {
+            let (node, condition, negate, value) = chain.guards[idx];
             self.body(node, 1);
-            self.guard(node, 1, condition, negate);
-            self.shared_return(node, chain.tail, 2, value);
+            let mut combined = cond::Cond::atom(node.start, node.end, condition, negate);
+            let mut end_idx = idx + 1;
+            while end_idx < chain.guards.len() && combined.term_count() < cond::MAX_COND_TERMS {
+                let (next_node, next_cond, next_neg, next_val) = chain.guards[end_idx];
+                if next_val != value {
+                    break;
+                }
+                let Some((extra_sites, inserted)) =
+                    self.prepare_pure_cond_block(next_node, next_cond, false)
+                else {
+                    break;
+                };
+                let rhs = cond::Cond::atom(next_node.start, next_node.end, next_cond, next_neg)
+                    .with_origins(&extra_sites);
+                let candidate = cond::Cond::or(combined.clone(), rhs);
+                if candidate.render(self, false).len() > cond::MAX_COND_LEN {
+                    self.rollback_inline(&inserted);
+                    break;
+                }
+                combined = candidate;
+                end_idx += 1;
+            }
+            let mut hdr_origins = Vec::new();
+            combined.collect_origins(self, &mut hdr_origins);
+            hdr_origins.sort_unstable_by_key(|s| s.va);
+            hdr_origins.dedup();
+            self.rows.push(SourceRow {
+                depth: 1,
+                origins: hdr_origins,
+                text: format!("if ({}) {{", combined.render(self, false)),
+            });
+            self.shared_return(chain.guards[end_idx - 1].0, chain.tail, 2, value);
             self.push(1, node.end, "}");
+            idx = end_idx;
         }
         self.body(chain.last, 1);
         self.shared_return(chain.last, chain.tail, 1, chain.value);

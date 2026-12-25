@@ -10,6 +10,7 @@ mod simplify;
 mod verify;
 
 use super::*;
+pub(crate) use simplify::is_pure as is_pure_op;
 use simplify::{is_pure, known_zero_mask, rewrite_combine};
 
 /// Pass-level optimization counters tracked separately from semantic grading.
@@ -62,6 +63,7 @@ impl Plan {
         };
         let mut zero_masks = Map::<usize, u32>::new();
         let mut types = Map::<usize, Type>::new();
+        let wide_inputs = p.wide_inputs();
         for n in &p.nodes {
             for phi in &n.phis {
                 types.insert(phi.output.id, phi.output.ty);
@@ -93,12 +95,18 @@ impl Plan {
             }
 
             // 1. Copy propagation on pure operands (never through a phi or
-            //    paired instruction that requires exact producer identity).
+            //    paired instruction that requires exact producer identity, and
+            //    never dropping a `Copy32(Input)` truncation before a wide op).
+            let is_wide_consumer = a.expr.wide_effect() || a.expr.wide_predicate();
             let propagated = if can_rewrite_operands(a.expr) {
                 a.expr.map(|v| {
                     if let Use::Def(src_id) = v
                         && let Some(&canon) = plan.copy_of.get(&src_id)
-                        && types.get(&src_id).copied() == operand_type(canon, &types)
+                        && let Some(src_ty) = types.get(&src_id).copied()
+                        && !(is_wide_consumer
+                            && src_ty == Type::Word32
+                            && matches!(canon, Use::Input(_)))
+                        && input_or_def_compatible(canon, src_ty, &types, &wide_inputs)
                     {
                         origins.extend_from_slice(&plan.evidence[&src_id]);
                         plan.absorbed.insert(src_id);
@@ -144,7 +152,7 @@ impl Plan {
             | Op::CopyWide(Use::Def(src_id)) = expr
                 && let Some(&canon) = plan.copy_of.get(&src_id)
                 && types.get(&src_id).copied() == Some(a.output.ty)
-                && types.get(&src_id).copied() == operand_type(canon, &types)
+                && input_or_def_compatible(canon, a.output.ty, &types, &wide_inputs)
             {
                 origins.extend_from_slice(&plan.evidence[&src_id]);
                 plan.absorbed.insert(src_id);
@@ -164,13 +172,13 @@ impl Plan {
                 match expr {
                     Op::Copy32(src)
                         if a.output.ty == Type::Word32
-                            && operand_type(src, &types) == Some(Type::Word32) =>
+                            && input_or_def_compatible(src, Type::Word32, &types, &wide_inputs) =>
                     {
                         plan.copy_of.insert(id, src);
                     }
                     Op::Move64(src) | Op::CopyWide(src)
                         if a.output.ty == Type::Wide64
-                            && operand_type(src, &types) == Some(Type::Wide64) =>
+                            && input_or_def_compatible(src, Type::Wide64, &types, &wide_inputs) =>
                     {
                         plan.copy_of.insert(id, src);
                     }
@@ -243,10 +251,19 @@ impl Plan {
     }
 }
 
-fn operand_type(v: Use, types: &Map<usize, Type>) -> Option<Type> {
+fn input_or_def_compatible(
+    v: Use,
+    expected: Type,
+    types: &Map<usize, Type>,
+    wide_inputs: &Set<u8>,
+) -> bool {
     match v {
-        Use::Input(_) => Some(Type::Word32),
-        Use::Def(id) => types.get(&id).copied(),
+        Use::Input(s) => match expected {
+            Type::Word32 => !wide_inputs.contains(&s.0),
+            Type::Wide64 => wide_inputs.contains(&s.0),
+            _ => false,
+        },
+        Use::Def(id) => types.get(&id).copied() == Some(expected),
     }
 }
 

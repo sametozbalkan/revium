@@ -10,7 +10,6 @@
 //! - Rejects 16-byte zero stores to RIP-relative, `.rodata`, executable, unmapped,
 //!   or ambiguous backing.
 //! - Never folds `subsd xmm, xmm` or `subss xmm, xmm` to `0.0` (IEEE-754 NaN/Inf soundness).
-use super::data_ref::{DataBacking, classify_va};
 use super::ir::{FloatBinOp, FloatPred, ZF};
 use super::{Op, Slot, Span, Trace, Value, Width, stack};
 use crate::Image;
@@ -164,43 +163,8 @@ fn lift_zero_store16(
         return None;
     }
     let base = Slot(base_reg.number() as u8);
-    // Chase `base` backwards through copies and constant offsets to catch any
-    // immutable, executable, or unmapped `Address64` backing (fail closed).
-    let mut cur = base;
-    let mut acc_off: i128 = i128::from(offset);
-    let mut hops = 0usize;
-    let mut resolved_va: Option<u64> = None;
-    for step in trace.steps.iter().rev() {
-        if step.destination != Some(cur) {
-            continue;
-        }
-        if hops >= 16 {
-            return None;
-        }
-        hops += 1;
-        match step.raw {
-            Op::Address64(va) => {
-                resolved_va = Some(va);
-                break;
-            }
-            Op::Move64(src) | Op::CopyWide(src) => cur = src,
-            Op::AddImm64(src, d) => {
-                acc_off = acc_off.checked_add(i128::from(d as i64))?;
-                cur = src;
-            }
-            Op::SubImm64(src, d) => {
-                acc_off = acc_off.checked_sub(i128::from(d as i64))?;
-                cur = src;
-            }
-            _ => break,
-        }
-    }
-    if let Some(va) = resolved_va {
-        let target_va = u64::try_from(i128::from(va).checked_add(acc_off)?).ok()?;
-        let (backing, _) = classify_va(image, target_va, 16);
-        if !matches!(backing, DataBacking::RwFile | DataBacking::ZeroFill) {
-            return None;
-        }
+    if !super::mem_ops::check_static_writable_base(image, trace, base, offset, 16) {
+        return None;
     }
     Some((
         Some(stack::FIELD_WRITE),
@@ -274,9 +238,11 @@ fn field_base_and_disp(ins: &Instruction, double: bool) -> Option<(Slot, i32)> {
         .then_some((Slot(base.number() as u8), disp))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn lift_mov_scalar(
     image: &Image<'_>,
     ins: &Instruction,
+    trace: &Trace,
     slots: &stack::Slots,
     external_stack: bool,
     allow_stack64: bool,
@@ -319,6 +285,10 @@ fn lift_mov_scalar(
             ));
         }
         let (base, offset) = field_base_and_disp(ins, double)?;
+        let width = if double { 8 } else { 4 };
+        if !super::mem_ops::check_static_writable_base(image, trace, base, offset, width) {
+            return None;
+        }
         return Some((
             Some(stack::FIELD_WRITE),
             Op::FloatFieldStore {
@@ -509,6 +479,7 @@ pub(super) fn lift(
         Movss_xmm_xmmm32 => lift_mov_scalar(
             image,
             ins,
+            trace,
             slots,
             external_stack,
             allow_stack64,
@@ -518,6 +489,7 @@ pub(super) fn lift(
         Movss_xmmm32_xmm => lift_mov_scalar(
             image,
             ins,
+            trace,
             slots,
             external_stack,
             allow_stack64,
@@ -527,15 +499,23 @@ pub(super) fn lift(
         Movsd_xmm_xmmm64 => lift_mov_scalar(
             image,
             ins,
+            trace,
             slots,
             external_stack,
             allow_stack64,
             true,
             false,
         ),
-        Movsd_xmmm64_xmm => {
-            lift_mov_scalar(image, ins, slots, external_stack, allow_stack64, true, true)
-        }
+        Movsd_xmmm64_xmm => lift_mov_scalar(
+            image,
+            ins,
+            trace,
+            slots,
+            external_stack,
+            allow_stack64,
+            true,
+            true,
+        ),
 
         // Scalar arithmetic (reg-reg and reg + RIP-relative .rodata).
         Addss_xmm_xmmm32 => lift_bin_scalar(image, ins, FloatBinOp::Add, false),

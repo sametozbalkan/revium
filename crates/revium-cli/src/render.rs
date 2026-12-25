@@ -9,8 +9,8 @@ mod pseudocode;
 mod views;
 
 pub(crate) use args::{Query, flow_budget_from_args};
-pub use pseudocode::write_pseudocode_with_overlay_and_partial;
 pub(crate) use pseudocode::write_type_report;
+pub use pseudocode::{write_c_valid_with_overlay, write_pseudocode_with_overlay_and_partial};
 pub(crate) use views::write_xrefs_bundle;
 
 pub fn render(query: Option<Query>, data: &[u8], out: impl Write) -> Result<()> {
@@ -122,19 +122,31 @@ fn render_image(
             ssa,
             c_like,
             partial,
+            c_valid,
+            json,
             dependencies,
         } => {
             let report = image.explain(start.map(Va))?;
-            write_pseudocode_with_overlay_and_partial(
-                &report,
-                is_pe,
-                ssa,
-                c_like,
-                partial,
-                dependencies,
-                &revium_analysis::semantics::AnalystOverlay::default(),
-                &mut out,
-            )?;
+            if c_valid {
+                write_c_valid_with_overlay(
+                    &report,
+                    is_pe,
+                    json,
+                    &revium_analysis::semantics::AnalystOverlay::default(),
+                    &mut out,
+                )?;
+            } else {
+                write_pseudocode_with_overlay_and_partial(
+                    &report,
+                    is_pe,
+                    ssa,
+                    c_like,
+                    partial,
+                    dependencies,
+                    &revium_analysis::semantics::AnalystOverlay::default(),
+                    &mut out,
+                )?;
+            }
         }
         Query::Types { start, local, json } => {
             let report = if local {
