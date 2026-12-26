@@ -9,8 +9,8 @@ use revium_analysis::{
     Image,
     batch::{BatchConfig, BatchContext, BatchEntryResult, BatchEntryStatus},
     semantics::{
-        ANALYSIS_VERSION, AnalystOverlay, Flow, FlowBudget, FlowDiagnostics, Report,
-        data_ref::DataRef,
+        ANALYSIS_VERSION, AnalystOverlay, Flow, FlowBudget, FlowDiagnostics, PartialRowKind,
+        PartialRowScope, Report, data_ref::DataRef,
     },
 };
 use revium_core::Va;
@@ -262,6 +262,10 @@ pub(crate) struct BatchMetrics {
 pub(crate) struct BatchRow {
     pub(crate) text: String,
     pub(crate) origins: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) kind: Option<PartialRowKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) scope: Option<PartialRowScope>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -408,6 +412,8 @@ fn parse_plain_rows(text: &str) -> Vec<BatchRow> {
             rows.push(BatchRow {
                 text: body.to_owned(),
                 origins,
+                kind: None,
+                scope: None,
             });
         }
     }
@@ -561,18 +567,23 @@ pub(crate) fn render_batch_entry(input: RenderEntryInput<'_>) -> BatchEntry {
                     }
                 }
                 Flow::Partial(_) => {
-                    let (partial_text, partial_rows) =
-                        if partial_flag && report.partial_pseudocode.is_some() {
-                            match split_partial_section(&rendered) {
-                                Some(tail) => {
-                                    let prows = parse_plain_rows(&tail);
-                                    (Some(tail), Some(prows))
-                                }
-                                None => (None, None),
-                            }
-                        } else {
-                            (None, None)
-                        };
+                    let (partial_text, partial_rows) = if partial_flag
+                        && let Some(pp) = report.partial_pseudocode.as_ref()
+                    {
+                        let prows = pp
+                            .rows
+                            .iter()
+                            .map(|r| BatchRow {
+                                text: r.text.clone(),
+                                origins: r.origins.iter().map(|s| format!("{:#x}", s.va)).collect(),
+                                kind: Some(r.kind),
+                                scope: Some(r.scope),
+                            })
+                            .collect();
+                        (split_partial_section(&rendered), Some(prows))
+                    } else {
+                        (None, None)
+                    };
                     BatchEntry {
                         index,
                         va: format!("{va:#x}"),
@@ -604,6 +615,8 @@ pub(crate) fn render_batch_entry(input: RenderEntryInput<'_>) -> BatchEntry {
                                 .into_iter()
                                 .map(|s| format!("{:#x}", s.va))
                                 .collect(),
+                            kind: None,
+                            scope: None,
                         })
                         .collect();
                     BatchEntry {

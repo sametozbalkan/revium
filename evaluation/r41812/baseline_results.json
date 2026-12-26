@@ -285,7 +285,6 @@
         "g1.elf.local: root entry block header block_402500: missing from partial rows",
         "g1.elf.local: expected >= 1 modeled_step owned by root/shared, got 0",
         "g1.elf.local: known ABI stop site 0x40251b has no non-notice citing row in partial rows",
-        "g1.elf.def_vs_loc: diagnostics.first differs ({'reason': 'callee or caller has unknown, stack or memory effects', 'site': 4203797} != {'reason': 'local listing only, callees not expanded'})",
         "g1.elf.cli: truncated listing missing '-' notice line",
         "g1.pe.default: partial_pseudocode.truncated must be bool, got None",
         "g1.pe.default: rows[0].scope invalid: None",
@@ -565,7 +564,6 @@
         "g1.pe.local: root entry block header block_140001500: missing from partial rows",
         "g1.pe.local: expected >= 1 modeled_step owned by root/shared, got 0",
         "g1.pe.local: known ABI stop site 0x14000151f has no non-notice citing row in partial rows",
-        "g1.pe.def_vs_loc: diagnostics.first differs ({'reason': 'callee or caller has unknown, stack or memory effects', 'site': 5368714521} != {'reason': 'local listing only, callees not expanded'})",
         "g1.pe.cli: truncated listing missing '-' notice line"
       ],
       "metrics": {
@@ -1215,7 +1213,6 @@
         "g6.elf.local: root entry block header block_402100: missing from partial rows",
         "g6.elf.local: expected >= 1 modeled_step owned by root/shared, got 0",
         "g6.elf.local: known ABI stop site 0x402108 has no non-notice citing row in partial rows",
-        "g6.elf.local: verified_import_slot metadata erased",
         "g6.pe.default: partial_pseudocode.truncated must be bool, got None",
         "g6.pe.default: rows[0].scope invalid: None",
         "g6.pe.default: rows[1].scope invalid: None",

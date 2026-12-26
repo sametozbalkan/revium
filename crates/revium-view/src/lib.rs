@@ -5,7 +5,9 @@ mod symbols;
 use anyhow::{Result, ensure};
 pub use catalog::MAX_CATALOG_VIEW_RECORDS;
 pub use query::{Session, TOOLS, input_schema};
-use revium_analysis::semantics::{Flow, InterproceduralReport, Op, Report, Stop};
+use revium_analysis::semantics::{
+    Flow, InterproceduralReport, MAX_PARTIAL_ROWS, Op, PartialRowKind, Report, Stop, StopDiagnostic,
+};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
@@ -67,6 +69,33 @@ fn truncate_text(mut text: String, max_len: usize) -> String {
         text.push_str("...");
     }
     text
+}
+fn json_escaped_len(s: &str) -> usize {
+    s.bytes()
+        .map(|b| match b {
+            b'"' | b'\\' | b'\n' | b'\r' | b'\t' | b'\x08' | b'\x0c' => 2,
+            0x00..=0x1f => 6,
+            _ => 1,
+        })
+        .sum()
+}
+fn approx_record_json_bytes(r: &Record) -> usize {
+    let mut n = 128
+        + json_escaped_len(&r.id)
+        + json_escaped_len(&r.kind)
+        + json_escaped_len(&r.text)
+        + json_escaped_len(&r.va)
+        + json_escaped_len(&r.producer);
+    for p in &r.parents {
+        n += json_escaped_len(p) + 3;
+    }
+    if let Some(t) = &r.target {
+        n += json_escaped_len(t) + 12;
+    }
+    if let Some(s) = &r.span {
+        n += json_escaped_len(&s.file) + 36;
+    }
+    n
 }
 fn instruction(v: u64) -> String {
     format!("insn:{v:x}")
@@ -155,7 +184,12 @@ impl View {
         let Some(rows) = cv_rows else {
             return Ok(view);
         };
-        let has_line = |va: u64| report.graph.lines.contains_key(&va);
+        let emitted_insns: BTreeSet<String> = view
+            .records
+            .iter()
+            .filter(|r| r.kind == "instruction")
+            .map(|r| r.id.clone())
+            .collect();
         let mut approx_bytes: usize = 512
             + view
                 .records
@@ -176,20 +210,19 @@ impl View {
                 if parents.len() >= 256 {
                     break;
                 }
-                if has_line(s.va) {
-                    let pid = instruction(s.va);
-                    if !parents.contains(&pid) {
-                        let cost = pid.len() + 3; // quotes + comma
-                        if !parents.is_empty() && parent_bytes + cost > parent_budget {
-                            break;
-                        }
-                        parent_bytes += cost;
-                        parents.push(pid);
+                let pid = instruction(s.va);
+                if emitted_insns.contains(&pid) && !parents.contains(&pid) {
+                    let cost = pid.len() + 3; // quotes + comma
+                    if !parents.is_empty() && parent_bytes + cost > parent_budget {
+                        break;
                     }
+                    parent_bytes += cost;
+                    parents.push(pid);
                 }
             }
-            if parents.is_empty() && has_line(report.graph.root) {
-                parents.push(instruction(report.graph.root));
+            let root_id = instruction(report.graph.root);
+            if parents.is_empty() && emitted_insns.contains(&root_id) {
+                parents.push(root_id);
             }
             let va = row.origins.first().map_or(report.graph.root, |s| s.va);
             let r = native(format!("c_valid:{i}"), "c_valid", text, va, parents);
@@ -677,7 +710,15 @@ impl View {
         snapshot: String,
         revision: i64,
     ) -> Self {
-        let mut view = Self::project_rows(report, snapshot, revision, None);
+        let mut reserve = 1usize; // llil_summary
+        reserve += interprocedural.llil.barriers.len();
+        for s in &interprocedural.summaries {
+            reserve += 1 + s.memory.effects.len();
+        }
+        reserve += interprocedural.calls.len();
+        let reserve = reserve.min(10_000);
+
+        let mut view = Self::project_rows_with_reserve(report, snapshot, revision, None, reserve);
         let has_line = |va: u64| report.graph.lines.contains_key(&va);
         let insn_parents = |sites: &[u64]| -> Vec<String> {
             let mut ids = BTreeSet::new();
@@ -692,8 +733,36 @@ impl View {
             ids.into_iter().collect()
         };
 
+        let mut emitted: BTreeSet<String> = view.records.iter().map(|r| r.id.clone()).collect();
+        let mut approx_bytes: usize = 512
+            + view
+                .records
+                .iter()
+                .map(|r| approx_record_json_bytes(r) + 1)
+                .sum::<usize>();
+        let mut push_record = |mut r: Record| -> bool {
+            if view.records.len() >= 20_000 || r.id.is_empty() || r.id.len() > 128 {
+                return false;
+            }
+            if r.kind.len() > 32 || emitted.contains(&r.id) {
+                return false;
+            }
+            r.parents.retain(|p| emitted.contains(p));
+            r.text = truncate_text(r.text, 4096);
+            let Ok(encoded) = serde_json::to_vec(&r) else {
+                return false;
+            };
+            if encoded.len() > 12_000 || approx_bytes + encoded.len() + 1 > MAX_VIEW - 1024 {
+                return false;
+            }
+            approx_bytes += encoded.len() + 1;
+            emitted.insert(r.id.clone());
+            view.records.push(r);
+            true
+        };
+
         // 1. Layered LLIL coverage summary and non-fatal opaque barriers
-        view.records.push(native(
+        push_record(native(
             format!("llil_summary:{:x}", interprocedural.root),
             "llil_summary",
             format!(
@@ -710,7 +779,7 @@ impl View {
         ));
 
         for (idx, b) in interprocedural.llil.barriers.iter().enumerate() {
-            view.records.push(native(
+            push_record(native(
                 format!("llil_barrier:{:x}:{idx}", b.va),
                 "llil_barrier",
                 format!(
@@ -753,7 +822,7 @@ impl View {
                 || "none".to_owned(),
                 |r| format!("{}:{}b", r.register, r.width_bits),
             );
-            view.records.push(native(
+            let pushed = push_record(native(
                 summary_id.clone(),
                 "call_summary",
                 format!(
@@ -769,17 +838,21 @@ impl View {
                 s.callee,
                 insn_parents(&cite_sites),
             ));
-            emitted_summaries.insert(s.callee);
+            if pushed {
+                emitted_summaries.insert(s.callee);
+            }
 
             for (midx, eff) in s.memory.effects.iter().enumerate() {
                 let mut mparents = insn_parents(&cite_sites);
-                mparents.push(summary_id.clone());
+                if pushed {
+                    mparents.push(summary_id.clone());
+                }
                 let off_fmt = if eff.offset < 0 {
                     format!("-0x{:x}", eff.offset.unsigned_abs())
                 } else {
                     format!("+0x{:x}", eff.offset)
                 };
-                view.records.push(native(
+                push_record(native(
                     format!("call_memory:{:x}:{midx}", s.callee),
                     "call_memory_effect",
                     format!(
@@ -836,7 +909,7 @@ impl View {
                 text.truncate(3997);
                 text.push_str("...");
             }
-            view.records.push(native(
+            push_record(native(
                 format!("call_provenance:{:x}", c.site),
                 "call_provenance",
                 text,
@@ -876,39 +949,150 @@ impl View {
         include_pseudocode: bool,
     ) -> Self {
         let graph = &report.graph;
+        let valid_pp = match &report.flow {
+            Flow::Partial(_) => report
+                .partial_pseudocode
+                .as_ref()
+                .filter(|pp| pp.entry == graph.root),
+            Flow::Ready(_) => None,
+        };
+        let diag_entries: [(&str, Option<&StopDiagnostic>); 3] = match &report.flow {
+            Flow::Partial(_) => match &report.diagnostics {
+                Some(d) => [
+                    ("first", d.first.as_ref()),
+                    ("summary", d.summary.as_ref()),
+                    ("abi", d.abi.as_ref()),
+                ],
+                None => [("first", None), ("summary", None), ("abi", None)],
+            },
+            Flow::Ready(_) => [("first", None), ("summary", None), ("abi", None)],
+        };
+        let diag_count = diag_entries.iter().filter(|(_, d)| d.is_some()).count();
+        let partial_count = valid_pp.map_or(0, |pp| pp.rows.len().min(MAX_PARTIAL_ROWS));
+        let reserved_partial = (partial_count + diag_count).min(260);
+        let row_limit = 20_000usize.saturating_sub(reserve_extra);
+        let non_partial_limit = row_limit.saturating_sub(reserved_partial);
+        let byte_headroom = if diag_count > 0 || valid_pp.is_some() {
+            128 * 1024
+        } else {
+            0
+        };
+        let non_partial_byte_limit = (MAX_VIEW - 1024).saturating_sub(byte_headroom);
+
         let mut records = vec![];
-        for (&va, line) in &graph.lines {
-            let mut r = native(
-                instruction(va),
-                "instruction",
-                line.text.clone(),
-                va,
-                vec![],
-            );
-            r.span = Some(Span {
-                file: addr(line.file),
-                length: line.bytes.len() as u8,
-            });
-            records.push(r);
+        let mut approx_non_partial_bytes: usize = 512;
+        let mut emitted_insns = BTreeSet::new();
+        if graph.lines.len() <= non_partial_limit {
+            for (&va, line) in &graph.lines {
+                let mut r = native(
+                    instruction(va),
+                    "instruction",
+                    line.text.clone(),
+                    va,
+                    vec![],
+                );
+                r.span = Some(Span {
+                    file: addr(line.file),
+                    length: line.bytes.len() as u8,
+                });
+                let est = approx_record_json_bytes(&r) + 1;
+                if approx_non_partial_bytes + est > non_partial_byte_limit {
+                    break;
+                }
+                approx_non_partial_bytes += est;
+                emitted_insns.insert(va);
+                records.push(r);
+            }
+        } else {
+            // Preserve every instruction cited by partial_pseudocode/diagnostics first,
+            // then emit in ascending VA order so get_listing("instruction") stays sorted.
+            let mut cited_vas = BTreeSet::new();
+            if let Some(pp) = valid_pp {
+                for row in pp.rows.iter().take(MAX_PARTIAL_ROWS) {
+                    if row.kind != PartialRowKind::Notice {
+                        for origin in &row.origins {
+                            if graph.lines.contains_key(&origin.va) {
+                                cited_vas.insert(origin.va);
+                            }
+                        }
+                    }
+                }
+            }
+            for (_, diag) in diag_entries {
+                if let Some(va) = diag.and_then(|d| d.site)
+                    && graph.lines.contains_key(&va)
+                {
+                    cited_vas.insert(va);
+                }
+            }
+            let mut selected_vas = BTreeSet::new();
+            for &va in &cited_vas {
+                if selected_vas.len() >= non_partial_limit {
+                    break;
+                }
+                selected_vas.insert(va);
+            }
+            for &va in graph.lines.keys() {
+                if selected_vas.len() >= non_partial_limit {
+                    break;
+                }
+                selected_vas.insert(va);
+            }
+            for &va in &selected_vas {
+                let line = &graph.lines[&va];
+                let mut r = native(
+                    instruction(va),
+                    "instruction",
+                    line.text.clone(),
+                    va,
+                    vec![],
+                );
+                r.span = Some(Span {
+                    file: addr(line.file),
+                    length: line.bytes.len() as u8,
+                });
+                let est = approx_record_json_bytes(&r) + 1;
+                if approx_non_partial_bytes + est > non_partial_byte_limit {
+                    break;
+                }
+                approx_non_partial_bytes += est;
+                emitted_insns.insert(va);
+                records.push(r);
+            }
         }
         for (&va, names) in &graph.functions {
-            if !graph.lines.contains_key(&va) {
+            if records.len() >= non_partial_limit {
+                break;
+            }
+            if !emitted_insns.contains(&va) {
                 continue;
             }
             let (kind, text) = match names.first() {
                 Some(s) => ("symbol", s.clone()),
                 None => ("candidate", format!("sub_{va:x}")),
             };
-            records.push(native(
+            let r = native(
                 format!("function:{va:x}"),
                 kind,
                 text,
                 va,
                 vec![instruction(va)],
-            ));
+            );
+            let est = approx_record_json_bytes(&r) + 1;
+            if approx_non_partial_bytes + est > non_partial_byte_limit {
+                break;
+            }
+            approx_non_partial_bytes += est;
+            records.push(r);
         }
         for step in report.traces.values().flat_map(|t| &t.steps) {
+            if records.len() >= non_partial_limit {
+                break;
+            }
             let va = step.source.va;
+            if !emitted_insns.contains(&va) {
+                continue;
+            }
             let (kind, text, span) = match step.raw {
                 Op::ReadLe32 { span, bytes } => (
                     "word",
@@ -937,22 +1121,18 @@ impl View {
                 });
                 r.va = addr(s.va);
             }
+            let est = approx_record_json_bytes(&r) + 1;
+            if approx_non_partial_bytes + est > non_partial_byte_limit {
+                break;
+            }
+            approx_non_partial_bytes += est;
             records.push(r);
         }
-        let reserved_partial = match &report.flow {
-            Flow::Partial(_) => report
-                .partial_pseudocode
-                .as_ref()
-                .map_or(0, |pp| pp.rows.len().min(256)),
-            Flow::Ready(_) => 0,
-        };
-        let row_limit = 20000usize.saturating_sub(reserve_extra);
-        let non_partial_limit = row_limit.saturating_sub(reserved_partial);
         for (i, edge) in graph.edges.iter().enumerate() {
             if records.len() >= non_partial_limit {
                 break;
             }
-            if !graph.lines.contains_key(&edge.from) {
+            if !emitted_insns.contains(&edge.from) {
                 continue;
             }
             let mut r = native(
@@ -963,6 +1143,11 @@ impl View {
                 vec![instruction(edge.from)],
             );
             r.target = edge.to.map(addr);
+            let est = approx_record_json_bytes(&r) + 1;
+            if approx_non_partial_bytes + est > non_partial_byte_limit {
+                break;
+            }
+            approx_non_partial_bytes += est;
             records.push(r);
         }
         let status = match &report.flow {
@@ -997,53 +1182,129 @@ impl View {
                 }
             }
             Flow::Partial(reason) => {
-                if let Some(pp) = &report.partial_pseudocode {
-                    for (i, row) in pp.rows.iter().enumerate() {
-                        if records.len() >= row_limit {
-                            break;
+                let mut approx_bytes: Option<usize> =
+                    (diag_count > 0 || valid_pp.is_some()).then_some(approx_non_partial_bytes);
+                let mut push_bounded_partial = |r: Record| -> bool {
+                    if records.len() >= row_limit {
+                        return false;
+                    }
+                    let Ok(encoded) = serde_json::to_vec(&r) else {
+                        return false;
+                    };
+                    if encoded.len() > 12_000 {
+                        return false;
+                    }
+                    if let Some(bytes) = approx_bytes.as_mut() {
+                        if *bytes + encoded.len() + 1 > MAX_VIEW - 1024 {
+                            return false;
                         }
-                        let Some(first_origin) = row.origins.first() else {
-                            continue;
-                        };
-                        let mut parents = Vec::new();
-                        for origin in &row.origins {
-                            if graph.lines.contains_key(&origin.va) {
+                        *bytes += encoded.len() + 1;
+                    }
+                    records.push(r);
+                    true
+                };
+
+                for (strategy, diag) in diag_entries {
+                    let Some(diag) = diag else {
+                        continue;
+                    };
+                    let (va_str, parents) = match diag.site.filter(|va| emitted_insns.contains(va))
+                    {
+                        Some(va) => (addr(va), vec![instruction(va)]),
+                        None => (String::new(), Vec::new()),
+                    };
+                    let text = truncate_text(
+                        format!("{strategy}: {}", diag.reason.replace(['\n', '\r'], " ")),
+                        4096,
+                    );
+                    let r = Record {
+                        id: format!("diag:{strategy}"),
+                        kind: "diagnostic".into(),
+                        text,
+                        va: va_str,
+                        producer: "native".into(),
+                        parents,
+                        target: None,
+                        span: None,
+                    };
+                    if !push_bounded_partial(r) {
+                        break;
+                    }
+                }
+
+                if let Some(pp) = valid_pp {
+                    for (i, row) in pp.rows.iter().take(MAX_PARTIAL_ROWS).enumerate() {
+                        let text =
+                            truncate_text(format!("{}{}", "  ".repeat(row.indent), row.text), 4096);
+                        let r = if row.kind == PartialRowKind::Notice {
+                            Record {
+                                id: format!("partial_notice:{i}"),
+                                kind: "partial_notice".into(),
+                                text,
+                                va: String::new(),
+                                producer: "native".into(),
+                                parents: Vec::new(),
+                                target: None,
+                                span: None,
+                            }
+                        } else {
+                            let mut parents = Vec::new();
+                            let mut first_valid_va = None;
+                            let mut parent_bytes = 0usize;
+                            let parent_budget = 9_500usize.saturating_sub(text.len());
+                            for origin in &row.origins {
+                                if !emitted_insns.contains(&origin.va) {
+                                    continue;
+                                }
+                                if first_valid_va.is_none() {
+                                    first_valid_va = Some(origin.va);
+                                }
+                                if parents.len() >= 256 {
+                                    continue;
+                                }
                                 let pid = instruction(origin.va);
                                 if !parents.contains(&pid) {
+                                    let cost = pid.len() + 3;
+                                    if !parents.is_empty() && parent_bytes + cost > parent_budget {
+                                        break;
+                                    }
+                                    parent_bytes += cost;
                                     parents.push(pid);
                                 }
                             }
+                            let Some(va) = first_valid_va else {
+                                continue;
+                            };
+                            native(
+                                format!("partial:{i}"),
+                                "partial_pseudocode",
+                                text,
+                                va,
+                                parents,
+                            )
+                        };
+                        if !push_bounded_partial(r) {
+                            break;
                         }
-                        if parents.is_empty() {
-                            continue;
-                        }
-                        let mut text = format!("{}{}", "  ".repeat(row.indent), row.text);
-                        if text.len() > 4096 {
-                            let mut end = 4093;
-                            while end > 0 && !text.is_char_boundary(end) {
-                                end -= 1;
-                            }
-                            text.truncate(end);
-                            text.push_str("...");
-                        }
-                        records.push(native(
-                            format!("partial:{i}"),
-                            "partial_pseudocode",
-                            text,
-                            first_origin.va,
-                            parents,
-                        ));
                     }
                 }
+
+                let truncated_suffix = if valid_pp.is_some_and(|pp| pp.truncated) {
+                    " (truncated)"
+                } else {
+                    ""
+                };
                 let mut status = format!("partial: {reason}");
-                if status.len() > 384 {
-                    let mut end = 381;
+                let max_status = 384usize.saturating_sub(truncated_suffix.len());
+                if status.len() > max_status {
+                    let mut end = max_status.saturating_sub(3);
                     while end > 0 && !status.is_char_boundary(end) {
                         end -= 1;
                     }
                     status.truncate(end);
                     status.push_str("...");
                 }
+                status.push_str(truncated_suffix);
                 status
             }
         };
@@ -1111,6 +1372,20 @@ impl View {
                 );
             } else {
                 ensure!(r.producer == "native", "unknown producer");
+            }
+            match r.kind.as_str() {
+                "partial_notice" => ensure!(
+                    r.va.is_empty() && r.parents.is_empty(),
+                    "invalid partial_notice record"
+                ),
+                "partial_pseudocode" => ensure!(
+                    !r.va.is_empty() && !r.parents.is_empty(),
+                    "invalid partial_pseudocode record"
+                ),
+                "diagnostic" if r.va.is_empty() => {
+                    ensure!(r.parents.is_empty(), "invalid site-less diagnostic record")
+                }
+                _ => {}
             }
             ensure!(
                 r.parents.iter().all(|p| known.contains(p)) && known.insert(&r.id),

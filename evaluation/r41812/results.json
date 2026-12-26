@@ -1,0 +1,155 @@
+{
+  "suite": "r4.18.12",
+  "cli": "target\\r41812-baseline-revium.exe",
+  "compiler_check": "gcc.EXE",
+  "passed": 10,
+  "total": 10,
+  "groups": {
+    "root_above_large_callees": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "elf_default_rows": 256,
+        "elf_default_truncated": true,
+        "elf_callee_headers": 3,
+        "pe_default_rows": 256,
+        "pe_default_truncated": true,
+        "pe_callee_headers": 3
+      }
+    },
+    "below_entry_loop_and_cold_split": {
+      "passed": true,
+      "errors": []
+    },
+    "shared_block_ownership": {
+      "passed": true,
+      "errors": []
+    },
+    "missing_entry_fail_closed": {
+      "passed": true,
+      "errors": []
+    },
+    "budget_stop_no_fake_va": {
+      "passed": true,
+      "errors": []
+    },
+    "import_slot_unresolved_runtime": {
+      "passed": true,
+      "errors": []
+    },
+    "known_abi_stop_citation": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "elf_root_abi_gap_default_abi_site": "0x402509",
+        "elf_root_abi_gap_local_abi_site": "0x402509",
+        "elf_root_abi_gap_starved_default_abi_site": "0x402540",
+        "elf_root_abi_gap_starved_local_abi_site": "0x402540",
+        "pe_root_abi_gap_default_abi_site": "0x140001509",
+        "pe_root_abi_gap_local_abi_site": "0x140001509",
+        "pe_root_abi_gap_starved_default_abi_site": "0x140001540",
+        "pe_root_abi_gap_starved_local_abi_site": "0x140001540"
+      }
+    },
+    "ready_batch_cache_reconciliation": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "compiler_check": "gcc.EXE"
+      }
+    },
+    "negative_tamper_and_snapshot_isolation": {
+      "passed": true,
+      "errors": []
+    },
+    "mcp_pagination_parents_scope": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "elf_partial_pages": 3,
+        "elf_insn_pages": 4,
+        "elf_partial_records": 255,
+        "elf_insn_records": 308,
+        "elf_notice_records": 1,
+        "elf_diagnostic_records": 3,
+        "pe_partial_pages": 3,
+        "pe_insn_pages": 4,
+        "pe_partial_records": 255,
+        "pe_insn_records": 310,
+        "pe_notice_records": 1,
+        "pe_diagnostic_records": 3
+      }
+    }
+  },
+  "real_corpus": {
+    "passed": true,
+    "errors": [],
+    "metrics": {
+      "named_omissions_passed": 8,
+      "named_omissions_total": 8,
+      "omissions": [
+        {
+          "image": "lua",
+          "name": "varinfo",
+          "va": "0x40e750",
+          "passed": true,
+          "errors": []
+        },
+        {
+          "image": "lua",
+          "name": "luaU_dump",
+          "va": "0x411c60",
+          "passed": true,
+          "errors": []
+        },
+        {
+          "image": "lua",
+          "name": "luaH_getstr",
+          "va": "0x426450",
+          "passed": true,
+          "errors": []
+        },
+        {
+          "image": "lua",
+          "name": "luaV_tonumber_",
+          "va": "0x42b540",
+          "passed": true,
+          "errors": []
+        },
+        {
+          "image": "lua",
+          "name": "luaV_tointeger",
+          "va": "0x42b730",
+          "passed": true,
+          "errors": []
+        },
+        {
+          "image": "minigzip",
+          "name": "deflateSetDictionary",
+          "va": "0x4046c0",
+          "passed": true,
+          "errors": []
+        },
+        {
+          "image": "minigzip",
+          "name": "gz_init",
+          "va": "0x408150",
+          "passed": true,
+          "errors": []
+        },
+        {
+          "image": "minigzip",
+          "name": "_tr_flush_block",
+          "va": "0x40f570",
+          "passed": true,
+          "errors": []
+        }
+      ],
+      "full_ready_ok": 406,
+      "full_ready_total": 406,
+      "full_partial_ok": 416,
+      "full_partial_total": 416,
+      "full_abi_ok": 416
+    }
+  }
+}

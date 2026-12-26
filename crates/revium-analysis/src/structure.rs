@@ -179,13 +179,14 @@ impl Structure {
     pub fn range_index(&self) -> crate::functions::RangeIndex {
         crate::functions::RangeIndex::from_structure(self)
     }
-    fn split_blocks(&mut self) {
+    fn compute_blocks(&self) -> Vec<Block> {
         let mut leaders: BTreeSet<_> = self.functions.keys().copied().collect();
         for edge in self.edges.iter() {
             if matches!(edge.kind, Kind::Taken | Kind::Jump) {
                 leaders.extend(edge.to);
             }
         }
+        let mut blocks: Vec<Block> = Vec::new();
         let mut previous = None;
         for (&va, line) in &self.lines {
             let continues = previous.is_some_and(|last| {
@@ -196,12 +197,12 @@ impl Structure {
             });
             if continues
                 && !leaders.contains(&va)
-                && let Some(b) = self.blocks.last_mut()
+                && let Some(b) = blocks.last_mut()
                 && b.owners == line.owners
             {
                 b.last = va;
             } else {
-                self.blocks.push(Block {
+                blocks.push(Block {
                     start: va,
                     last: va,
                     owners: line.owners.clone(),
@@ -209,6 +210,10 @@ impl Structure {
             }
             previous = Some(va);
         }
+        blocks
+    }
+    fn split_blocks(&mut self) {
+        self.blocks = self.compute_blocks();
     }
 }
 
@@ -287,6 +292,15 @@ impl Image<'_> {
             graph.lines.len() <= MAX_EXPANSION_LINES,
             "oversized call listing"
         );
+        if graph.local_only {
+            ensure!(
+                graph.edges.iter().any(|e| e.kind == Kind::Call)
+                    || graph
+                        .symbols
+                        .contains("call expansion budget reached, local listing only"),
+                "invalid local_only flag on graph without calls or budget fallback"
+            );
+        }
         let boundaries = BoundaryIndex::from_image(self);
         let mut prover = ReturnabilityProver::new(self, &boundaries);
         let mut formatter = IntelFormatter::new();
@@ -322,6 +336,27 @@ impl Image<'_> {
             .iter()
             .map(|jt| (jt.branch_va, jt))
             .collect();
+        ensure!(
+            graph.functions.contains_key(&graph.root),
+            "missing root function entry"
+        );
+        ensure!(graph.lines.contains_key(&graph.root), "missing entry");
+        for block in &graph.blocks {
+            ensure!(
+                block.start <= block.last
+                    && graph.lines.contains_key(&block.start)
+                    && graph.lines.contains_key(&block.last),
+                "invalid block interval"
+            );
+            for (&addr, line) in graph.lines.range(block.start..=block.last) {
+                ensure!(
+                    line.owners == block.owners,
+                    "block owner mismatch at {addr:#x} in block {:#x}",
+                    block.start
+                );
+            }
+        }
+        let mut suppress_flags: BTreeMap<(u64, u64), (bool, bool)> = BTreeMap::new();
         for (&va, line) in &graph.lines {
             ensure!(!line.owners.is_empty(), "unowned line at {va:#x}");
             for &owner in &line.owners {
@@ -377,6 +412,10 @@ impl Image<'_> {
                     && graph.outgoing(va).eq(decoded.edges.iter())
                     && graph.boundaries.get(&va) == decoded.boundary.as_ref()
                 {
+                    suppress_flags.insert(
+                        (owner, va),
+                        (decoded.suppress_next_walk, decoded.suppress_jump_walk),
+                    );
                     matched = true;
                     break;
                 }
@@ -396,6 +435,96 @@ impl Image<'_> {
                 .keys()
                 .all(|va| graph.lines.contains_key(va)),
             "boundary note outside call listing"
+        );
+        // Recompute exact CFG owner reachability, function table, and decode gaps
+        // over verified edges to reject forged or stripped ownership/metadata.
+        let mut work = VecDeque::from([(graph.root, graph.root)]);
+        let mut seen: BTreeSet<(u64, u64)> = BTreeSet::new();
+        let mut expected_owners: BTreeMap<u64, BTreeSet<u64>> = BTreeMap::new();
+        let mut expected_functions: BTreeSet<u64> = BTreeSet::from([graph.root]);
+        let mut expected_gaps: BTreeMap<u64, String> = BTreeMap::new();
+        while let Some((owner, va)) = work.pop_front() {
+            if !seen.insert((owner, va)) {
+                continue;
+            }
+            if !graph.lines.contains_key(&va) {
+                if let std::collections::btree_map::Entry::Vacant(e) = expected_gaps.entry(va) {
+                    let mut no_ret = None;
+                    let Err(err) = self.decode_line_classified_with_lines(
+                        va,
+                        owner,
+                        &boundaries,
+                        &mut prover,
+                        &mut no_ret,
+                        &|| false,
+                        &mut formatter,
+                        Some(&graph.lines),
+                    ) else {
+                        bail!("forged or missing reachable instruction at {va:#x}");
+                    };
+                    e.insert(err.to_string());
+                }
+                continue;
+            }
+            let (suppress_next, suppress_jump) = match suppress_flags.get(&(owner, va)) {
+                Some(&flags) => flags,
+                None => {
+                    let mut no_ret = None;
+                    let decoded = self.decode_line_classified_with_lines(
+                        va,
+                        owner,
+                        &boundaries,
+                        &mut prover,
+                        &mut no_ret,
+                        &|| false,
+                        &mut formatter,
+                        Some(&graph.lines),
+                    )?;
+                    let flags = (decoded.suppress_next_walk, decoded.suppress_jump_walk);
+                    suppress_flags.insert((owner, va), flags);
+                    flags
+                }
+            };
+            expected_owners.entry(va).or_default().insert(owner);
+            for edge in graph.outgoing(va) {
+                let Some(target) = edge.to else { continue };
+                match edge.kind {
+                    Kind::Call => {
+                        expected_functions.insert(target);
+                        if !graph.local_only {
+                            work.push_back((target, target));
+                        }
+                    }
+                    Kind::Jump if suppress_jump => {
+                        expected_functions.insert(target);
+                    }
+                    Kind::Next if suppress_next => {}
+                    Kind::Data => {}
+                    _ => work.push_back((owner, target)),
+                }
+            }
+        }
+        for (&va, line) in &graph.lines {
+            ensure!(
+                expected_owners.get(&va) == Some(&line.owners),
+                "forged or inconsistent line owners at {va:#x}"
+            );
+        }
+        ensure!(
+            graph
+                .functions
+                .keys()
+                .copied()
+                .eq(expected_functions.iter().copied()),
+            "forged or inconsistent function table"
+        );
+        ensure!(
+            graph.gaps == expected_gaps,
+            "forged or inconsistent decode gaps"
+        );
+        ensure!(
+            graph.blocks == graph.compute_blocks(),
+            "forged or non-canonical block partition"
         );
         Ok(())
     }
@@ -592,6 +721,76 @@ impl Image<'_> {
                         },
                     );
                 }
+                // Prune lines, edges, boundaries, gaps, data, and functions that
+                // became unreachable after reverting the jump table(s), and
+                // recompute exact line owners before splitting blocks.
+                let mut r_work = VecDeque::from([(root, root)]);
+                let mut r_seen: BTreeSet<(u64, u64)> = BTreeSet::new();
+                let mut r_owners: BTreeMap<u64, BTreeSet<u64>> = BTreeMap::new();
+                let mut r_funcs: BTreeSet<u64> = BTreeSet::from([root]);
+                let mut r_gaps: BTreeSet<u64> = BTreeSet::new();
+                let mut r_data: BTreeSet<u64> = BTreeSet::new();
+                while let Some((owner, va)) = r_work.pop_front() {
+                    if !r_seen.insert((owner, va)) {
+                        continue;
+                    }
+                    if result.gaps.contains_key(&va) {
+                        r_gaps.insert(va);
+                        continue;
+                    }
+                    if !result.lines.contains_key(&va) {
+                        continue;
+                    }
+                    r_owners.entry(va).or_default().insert(owner);
+                    for edge in result.edges.references(va, false) {
+                        let Some(target) = edge.to else { continue };
+                        match edge.kind {
+                            Kind::Call => {
+                                r_funcs.insert(target);
+                                if follow_calls {
+                                    r_work.push_back((target, target));
+                                }
+                            }
+                            Kind::Jump if suppressed_jump.contains(&(owner, va)) => {
+                                r_funcs.insert(target);
+                            }
+                            Kind::Next if suppressed_next.contains(&(owner, va)) => {}
+                            Kind::Data => {
+                                r_data.insert(target);
+                            }
+                            _ => r_work.push_back((owner, target)),
+                        }
+                    }
+                }
+                result.lines.retain(|va, line| {
+                    if let Some(owners) = r_owners.get(va) {
+                        line.owners = owners.clone();
+                        true
+                    } else {
+                        false
+                    }
+                });
+                let kept_edges: Vec<Edge> = result
+                    .edges
+                    .list
+                    .drain(..)
+                    .filter(|e| result.lines.contains_key(&e.from))
+                    .collect();
+                result.edges.by_from.clear();
+                result.edges.by_to.clear();
+                result.edges.extend(kept_edges);
+                result
+                    .boundaries
+                    .retain(|va, _| result.lines.contains_key(va));
+                result
+                    .jump_tables
+                    .retain(|jt| result.lines.contains_key(&jt.branch_va));
+                for jt in &result.jump_tables {
+                    r_data.insert(jt.table_va);
+                }
+                result.gaps.retain(|va, _| r_gaps.contains(va));
+                result.data.retain(|va, _| r_data.contains(va));
+                result.functions.retain(|va, _| r_funcs.contains(va));
             }
         }
         // Names decorate candidates. Results stay navigable without a symbol table.

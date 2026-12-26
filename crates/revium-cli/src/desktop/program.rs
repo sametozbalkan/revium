@@ -240,6 +240,11 @@ fn render_block_row(
                         },
                     );
                     ui.separator();
+                    if row.shared {
+                        ui.label(mono("[shared]", GOLD));
+                    } else if !row.root_owned {
+                        ui.label(mono("[callee]", MUTED));
+                    }
                     match row.issue {
                         Some(BlockIssue::Opaque(stop)) => {
                             let reason = coverage::stop_reason(stop.stop);
@@ -357,13 +362,96 @@ fn render_block_row(
         });
 }
 
-fn first_opaque_va(traces: &BTreeMap<u64, Trace>, lines: &BTreeMap<u64, Line>) -> Option<u64> {
-    traces
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct UnknownTarget {
+    va: u64,
+    external: bool,
+}
+
+fn format_stop_diagnostic(stop: &revium_analysis::semantics::StopDiagnostic) -> String {
+    match stop.site {
+        Some(va) if !stop.reason.contains(&format!("{va:#x}")) => {
+            format!("{} (site {va:#x})", stop.reason)
+        }
+        _ => stop.reason.clone(),
+    }
+}
+
+/// Root-scoped unknown stop selection for the desktop partial panel.
+///
+/// Resolution order:
+/// 1. Known stop site in `diagnostics` (`abi`, `first`, `summary`) owned by `root`.
+/// 2. Earliest known root-owned stop from `partial_pseudocode.unresolved_sites` or `traces`.
+/// 3. Known non-root stop site in `diagnostics` (`abi`, `first`, `summary`), marked `external`.
+/// 4. `None` — never substitutes `graph.root` for a missing stop VA.
+fn first_unknown_target(
+    root: u64,
+    lines: &BTreeMap<u64, Line>,
+    traces: &BTreeMap<u64, Trace>,
+    diagnostics: Option<&FlowDiagnostics>,
+    partial_pseudocode: Option<&PartialPseudocode>,
+) -> Option<UnknownTarget> {
+    let entry_present = lines.contains_key(&root);
+    let is_root_line =
+        |va: u64| entry_present && lines.get(&va).is_some_and(|l| l.owners.contains(&root));
+    if let Some(diag) = diagnostics {
+        for stop in [
+            diag.abi.as_ref(),
+            diag.first.as_ref(),
+            diag.summary.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if let Some(va) = stop.site
+                && is_root_line(va)
+            {
+                return Some(UnknownTarget {
+                    va,
+                    external: false,
+                });
+            }
+        }
+    }
+
+    let from_pp = partial_pseudocode.and_then(|pp| {
+        pp.unresolved_sites
+            .iter()
+            .filter_map(|s| s.va)
+            .filter(|&va| is_root_line(va))
+            .min()
+    });
+    let from_traces = traces
         .values()
         .flat_map(|trace| &trace.steps)
         .filter_map(|step| matches!(step.raw, Op::Opaque(_)).then_some(step.source.va))
-        .filter(|va| lines.contains_key(va))
-        .min()
+        .filter(|&va| is_root_line(va))
+        .min();
+    if let Some(va) = from_pp.into_iter().chain(from_traces).min() {
+        return Some(UnknownTarget {
+            va,
+            external: false,
+        });
+    }
+
+    if let Some(diag) = diagnostics {
+        for stop in [
+            diag.abi.as_ref(),
+            diag.first.as_ref(),
+            diag.summary.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if let Some(va) = stop.site
+                && lines.contains_key(&va)
+            {
+                return Some(UnknownTarget { va, external: true });
+            }
+        }
+    }
+
+    None
 }
 
 impl Workbench {
@@ -372,9 +460,45 @@ impl Workbench {
             return;
         };
         caption(ui, "PARTIAL ANALYSIS");
-        ui.colored_label(GOLD, why);
+        if let Some(diag) = &self.diagnostics {
+            if let Some(first) = &diag.first {
+                ui.colored_label(GOLD, format_stop_diagnostic(first));
+            } else {
+                ui.colored_label(GOLD, why);
+            }
+            if let Some(summary) = &diag.summary {
+                ui.colored_label(
+                    MUTED,
+                    format!("Summary attempt: {}", format_stop_diagnostic(summary)),
+                );
+            }
+            if let Some(abi) = &diag.abi {
+                ui.colored_label(
+                    MUTED,
+                    format!("ABI attempt: {}", format_stop_diagnostic(abi)),
+                );
+            }
+        } else {
+            ui.colored_label(GOLD, why);
+        }
+        if self
+            .partial_pseudocode
+            .as_ref()
+            .is_some_and(|pp| pp.truncated)
+        {
+            ui.colored_label(
+                GOLD,
+                "Partial listing truncated (showing bounded root-first rows).",
+            );
+        }
         ui.label("Cross-block interpretation stopped. Inspect the supported steps or return to the original listing.");
-        let first_unknown = first_opaque_va(&self.traces, &self.graph.lines);
+        let first_unknown = first_unknown_target(
+            self.graph.root,
+            &self.graph.lines,
+            &self.traces,
+            self.diagnostics.as_ref(),
+            self.partial_pseudocode.as_ref(),
+        );
         let summary = coverage::summarize(&self.graph, &self.traces);
         let mut jump = None;
         ui.horizontal_wrapped(|ui| {
@@ -385,13 +509,25 @@ impl Workbench {
                 self.mode = Mode::Listing;
                 self.scroll = true;
             }
-            if let Some(va) = first_unknown
-                && ui
-                    .button(mono(format!("First unknown instruction {va:#x}"), GOLD))
-                    .on_hover_text("Jump to the earliest unmodeled instruction in the listing")
+            if let Some(target) = first_unknown {
+                let (label, hover) = if target.external {
+                    (
+                        format!("External/callee stop {:#x}", target.va),
+                        "No root-owned stop VA was recorded; jump to the external/callee stop cited by diagnostics",
+                    )
+                } else {
+                    (
+                        format!("First unknown instruction {:#x}", target.va),
+                        "Jump to the earliest root-owned stop instruction in the listing",
+                    )
+                };
+                if ui
+                    .button(mono(label, GOLD))
+                    .on_hover_text(hover)
                     .clicked()
-            {
-                jump = Some(va);
+                {
+                    jump = Some(target.va);
+                }
             }
         });
         ui.add_space(6.);
@@ -482,9 +618,16 @@ impl Workbench {
             });
         }
         if let Some(va) = jump {
-            self.mode = Mode::Listing;
-            self.go(va);
-            self.scroll = true;
+            if self.has_unsaved_draft() {
+                self.error = format!(
+                    "Unsaved draft at {:#x} in Evidence. Save or clear it before jumping.",
+                    self.selected
+                );
+            } else {
+                self.mode = Mode::Listing;
+                self.go(va);
+                self.scroll = true;
+            }
         }
     }
 
@@ -983,23 +1126,74 @@ mod tests {
     }
 
     #[test]
-    fn first_opaque_va_picks_earliest_modeled_stop_in_listing() {
+    fn first_unknown_target_prefers_root_over_lower_callee_and_returns_none_without_site() {
+        use revium_analysis::semantics::{PartialBarrierKind, StopDiagnostic, UnresolvedSite};
+
+        let root = 0x2020u64;
+        let callee = 0x1000u64;
         let mut traces = BTreeMap::new();
         let mut lines = BTreeMap::new();
-        assert_eq!(first_opaque_va(&traces, &lines), None);
+        let owned_line = |va: u64, owner: u64| {
+            let mut l = line(va);
+            l.owners.insert(owner);
+            l
+        };
 
+        assert_eq!(
+            first_unknown_target(root, &lines, &traces, None, None),
+            None
+        );
+
+        lines.insert(root, owned_line(root, root));
         traces.insert(
-            0x2000,
+            root,
             Trace {
-                steps: vec![step(0x2000, Op::Return, Op::Return)],
+                steps: vec![step(root, Op::Return, Op::Return)],
                 skipped: 0,
             },
         );
-        lines.insert(0x2000, line(0x2000));
-        assert_eq!(first_opaque_va(&traces, &lines), None);
+        assert_eq!(
+            first_unknown_target(root, &lines, &traces, None, None),
+            None
+        );
 
+        // Lower-address callee opaque stop must NOT hijack the root when root has no stop.
+        lines.insert(callee, owned_line(callee, callee));
         traces.insert(
-            0x2020,
+            callee,
+            Trace {
+                steps: vec![step(
+                    callee,
+                    Op::Opaque(Stop::Unsupported),
+                    Op::Opaque(Stop::Unsupported),
+                )],
+                skipped: 0,
+            },
+        );
+        assert_eq!(
+            first_unknown_target(root, &lines, &traces, None, None),
+            None
+        );
+
+        // Site-less budget stop must return None (never substitute root).
+        let siteless_diag = FlowDiagnostics {
+            resolved_by: None,
+            first: Some(StopDiagnostic {
+                reason: "budget exceeded".into(),
+                site: None,
+            }),
+            summary: None,
+            abi: None,
+        };
+        assert_eq!(
+            first_unknown_target(root, &lines, &traces, Some(&siteless_diag), None),
+            None
+        );
+
+        // Root-owned opaque stop wins over lower-address callee stop.
+        lines.insert(0x2024, owned_line(0x2024, root));
+        traces.insert(
+            0x2024,
             Trace {
                 steps: vec![step(
                     0x2024,
@@ -1009,25 +1203,96 @@ mod tests {
                 skipped: 0,
             },
         );
-        // Unlisted opaque VA is ignored until present in lines.
-        assert_eq!(first_opaque_va(&traces, &lines), None);
+        assert_eq!(
+            first_unknown_target(root, &lines, &traces, Some(&siteless_diag), None),
+            Some(UnknownTarget {
+                va: 0x2024,
+                external: false,
+            })
+        );
 
-        lines.insert(0x2024, line(0x2024));
-        assert_eq!(first_opaque_va(&traces, &lines), Some(0x2024));
+        // Diagnostic ABI stop on root takes priority over earlier unresolved site.
+        lines.insert(0x2028, owned_line(0x2028, root));
+        let root_diag = FlowDiagnostics {
+            resolved_by: None,
+            first: Some(StopDiagnostic {
+                reason: "first".into(),
+                site: Some(0x2024),
+            }),
+            summary: None,
+            abi: Some(StopDiagnostic {
+                reason: "abi".into(),
+                site: Some(0x2028),
+            }),
+        };
+        let pp = PartialPseudocode {
+            entry: root,
+            total_blocks: 1,
+            modeled_blocks: 0,
+            total_instructions: 2,
+            modeled_instructions: 0,
+            truncated: false,
+            unresolved_sites: vec![UnresolvedSite {
+                va: Some(0x2024),
+                kind: PartialBarrierKind::OpaqueInstruction,
+                reason: "opaque".into(),
+            }],
+            rows: vec![],
+        };
+        assert_eq!(
+            first_unknown_target(root, &lines, &traces, Some(&root_diag), Some(&pp)),
+            Some(UnknownTarget {
+                va: 0x2028,
+                external: false,
+            })
+        );
 
-        traces.insert(
-            0x2008,
+        // External diagnostic stop is only returned when root has NO known stop, marked external.
+        let mut ext_lines = BTreeMap::new();
+        ext_lines.insert(root, owned_line(root, root));
+        ext_lines.insert(callee, owned_line(callee, callee));
+        let ext_diag = FlowDiagnostics {
+            resolved_by: None,
+            first: None,
+            summary: None,
+            abi: Some(StopDiagnostic {
+                reason: "callee opaque".into(),
+                site: Some(callee),
+            }),
+        };
+        assert_eq!(
+            first_unknown_target(root, &ext_lines, &BTreeMap::new(), Some(&ext_diag), None),
+            Some(UnknownTarget {
+                va: callee,
+                external: true,
+            })
+        );
+
+        // Missing entry: root absent from `lines` must never treat any line as root-owned.
+        let mut missing_entry_lines = BTreeMap::new();
+        missing_entry_lines.insert(0x2024, owned_line(0x2024, root));
+        let mut missing_entry_traces = BTreeMap::new();
+        missing_entry_traces.insert(
+            0x2024,
             Trace {
                 steps: vec![step(
-                    0x200c,
-                    Op::Opaque(Stop::UnknownFlags),
-                    Op::Opaque(Stop::UnknownFlags),
+                    0x2024,
+                    Op::Opaque(Stop::Unsupported),
+                    Op::Opaque(Stop::Unsupported),
                 )],
                 skipped: 0,
             },
         );
-        lines.insert(0x200c, line(0x200c));
-        assert_eq!(first_opaque_va(&traces, &lines), Some(0x200c));
+        assert_eq!(
+            first_unknown_target(
+                root,
+                &missing_entry_lines,
+                &missing_entry_traces,
+                None,
+                None
+            ),
+            None
+        );
     }
 
     #[test]
@@ -1036,31 +1301,102 @@ mod tests {
             let (_dir, mut app) = open_workbench(&bytes)?;
             assert!(matches!(app.flow, Flow::Partial(_)));
             let root = app.graph.root;
-            let expected = first_opaque_va(&app.traces, &app.graph.lines)
-                .expect("partial specimen should include an opaque instruction");
-            assert_eq!(expected, root + 5);
+            let expected = first_unknown_target(
+                root,
+                &app.graph.lines,
+                &app.traces,
+                app.diagnostics.as_ref(),
+                app.partial_pseudocode.as_ref(),
+            )
+            .expect("partial specimen should include a root stop");
+            assert!(!expected.external);
+            assert_eq!(expected.va, root + 32);
 
             app.mode = Mode::Program;
             let ctx = Context::default();
             theme(&ctx);
             let frame = render_program(&ctx, &mut app);
 
-            let button_text = format!("First unknown instruction {expected:#x}");
+            let button_text = format!("First unknown instruction {:#x}", expected.va);
             assert!(has_exact_text(&frame, "Local effects"));
             assert!(has_exact_text(&frame, "Listing"));
 
             click_exact(&ctx, &mut app, &frame, &button_text);
 
             assert_eq!(app.mode, Mode::Listing);
-            assert_eq!(app.selected, expected);
+            assert_eq!(app.selected, expected.va);
             assert_eq!(app.back, vec![root]);
             assert!(app.forward.is_empty());
 
             app.history(false);
             assert_eq!(app.selected, root);
             app.history(true);
-            assert_eq!(app.selected, expected);
+            assert_eq!(app.selected, expected.va);
         }
+        Ok(())
+    }
+
+    #[test]
+    fn partial_program_preserves_unsaved_drafts_on_jump() -> Result<()> {
+        let (_dir, mut app) = open_workbench(&preview::elf_specimen())?;
+        assert!(matches!(app.flow, Flow::Partial(_)));
+        let root = app.graph.root;
+        app.mode = Mode::Program;
+        app.editor = "unsaved_name".into();
+        app.field = "unsaved_note".into();
+
+        let ctx = Context::default();
+        theme(&ctx);
+        let frame = render_program(&ctx, &mut app);
+        let expected = first_unknown_target(
+            root,
+            &app.graph.lines,
+            &app.traces,
+            app.diagnostics.as_ref(),
+            app.partial_pseudocode.as_ref(),
+        )
+        .expect("partial specimen should include a root stop");
+        let button_text = format!("First unknown instruction {:#x}", expected.va);
+        click_exact(&ctx, &mut app, &frame, &button_text);
+
+        assert_eq!(app.mode, Mode::Program);
+        assert_eq!(app.selected, root);
+        assert_eq!(app.editor, "unsaved_name");
+        assert_eq!(app.field, "unsaved_note");
+        assert!(app.error.contains("Unsaved draft"));
+
+        // Block-row stop link also preserves dirty editor/field drafts.
+        app.error.clear();
+        let frame = render_program(&ctx, &mut app);
+        click_exact(&ctx, &mut app, &frame, &format!("stop {:#x}", root + 32));
+        assert_eq!(app.mode, Mode::Program);
+        assert_eq!(app.selected, root);
+        assert_eq!(app.editor, "unsaved_name");
+        assert_eq!(app.field, "unsaved_note");
+        assert!(app.error.contains("Unsaved draft"));
+
+        // Dirty type_target / type_spec drafts also block both jump actions.
+        app.editor.clear();
+        app.field.clear();
+        app.type_target = "field:rdi:+0x0".into();
+        app.type_spec = "uint32_t".into();
+        app.error.clear();
+        let frame = render_program(&ctx, &mut app);
+        click_exact(&ctx, &mut app, &frame, &button_text);
+        assert_eq!(app.mode, Mode::Program);
+        assert_eq!(app.selected, root);
+        assert_eq!(app.type_target, "field:rdi:+0x0");
+        assert_eq!(app.type_spec, "uint32_t");
+        assert!(app.error.contains("Unsaved draft"));
+
+        app.error.clear();
+        let frame = render_program(&ctx, &mut app);
+        click_exact(&ctx, &mut app, &frame, &format!("{:#x}", root + 32));
+        assert_eq!(app.mode, Mode::Program);
+        assert_eq!(app.selected, root);
+        assert_eq!(app.type_target, "field:rdi:+0x0");
+        assert_eq!(app.type_spec, "uint32_t");
+        assert!(app.error.contains("Unsaved draft"));
         Ok(())
     }
 
@@ -1188,7 +1524,11 @@ mod tests {
         theme(&ctx);
         let frame = render_program(&ctx, &mut app);
 
-        assert!(!has_text_containing(&frame, "First unknown instruction"));
+        // `cycle at entry` explicitly records the entry block VA in diagnostics.
+        assert!(has_exact_text(
+            &frame,
+            &format!("First unknown instruction {:#x}", app.graph.root)
+        ));
         assert!(has_text_containing(
             &frame,
             "No block hit an opaque instruction"

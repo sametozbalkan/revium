@@ -150,7 +150,7 @@ fn parse_linked_rows(text: &str) -> Vec<String> {
 #[test]
 fn sqlite_v5_cache_version_17_stale_16_miss_and_no_cache_parity() {
     assert_eq!(SCHEMA, 5);
-    assert_eq!(ANALYSIS_VERSION, 20);
+    assert_eq!(ANALYSIS_VERSION, 21);
 
     let dir = tempfile::tempdir().unwrap();
     let code = [0x89, 0xf8, 0xc3]; // mov eax, edi; ret
@@ -568,7 +568,7 @@ fn mcp_ready_and_partial_pseudocode_parity_r4187() {
 fn large_partial_view_reserves_partial_pseudocode_under_20k_cap() {
     use revium_analysis::semantics::{
         AnalystOverlay, Flow, FlowDiagnostics, PartialBarrierKind, PartialPseudocode, PartialRow,
-        PartialRowKind, Report, Span, UnresolvedSite,
+        PartialRowKind, PartialRowScope, Report, Span, UnresolvedSite,
     };
     use revium_analysis::structure::{Edge, Kind, Line, Structure};
     use revium_view::View;
@@ -621,6 +621,7 @@ fn large_partial_view_reserves_partial_pseudocode_under_20k_cap() {
             } else {
                 PartialRowKind::Barrier
             },
+            scope: PartialRowScope::Root,
         })
         .collect();
     let report = Report {
@@ -640,8 +641,9 @@ fn large_partial_view_reserves_partial_pseudocode_under_20k_cap() {
             modeled_blocks: 0,
             total_instructions: 10_500,
             modeled_instructions: 0,
+            truncated: false,
             unresolved_sites: vec![UnresolvedSite {
-                va: base,
+                va: Some(base),
                 kind: PartialBarrierKind::OpaqueInstruction,
                 reason: "opaque".into(),
             }],

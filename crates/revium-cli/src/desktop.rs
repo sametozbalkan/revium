@@ -2,7 +2,7 @@
 use super::{Query, worker};
 use anyhow::Result;
 use eframe::egui::*;
-use revium_analysis::semantics::{Flow, Op, Report, Trace};
+use revium_analysis::semantics::{Flow, FlowDiagnostics, Op, PartialPseudocode, Report, Trace};
 use revium_project::WordType;
 mod calls;
 mod decompiler;
@@ -228,6 +228,8 @@ struct Workbench {
     covered: usize,
     show_effects: bool,
     flow: Flow,
+    diagnostics: Option<FlowDiagnostics>,
+    partial_pseudocode: Option<PartialPseudocode>,
     joined_ssa: bool,
     data_flow: bool,
     routes: Vec<Route>,
@@ -262,6 +264,8 @@ impl Workbench {
             graph,
             traces,
             flow,
+            diagnostics,
+            partial_pseudocode,
             ..
         } = report;
         let selected = log
@@ -296,6 +300,8 @@ impl Workbench {
             traces,
             show_effects: false,
             flow,
+            diagnostics,
+            partial_pseudocode,
             joined_ssa: false,
             data_flow: false,
             scroll: true,
@@ -308,6 +314,22 @@ impl Workbench {
         }
         app.refresh();
         app
+    }
+    fn has_unsaved_draft(&self) -> bool {
+        self.editor
+            != self
+                .log
+                .labels
+                .get(&self.selected)
+                .map_or("", String::as_str)
+            || self.field
+                != self
+                    .log
+                    .fields
+                    .get(&self.selected)
+                    .map_or("", String::as_str)
+            || !self.type_target.is_empty()
+            || !self.type_spec.is_empty()
     }
     fn refresh(&mut self) {
         if self.mode == Mode::Graph && !self.graph.lines.contains_key(&self.selected) {

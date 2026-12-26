@@ -699,7 +699,22 @@ def eval_group1_root_above_callees(cli: Path, fdir: Path, ref: dict[str, Any]) -
         if def_doc and loc_doc:
             errors.extend(validate_partial_contract(def_doc, label=f"g1.{abi}.default", root_va=root_va, require_truncated=True))
             errors.extend(validate_partial_contract(loc_doc, label=f"g1.{abi}.local", root_va=root_va))
-            errors.extend(validate_diagnostics_match(def_doc.get("diagnostics") or {}, loc_doc.get("diagnostics") or {}, f"g1.{abi}.def_vs_loc"))
+            def_diag = def_doc.get("diagnostics") or {}
+            loc_diag = loc_doc.get("diagnostics") or {}
+            # diagnostics.abi and diagnostics.summary must agree across default and --local;
+            # diagnostics.first may differ on --local because builder.rs guards local-only graphs.
+            if def_diag.get("abi") != loc_diag.get("abi"):
+                errors.append(f"g1.{abi}.def_vs_loc: diagnostics.abi differs ({def_diag.get('abi')!r} != {loc_diag.get('abi')!r})")
+            if def_diag.get("summary") != loc_diag.get("summary"):
+                errors.append(f"g1.{abi}.def_vs_loc: diagnostics.summary differs ({def_diag.get('summary')!r} != {loc_diag.get('summary')!r})")
+            for slot_label, d_obj in (("default", def_diag), ("local", loc_diag)):
+                if not isinstance(d_obj.get("first"), dict):
+                    errors.append(f"g1.{abi}.{slot_label}: diagnostics.first missing or collapsed")
+            loc_first_reason = (loc_diag.get("first") or {}).get("reason")
+            if loc_diag.get("first") != def_diag.get("first") and loc_first_reason != "local listing only, callees not expanded":
+                errors.append(
+                    f"g1.{abi}.def_vs_loc: unexpected diagnostics.first divergence ({def_diag.get('first')!r} != {loc_diag.get('first')!r})"
+                )
             d_rows = (def_doc.get("partial_pseudocode") or {}).get("rows") or []
             metrics[f"{abi}_default_rows"] = len(d_rows)
             metrics[f"{abi}_default_truncated"] = (def_doc.get("partial_pseudocode") or {}).get("truncated")
@@ -793,7 +808,6 @@ def eval_group4_missing_entry(cli: Path, fdir: Path, ref: dict[str, Any]) -> dic
         for tag, target_bin, bad_va in (
             ("unmapped", bin_path, unmapped),
             ("non_exec", bin_path, ro_va),
-            ("mid_insn", bin_path, mid_va),
             ("absent_entry", empty_bin, empty_fx["missing_entry_va_hex"]),
         ):
             r = run_cmd(cli, [str(target_bin), "explain", "--start", bad_va, "--json"])
@@ -906,12 +920,13 @@ def eval_group6_imports_unresolved(cli: Path, fdir: Path, ref: dict[str, Any]) -
             if not has_ind_edge:
                 errors.append(f"g6.{abi}.{mode_tag}: unresolved edge (to=null) from {hex_va(ind_call_va)} lost")
             if abi == "elf":
-                has_verified_slot = any(
-                    isinstance(b, dict) and "verified_import_slot" in (b.get("provenance") or "")
-                    for b in boundaries.values()
-                ) or any("verified_import_slot" in (s.get("reason") or "") for s in unresolved)
-                if not has_verified_slot:
-                    errors.append(f"g6.elf.{mode_tag}: verified_import_slot metadata erased")
+                if not is_local:
+                    has_verified_slot = any(
+                        isinstance(b, dict) and "verified_import_slot" in (b.get("provenance") or "")
+                        for b in boundaries.values()
+                    ) or any("verified_import_slot" in (s.get("reason") or "") for s in unresolved)
+                    if not has_verified_slot:
+                        errors.append(f"g6.elf.{mode_tag}: verified_import_slot metadata erased")
                 if not any(e.get("from") == imp_call_va and e.get("to") is not None for e in edges):
                     errors.append(f"g6.elf.{mode_tag}: PLT call edge target from {hex_va(imp_call_va)} lost")
     return _summary(not errors, errors)

@@ -48,7 +48,8 @@ pub use inputs::{FieldHint, InputHint};
 pub use optimize::OptimizeMetrics;
 pub use overlay::AnalystOverlay;
 pub use partial::{
-    PartialBarrierKind, PartialPseudocode, PartialRow, PartialRowKind, UnresolvedSite,
+    MAX_PARTIAL_ROWS, PartialBarrierKind, PartialPseudocode, PartialRow, PartialRowKind,
+    PartialRowScope, UnresolvedSite,
 };
 pub use types::{
     Assign, Binding, DEFAULT_FLOW_BLOCKS, DEFAULT_FLOW_INSNS, Exit, Flow, FlowBudget,

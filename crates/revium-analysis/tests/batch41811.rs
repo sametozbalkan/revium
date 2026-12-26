@@ -411,8 +411,8 @@ fn check_parity_for_image(bytes: &[u8], fx: &FixtureLayout, pe: bool) {
 }
 
 #[test]
-fn analysis_version_remains_20() {
-    assert_eq!(ANALYSIS_VERSION, 20);
+fn analysis_version_is_21() {
+    assert_eq!(ANALYSIS_VERSION, 21);
 }
 
 #[test]

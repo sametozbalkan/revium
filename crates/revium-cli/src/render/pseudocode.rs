@@ -845,12 +845,15 @@ pub fn write_pseudocode_with_overlay_and_partial(
                 writeln!(out)?;
                 writeln!(out, "Partial block listing")?;
                 for row in &pp.rows {
-                    let sources = row
-                        .origins
-                        .iter()
-                        .map(|s| format!("{:#x}", s.va))
-                        .collect::<Vec<_>>()
-                        .join(", ");
+                    let sources = if row.origins.is_empty() {
+                        "-".to_owned()
+                    } else {
+                        row.origins
+                            .iter()
+                            .map(|s| format!("{:#x}", s.va))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    };
                     writeln!(
                         out,
                         "{sources:<18}  {}{}",

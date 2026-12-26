@@ -322,20 +322,7 @@ impl Workbench {
     }
     pub(super) fn apply_region(&mut self, report: Report) -> Result<()> {
         anyhow::ensure!(
-            self.editor
-                == self
-                    .log
-                    .labels
-                    .get(&self.selected)
-                    .map_or("", String::as_str)
-                && self.field
-                    == self
-                        .log
-                        .fields
-                        .get(&self.selected)
-                        .map_or("", String::as_str)
-                && self.type_target.is_empty()
-                && self.type_spec.is_empty(),
+            !self.has_unsaved_draft(),
             "Save or clear the draft before changing functions"
         );
         self.browser.ensure_initial(&self.view.id, self.graph.root);
@@ -369,6 +356,8 @@ impl Workbench {
         self.graph = report.graph;
         self.traces = report.traces;
         self.flow = report.flow;
+        self.diagnostics = report.diagnostics;
+        self.partial_pseudocode = report.partial_pseudocode;
         self.decompiler.clear();
         self.back.clear();
         self.forward.clear();

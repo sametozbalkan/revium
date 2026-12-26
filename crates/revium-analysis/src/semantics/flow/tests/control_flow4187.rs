@@ -24,11 +24,20 @@ fn assert_partial_invariants(graph: &Structure, pp: &PartialPseudocode) {
     );
     assert!(!pp.rows.is_empty(), "partial pseudocode must emit rows");
     for row in &pp.rows {
-        assert!(
-            !row.origins.is_empty(),
-            "partial pseudocode row {:?} missing origins",
-            row.text
-        );
+        if row.kind == PartialRowKind::Notice {
+            assert!(
+                row.origins.is_empty(),
+                "notice row {:?} must have empty origins",
+                row.text
+            );
+            assert_eq!(row.scope, PartialRowScope::Notice);
+        } else {
+            assert!(
+                !row.origins.is_empty(),
+                "partial pseudocode row {:?} missing origins",
+                row.text
+            );
+        }
         assert!(
             !row.text.contains("C-like pseudocode") && !row.text.contains("uint32_t sub_"),
             "partial pseudocode row leaked fabricated C-like output: {}",
@@ -43,14 +52,18 @@ fn assert_partial_invariants(graph: &Structure, pp: &PartialPseudocode) {
             );
         }
     }
-    let mut keys: Vec<_> = pp.unresolved_sites.iter().map(|s| (s.va, s.kind)).collect();
+    let mut keys: Vec<_> = pp
+        .unresolved_sites
+        .iter()
+        .map(|s| (s.va, s.kind, s.reason.as_str()))
+        .collect();
     let before = keys.len();
     keys.sort();
     keys.dedup();
     assert_eq!(
         before,
         keys.len(),
-        "unresolved_sites must be deduplicated by (va, kind)"
+        "unresolved_sites must be deduplicated by (va, kind, reason)"
     );
 }
 
@@ -146,8 +159,9 @@ fn ready_report_rejects_attached_partial_pseudocode() -> Result<()> {
         modeled_blocks: 0,
         total_instructions: report.graph.lines.len(),
         modeled_instructions: 0,
+        truncated: false,
         unresolved_sites: vec![UnresolvedSite {
-            va: first_va,
+            va: Some(first_va),
             kind: PartialBarrierKind::AnalysisStop,
             reason: "injected".into(),
         }],
@@ -160,6 +174,7 @@ fn ready_report_rejects_attached_partial_pseudocode() -> Result<()> {
                 len: first_line.bytes.len() as u8,
             }],
             kind: PartialRowKind::Barrier,
+            scope: PartialRowScope::Root,
         }],
     });
     assert!(
@@ -222,13 +237,13 @@ fn partial_pseudocode_classifies_indirect_call_jump_gap_budget_and_cancel() -> R
         pp_jmp
             .unresolved_sites
             .iter()
-            .any(|s| s.va == last_va && s.kind == PartialBarrierKind::UnresolvedIndirectJump)
+            .any(|s| s.va == Some(last_va) && s.kind == PartialBarrierKind::UnresolvedIndirectJump)
     );
     assert!(
         pp_jmp
             .unresolved_sites
             .iter()
-            .any(|s| s.va == 0x9999_0000 && s.kind == PartialBarrierKind::DecodeGap)
+            .any(|s| s.va == Some(0x9999_0000) && s.kind == PartialBarrierKind::DecodeGap)
     );
 
     // Unresolved indirect call

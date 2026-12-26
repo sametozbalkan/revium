@@ -33,9 +33,9 @@ mod flow;
 pub use flow::{
     AnalystOverlay, CValidCallee, CValidOutput, Call, DEFAULT_FLOW_BLOCKS, DEFAULT_FLOW_INSNS,
     FieldHint, Flow, FlowBudget, FlowDiagnostics, FlowStrategy, InputHint, MAX_FLOW_BLOCKS,
-    MAX_FLOW_INSNS, MAX_JUMP_TABLE_CASES, MAX_LOOP_CALL_ITERS, OptimizeMetrics, PartialBarrierKind,
-    PartialPseudocode, PartialRow, PartialRowKind, Program, SourceRow, StopDiagnostic,
-    UnresolvedSite,
+    MAX_FLOW_INSNS, MAX_JUMP_TABLE_CASES, MAX_LOOP_CALL_ITERS, MAX_PARTIAL_ROWS, OptimizeMetrics,
+    PartialBarrierKind, PartialPseudocode, PartialRow, PartialRowKind, PartialRowScope, Program,
+    SourceRow, StopDiagnostic, UnresolvedSite,
 };
 mod int_bridge;
 mod int_ops_r4186;
@@ -400,19 +400,50 @@ impl Report {
                 "Ready report must not contain partial_pseudocode"
             );
         } else if let Some(pp) = &self.partial_pseudocode {
-            for row in &pp.rows {
-                ensure!(
-                    !row.origins.is_empty(),
-                    "partial pseudocode row missing source origin"
-                );
-                for span in &row.origins {
+            ensure!(
+                pp.entry == self.graph.root,
+                "partial pseudocode entry mismatch"
+            );
+            ensure!(
+                pp.rows.len() <= MAX_PARTIAL_ROWS,
+                "partial pseudocode exceeds row cap"
+            );
+            for site in &pp.unresolved_sites {
+                if let Some(va) = site.va {
                     ensure!(
-                        span.len > 0
-                            && self.graph.lines.get(&span.va).is_some_and(|line| {
-                                line.file == span.file && usize::from(span.len) == line.bytes.len()
-                            }),
-                        "partial pseudocode origin mismatch"
+                        self.graph.lines.contains_key(&va) || self.graph.gaps.contains_key(&va),
+                        "partial pseudocode unresolved site {va:#x} not in graph"
                     );
+                }
+            }
+            for row in &pp.rows {
+                if row.kind == PartialRowKind::Notice {
+                    ensure!(
+                        row.origins.is_empty() && row.scope == PartialRowScope::Notice,
+                        "partial pseudocode notice row must have empty origins and notice scope"
+                    );
+                } else {
+                    ensure!(
+                        !row.origins.is_empty(),
+                        "partial pseudocode row missing source origin"
+                    );
+                    for span in &row.origins {
+                        let Some(line) = self.graph.lines.get(&span.va) else {
+                            anyhow::bail!("partial pseudocode origin mismatch");
+                        };
+                        ensure!(
+                            span.len > 0
+                                && line.file == span.file
+                                && usize::from(span.len) == line.bytes.len(),
+                            "partial pseudocode origin mismatch"
+                        );
+                        ensure!(
+                            row.scope
+                                == flow::partial::scope_for_owners(&line.owners, self.graph.root),
+                            "partial pseudocode row scope mismatch at {:#x}",
+                            span.va
+                        );
+                    }
                 }
             }
             let expected_pp = PartialPseudocode::derive(

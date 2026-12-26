@@ -63,6 +63,8 @@ pub(super) struct BlockCoverage {
     pub modeled: usize,
     pub total: usize,
     pub skipped: usize,
+    pub root_owned: bool,
+    pub shared: bool,
     pub issue: Option<BlockIssue>,
 }
 
@@ -115,6 +117,12 @@ pub(super) fn summarize(graph: &Structure, traces: &BTreeMap<u64, Trace>) -> Reg
     let mut incomplete_blocks = 0;
 
     for block in &graph.blocks {
+        let (root_owned, shared) = graph
+            .lines
+            .get(&block.start)
+            .map_or((false, false), |line| {
+                (line.owners.contains(&graph.root), line.owners.len() > 1)
+            });
         let unresolved_exit = graph
             .outgoing(block.last)
             .any(|edge| edge.kind != Kind::Data && graph.unresolved(edge))
@@ -175,6 +183,8 @@ pub(super) fn summarize(graph: &Structure, traces: &BTreeMap<u64, Trace>) -> Reg
                 modeled: block_modeled,
                 total: trace.steps.len() + trace.skipped,
                 skipped: trace.skipped,
+                root_owned,
+                shared,
                 issue,
             }
         } else {
@@ -184,6 +194,8 @@ pub(super) fn summarize(graph: &Structure, traces: &BTreeMap<u64, Trace>) -> Reg
                 modeled: 0,
                 total: graph.lines.range(block.start..=block.last).count(),
                 skipped: 0,
+                root_owned,
+                shared,
                 issue: Some(BlockIssue::MissingTrace),
             }
         };
@@ -198,6 +210,18 @@ pub(super) fn summarize(graph: &Structure, traces: &BTreeMap<u64, Trace>) -> Reg
         }
         rows.push(row);
     }
+
+    let entry_present = graph.lines.contains_key(&graph.root);
+    rows.sort_by_key(|row| {
+        let tier = if !entry_present || !row.root_owned {
+            2u8
+        } else if row.start == graph.root {
+            0u8
+        } else {
+            1u8
+        };
+        (tier, row.start)
+    });
 
     RegionCoverage {
         modeled,
@@ -264,6 +288,8 @@ mod tests {
                     modeled: 0,
                     total: 1,
                     skipped: 0,
+                    root_owned: true,
+                    shared: false,
                     issue: Some(BlockIssue::NeedsClosedFlow {
                         va: root,
                         count: 1,
@@ -280,6 +306,8 @@ mod tests {
                     modeled: 0,
                     total: 1,
                     skipped: 0,
+                    root_owned: true,
+                    shared: false,
                     issue: Some(BlockIssue::Opaque(OpaqueStop {
                         va: root + 5,
                         stop: Stop::UnknownFlags,
@@ -295,33 +323,39 @@ mod tests {
                     modeled: 1,
                     total: 1,
                     skipped: 0,
+                    root_owned: true,
+                    shared: false,
                     issue: None,
                 }
             );
             assert_eq!(
                 summary.rows[3],
                 BlockCoverage {
-                    start: root + 16,
-                    last: root + 29,
-                    modeled: 3,
-                    total: 3,
-                    skipped: 0,
-                    issue: None,
-                }
-            );
-            assert_eq!(
-                summary.rows[4],
-                BlockCoverage {
                     start: root + 32,
                     last: root + 32,
                     modeled: 0,
                     total: 1,
                     skipped: 0,
+                    root_owned: true,
+                    shared: true,
                     issue: Some(BlockIssue::Opaque(OpaqueStop {
                         va: root + 32,
                         stop: Stop::Unsupported,
                         jumpable: true,
                     })),
+                }
+            );
+            assert_eq!(
+                summary.rows[4],
+                BlockCoverage {
+                    start: root + 16,
+                    last: root + 29,
+                    modeled: 3,
+                    total: 3,
+                    skipped: 0,
+                    root_owned: false,
+                    shared: false,
+                    issue: None,
                 }
             );
         }
@@ -351,6 +385,8 @@ mod tests {
                 modeled: 1,
                 total: 4,
                 skipped: 2,
+                root_owned: true,
+                shared: false,
                 issue: Some(BlockIssue::Opaque(OpaqueStop {
                     va: root + 2,
                     stop: Stop::Unsupported,
@@ -506,5 +542,55 @@ mod tests {
             assert!(op.modeled(true));
             assert!(deferred_reason(op).is_none());
         }
+    }
+
+    #[test]
+    fn summarize_orders_root_first_ahead_of_lower_va_callee() {
+        use revium_analysis::structure::Line;
+        use std::collections::BTreeSet;
+
+        let callee = 0x1000u64;
+        let root = 0x2000u64;
+        let root_tail = 0x2010u64;
+        let mut lines = BTreeMap::new();
+        for (va, owners) in [
+            (callee, BTreeSet::from([callee])),
+            (root, BTreeSet::from([root])),
+            (root_tail, BTreeSet::from([root, callee])),
+        ] {
+            lines.insert(
+                va,
+                Line {
+                    va,
+                    file: va,
+                    bytes: vec![0xc3],
+                    text: "ret".into(),
+                    owners,
+                },
+            );
+        }
+        let graph: Structure = serde_json::from_value(serde_json::json!({
+            "root": root,
+            "functions": {},
+            "lines": lines,
+            "blocks": [
+                { "start": callee, "last": callee, "owners": [callee] },
+                { "start": root, "last": root, "owners": [root] },
+                { "start": root_tail, "last": root_tail, "owners": [root, callee] }
+            ],
+            "data": {},
+            "edges": [],
+            "gaps": {},
+            "symbols": "synthetic",
+            "boundaries": {}
+        }))
+        .unwrap();
+
+        let summary = summarize(&graph, &BTreeMap::new());
+        let order: Vec<u64> = summary.rows.iter().map(|r| r.start).collect();
+        assert_eq!(order, vec![root, root_tail, callee]);
+        assert!(summary.rows[0].root_owned && !summary.rows[0].shared);
+        assert!(summary.rows[1].root_owned && summary.rows[1].shared);
+        assert!(!summary.rows[2].root_owned && !summary.rows[2].shared);
     }
 }
