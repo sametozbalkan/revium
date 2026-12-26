@@ -1,0 +1,88 @@
+{
+  "suite": "r4.18.11",
+  "cli": "target\\r41810-baseline-revium.exe",
+  "compiler_check": "gcc.EXE",
+  "passed": 0,
+  "total": 10,
+  "groups": {
+    "explicit_elf_parity": {
+      "passed": false,
+      "errors": [
+        "g1.batch: command failed (rc=2): error: unexpected argument 'decompile-all' found\n\nUsage: r41810-baseline-revium.exe [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'."
+      ]
+    },
+    "explicit_pe_starts_file": {
+      "passed": false,
+      "errors": [
+        "g2.batch: command failed (rc=2): error: unexpected argument 'decompile-all' found\n\nUsage: r41810-baseline-revium.exe [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'."
+      ]
+    },
+    "forward_reverse_order_parity": {
+      "passed": false,
+      "errors": [
+        "g3.elf.fwd: command failed (rc=2): error: unexpected argument 'decompile-all' found\n\nUsage: r41810-baseline-revium.exe [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'.",
+        "g3.pe.fwd: command failed (rc=2): error: unexpected argument 'decompile-all' found\n\nUsage: r41810-baseline-revium.exe [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'."
+      ]
+    },
+    "shared_summary_store_reuse": {
+      "passed": false,
+      "errors": [
+        "g4.elf.shared: command failed (rc=2): error: unexpected argument 'decompile-all' found\n\nUsage: r41810-baseline-revium.exe [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'.",
+        "g4.pe.shared: command failed (rc=2): error: unexpected argument 'decompile-all' found\n\nUsage: r41810-baseline-revium.exe [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'."
+      ],
+      "metrics": {}
+    },
+    "multi_mode_parity": {
+      "passed": false,
+      "errors": [
+        "g5.c_valid: command failed (rc=2): error: unexpected argument 'decompile-all' found\n\nUsage: r41810-baseline-revium.exe [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'.",
+        "g5.ssa: command failed (rc=2): error: unexpected argument 'decompile-all' found\n\nUsage: r41810-baseline-revium.exe [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'.",
+        "g5.explain: command failed (rc=2): error: unexpected argument 'decompile-all' found\n\nUsage: r41810-baseline-revium.exe [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'."
+      ],
+      "metrics": {
+        "compiler_check": "gcc.EXE"
+      }
+    },
+    "error_non_contamination": {
+      "passed": false,
+      "errors": [
+        "g6.batch: command failed (rc=2): error: unexpected argument 'decompile-all' found\n\nUsage: r41810-baseline-revium.exe [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'."
+      ]
+    },
+    "auto_discovered_batch": {
+      "passed": false,
+      "errors": [
+        "g7.elf.discovered: command failed (rc=2): error: unexpected argument 'decompile-all' found\n\nUsage: r41810-baseline-revium.exe [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'.",
+        "g7.pe.discovered: command failed (rc=2): error: unexpected argument 'decompile-all' found\n\nUsage: r41810-baseline-revium.exe [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'."
+      ],
+      "metrics": {
+        "elf": 6,
+        "pe": 5
+      }
+    },
+    "project_cache_lifecycle": {
+      "passed": false,
+      "errors": [
+        "g8.cold: command failed (rc=2): error: unrecognized subcommand 'decompile-all'\n\nUsage: r41810-baseline-revium.exe <FILE> inspect [OPTIONS] <COMMAND>\n\nFor more information, try '--help'.",
+        "g8.warm: command failed (rc=2): error: unrecognized subcommand 'decompile-all'\n\nUsage: r41810-baseline-revium.exe <FILE> inspect [OPTIONS] <COMMAND>\n\nFor more information, try '--help'.",
+        "g8.no_cache: command failed (rc=2): error: unrecognized subcommand 'decompile-all'\n\nUsage: r41810-baseline-revium.exe <FILE> inspect [OPTIONS] <COMMAND>\n\nFor more information, try '--help'.",
+        "g8.raw: command failed (rc=2): error: unexpected argument 'decompile-all' found\n\nUsage: r41810-baseline-revium.exe [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'."
+      ]
+    },
+    "budgets_and_truncation": {
+      "passed": false,
+      "errors": [
+        "g9.budget: command failed (rc=2): error: unexpected argument 'decompile-all' found\n\nUsage: r41810-baseline-revium.exe [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'.",
+        "g9.proj_default: command failed (rc=2): error: unrecognized subcommand 'decompile-all'\n\nUsage: r41810-baseline-revium.exe <FILE> inspect [OPTIONS] <COMMAND>\n\nFor more information, try '--help'.",
+        "g9.max_entries: command failed (rc=2): error: unexpected argument 'decompile-all' found\n\nUsage: r41810-baseline-revium.exe [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'.",
+        "g9.max_output_bytes: command failed (rc=2): error: unexpected argument 'decompile-all' found\n\nUsage: r41810-baseline-revium.exe [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'."
+      ]
+    },
+    "stress_batch_telemetry": {
+      "passed": false,
+      "errors": [
+        "g10.stress: command failed (rc=2): error: unexpected argument 'decompile-all' found\n\nUsage: r41810-baseline-revium.exe [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'."
+      ]
+    }
+  }
+}
