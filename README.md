@@ -84,7 +84,7 @@ The development runs below use stripped GCC 15.2.0 builds of Lua 5.4.7 and minig
 
 \* The R4.18.8 paired run evaluated 824 non-`.cold`/non-CRT functions (`380 → 387/824`, +7 net / 0 lost); R4.18.9 evaluated 822 (`385 → 406/822`, +21 net / 0 lost); R4.18.10 evaluated 824 (`408 → 408/824`, 0 lost, `0` errors) and verified `408/408` (`100%`) `--c-valid` real `gcc -std=c99 -c` object compilation; R4.18.11 reconciled all `841` auto-discovered functions (`minigzip` 144 + `lua` 697) across auto-discovered, forward, reverse, `--no-shared-summaries`, `.revium` project cold/warm/`--no-cache`, and isolated single-entry runs with `0/841` semantic diffs (`ANALYSIS_VERSION = 20` unchanged).
 
-**Next milestone.** [R4.18.16](ROADMAP.md#foundation-work) focuses on interactive desktop graph responsiveness, cancellation/resumption, compact read-only MCP function summaries with VA/ID filtering, and a separate research slot on [regional decompilation](ROADMAP.md#regional-decompilation). The [roadmap](ROADMAP.md#where-we-are) continues through unseen real-world validation (R4.19) and the first local DecBench baseline.
+**Next milestone.** [R4.18.16](ROADMAP.md#r41816--performance-desktop-and-agent-experience) has two checkpoints. [16A](ROADMAP.md#r41816a--analysis-performance) profiles batch analysis, summary reuse and Memory SSA. [16B](ROADMAP.md#r41816b--navigation-and-evidence) covers responsive graph navigation and direct access to evidence. The [eight planned milestones](ROADMAP.md#where-we-are) run through R4.18.23 before unseen validation and the [pre-R5 review](ROADMAP.md#targets-before-r5).
 
 ## What Revium does today
 
@@ -179,12 +179,13 @@ Full details, exit gates, and milestone records live in [ROADMAP.md](ROADMAP.md)
 | Stage | Status | Focus |
 | --- | --- | --- |
 | **R0–R4.18.11** | [Published](docs/52-r41811.md) | Native x86-64 ELF64 and PE32+ analysis, SQLite projects, source-linked SSA, C-like and C99 output, batch processing, desktop and read-only MCP |
-| **R4.18.12** | **Next** | Function-focused partial listings across CLI, desktop and MCP |
-| **R4.18.13** | Planned | OS worker isolation and recovery |
-| **R4.18.14–R4.18.16** | Planned | Call and return evidence, stack objects, graph responsiveness and agent trials |
+| **R4.18.12–R4.18.15** | [Published](docs/59-r41815.md) | Selected-function listings, worker isolation, shared LLIL stores, call evidence and stack Memory SSA |
+| **R4.18.16** | **Next** | Profile analysis time, memory and repeated work, then improve graph responsiveness and compact read-only evidence lookup |
+| **R4.18.17–R4.18.19** | Planned | Shared LLIL and Trace semantics, interprocedural analysis, ABI recovery, Memory SSA and aliases |
+| **R4.18.20–R4.18.23** | Planned | Value ranges and control flow, incremental reanalysis, regional and whole-function reconstruction, pseudocode, C99 and final optimization |
 | **R4.19 & DecBench** | Planned | First unseen validation followed by local DecBench (`-O0`, `-O2`, inlined) |
 | **R5 & R5.5** | Planned | Packaged public preview, clean-host acceptance, native comparisons and separate CLI and MCP agent trials |
-| **R6–R7** | Longer term | Additional architectures (AArch64, Mach-O), richer debug/type streams, and sustainable 1.0 |
+| **R6–R7** | Longer term | AArch64, Mach-O, broader heap analysis, richer debug and type information, sustainable 1.0 |
 
 ## Development
 
