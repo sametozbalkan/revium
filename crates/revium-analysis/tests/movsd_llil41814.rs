@@ -204,7 +204,9 @@ fn frozen_movsd_controls_positive_72_vectors_sibling_6_and_negative_9() {
     }
     assert_eq!(eval_count, 72, "all 9 x 8 IEEE-754 evaluations must pass");
 
-    // 2. All 6 sibling/boundary controls must stay OpaqueEffect(Unsupported) in LLIL.
+    // 2. All 6 R4.18.14 A sibling/boundary controls: R4.18.17 now lifts 4 of 6
+    //    into explicit concrete LLIL ops (`FloatLoad`, `FloatMove`, `FloatStore`),
+    //    while `movapd` and `movupd` stay `OpaqueEffect(Unsupported)`.
     let siblings = doc["sibling_boundary_controls"].as_array().unwrap();
     assert_eq!(siblings.len(), 6);
     for sib in siblings {
@@ -213,17 +215,39 @@ fn frozen_movsd_controls_positive_72_vectors_sibling_6_and_negative_9() {
         let bytes = parse_hex_bytes(sib["bytes"].as_str().unwrap());
         let op = lift_instruction(va, 0x200, &bytes)
             .unwrap_or_else(|e| panic!("sibling {id} should decode: {e}"));
-        let LlilKind::OpaqueEffect(barrier) = op.kind else {
-            panic!(
-                "sibling {id} must NOT widen in R4.18.14 A, got {:?}",
-                op.kind
-            );
-        };
-        assert_eq!(
-            barrier.stop,
-            Stop::Unsupported,
-            "sibling {id} expected OpaqueEffect(Unsupported)"
-        );
+        match id {
+            "sib_load_rdi_zeroes_upper" | "sib_load_rip_rodata_zeroes_upper" => {
+                assert!(
+                    matches!(op.kind, LlilKind::FloatLoad { width_bits: 64, .. }),
+                    "sibling {id} expected FloatLoad(64), got {:?}",
+                    op.kind
+                );
+            }
+            "sib_reg_reg_preserves_upper" => {
+                assert!(
+                    matches!(op.kind, LlilKind::FloatMove { width_bits: 64, .. }),
+                    "sibling {id} expected FloatMove(64), got {:?}",
+                    op.kind
+                );
+            }
+            "sib_movss_store_4b" => {
+                assert!(
+                    matches!(op.kind, LlilKind::FloatStore { width_bits: 32, .. }),
+                    "sibling {id} expected FloatStore(32), got {:?}",
+                    op.kind
+                );
+            }
+            "sib_movapd_store_16b" | "sib_movupd_store_16b" => {
+                let LlilKind::OpaqueEffect(barrier) = op.kind else {
+                    panic!(
+                        "sibling {id} expected OpaqueEffect(Unsupported), got {:?}",
+                        op.kind
+                    );
+                };
+                assert_eq!(barrier.stop, Stop::Unsupported);
+            }
+            other => panic!("unexpected sibling control id {other}"),
+        }
     }
 
     // 3. All 9 negative/contrary controls must fail decode or never emit FloatStore.

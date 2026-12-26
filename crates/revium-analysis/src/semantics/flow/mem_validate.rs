@@ -157,8 +157,15 @@ pub(super) fn validate_memory_op(
         }
         Op::FieldEqualReg {
             base, offset, bits, ..
+        } => {
+            ensure!(
+                validate_base(base, definitions, true)
+                    && (-65_536..=65_536).contains(&offset)
+                    && matches!(bits, 8 | 16 | 32 | 64),
+                "reg-field op width or offset out of bounds"
+            );
         }
-        | Op::FieldBinOpReg {
+        Op::FieldBinOpReg {
             base, offset, bits, ..
         } => {
             ensure!(
@@ -211,6 +218,22 @@ pub(super) fn validate_memory_op(
             table_va, scale, ..
         } => {
             ensure!(table_va != 0 && scale == 4, "invalid static table read");
+        }
+        Op::StaticTableQword { table_va, .. } => {
+            ensure!(table_va != 0, "invalid static qword table read");
+        }
+        Op::FloatBinField {
+            base,
+            offset,
+            double,
+            ..
+        } => {
+            let width = if double { 8 } else { 4 };
+            ensure!(
+                validate_base(base, definitions, true)
+                    && (-65_536..=(65_536 - width)).contains(&offset),
+                "float field binop out of bounds"
+            );
         }
         Op::ReadRip64 { va }
         | Op::ReadRip32 { va }

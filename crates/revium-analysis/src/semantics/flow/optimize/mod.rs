@@ -11,7 +11,7 @@ mod verify;
 
 use super::*;
 pub(crate) use simplify::is_pure as is_pure_op;
-use simplify::{is_pure, known_zero_mask, rewrite_combine};
+use simplify::{is_pure, known_bits_of, rewrite_combine};
 
 /// Pass-level optimization counters tracked separately from semantic grading.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,7 +61,7 @@ impl Plan {
             metrics: OptimizeMetrics::default(),
             copy_of: Map::new(),
         };
-        let mut zero_masks = Map::<usize, u32>::new();
+        let mut known_bits = Map::<usize, crate::semantics::known_bits::KnownBits>::new();
         let mut types = Map::<usize, Type>::new();
         let wide_inputs = p.wide_inputs();
         for n in &p.nodes {
@@ -135,7 +135,7 @@ impl Plan {
                     id_expr,
                     &plan.exprs,
                     &plan.evidence,
-                    &zero_masks,
+                    &known_bits,
                     &mut origins,
                     &mut plan.absorbed,
                     &mut plan.metrics,
@@ -186,8 +186,8 @@ impl Plan {
                 }
             }
 
-            if let Some(mask) = known_zero_mask(expr, &zero_masks) {
-                zero_masks.insert(id, mask);
+            if let Some(kb) = known_bits_of(expr, &known_bits) {
+                known_bits.insert(id, kb);
             }
             plan.exprs.insert(id, expr);
             plan.evidence.insert(id, origins);

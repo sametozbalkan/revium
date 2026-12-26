@@ -305,7 +305,15 @@ impl<'a> Emitter<'a> {
                 let h = self.use_helper(Helper::RotateRight64);
                 format!("{h}({}, {} & 63u)", self.wide(x), self.word(c))
             }
-            Mul64(a, b) => format!("({} * {})", self.wide(a), self.wide(b)),
+            RotateLeftImm64(x, n) => {
+                let h = self.use_helper(Helper::RotateLeft64);
+                format!("{h}({}, {n}u)", self.wide(x))
+            }
+            RotateRightImm64(x, n) => {
+                let h = self.use_helper(Helper::RotateRight64);
+                format!("{h}({}, {n}u)", self.wide(x))
+            }
+            Mul64(a, b) | Imul64(a, b) => format!("({} * {})", self.wide(a), self.wide(b)),
             MulImm64(a, k) => format!("({} * {k:#x}ull)", self.wide(a)),
             MulOverflow64(a, b) => {
                 let h = self.use_helper(Helper::MulOverflow64);
@@ -364,6 +372,18 @@ impl<'a> Emitter<'a> {
                     format!("({} + {rhs} + {d}ull)", self.wide(x))
                 }
             }
+            ScaledIndex64(y, k, d) => {
+                let lhs = if k == 1 {
+                    self.wide(y)
+                } else {
+                    format!("({} * {k}ull)", self.wide(y))
+                };
+                if d == 0 {
+                    lhs
+                } else {
+                    format!("({lhs} + {d}ull)")
+                }
+            }
             ScaledRemainder32(q, x, y, k) => {
                 format!(
                     "(({} - ({} * {})) * {k}u)",
@@ -379,6 +399,27 @@ impl<'a> Emitter<'a> {
                 self.word(y),
                 w.mask()
             ),
+            InsertLane64 {
+                dst,
+                src,
+                dst_shift,
+                src_shift,
+                bits,
+            } => {
+                let lane_mask = (1u64 << bits) - 1;
+                let dst_mask = lane_mask << dst_shift;
+                let shifted_src = if src_shift == 0 {
+                    format!("({} & {lane_mask:#x}ull)", self.wide(src))
+                } else {
+                    format!("(({} >> {src_shift}u) & {lane_mask:#x}ull)", self.wide(src))
+                };
+                let placed = if dst_shift == 0 {
+                    shifted_src
+                } else {
+                    format!("({shifted_src} << {dst_shift}u)")
+                };
+                format!("(({} & {:#x}ull) | {placed})", self.wide(dst), !dst_mask)
+            }
             ZeroExtend(x, w) => format!("({} & {:#x}u)", self.word(x), w.mask()),
             ZeroExtend64(x, w) => format!("((uint64_t)({} & {:#x}u))", self.word(x), w.mask()),
             SignExtend(x, w) => {
@@ -481,6 +522,9 @@ impl<'a> Emitter<'a> {
                 self.word(a),
                 u32::from(k) & w.mask()
             ),
+            TestHighByteImm(a, m) => {
+                format!("((({} >> 8u) & {m:#x}ull) == 0ull)", self.wide(a))
+            }
             TestByte(a, b) => format!(
                 "((({} & 0xffu) & ({} & 0xffu)) == 0u)",
                 self.word(a),
@@ -587,9 +631,26 @@ impl<'a> Emitter<'a> {
                 invert,
                 yes,
                 no,
+                cmp_32,
+                cmp_is_test,
                 ..
             } => {
-                let cond = fmt_cmp_pred(&self.wide(lhs), &self.wide(rhs), 64, pred);
+                let cond = if cmp_is_test {
+                    match (cmp_32, pred) {
+                        (true, crate::semantics::ir::CmpPred::Eq) => {
+                            format!("({} == 0u)", self.word(lhs))
+                        }
+                        (false, crate::semantics::ir::CmpPred::Eq) => {
+                            format!("({} == 0ull)", self.wide(lhs))
+                        }
+                        (true, _) => format!("((int32_t)({}) < 0)", self.word(lhs)),
+                        (false, _) => format!("((int64_t)({}) < 0ll)", self.wide(lhs)),
+                    }
+                } else if cmp_32 {
+                    fmt_cmp_pred(&self.word(lhs), &self.word(rhs), 32, pred)
+                } else {
+                    fmt_cmp_pred(&self.wide(lhs), &self.wide(rhs), 64, pred)
+                };
                 let cond = if invert { format!("!({cond})") } else { cond };
                 format!("({cond} ? {} : {})", self.wide(yes), self.wide(no))
             }

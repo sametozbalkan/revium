@@ -98,6 +98,8 @@ impl Report {
                     | Op::FieldRmw { .. }
                     | Op::FloatFieldLoad { .. }
                     | Op::FloatFieldStore { .. }
+                    | Op::FloatBinField { .. }
+                    | Op::IndexedLoad { .. }
                     | Op::TestFieldImm { .. }
                     | Op::TestFieldReg { .. }
             ) && !matches!(self.flow, Flow::Ready(_))
@@ -295,6 +297,47 @@ impl Report {
                         bits,
                         fmt_mem_offset(base, offset),
                         format!("Scalar f{bits} load"),
+                    )
+                }
+                Op::FloatBinField {
+                    base,
+                    offset,
+                    double,
+                    ..
+                } => {
+                    let bits = if double { 64 } else { 32 };
+                    (
+                        "Field",
+                        bits,
+                        fmt_mem_offset(base, offset),
+                        format!("Scalar f{bits} binary op field load"),
+                    )
+                }
+                Op::IndexedLoad {
+                    base,
+                    index,
+                    scale,
+                    disp,
+                    bits,
+                    signed: is_signed,
+                } => {
+                    signed = is_signed;
+                    let detail = if is_signed && bits == 32 {
+                        "Sign-extended 32-bit indexed load to 64 bits".into()
+                    } else if is_signed {
+                        format!("Sign-extended {bits}-bit indexed load")
+                    } else {
+                        format!("Indexed {bits}-bit load")
+                    };
+                    (
+                        "Field",
+                        u32::from(bits),
+                        format!(
+                            "{} + {} × {scale} {disp:+#x}",
+                            display::slot(base),
+                            display::slot(index)
+                        ),
+                        detail,
                     )
                 }
                 Op::FloatFieldStore {

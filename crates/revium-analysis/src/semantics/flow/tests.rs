@@ -114,6 +114,17 @@ fn eval(op: Op<u32>) -> Option<u32> {
             index, words, add, ..
         } => words.get(index as usize)?.wrapping_add(add.unwrap_or(0)),
         Op::InsertLow(x, y, w) => (x & !w.mask()) | (y & w.mask()),
+        Op::InsertLane64 {
+            dst,
+            src,
+            dst_shift,
+            src_shift,
+            bits,
+        } => {
+            let lane_mask = (1u32 << bits) - 1;
+            let dst_mask = lane_mask << dst_shift;
+            (dst & !dst_mask) | (((src >> src_shift) & lane_mask) << dst_shift)
+        }
         Op::SignExtend(x, w) => {
             if w.bits() == 8 {
                 x as i8 as u32
@@ -727,15 +738,21 @@ fn narrow_loads_distinguish_signed_halfword_and_unsigned_byte() -> Result<()> {
 
 #[test]
 fn byte_test_does_not_guess_high_registers_or_reuse_clobbered_flags() -> Result<()> {
-    for code in [
-        &[0xf6, 0xc4, 1, 0x74, 1, 0xc3, 0xc3][..], // AH is not AL
-        &[0x40, 0xf6, 0xc6, 1, 0xff, 0xc0, 0x74, 1, 0xc3, 0xc3], // INC overwrites ZF
-    ] {
-        let bytes = arithmetic(false, code);
-        let r = Image::parse(&bytes)?.explain(None)?;
-        r.verify_sources(&bytes)?;
-        assert!(matches!(r.flow, Flow::Partial(_)));
-    }
+    // INC overwrites ZF — must stay Partial.
+    let code = &[0x40, 0xf6, 0xc6, 1, 0xff, 0xc0, 0x74, 1, 0xc3, 0xc3][..];
+    let bytes = arithmetic(false, code);
+    let r = Image::parse(&bytes)?.explain(None)?;
+    r.verify_sources(&bytes)?;
+    assert!(matches!(r.flow, Flow::Partial(_)));
+    // R4.18.17: `test ah, 1; je` is now modeled accurately via `Op::TestHighByteImm`.
+    let tah_bytes = arithmetic(false, &[0xf6, 0xc4, 1, 0x74, 1, 0xc3, 0xc3]);
+    let tah = Image::parse(&tah_bytes)?.explain(None)?;
+    tah.verify_sources(&tah_bytes)?;
+    assert!(matches!(tah.flow, Flow::Ready(_)));
+    assert!(matches!(
+        tah.traces[&tah.graph.root].steps[0].raw,
+        Op::TestHighByteImm(_, 1)
+    ));
     Ok(())
 }
 

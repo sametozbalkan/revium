@@ -34,6 +34,8 @@ impl<T: Copy> Op<T> {
                         | Self::IndexedEqualImm { .. }
                         | Self::IndexedEqualReg { .. }
                         | Self::StaticTableWord { .. }
+                        | Self::StaticTableQword { .. }
+                        | Self::FloatBinField { .. }
                         | Self::ReadRip64 { .. }
                         | Self::ReadRip32 { .. }
                         | Self::WriteRip32 { .. }
@@ -105,6 +107,17 @@ impl<T: Copy> Op<T> {
                 | Self::FieldLoadExt64 { .. }
                 | Self::FieldBinOpReg { bits: 64, .. }
                 | Self::IndexedLoad { bits: 64, .. }
+                | Self::IndexedLoad {
+                    bits: 32,
+                    signed: true,
+                    ..
+                }
+                | Self::InsertLane64 { .. }
+                | Self::RotateLeftImm64(..)
+                | Self::RotateRightImm64(..)
+                | Self::StaticTableQword { .. }
+                | Self::ScaledIndex64(..)
+                | Self::Imul64(..)
                 | Self::ReadRip64 { .. }
                 | Self::WriteRip64 { .. }
                 | Self::WriteFieldSignedOff { bits: 64, .. }
@@ -158,6 +171,7 @@ impl<T: Copy> Op<T> {
                 | Self::IndexedEqualReg { bits: 64, .. }
                 | Self::TestImm64(..)
                 | Self::TestImm64Sign(..)
+                | Self::TestHighByteImm(..)
                 | Self::TestFieldImm { bits: 64, .. }
                 | Self::TestFieldReg { bits: 64, .. }
                 | Self::BitTestImm64(..)
@@ -239,6 +253,7 @@ impl<T: Copy> Op<T> {
                 | Self::TestImm32Sign(..)
                 | Self::TestImm64(..)
                 | Self::TestImm64Sign(..)
+                | Self::TestHighByteImm(..)
                 | Self::TestFieldImm { .. }
                 | Self::TestFieldReg { .. }
                 | Self::BitTestImm32(..)
@@ -336,6 +351,12 @@ impl<T: Copy> Op<T> {
             Self::SignedField32To64 { base, offset }
             | Self::FieldUnsignedLtImm32 { base, offset, .. } => Some((base, offset, 32)),
             Self::ZeroFillField16 { base, offset } => Some((base, offset, 128)),
+            Self::FloatBinField {
+                base,
+                offset,
+                double,
+                ..
+            } => Some((base, offset, if double { 64 } else { 32 })),
             _ => None,
         }
     }
@@ -377,6 +398,8 @@ impl<T: Copy> Op<T> {
                 | Self::RotateRight32(..)
                 | Self::RotateLeftVar64(..)
                 | Self::RotateRightVar64(..)
+                | Self::RotateLeftImm64(..)
+                | Self::RotateRightImm64(..)
                 | Self::Product64(..)
                 | Self::TableWord { add: Some(_), .. }
                 | Self::TableWord4 { add: Some(_), .. }
@@ -390,12 +413,12 @@ impl<T: Copy> Op<T> {
                 | Self::SubImmediate(..)
                 | Self::Multiply(..)
                 | Self::AndImmediate(..)
-                | Self::ShiftLeft(..)
-                | Self::ShiftRight(..)
-                | Self::ShiftArith32(..)
-                | Self::ShiftLeft64(..)
-                | Self::ShiftRight64(..)
-                | Self::ShiftArith64(..)
+                | Self::ShiftLeft(_, 1..)
+                | Self::ShiftRight(_, 1..)
+                | Self::ShiftArith32(_, 1..)
+                | Self::ShiftLeft64(_, 1..)
+                | Self::ShiftRight64(_, 1..)
+                | Self::ShiftArith64(_, 1..)
                 | Self::ShiftLeftVar32(..)
                 | Self::ShiftRightVar32(..)
                 | Self::ShiftArithVar32(..)
@@ -429,6 +452,7 @@ impl<T: Copy> Op<T> {
                 | Self::BorrowMask64(..)
                 | Self::Mul64(..)
                 | Self::MulImm64(..)
+                | Self::Imul64(..)
                 | Self::Div64(..)
                 | Self::Add32(..)
                 | Self::AddImmediate(..)

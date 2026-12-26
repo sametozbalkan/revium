@@ -99,6 +99,26 @@ pub enum LlilUnaryOp {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CarryOp {
+    Adc,
+    Sbb,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FloatBinOpKind {
+    Add,
+    Sub,
+    Mul,
+    Div,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FloatOperand {
+    Xmm(u8),
+    Mem(MemExpr),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CondCode {
     E,
     Ne,
@@ -219,6 +239,81 @@ pub enum LlilKind {
     FloatStore {
         addr: MemExpr,
         src_xmm: u8,
+        width_bits: u8,
+    },
+    FloatLoad {
+        dst_xmm: u8,
+        addr: MemExpr,
+        width_bits: u8,
+    },
+    FloatMove {
+        dst_xmm: u8,
+        src_xmm: u8,
+        width_bits: u8,
+    },
+    FloatZero {
+        dst_xmm: u8,
+    },
+    VectorStore {
+        addr: MemExpr,
+        src_xmm: u8,
+        width_bits: u8,
+        aligned: bool,
+    },
+    FloatBinOp {
+        dst_xmm: u8,
+        op: FloatBinOpKind,
+        rhs: FloatOperand,
+        width_bits: u8,
+    },
+    FloatCompare {
+        lhs_xmm: u8,
+        rhs: FloatOperand,
+        width_bits: u8,
+        ordered: bool,
+    },
+    IntToFloat {
+        dst_xmm: u8,
+        src: LlilOperand,
+        src_width_bits: u8,
+        dst_width_bits: u8,
+    },
+    FloatToIntTrunc {
+        dst: RegLane,
+        src: FloatOperand,
+        src_width_bits: u8,
+        dst_width_bits: u8,
+    },
+    BinOpFromMem {
+        op: LlilBinOp,
+        dst: RegLane,
+        addr: MemExpr,
+        width_bits: u8,
+        sets_flags: bool,
+    },
+    CarryBinOp {
+        op: CarryOp,
+        dst: RegLane,
+        rhs: LlilOperand,
+        width_bits: u8,
+    },
+    SignExtSplit {
+        src_width_bits: u8,
+        writes_rdx: bool,
+    },
+    WideningMul {
+        src: LlilOperand,
+        signed: bool,
+        width_bits: u8,
+    },
+    DivRem {
+        divisor: LlilOperand,
+        signed: bool,
+        width_bits: u8,
+    },
+    MemTest {
+        addr: MemExpr,
+        rhs: LlilOperand,
         width_bits: u8,
     },
     MemBinOp {

@@ -132,6 +132,7 @@ fn lift_caller_block(
     let mut remainder_unknown = false;
     let mut slots = stack::Slots::default();
     let external_stack = block.start != graph.root;
+    let mut info_factory = iced_x86::InstructionInfoFactory::new();
 
     for (_, line) in graph.lines.range(block.start..=block.last) {
         if skip_vas.is_some_and(|set| set.contains(&line.va)) {
@@ -217,8 +218,11 @@ fn lift_caller_block(
             {
                 (None, Op::Jump(ins.near_branch_target()))
             } else {
+                let llil_op =
+                    crate::semantics::llil::lift_decoded(&ins, source, false, &mut info_factory);
                 image.lift_step_extended(
                     &ins,
+                    &llil_op,
                     &mut trace,
                     &words,
                     last[16],
@@ -385,9 +389,6 @@ pub(super) fn lower_raw_step(
     } = raw
     {
         let cmp = flag.context("missing comparison for derived cmov")?;
-        let Some(FlagOrigin::Cmp64(lhs, rhs)) = *flag_origin else {
-            bail!("derived cmov requires 64-bit register comparison");
-        };
         if (yes.0 < 16 && (*clobbered & (1u16 << yes.0)) != 0)
             || (no.0 < 16 && (*clobbered & (1u16 << no.0)) != 0)
         {
@@ -401,14 +402,72 @@ pub(super) fn lower_raw_step(
             .get(no.0 as usize)
             .copied()
             .context("unknown register")?;
-        Op::SelectCmp64 {
-            cmp,
-            lhs,
-            rhs,
-            pred,
-            invert,
-            yes: yes_use,
-            no: no_use,
+        match *flag_origin {
+            Some(FlagOrigin::Cmp64(lhs, rhs)) => Op::SelectCmp64 {
+                cmp,
+                lhs,
+                rhs,
+                pred,
+                invert,
+                yes: yes_use,
+                no: no_use,
+                cmp_32: false,
+                cmp_is_test: false,
+            },
+            Some(FlagOrigin::Cmp32(lhs, rhs)) => Op::SelectCmp64 {
+                cmp,
+                lhs,
+                rhs,
+                pred,
+                invert,
+                yes: yes_use,
+                no: no_use,
+                cmp_32: true,
+                cmp_is_test: false,
+            },
+            Some(FlagOrigin::Test64(a, b))
+                if a == b
+                    && matches!(
+                        pred,
+                        crate::semantics::ir::CmpPred::Eq
+                            | crate::semantics::ir::CmpPred::SubSignNeg
+                            | crate::semantics::ir::CmpPred::SignedLt
+                    ) =>
+            {
+                Op::SelectCmp64 {
+                    cmp,
+                    lhs: a,
+                    rhs: b,
+                    pred,
+                    invert,
+                    yes: yes_use,
+                    no: no_use,
+                    cmp_32: false,
+                    cmp_is_test: true,
+                }
+            }
+            Some(FlagOrigin::Test32(a, b))
+                if a == b
+                    && matches!(
+                        pred,
+                        crate::semantics::ir::CmpPred::Eq
+                            | crate::semantics::ir::CmpPred::SubSignNeg
+                            | crate::semantics::ir::CmpPred::SignedLt
+                    ) =>
+            {
+                Op::SelectCmp64 {
+                    cmp,
+                    lhs: a,
+                    rhs: b,
+                    pred,
+                    invert,
+                    yes: yes_use,
+                    no: no_use,
+                    cmp_32: true,
+                    cmp_is_test: true,
+                }
+            }
+            _ => bail!("derived cmov requires 32/64-bit register comparison or self-test"),
         }
     } else if let Op::SelectPredCmp32 {
         cond: ZF,

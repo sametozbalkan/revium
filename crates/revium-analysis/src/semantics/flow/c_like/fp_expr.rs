@@ -118,6 +118,21 @@ pub(super) fn render(
             let fn_name = if double { "read_f64" } else { "read_f32" };
             format!("{fn_name}({})", fmt_addr(&raw(base), offset))
         }
+        FloatBinField {
+            op,
+            lhs,
+            base,
+            offset,
+            double,
+        } => {
+            let fn_name = if double { "read_f64" } else { "read_f32" };
+            format!(
+                "({} {} {fn_name}({}))",
+                raw(lhs),
+                bin_sym(op),
+                fmt_addr(&raw(base), offset)
+            )
+        }
         FloatFieldStore {
             base,
             offset,

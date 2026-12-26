@@ -512,6 +512,8 @@ impl<T: Copy> Op<T> {
                 invert,
                 yes,
                 no,
+                cmp_32,
+                cmp_is_test,
             } => Op::SelectCmp64 {
                 cmp: read(cmp),
                 lhs: read(lhs),
@@ -520,6 +522,8 @@ impl<T: Copy> Op<T> {
                 invert,
                 yes: read(yes),
                 no: read(no),
+                cmp_32,
+                cmp_is_test,
             },
             Self::CmpBranch {
                 zero,
@@ -973,6 +977,41 @@ impl<T: Copy> Op<T> {
                 offset,
                 width,
                 barrier: read(barrier),
+            },
+            Self::InsertLane64 {
+                dst,
+                src,
+                dst_shift,
+                src_shift,
+                bits,
+            } => Op::InsertLane64 {
+                dst: read(dst),
+                src: read(src),
+                dst_shift,
+                src_shift,
+                bits,
+            },
+            Self::RotateLeftImm64(x, n) => Op::RotateLeftImm64(read(x), n),
+            Self::RotateRightImm64(x, n) => Op::RotateRightImm64(read(x), n),
+            Self::TestHighByteImm(x, m) => Op::TestHighByteImm(read(x), m),
+            Self::StaticTableQword { index, table_va } => Op::StaticTableQword {
+                index: read(index),
+                table_va,
+            },
+            Self::ScaledIndex64(idx, scale, disp) => Op::ScaledIndex64(read(idx), scale, disp),
+            Self::Imul64(a, b) => Op::Imul64(read(a), read(b)),
+            Self::FloatBinField {
+                op,
+                lhs,
+                base,
+                offset,
+                double,
+            } => Op::FloatBinField {
+                op,
+                lhs: read(lhs),
+                base: read(base),
+                offset,
+                double,
             },
         }
     }

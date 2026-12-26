@@ -356,16 +356,24 @@ pub(super) fn expression_with<T: Copy>(
             bits,
             signed,
         } => {
-            let p = if signed {
-                "sign_extend_read_le"
+            if signed && bits == 32 {
+                format!(
+                    "sign_extend_i64(read_le32({} + {} * {scale} {disp:+#x}))",
+                    read(base),
+                    read(index)
+                )
             } else {
-                "read_le"
-            };
-            format!(
-                "{p}{bits}({} + {} * {scale} {disp:+#x})",
-                read(base),
-                read(index)
-            )
+                let p = if signed {
+                    "sign_extend_read_le"
+                } else {
+                    "read_le"
+                };
+                format!(
+                    "{p}{bits}({} + {} * {scale} {disp:+#x})",
+                    read(base),
+                    read(index)
+                )
+            }
         }
         IndexedStore {
             base,
@@ -527,16 +535,23 @@ pub(super) fn expression_with<T: Copy>(
             invert,
             yes,
             no,
+            cmp_32,
+            cmp_is_test,
             ..
         } => {
             let neg = if invert { "!" } else { "" };
-            format!(
-                "({neg}cmp_{pred:?}({}, {}) ? {} : {})",
-                read(lhs),
-                read(rhs),
-                read(yes),
-                read(no)
-            )
+            let cond = if cmp_is_test {
+                if cmp_32 {
+                    format!("test32_{pred:?}({}, {})", word(lhs), word(rhs))
+                } else {
+                    format!("test64_{pred:?}({}, {})", read(lhs), read(rhs))
+                }
+            } else if cmp_32 {
+                format!("cmp32_{pred:?}({}, {})", word(lhs), word(rhs))
+            } else {
+                format!("cmp_{pred:?}({}, {})", read(lhs), read(rhs))
+            };
+            format!("({neg}{cond} ? {} : {})", read(yes), read(no))
         }
         CmpBranch {
             pred,
@@ -946,6 +961,55 @@ pub(super) fn expression_with<T: Copy>(
         } => {
             format!("fcmp64_{pred:?}({}, {})", read(lhs), f64::from_bits(bits))
         }
+        InsertLane64 {
+            dst,
+            src,
+            dst_shift,
+            src_shift,
+            bits,
+        } => {
+            let lane_mask = (1u64 << bits) - 1;
+            let dst_mask = lane_mask << dst_shift;
+            let shifted_src = if src_shift == 0 {
+                format!("({} & {lane_mask:#x}ull)", read(src))
+            } else {
+                format!("(({} >> {src_shift}) & {lane_mask:#x}ull)", read(src))
+            };
+            let placed = if dst_shift == 0 {
+                shifted_src
+            } else {
+                format!("({shifted_src} << {dst_shift})")
+            };
+            format!("(({} & {:#x}ull) | {placed})", read(dst), !dst_mask)
+        }
+        RotateLeftImm64(x, n) => format!("rotate_left64({}, {n})", read(x)),
+        RotateRightImm64(x, n) => format!("rotate_right64({}, {n})", read(x)),
+        TestHighByteImm(x, m) => format!("((({} >> 8) & {m:#x}ull) == 0ull)", read(x)),
+        StaticTableQword { index, table_va } => {
+            format!("read_le64({table_va:#x} + ({} * 8))", read(index))
+        }
+        ScaledIndex64(idx, scale, disp) => {
+            format!(
+                "wrap_add64(wrap_mul64({}, {scale}ull), {disp}ull)",
+                read(idx)
+            )
+        }
+        Imul64(a, b) => format!("wrap_mul64({}, {})", read(a), read(b)),
+        FloatBinField {
+            op,
+            lhs,
+            base,
+            offset,
+            double,
+        } => {
+            let kind = if double { "read_f64" } else { "read_f32" };
+            let width = if double { "f64" } else { "f32" };
+            format!(
+                "{op:?}_{width}({}, {kind}({} {offset:+#x}))",
+                read(lhs),
+                read(base)
+            )
+        }
     }
 }
 
@@ -968,6 +1032,7 @@ impl Step {
                         | Op::FloatBin32(..)
                         | Op::FloatBinConst32 { .. }
                         | Op::FloatFieldLoad { double: false, .. }
+                        | Op::FloatBinField { double: false, .. }
                         | Op::FloatReloadStack { double: false, .. }
                         | Op::FloatFromInt {
                             dst_double: false,
@@ -987,6 +1052,7 @@ impl Step {
                         | Op::FloatBin64(..)
                         | Op::FloatBinConst64 { .. }
                         | Op::FloatFieldLoad { double: true, .. }
+                        | Op::FloatBinField { double: true, .. }
                         | Op::FloatReloadStack { double: true, .. }
                         | Op::FloatFromInt {
                             dst_double: true,

@@ -322,8 +322,8 @@ impl<'a> Emitter<'a> {
                 signed,
             } => {
                 let a = fmt_idx_addr(&self.addr(base), &self.raw(index), scale, disp);
-                if signed && bits == 64 {
-                    // `movsxd r64, dword ptr [...]` reads 4 bytes, then sign-extends to 64 (M9).
+                if signed && bits == 32 {
+                    // `movsxd r64, dword ptr [...]` reads 4 bytes, then sign-extends to 64.
                     let r = self.read_le_helper(32);
                     let sx = self.use_helper(Helper::SignExtendI64);
                     format!("{sx}({r}({a}))")
@@ -465,6 +465,13 @@ impl<'a> Emitter<'a> {
                     Some(d) => format!("({} ^ {load})", self.word(d)),
                     None => load,
                 }
+            }
+            StaticTableQword { index, table_va } => {
+                let r = self.read_le_helper(64);
+                format!(
+                    "{r}((uintptr_t)({table_va:#x}ull + ({} * 8ull)))",
+                    self.wide(index)
+                )
             }
             Store32 { offset, source } => {
                 let s = self.store_le_helper(32);
@@ -630,6 +637,27 @@ impl<'a> Emitter<'a> {
                 });
                 let a = fmt_offset(&self.addr(base), i64::from(offset));
                 format!("{h}({a})")
+            }
+            FloatBinField {
+                op,
+                lhs,
+                base,
+                offset,
+                double,
+            } => {
+                let h = self.use_helper(if double {
+                    Helper::ReadF64
+                } else {
+                    Helper::ReadF32
+                });
+                let sym = fp_bin_sym(op);
+                let a = fmt_offset(&self.addr(base), i64::from(offset));
+                let lv = if double {
+                    self.f64_val(lhs)
+                } else {
+                    self.f32_val(lhs)
+                };
+                format!("({lv} {sym} {h}({a}))")
             }
             FloatFieldStore {
                 base,

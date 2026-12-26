@@ -229,6 +229,7 @@ pub(in crate::semantics::flow) fn infer(expr: Op<Use>) -> Result<Type> {
         | Op::TestNarrowSign(..)
         | Op::TestNarrowImm(..)
         | Op::TestNarrowImmSign(..)
+        | Op::TestHighByteImm(..)
         | Op::TestImm32Sign(..)
         | Op::TestImm64(..)
         | Op::TestImm64Sign(..)
@@ -250,6 +251,7 @@ pub(in crate::semantics::flow) fn infer(expr: Op<Use>) -> Result<Type> {
         | Op::FloatBin32(..)
         | Op::FloatBinConst32 { .. }
         | Op::FloatFieldLoad { double: false, .. }
+        | Op::FloatBinField { double: false, .. }
         | Op::FloatReloadStack { double: false, .. }
         | Op::FloatFromInt {
             dst_double: false, ..
@@ -263,6 +265,7 @@ pub(in crate::semantics::flow) fn infer(expr: Op<Use>) -> Result<Type> {
         | Op::FloatBin64(..)
         | Op::FloatBinConst64 { .. }
         | Op::FloatFieldLoad { double: true, .. }
+        | Op::FloatBinField { double: true, .. }
         | Op::FloatReloadStack { double: true, .. }
         | Op::FloatFromInt {
             dst_double: true, ..
@@ -320,6 +323,28 @@ pub(in crate::semantics::flow) fn infer(expr: Op<Use>) -> Result<Type> {
         | Op::FieldRmw { bits: 64, .. }
         | Op::FieldBinOpReg { bits: 64, .. }
         | Op::IndexedLoad { bits: 64, .. }
+        | Op::IndexedLoad {
+            bits: 32,
+            signed: true,
+            ..
+        }
+        | Op::InsertLane64 {
+            dst_shift: 0 | 8,
+            src_shift: 0 | 8,
+            bits: 8,
+            ..
+        }
+        | Op::InsertLane64 {
+            dst_shift: 0,
+            src_shift: 0,
+            bits: 16,
+            ..
+        }
+        | Op::RotateLeftImm64(_, 0..=63)
+        | Op::RotateRightImm64(_, 0..=63)
+        | Op::StaticTableQword { .. }
+        | Op::ScaledIndex64(_, 1 | 2 | 4 | 8, _)
+        | Op::Imul64(..)
         | Op::IndexedStore { bits: 64, .. }
         | Op::ReadRip64 { .. }
         | Op::WriteRip64 { .. }

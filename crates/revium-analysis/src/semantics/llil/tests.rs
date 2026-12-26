@@ -235,3 +235,75 @@ fn narrow_shift_over_width_and_lea_segment_override_are_sound() {
     assert!(st2.step(&lea).unwrap());
     assert_eq!(st2.regs[0], 0x2008);
 }
+
+#[test]
+fn shifts_and_rotates_match_intel_sdm_not_ghidra_shrflags_bug() {
+    // shr rax, 1 (48 d1 e8): count == 1 => OF = MSB(orig), CF = old bit 0.
+    let shr1 = lift_instruction(0x1000, 0, &[0x48, 0xd1, 0xe8]).unwrap();
+    let mut st = EvalState::default();
+    st.regs[0] = 0x8000_0000_0000_0001;
+    assert!(st.step(&shr1).unwrap());
+    assert_eq!(st.regs[0], 0x4000_0000_0000_0000);
+    assert_eq!(st.flags.cf, Some(true));
+    assert_eq!(st.flags.of, Some(true));
+
+    // shr rax, cl (48 d3 e8) with cl = 64 => masked count 0 preserves ALL flags.
+    let shr_cl = lift_instruction(0x1000, 0, &[0x48, 0xd3, 0xe8]).unwrap();
+    let saved_flags = Flags {
+        cf: Some(true),
+        pf: Some(false),
+        zf: Some(true),
+        sf: Some(true),
+        of: Some(true),
+    };
+    let mut st0 = EvalState {
+        flags: saved_flags.clone(),
+        ..Default::default()
+    };
+    st0.regs[0] = 0x8000_0000_0000_0001;
+    st0.regs[1] = 64;
+    assert!(st0.step(&shr_cl).unwrap());
+    assert_eq!(st0.regs[0], 0x8000_0000_0000_0001);
+    assert_eq!(st0.flags, saved_flags);
+
+    // shr rax, cl with cl = 65 => masked count 1 => OF = MSB(orig) (guards Ghidra shrflags bug!).
+    let mut st65 = EvalState::default();
+    st65.regs[0] = 0x8000_0000_0000_0000;
+    st65.regs[1] = 65;
+    assert!(st65.step(&shr_cl).unwrap());
+    assert_eq!(st65.regs[0], 0x4000_0000_0000_0000);
+    assert_eq!(st65.flags.of, Some(true));
+    assert_eq!(st65.flags.cf, Some(false));
+
+    // shr rax, 2 (48 c1 e8 02): count > 1 => OF is undefined (None).
+    let shr2 = lift_instruction(0x1000, 0, &[0x48, 0xc1, 0xe8, 0x02]).unwrap();
+    let mut st2 = EvalState {
+        flags: saved_flags.clone(),
+        ..Default::default()
+    };
+    st2.regs[0] = 0x8000_0000_0000_0002;
+    assert!(st2.step(&shr2).unwrap());
+    assert_eq!(st2.flags.of, None);
+    assert_eq!(st2.flags.cf, Some(true));
+
+    // rol rax, 1 (48 d1 c0): does NOT modify ZF/SF/PF.
+    let rol1 = lift_instruction(0x1000, 0, &[0x48, 0xd1, 0xc0]).unwrap();
+    let mut str1 = EvalState {
+        flags: Flags {
+            cf: Some(false),
+            pf: Some(true),
+            zf: Some(true),
+            sf: Some(true),
+            of: Some(false),
+        },
+        ..Default::default()
+    };
+    str1.regs[0] = 0x8000_0000_0000_0000;
+    assert!(str1.step(&rol1).unwrap());
+    assert_eq!(str1.regs[0], 1);
+    assert_eq!(str1.flags.cf, Some(true));
+    assert_eq!(str1.flags.of, Some(true));
+    assert_eq!(str1.flags.zf, Some(true));
+    assert_eq!(str1.flags.sf, Some(true));
+    assert_eq!(str1.flags.pf, Some(true));
+}

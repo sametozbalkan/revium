@@ -26,16 +26,9 @@ pub(super) fn lift(
     let dst = i.op0_register();
     let src = i.op1_register();
 
-    // Canonical 2-byte `66 90` (`xchg ax, ax`) padding. (1-byte `0x90` is handled
-    // only in caller-only `abi_calls` so legacy wide-nop partial fixtures stay unchanged.)
-    if i.code() == Xchg_r16_AX && dst == Register::AX {
-        return Some((None, Op::Padding));
-    }
-
-    // `cdqe` (`movsxd rax, eax`).
-    if i.code() == Cdqe {
-        return Some((Some(Slot(0)), Op::SignExtend32To64(Slot(0))));
-    }
+    // Canonical 2-byte `66 90` (`xchg ax, ax`) padding and `cdqe`, `mul r64`,
+    // `div r64` are lifted once in `llil::lift_decoded` and projected via
+    // `llil_project::project_step`.
 
     // `shr r64, 32` fallback (only reached after `arithmetic.rs` declined `Product64` -> `Upper32`).
     // Do not lift if the register was just populated by a 32-bit write or copied from one.
@@ -63,10 +56,8 @@ pub(super) fn lift(
         return Some((Some(slot(dst)), Op::ShiftLeftVar64(slot(dst), Slot(1))));
     }
 
-    // 64-bit unsigned multiply (`mul r64`: rdx:rax = rax * rhs), signed imm multiply, and divide (`div r64`).
-    if i.code() == Mul_rm64 && dst.is_gpr64() && dst != Register::RSP {
-        return Some((Some(Slot(0)), Op::Mul64(Slot(0), slot(dst))));
-    }
+    // Signed immediate 64-bit multiply (`imul r64, r64, imm`). Unsigned `mul r64`
+    // and `div r64` are projected via `llil_project::project_step`.
     if matches!(i.code(), Imul_r64_rm64_imm8 | Imul_r64_rm64_imm32)
         && dst.is_gpr64()
         && src.is_gpr64()
@@ -79,12 +70,6 @@ pub(super) fn lift(
             i.immediate32to64() as u64
         };
         return Some((Some(slot(dst)), Op::MulImm64(slot(src), imm)));
-    }
-    if i.code() == Div_rm64
-        && dst.is_gpr64()
-        && !matches!(dst, Register::RAX | Register::RDX | Register::RSP)
-    {
-        return Some((Some(Slot(0)), Op::Div64(Slot(0), Slot(2), slot(dst))));
     }
 
     // `sbb r64, r64` (same register -> `CF ? u64::MAX : 0`).
@@ -146,6 +131,53 @@ pub(super) fn lift(
     // `setcc r8` (low 8-bit register; preserves bits 8..63 of the full 64-bit GPR).
     if i.op_count() == 1 && i.op0_kind() == OpKind::Register && low_byte(dst) && is_setcc(i.code())
     {
+        if let Some(Value::Definition(fid)) = flag
+            && trace.steps.get(fid).is_some_and(|s| {
+                s.destination == Some(ZF)
+                    && matches!(
+                        s.raw,
+                        Op::FloatCmp32 { .. }
+                            | Op::FloatCmp64 { .. }
+                            | Op::FloatCmpConst32 { .. }
+                            | Op::FloatCmpConst64 { .. }
+                    )
+            })
+        {
+            let (fp_pred, positive) = super::sse::ucomi_cc_to_pred(i.condition_code())?;
+            let consumed = already_consumed(trace, fid);
+            let cmp = trace.steps.get_mut(fid)?;
+            let cur_pred = match cmp.raw {
+                Op::FloatCmp32 { pred, .. }
+                | Op::FloatCmp64 { pred, .. }
+                | Op::FloatCmpConst32 { pred, .. }
+                | Op::FloatCmpConst64 { pred, .. } => pred,
+                _ => return None,
+            };
+            if !consumed {
+                fn set_fp_pred<T>(op: &mut Op<T>, fp_pred: super::ir::FloatPred) {
+                    match op {
+                        Op::FloatCmp32 { pred, .. }
+                        | Op::FloatCmp64 { pred, .. }
+                        | Op::FloatCmpConst32 { pred, .. }
+                        | Op::FloatCmpConst64 { pred, .. } => *pred = fp_pred,
+                        _ => {}
+                    }
+                }
+                set_fp_pred(&mut cmp.raw, fp_pred);
+                set_fp_pred(&mut cmp.ssa, fp_pred);
+            } else if cur_pred != fp_pred {
+                return None;
+            }
+            return Some((
+                Some(slot(dst)),
+                Op::SetByte {
+                    dst: slot(dst),
+                    cond: ZF,
+                    invert: !positive,
+                    pred: None,
+                },
+            ));
+        }
         return match consume_predicate(i.condition_code(), trace, flag, false)? {
             ConsumeResult::ReuseZf(positive) => Some((
                 Some(slot(dst)),
@@ -227,12 +259,16 @@ pub(super) fn lift(
                         s.raw,
                         Op::IndexedEqualReg { .. }
                             | Op::Equal32(..)
+                            | Op::Test32(..)
+                            | Op::SignLtZero32(..)
                             | Op::SignedLt32(..)
                             | Op::SignedLe32(..)
                             | Op::UnsignedLt32(..)
                             | Op::UnsignedLe32(..)
                             | Op::SubSignLtZero32(..)
                             | Op::Equal64(..)
+                            | Op::Test64(..)
+                            | Op::SignLtZero64(..)
                             | Op::SignedLt64(..)
                             | Op::SignedLe64(..)
                             | Op::UnsignedLt64(..)
@@ -561,6 +597,7 @@ fn existing_pred(raw: Op<Slot>) -> Option<CmpPred> {
         | TestImm64(..)
         | TestNarrow(..)
         | TestNarrowImm(..)
+        | TestHighByteImm(..)
         | TestFieldImm { sign: false, .. }
         | TestFieldReg { sign: false, .. }
         | TestByte(..)
@@ -690,12 +727,16 @@ fn consume_predicate(
         if matches!(
             cmp.raw,
             Equal32(..)
+                | Test32(..)
+                | SignLtZero32(..)
                 | SignedLt32(..)
                 | SignedLe32(..)
                 | UnsignedLt32(..)
                 | UnsignedLe32(..)
                 | SubSignLtZero32(..)
                 | Equal64(..)
+                | Test64(..)
+                | SignLtZero64(..)
                 | SignedLt64(..)
                 | SignedLe64(..)
                 | UnsignedLt64(..)

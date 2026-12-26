@@ -242,6 +242,17 @@ impl Program {
                     Op::StaticTableWord {
                         index: Use::Input(r),
                         ..
+                    }
+                    | Op::StaticTableQword {
+                        index: Use::Input(r),
+                        ..
+                    }
+                    | Op::ScaledIndex64(Use::Input(r), ..) => {
+                        wide.insert(r.0);
+                    }
+                    Op::FloatBinField {
+                        base: Use::Input(r),
+                        ..
                     } => {
                         wide.insert(r.0);
                     }

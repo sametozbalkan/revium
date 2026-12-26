@@ -21,7 +21,9 @@ impl Trace {
                 || s.source.len > 15
                 || matches!(
                     s.raw,
-                    Op::ScaledAdd(_, _, scale, _) | Op::ScaledAdd64(_, _, scale, _)
+                    Op::ScaledAdd(_, _, scale, _)
+                        | Op::ScaledAdd64(_, _, scale, _)
+                        | Op::ScaledIndex64(_, scale, _)
                         if !matches!(scale, 1 | 2 | 4 | 8)
                 )
                 || matches!(
@@ -48,6 +50,8 @@ impl Trace {
                         | Op::ShiftLeft64(_, 64..)
                         | Op::ShiftRight64(_, 64..)
                         | Op::ShiftArith64(_, 64..)
+                        | Op::RotateLeftImm64(_, 64..)
+                        | Op::RotateRightImm64(_, 64..)
                         | Op::BitTestImm32(_, 32..)
                         | Op::BitTestImm64(_, 64..)
                 )
@@ -89,8 +93,9 @@ impl Trace {
                 || matches!(s.raw, Op::TableByte16{span,..} if span.len!=16)
                 || matches!(s.raw, Op::FloatConst32{span,..} | Op::FloatBinConst32{span,..} | Op::FloatCmpConst32{span,..} if span.len!=4)
                 || matches!(s.raw, Op::FloatConst64{span,..} | Op::FloatBinConst64{span,..} | Op::FloatCmpConst64{span,..} if span.len!=8)
-                || matches!(s.raw, Op::InsertLow(dst,..) | Op::SetByte{dst,..} if s.destination!=Some(dst))
-                || matches!(s.raw, Op::SetByte{cond,pred,..} if cond!=ZF || last[16].is_none() || (zf_kind==ZfKind::BitTest && pred.is_some()) || zf_kind==ZfKind::FloatCmp)
+                || matches!(s.raw, Op::InsertLow(dst,..) | Op::InsertLane64{dst,..} | Op::SetByte{dst,..} if s.destination!=Some(dst))
+                || matches!(s.raw, Op::InsertLane64{dst_shift,src_shift,bits,..} if !((bits==8 && matches!(dst_shift,0|8) && matches!(src_shift,0|8)) || (bits==16 && dst_shift==0 && src_shift==0)))
+                || matches!(s.raw, Op::SetByte{cond,pred,..} if cond!=ZF || last[16].is_none() || (zf_kind==ZfKind::BitTest && pred.is_some()) || (zf_kind==ZfKind::FloatCmp && pred.is_some()))
                 || matches!(s.raw, Op::SelectPred64{cond,yes,no,..} if cond!=ZF || last[16].is_none() || zf_kind!=ZfKind::Normal || yes.0>=16 || no.0>=16)
                 || matches!(s.raw, Op::SelectPredCmp32{cond,yes,no,..} if cond!=ZF || last[16].is_none() || zf_kind!=ZfKind::Normal || yes.0>=16 || no.0>=16)
                 || matches!(s.raw, Op::SelectPred32{pred,yes,no} if pred!=ZF || last[16].is_none() || yes.0>=16 || no.0>=16)

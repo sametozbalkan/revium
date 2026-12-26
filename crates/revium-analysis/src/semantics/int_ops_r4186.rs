@@ -90,6 +90,14 @@ pub(super) fn lift(
                     Op::TestNarrowImm(slot(dst), u16::from(ins.immediate8()), Narrow::Byte),
                 ));
             }
+            Test_rm8_imm8
+                if matches!(
+                    dst,
+                    Register::AH | Register::BH | Register::CH | Register::DH
+                ) =>
+            {
+                return Some((Some(ZF), Op::TestHighByteImm(slot(dst), ins.immediate8())));
+            }
             Test_rm16_r16
                 if ins.op1_kind() == OpKind::Register && dst.is_gpr16() && src.is_gpr16() =>
             {
@@ -182,6 +190,16 @@ pub(super) fn lift(
         Ror_rm64_CL if dst.is_gpr64() => {
             Some((Some(slot(dst)), Op::RotateRightVar64(slot(dst), Slot(1))))
         }
+        Rol_rm64_1 if dst.is_gpr64() => Some((Some(slot(dst)), Op::RotateLeftImm64(slot(dst), 1))),
+        Ror_rm64_1 if dst.is_gpr64() => Some((Some(slot(dst)), Op::RotateRightImm64(slot(dst), 1))),
+        Rol_rm64_imm8 if dst.is_gpr64() => Some((
+            Some(slot(dst)),
+            Op::RotateLeftImm64(slot(dst), ins.immediate8() & 63),
+        )),
+        Ror_rm64_imm8 if dst.is_gpr64() => Some((
+            Some(slot(dst)),
+            Op::RotateRightImm64(slot(dst), ins.immediate8() & 63),
+        )),
         _ => None,
     }
 }

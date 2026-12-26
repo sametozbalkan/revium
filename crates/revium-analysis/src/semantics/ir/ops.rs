@@ -335,7 +335,7 @@ pub enum Op<T> {
         yes: T,
         no: T,
     },
-    /// Program-level `cmovcc r64` consuming a different predicate from an already-consumed 64-bit `cmp`.
+    /// Program-level `cmovcc r64` consuming a different predicate from an already-consumed 32/64-bit `cmp`/`test`.
     SelectCmp64 {
         cmp: T,
         lhs: T,
@@ -344,6 +344,10 @@ pub enum Op<T> {
         invert: bool,
         yes: T,
         no: T,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        cmp_32: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        cmp_is_test: bool,
     },
     /// Trace-level conditional branch consuming a distinct predicate from an already-consumed `cmp`.
     CmpBranch {
@@ -693,5 +697,36 @@ pub enum Op<T> {
         offset: i32,
         width: crate::semantics::Width,
         barrier: T,
+    },
+    // R4.18.17 unified semantics & exact x86-64 lane/rotate/table/FP ops.
+    /// Partial-register lane write into a 64-bit GPR preserving all untouched bits.
+    /// `(dst & !(((1 << bits) - 1) << dst_shift)) | (((src >> src_shift) & ((1 << bits) - 1)) << dst_shift)`.
+    InsertLane64 {
+        dst: T,
+        src: T,
+        dst_shift: u8,
+        src_shift: u8,
+        bits: u8,
+    },
+    RotateLeftImm64(T, u8),
+    RotateRightImm64(T, u8),
+    /// `test ah/bh/ch/dh, imm8` checking `((reg >> 8) & imm8) == 0`.
+    TestHighByteImm(T, u8),
+    /// 64-bit read from a verified immutable `.rodata`/`.rdata` table (`[idx*8 + table_va]` or `[ro_base + idx*8]`).
+    StaticTableQword {
+        index: T,
+        table_va: u64,
+    },
+    /// 64-bit scaled-index address calculation without base register (`lea r64, [idx*scale + disp]`).
+    ScaledIndex64(T, u32, u64),
+    /// 2-operand `imul r64, r64` (low 64 bits; does NOT clobber `rdx`).
+    Imul64(T, T),
+    /// Scalar SSE binary operation with `[base + offset]` field memory RHS.
+    FloatBinField {
+        op: FloatBinOp,
+        lhs: T,
+        base: T,
+        offset: i32,
+        double: bool,
     },
 }

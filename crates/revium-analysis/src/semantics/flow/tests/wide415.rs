@@ -85,6 +85,17 @@ fn run(program: &Program, pe: bool, a: u64, b: u64, fields: &mut Fields) -> u64 
                     fields.insert((base, offset), source);
                     source
                 }
+                Op::InsertLane64 {
+                    dst,
+                    src,
+                    dst_shift,
+                    src_shift,
+                    bits,
+                } => {
+                    let lane_mask = (1u64 << bits) - 1;
+                    let dst_mask = lane_mask << dst_shift;
+                    (dst & !dst_mask) | (((src >> src_shift) & lane_mask) << dst_shift)
+                }
                 _ => panic!("unexpected SSA operation {op:?}"),
             });
         }
@@ -311,10 +322,21 @@ fn wide_consumers_require_complete_high_bits_and_retained_casts() -> Result<()> 
                 &[0x48, 0x01, second, 0xc3],
             ]
             .concat();
-            assert!(matches!(
-                report(&arithmetic(pe, &code))?.flow,
-                Flow::Partial(_)
-            ));
+            let r = report(&arithmetic(pe, &code))?;
+            let Flow::Ready(p) = r.flow else {
+                panic!(
+                    "expected Ready with InsertLane64 preservation: {:?}",
+                    r.flow
+                );
+            };
+            let mask = if write[0] == 0x66 { 0xffffu64 } else { 0xffu64 };
+            for a in [0x1122_3344_5566_7788u64, 0xffff_ffff_0000_0055] {
+                for b in [0x0123_4567_89ab_cdefu64, 0xaa] {
+                    let merged = (a & !mask) | (b & mask);
+                    let expected = merged.wrapping_add(b);
+                    assert_eq!(run(&p, pe, a, b, &mut Fields::new()), expected);
+                }
+            }
         }
         let mixed = report(&arithmetic(
             pe,

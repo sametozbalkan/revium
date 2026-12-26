@@ -86,7 +86,7 @@ fn m9_indexed_load_movsxd_reads_4_bytes_and_sign_extends() {
                     index: Use::Input(Slot(1)),
                     scale: 4,
                     disp: 0,
-                    bits: 64,
+                    bits: 32,
                     signed: true,
                 },
             }],

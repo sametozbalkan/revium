@@ -1,6 +1,7 @@
 use super::types::{
-    CondCode, LlilBinOp, LlilBlock, LlilKind, LlilOp, LlilOperand, LlilReport, LlilUnaryOp,
-    MemExpr, OpaqueBarrier, RegLane, SegReg, mask_to_reg_names,
+    CarryOp, CondCode, FloatBinOpKind, FloatOperand, LlilBinOp, LlilBlock, LlilKind, LlilOp,
+    LlilOperand, LlilReport, LlilUnaryOp, MemExpr, OpaqueBarrier, RegLane, SegReg,
+    mask_to_reg_names,
 };
 use crate::semantics::{Span, Stop, frames};
 use crate::structure::Structure;
@@ -278,10 +279,219 @@ pub(crate) fn lift_movsd_mem_store(ins: &Instruction) -> Option<LlilKind> {
     })
 }
 
+fn xmm_index(reg: Register) -> Option<u8> {
+    (reg.is_xmm() && reg.number() < 16).then_some(reg.number() as u8)
+}
+
+fn no_seg_mem(ins: &Instruction) -> Option<MemExpr> {
+    if ins.has_segment_prefix() {
+        return None;
+    }
+    let addr = mem_expr(ins)?;
+    addr.segment.is_none().then_some(addr)
+}
+
+fn float_mem_expr(ins: &Instruction) -> Option<MemExpr> {
+    if ins.encoding() != EncodingKind::Legacy || ins.has_lock_prefix() || ins.has_segment_prefix() {
+        return None;
+    }
+    let addr = mem_expr(ins)?;
+    if (addr.base.is_none() && addr.rip_target.is_none()) || addr.segment.is_some() {
+        return None;
+    }
+    Some(addr)
+}
+
+fn float_operand(ins: &Instruction, op_index: u32) -> Option<FloatOperand> {
+    match ins.op_kind(op_index) {
+        OpKind::Register => xmm_index(ins.op_register(op_index)).map(FloatOperand::Xmm),
+        OpKind::Memory => float_mem_expr(ins).map(FloatOperand::Mem),
+        _ => None,
+    }
+}
+
+/// Lift legacy scalar SSE/FP operations and 128-bit vector stores into shared
+/// LLIL variants. Strictly rejects VEX/EVEX encodings, `lock`, segment
+/// overrides, and non-self packed bitwise XORs.
+fn lift_sse(ins: &Instruction) -> Option<LlilKind> {
+    if ins.encoding() != EncodingKind::Legacy || ins.has_lock_prefix() || ins.has_segment_prefix() {
+        return None;
+    }
+    if let Some(kind) = lift_movsd_mem_store(ins) {
+        return Some(kind);
+    }
+    use Code::*;
+    use Mnemonic::*;
+    match ins.code() {
+        Movss_xmmm32_xmm
+            if ins.op0_kind() == OpKind::Memory && ins.op1_kind() == OpKind::Register =>
+        {
+            let src_xmm = xmm_index(ins.op1_register())?;
+            let addr = mem_expr(ins)?;
+            if addr.base.is_none()
+                || addr.index.is_some()
+                || addr.rip_target.is_some()
+                || addr.segment.is_some()
+            {
+                return None;
+            }
+            return Some(LlilKind::FloatStore {
+                addr,
+                src_xmm,
+                width_bits: 32,
+            });
+        }
+        Movsd_xmm_xmmm64 | Movss_xmm_xmmm32 => {
+            let width_bits = if ins.code() == Movsd_xmm_xmmm64 {
+                64
+            } else {
+                32
+            };
+            let dst_xmm = xmm_index(ins.op0_register())?;
+            return match ins.op1_kind() {
+                OpKind::Memory => Some(LlilKind::FloatLoad {
+                    dst_xmm,
+                    addr: float_mem_expr(ins)?,
+                    width_bits,
+                }),
+                OpKind::Register => Some(LlilKind::FloatMove {
+                    dst_xmm,
+                    src_xmm: xmm_index(ins.op1_register())?,
+                    width_bits,
+                }),
+                _ => None,
+            };
+        }
+        Movsd_xmmm64_xmm | Movss_xmmm32_xmm
+            if ins.op0_kind() == OpKind::Register && ins.op1_kind() == OpKind::Register =>
+        {
+            let width_bits = if ins.code() == Movsd_xmmm64_xmm {
+                64
+            } else {
+                32
+            };
+            return Some(LlilKind::FloatMove {
+                dst_xmm: xmm_index(ins.op0_register())?,
+                src_xmm: xmm_index(ins.op1_register())?,
+                width_bits,
+            });
+        }
+        Pxor_xmm_xmmm128 | Xorpd_xmm_xmmm128 | Xorps_xmm_xmmm128
+            if ins.op0_kind() == OpKind::Register && ins.op1_kind() == OpKind::Register =>
+        {
+            let dst_xmm = xmm_index(ins.op0_register())?;
+            let src_xmm = xmm_index(ins.op1_register())?;
+            return (dst_xmm == src_xmm).then_some(LlilKind::FloatZero { dst_xmm });
+        }
+        Movups_xmmm128_xmm | Movaps_xmmm128_xmm
+            if ins.op0_kind() == OpKind::Memory && ins.op1_kind() == OpKind::Register =>
+        {
+            let src_xmm = xmm_index(ins.op1_register())?;
+            let addr = mem_expr(ins)?;
+            if addr.base.is_none()
+                || addr.index.is_some()
+                || addr.rip_target.is_some()
+                || addr.segment.is_some()
+            {
+                return None;
+            }
+            return Some(LlilKind::VectorStore {
+                addr,
+                src_xmm,
+                width_bits: 128,
+                aligned: ins.code() == Movaps_xmmm128_xmm,
+            });
+        }
+        _ => {}
+    }
+
+    match ins.mnemonic() {
+        Addsd | Subsd | Mulsd | Divsd | Addss | Subss | Mulss | Divss => {
+            if ins.op0_kind() != OpKind::Register {
+                return None;
+            }
+            let dst_xmm = xmm_index(ins.op0_register())?;
+            let rhs = float_operand(ins, 1)?;
+            let (op, width_bits) = match ins.mnemonic() {
+                Addsd => (FloatBinOpKind::Add, 64),
+                Subsd => (FloatBinOpKind::Sub, 64),
+                Mulsd => (FloatBinOpKind::Mul, 64),
+                Divsd => (FloatBinOpKind::Div, 64),
+                Addss => (FloatBinOpKind::Add, 32),
+                Subss => (FloatBinOpKind::Sub, 32),
+                Mulss => (FloatBinOpKind::Mul, 32),
+                Divss => (FloatBinOpKind::Div, 32),
+                _ => return None,
+            };
+            Some(LlilKind::FloatBinOp {
+                dst_xmm,
+                op,
+                rhs,
+                width_bits,
+            })
+        }
+        Comisd | Ucomisd | Comiss | Ucomiss => {
+            if ins.op0_kind() != OpKind::Register {
+                return None;
+            }
+            let lhs_xmm = xmm_index(ins.op0_register())?;
+            let rhs = float_operand(ins, 1)?;
+            let (ordered, width_bits) = match ins.mnemonic() {
+                Comisd => (true, 64),
+                Ucomisd => (false, 64),
+                Comiss => (true, 32),
+                Ucomiss => (false, 32),
+                _ => return None,
+            };
+            Some(LlilKind::FloatCompare {
+                lhs_xmm,
+                rhs,
+                width_bits,
+                ordered,
+            })
+        }
+        Cvtsi2sd | Cvtsi2ss => {
+            if ins.op0_kind() != OpKind::Register || ins.op1_kind() != OpKind::Register {
+                return None;
+            }
+            let dst_xmm = xmm_index(ins.op0_register())?;
+            let src = RegLane::from_register(ins.op1_register())?;
+            if !matches!(src.width_bits, 32 | 64) {
+                return None;
+            }
+            let dst_width_bits = if ins.mnemonic() == Cvtsi2sd { 64 } else { 32 };
+            Some(LlilKind::IntToFloat {
+                dst_xmm,
+                src: LlilOperand::Reg(src),
+                src_width_bits: src.width_bits,
+                dst_width_bits,
+            })
+        }
+        Cvttsd2si | Cvttss2si => {
+            if ins.op0_kind() != OpKind::Register {
+                return None;
+            }
+            let dst = RegLane::from_register(ins.op0_register())?;
+            if !matches!(dst.width_bits, 32 | 64) {
+                return None;
+            }
+            let src = float_operand(ins, 1)?;
+            let src_width_bits = if ins.mnemonic() == Cvttsd2si { 64 } else { 32 };
+            Some(LlilKind::FloatToIntTrunc {
+                dst,
+                src,
+                src_width_bits,
+                dst_width_bits: dst.width_bits,
+            })
+        }
+        _ => None,
+    }
+}
+
 fn try_lift_kind(ins: &Instruction) -> Option<LlilKind> {
     use Mnemonic::*;
 
-    if let Some(kind) = lift_movsd_mem_store(ins) {
+    if let Some(kind) = lift_sse(ins) {
         return Some(kind);
     }
 
@@ -418,6 +628,23 @@ fn try_lift_kind(ins: &Instruction) -> Option<LlilKind> {
         }
         Cmp | Test => {
             let is_test = mnem == Test;
+            if is_test && ins.op_kind(0) == OpKind::Memory {
+                let addr = no_seg_mem(ins)?;
+                return Some(LlilKind::MemTest {
+                    addr,
+                    rhs: read_operand(ins, 1)?,
+                    width_bits: mem_width_bits(ins)?,
+                });
+            }
+            if is_test && ins.op_kind(0) == OpKind::Register && ins.op_kind(1) == OpKind::Memory {
+                let lhs_reg = RegLane::from_register(ins.op0_register())?;
+                let addr = no_seg_mem(ins)?;
+                return Some(LlilKind::MemTest {
+                    addr,
+                    rhs: LlilOperand::Reg(lhs_reg),
+                    width_bits: lhs_reg.width_bits,
+                });
+            }
             if ins.op_kind(0) == OpKind::Memory && !is_test {
                 return Some(LlilKind::MemCompare {
                     addr: mem_expr(ins)?,
@@ -468,6 +695,69 @@ fn try_lift_kind(ins: &Instruction) -> Option<LlilKind> {
                 width_bits: base.width_bits,
             })
         }
+        Cbw => Some(LlilKind::SignExtSplit {
+            src_width_bits: 8,
+            writes_rdx: false,
+        }),
+        Cwde => Some(LlilKind::SignExtSplit {
+            src_width_bits: 16,
+            writes_rdx: false,
+        }),
+        Cdqe => Some(LlilKind::SignExtSplit {
+            src_width_bits: 32,
+            writes_rdx: false,
+        }),
+        Cwd => Some(LlilKind::SignExtSplit {
+            src_width_bits: 16,
+            writes_rdx: true,
+        }),
+        Cdq => Some(LlilKind::SignExtSplit {
+            src_width_bits: 32,
+            writes_rdx: true,
+        }),
+        Cqo => Some(LlilKind::SignExtSplit {
+            src_width_bits: 64,
+            writes_rdx: true,
+        }),
+        Mul => {
+            if ins.op_count() != 1 || ins.op_kind(0) != OpKind::Register {
+                return None;
+            }
+            let src = RegLane::from_register(ins.op0_register())?;
+            Some(LlilKind::WideningMul {
+                src: LlilOperand::Reg(src),
+                signed: false,
+                width_bits: src.width_bits,
+            })
+        }
+        Div | Idiv => {
+            if ins.op_count() != 1 || ins.op_kind(0) != OpKind::Register {
+                return None;
+            }
+            let divisor = RegLane::from_register(ins.op0_register())?;
+            Some(LlilKind::DivRem {
+                divisor: LlilOperand::Reg(divisor),
+                signed: mnem == Idiv,
+                width_bits: divisor.width_bits,
+            })
+        }
+        Adc | Sbb => {
+            if ins.op_kind(0) != OpKind::Register || ins.op_kind(1) == OpKind::Memory {
+                return None;
+            }
+            let dst = RegLane::from_register(ins.op0_register())?;
+            let rhs = read_operand(ins, 1)?;
+            Some(LlilKind::CarryBinOp {
+                op: if mnem == Adc {
+                    CarryOp::Adc
+                } else {
+                    CarryOp::Sbb
+                },
+                dst,
+                rhs,
+                width_bits: dst.width_bits,
+            })
+        }
         Add | Sub | And | Or | Xor | Shl | Shr | Sar | Rol | Ror => {
             let op = match mnem {
                 Add => LlilBinOp::Add,
@@ -483,10 +773,27 @@ fn try_lift_kind(ins: &Instruction) -> Option<LlilKind> {
                 _ => return None,
             };
             match (ins.op_kind(0), ins.op_kind(1)) {
+                (OpKind::Register, OpKind::Memory)
+                    if matches!(mnem, Add | Sub | And | Or | Xor) =>
+                {
+                    let dst = RegLane::from_register(ins.op0_register())?;
+                    let addr = no_seg_mem(ins)?;
+                    Some(LlilKind::BinOpFromMem {
+                        op,
+                        dst,
+                        addr,
+                        width_bits: dst.width_bits,
+                        sets_flags: true,
+                    })
+                }
                 (OpKind::Register, OpKind::Memory) => None,
                 (OpKind::Register, _) => {
                     let dst = RegLane::from_register(ins.op0_register())?;
                     let rhs = read_operand(ins, 1)?;
+                    // Note: for Shl/Shr/Sar/Rol/Ror, `sets_flags: true` denotes
+                    // "may update flags"; `eval.rs` preserves all flags on
+                    // masked count == 0, leaves OF undefined for count > 1,
+                    // and leaves SF/ZF/PF untouched for Rol/Ror.
                     Some(LlilKind::BinOp {
                         op,
                         dst,
@@ -495,10 +802,11 @@ fn try_lift_kind(ins: &Instruction) -> Option<LlilKind> {
                         sets_flags: true,
                     })
                 }
-                (OpKind::Memory, _) if matches!(mnem, Add | Sub | And | Or | Xor) => {
+                (OpKind::Memory, _) => {
+                    let addr = no_seg_mem(ins)?;
                     Some(LlilKind::MemBinOp {
                         op,
-                        addr: mem_expr(ins)?,
+                        addr,
                         rhs: read_operand(ins, 1)?,
                         width_bits: mem_width_bits(ins)?,
                         sets_flags: true,
@@ -508,6 +816,28 @@ fn try_lift_kind(ins: &Instruction) -> Option<LlilKind> {
             }
         }
         Imul => {
+            if ins.op_count() == 1 && ins.op_kind(0) == OpKind::Register {
+                let src = RegLane::from_register(ins.op0_register())?;
+                return Some(LlilKind::WideningMul {
+                    src: LlilOperand::Reg(src),
+                    signed: true,
+                    width_bits: src.width_bits,
+                });
+            }
+            if ins.op_count() == 2
+                && ins.op_kind(0) == OpKind::Register
+                && ins.op_kind(1) == OpKind::Memory
+            {
+                let dst = RegLane::from_register(ins.op0_register())?;
+                let addr = no_seg_mem(ins)?;
+                return Some(LlilKind::BinOpFromMem {
+                    op: LlilBinOp::Imul,
+                    dst,
+                    addr,
+                    width_bits: dst.width_bits,
+                    sets_flags: true,
+                });
+            }
             if ins.op_count() == 2
                 && ins.op_kind(0) == OpKind::Register
                 && ins.op_kind(1) == OpKind::Register

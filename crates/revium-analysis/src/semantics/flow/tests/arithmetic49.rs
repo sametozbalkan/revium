@@ -121,11 +121,26 @@ fn high_product_requires_known_upper_halves_and_original_bytes() {
     let product = &mut p.nodes[0].body[2];
     product.expr = Op::Product64(Use::Input(Slot(7)), Use::Def(1));
     assert!(p.validate().is_err());
-    partial(&arithmetic(false, &code[2..]));
-    partial(&arithmetic(
+    // R4.18.17: `imul r64, r64` without prior 32-bit writes now lifts as 64-bit
+    // `Op::Imul64` (never claiming a `Product64`/`Upper32` 32x32 proof).
+    let raw_imul = report(&arithmetic(false, &code[2..]));
+    assert!(matches!(raw_imul.flow, Flow::Ready(_)));
+    assert!(
+        raw_imul.traces[&raw_imul.graph.root]
+            .steps
+            .iter()
+            .any(|s| matches!(s.raw, Op::Imul64(..)))
+    );
+    let partial_byte = report(&arithmetic(
         false,
         &[0x89, 0xf0, 0x80, 0xc9, 1, 0x48, 0x0f, 0xaf, 0xc1, 0xc3],
     ));
+    assert!(
+        !partial_byte.traces[&partial_byte.graph.root]
+            .steps
+            .iter()
+            .any(|s| matches!(s.raw, Op::Product64(..)))
+    );
 
     let mut r = report(&bytes);
     let step = &mut r.traces.values_mut().next().unwrap().steps[2];

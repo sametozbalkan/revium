@@ -377,6 +377,10 @@ pub(super) fn is_pointer_base_op(op: Op<Use>) -> Option<Slot> {
             base: Use::Input(r),
             ..
         }
+        | Op::FloatBinField {
+            base: Use::Input(r),
+            ..
+        }
         | Op::ZeroFillField16 {
             base: Use::Input(r),
             ..

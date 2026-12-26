@@ -122,9 +122,23 @@ pub(super) fn lift(
         }
         Not_rm64 if d.is_gpr64() => Not64(slot(d)),
         Neg_rm64 if d.is_gpr64() => Neg64(slot(d)),
+        // 2-operand 64-bit multiply (`imul r64, r64`; low 64 bits, preserves `rdx`).
+        Imul_r64_rm64 if pair64 && s != Register::RSP => Imul64(slot(d), slot(s)),
         // 32-to-64 sign extension (`movsxd r64, r32`).
         Movsxd_r64_rm32 if d.is_gpr64() && s.is_gpr32() => SignExtend32To64(slot(s)),
-        // 64-bit LEA (`lea r64, [base + disp]` and `lea r64, [base + index*scale + disp]`).
+        // 64-bit LEA (`lea r64, [base + disp]`, `[base + index*scale + disp]`, and `[index*scale + disp]`).
+        Lea_r64_m
+            if d.is_gpr64()
+                && i.memory_base() == Register::None
+                && i.memory_index().is_gpr64()
+                && !matches!(i.memory_index(), Register::RSP) =>
+        {
+            ScaledIndex64(
+                slot(i.memory_index()),
+                i.memory_index_scale(),
+                i.memory_displacement64(),
+            )
+        }
         Lea_r64_m
             if d.is_gpr64()
                 && i.memory_base().is_gpr64()

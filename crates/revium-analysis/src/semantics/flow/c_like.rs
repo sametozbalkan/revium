@@ -434,6 +434,7 @@ impl View {
                     | Op::TableWord { .. }
                     | Op::TableWord4 { .. }
                     | Op::StaticTableWord { .. }
+                    | Op::StaticTableQword { .. }
                     | Op::SignedField { .. }
                     | Op::SignedField32To64 { .. }
                     | Op::FieldLoadSignedOff { .. }
@@ -456,6 +457,7 @@ impl View {
                     | Op::FloatConst32 { .. }
                     | Op::FloatConst64 { .. }
                     | Op::FloatFieldLoad { .. }
+                    | Op::FloatBinField { .. }
                     | Op::FloatReloadStack { .. }
                     | Op::FloatStoreStack { .. }
                     | Op::Field32 { .. }

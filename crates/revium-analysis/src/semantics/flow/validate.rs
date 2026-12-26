@@ -430,13 +430,60 @@ impl Program {
                                 "invalid MulOverflow64 predicate"
                             );
                         }
-                        if let Op::SetByteCmp64 { cmp, lhs, rhs, .. }
-                        | Op::SelectCmp64 { cmp, lhs, rhs, .. } = ins.expr
-                        {
+                        if let Op::SetByteCmp64 { cmp, lhs, rhs, .. } = ins.expr {
                             let Use::Def(cid) = cmp else {
                                 bail!("derived cmp consumer missing comparison def");
                             };
                             let pair = zf_exprs.get(&cid).copied().and_then(cmp64_operands);
+                            ensure!(
+                                zf == Some(cmp) && pair == Some((lhs, rhs)),
+                                "derived cmp consumer operands do not match active comparison"
+                            );
+                        }
+                        if let Op::SelectCmp64 {
+                            cmp,
+                            lhs,
+                            rhs,
+                            cmp_32,
+                            cmp_is_test,
+                            pred,
+                            ..
+                        } = ins.expr
+                        {
+                            let Use::Def(cid) = cmp else {
+                                bail!("derived cmp consumer missing comparison def");
+                            };
+                            let zexpr = zf_exprs.get(&cid).copied();
+                            let pair = match (cmp_32, cmp_is_test) {
+                                (false, false) => zexpr.and_then(cmp64_operands),
+                                (true, false) => zexpr.and_then(cmp32_operands),
+                                (false, true) => {
+                                    ensure!(
+                                        lhs == rhs
+                                            && matches!(
+                                                pred,
+                                                crate::semantics::ir::CmpPred::Eq
+                                                    | crate::semantics::ir::CmpPred::SubSignNeg
+                                                    | crate::semantics::ir::CmpPred::SignedLt
+                                            ),
+                                        "invalid derived 64-bit self-test predicate"
+                                    );
+                                    zexpr.and_then(test64_operands)
+                                }
+                                (true, true) => {
+                                    ensure!(
+                                        lhs == rhs
+                                            && matches!(
+                                                pred,
+                                                crate::semantics::ir::CmpPred::Eq
+                                                    | crate::semantics::ir::CmpPred::SubSignNeg
+                                                    | crate::semantics::ir::CmpPred::SignedLt
+                                            ),
+                                        "invalid derived 32-bit self-test predicate"
+                                    );
+                                    zexpr.and_then(test32_operands)
+                                }
+                            };
                             ensure!(
                                 zf == Some(cmp) && pair == Some((lhs, rhs)),
                                 "derived cmp consumer operands do not match active comparison"
@@ -605,14 +652,6 @@ impl Program {
                                         ty == Type::Bool && slot == ZF && zf == Some(v),
                                         "stale setcc condition"
                                     );
-                                    if let Use::Def(cid) = v
-                                        && let Some(&zexpr) = zf_exprs.get(&cid)
-                                    {
-                                        ensure!(
-                                            !zexpr.is_float_cmp(),
-                                            "setcc cannot consume float cmp flags"
-                                        );
-                                    }
                                     continue;
                                 }
                                 if matches!(
@@ -659,8 +698,32 @@ impl Program {
                                 "invalid second comparison consumer"
                             );
                         }
-                        if let Op::InsertLow(dst, ..) = raw {
+                        if let Op::InsertLow(dst, ..) | Op::InsertLane64 { dst, .. } = raw {
                             ensure!(dst == ins.output.slot, "invalid partial write");
+                        }
+                        if let Op::InsertLane64 {
+                            dst_shift,
+                            src_shift,
+                            bits,
+                            ..
+                        } = ins.expr
+                        {
+                            ensure!(
+                                (bits == 8
+                                    && matches!(dst_shift, 0 | 8)
+                                    && matches!(src_shift, 0 | 8))
+                                    || (bits == 16 && dst_shift == 0 && src_shift == 0),
+                                "invalid InsertLane64 shift or width"
+                            );
+                        }
+                        if let Op::RotateLeftImm64(_, n) | Op::RotateRightImm64(_, n) = ins.expr {
+                            ensure!(n < 64, "invalid 64-bit rotate count");
+                        }
+                        if let Op::ScaledIndex64(_, scale, _) = ins.expr {
+                            ensure!(
+                                matches!(scale, 1 | 2 | 4 | 8),
+                                "invalid ScaledIndex64 scale"
+                            );
                         }
                         if let Op::Quotient32(lo, hi, d) | Op::Div64(lo, hi, d) = raw {
                             ensure!(
@@ -938,6 +1001,22 @@ fn cmp32_operands(expr: Op<Use>) -> Option<(Use, Use)> {
         | Op::UnsignedLt32(a, b)
         | Op::UnsignedLe32(a, b)
         | Op::SubSignLtZero32(a, b) => Some((a, b)),
+        _ => None,
+    }
+}
+
+fn test64_operands(expr: Op<Use>) -> Option<(Use, Use)> {
+    match expr {
+        Op::Test64(a, b) => Some((a, b)),
+        Op::SignLtZero64(a) => Some((a, a)),
+        _ => None,
+    }
+}
+
+fn test32_operands(expr: Op<Use>) -> Option<(Use, Use)> {
+    match expr {
+        Op::Test32(a, b) => Some((a, b)),
+        Op::SignLtZero32(a) => Some((a, a)),
         _ => None,
     }
 }

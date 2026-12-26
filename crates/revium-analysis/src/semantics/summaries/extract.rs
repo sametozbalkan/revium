@@ -524,17 +524,23 @@ pub(super) fn summarize_callee_cached(
         all_returns_balanced,
         final_clobbered_unsaved,
         has_unmodeled_xmm_effect,
+        has_conservative_barrier,
     } = flow;
 
     let _ = frame;
-    if has_unmodeled_xmm_effect {
+    if has_unmodeled_xmm_effect || has_conservative_barrier {
         let barrier_sites = if unknown_mem_sites.is_empty() {
             vec![callee_va]
         } else {
             unknown_mem_sites.into_iter().collect()
         };
-        let reason = unknown_mem_reason
-            .unwrap_or_else(|| "Scalar float store requires XMM summary modeling".into());
+        let reason = unknown_mem_reason.unwrap_or_else(|| {
+            if has_unmodeled_xmm_effect {
+                "Scalar/vector float operation requires XMM summary modeling".into()
+            } else {
+                "Instruction effect requires conservative summary barrier".into()
+            }
+        });
         let s = CallSummary::conservative(
             callee_va,
             abi,

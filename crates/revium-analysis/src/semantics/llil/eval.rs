@@ -32,6 +32,45 @@ impl EvalState {
         self.xmm[idx as usize] as u64
     }
 
+    pub fn read_xmm_low32(&self, idx: u8) -> u32 {
+        self.xmm[idx as usize] as u32
+    }
+
+    pub fn write_xmm_low64_zero_hi(&mut self, idx: u8, val: u64) {
+        self.xmm[idx as usize] = u128::from(val);
+    }
+
+    pub fn write_xmm_low32_zero_hi(&mut self, idx: u8, val: u32) {
+        self.xmm[idx as usize] = u128::from(val);
+    }
+
+    pub fn write_xmm_low64_preserve_hi(&mut self, idx: u8, val: u64) {
+        let hi = self.xmm[idx as usize] & !u128::from(u64::MAX);
+        self.xmm[idx as usize] = hi | u128::from(val);
+    }
+
+    pub fn write_xmm_low32_preserve_hi(&mut self, idx: u8, val: u32) {
+        let hi = self.xmm[idx as usize] & !u128::from(u32::MAX);
+        self.xmm[idx as usize] = hi | u128::from(val);
+    }
+
+    fn eval_float_operand_bits(&mut self, op: FloatOperand, width_bits: u8) -> Result<u64> {
+        match op {
+            FloatOperand::Xmm(idx) => {
+                anyhow::ensure!(idx < 16, "invalid xmm index {idx}");
+                Ok(if width_bits == 64 {
+                    self.read_xmm_low64(idx)
+                } else {
+                    u64::from(self.read_xmm_low32(idx))
+                })
+            }
+            FloatOperand::Mem(addr) => {
+                let ea = self.eval_addr(&addr);
+                Ok(self.read_mem(ea, width_bits))
+            }
+        }
+    }
+
     pub fn read_lane(&self, lane: RegLane) -> u64 {
         let v = self.regs[lane.slot as usize];
         if lane.high_byte {
@@ -487,12 +526,510 @@ impl EvalState {
                 width_bits,
             } => {
                 anyhow::ensure!(
-                    *src_xmm < 16 && *width_bits == 64,
+                    *src_xmm < 16 && matches!(*width_bits, 32 | 64),
                     "invalid FloatStore operands: xmm{src_xmm}, width {width_bits}"
                 );
                 let ea = self.eval_addr(addr);
-                let val = self.read_xmm_low64(*src_xmm);
-                self.write_mem(ea, 64, val);
+                let val = if *width_bits == 64 {
+                    self.read_xmm_low64(*src_xmm)
+                } else {
+                    u64::from(self.read_xmm_low32(*src_xmm))
+                };
+                self.write_mem(ea, *width_bits, val);
+                Ok(true)
+            }
+            LlilKind::FloatLoad {
+                dst_xmm,
+                addr,
+                width_bits,
+            } => {
+                anyhow::ensure!(
+                    *dst_xmm < 16 && matches!(*width_bits, 32 | 64),
+                    "invalid FloatLoad operands: xmm{dst_xmm}, width {width_bits}"
+                );
+                let ea = self.eval_addr(addr);
+                let raw = self.read_mem(ea, *width_bits);
+                if *width_bits == 64 {
+                    self.write_xmm_low64_zero_hi(*dst_xmm, raw);
+                } else {
+                    self.write_xmm_low32_zero_hi(*dst_xmm, raw as u32);
+                }
+                Ok(true)
+            }
+            LlilKind::FloatMove {
+                dst_xmm,
+                src_xmm,
+                width_bits,
+            } => {
+                anyhow::ensure!(
+                    *dst_xmm < 16 && *src_xmm < 16 && matches!(*width_bits, 32 | 64),
+                    "invalid FloatMove operands: xmm{dst_xmm}, xmm{src_xmm}, width {width_bits}"
+                );
+                if *width_bits == 64 {
+                    let v = self.read_xmm_low64(*src_xmm);
+                    self.write_xmm_low64_preserve_hi(*dst_xmm, v);
+                } else {
+                    let v = self.read_xmm_low32(*src_xmm);
+                    self.write_xmm_low32_preserve_hi(*dst_xmm, v);
+                }
+                Ok(true)
+            }
+            LlilKind::FloatZero { dst_xmm } => {
+                anyhow::ensure!(*dst_xmm < 16, "invalid FloatZero xmm{dst_xmm}");
+                self.xmm[*dst_xmm as usize] = 0;
+                Ok(true)
+            }
+            LlilKind::VectorStore {
+                addr,
+                src_xmm,
+                width_bits,
+                aligned,
+            } => {
+                anyhow::ensure!(
+                    *src_xmm < 16 && *width_bits == 128,
+                    "invalid VectorStore operands: xmm{src_xmm}, width {width_bits}"
+                );
+                let ea = self.eval_addr(addr);
+                if *aligned {
+                    anyhow::ensure!(ea & 0xf == 0, "unaligned 128-bit VectorStore at {ea:#x}");
+                }
+                let val = self.xmm[*src_xmm as usize];
+                for i in 0..16u64 {
+                    self.mem
+                        .insert(ea.wrapping_add(i), ((val >> (8 * i)) & 0xff) as u8);
+                }
+                self.mem_writes.push((ea, 64, val as u64));
+                self.mem_writes
+                    .push((ea.wrapping_add(8), 64, (val >> 64) as u64));
+                Ok(true)
+            }
+            LlilKind::FloatBinOp {
+                dst_xmm,
+                op,
+                rhs,
+                width_bits,
+            } => {
+                anyhow::ensure!(
+                    *dst_xmm < 16 && matches!(*width_bits, 32 | 64),
+                    "invalid FloatBinOp operands: xmm{dst_xmm}, width {width_bits}"
+                );
+                let rhs_bits = self.eval_float_operand_bits(*rhs, *width_bits)?;
+                if *width_bits == 64 {
+                    let a = f64::from_bits(self.read_xmm_low64(*dst_xmm));
+                    let b = f64::from_bits(rhs_bits);
+                    let r = match op {
+                        FloatBinOpKind::Add => a + b,
+                        FloatBinOpKind::Sub => a - b,
+                        FloatBinOpKind::Mul => a * b,
+                        FloatBinOpKind::Div => a / b,
+                    };
+                    self.write_xmm_low64_preserve_hi(*dst_xmm, r.to_bits());
+                } else {
+                    let a = f32::from_bits(self.read_xmm_low32(*dst_xmm));
+                    let b = f32::from_bits(rhs_bits as u32);
+                    let r = match op {
+                        FloatBinOpKind::Add => a + b,
+                        FloatBinOpKind::Sub => a - b,
+                        FloatBinOpKind::Mul => a * b,
+                        FloatBinOpKind::Div => a / b,
+                    };
+                    self.write_xmm_low32_preserve_hi(*dst_xmm, r.to_bits());
+                }
+                Ok(true)
+            }
+            LlilKind::FloatCompare {
+                lhs_xmm,
+                rhs,
+                width_bits,
+                ..
+            } => {
+                anyhow::ensure!(
+                    *lhs_xmm < 16 && matches!(*width_bits, 32 | 64),
+                    "invalid FloatCompare operands: xmm{lhs_xmm}, width {width_bits}"
+                );
+                let rhs_bits = self.eval_float_operand_bits(*rhs, *width_bits)?;
+                let (unordered, lt, eq) = if *width_bits == 64 {
+                    let a = f64::from_bits(self.read_xmm_low64(*lhs_xmm));
+                    let b = f64::from_bits(rhs_bits);
+                    (a.is_nan() || b.is_nan(), a < b, a == b)
+                } else {
+                    let a = f32::from_bits(self.read_xmm_low32(*lhs_xmm));
+                    let b = f32::from_bits(rhs_bits as u32);
+                    (a.is_nan() || b.is_nan(), a < b, a == b)
+                };
+                if unordered {
+                    self.flags.zf = Some(true);
+                    self.flags.pf = Some(true);
+                    self.flags.cf = Some(true);
+                } else if lt {
+                    self.flags.zf = Some(false);
+                    self.flags.pf = Some(false);
+                    self.flags.cf = Some(true);
+                } else if eq {
+                    self.flags.zf = Some(true);
+                    self.flags.pf = Some(false);
+                    self.flags.cf = Some(false);
+                } else {
+                    self.flags.zf = Some(false);
+                    self.flags.pf = Some(false);
+                    self.flags.cf = Some(false);
+                }
+                self.flags.of = Some(false);
+                self.flags.sf = Some(false);
+                Ok(true)
+            }
+            LlilKind::IntToFloat {
+                dst_xmm,
+                src,
+                src_width_bits,
+                dst_width_bits,
+            } => {
+                anyhow::ensure!(
+                    *dst_xmm < 16
+                        && matches!(*src_width_bits, 32 | 64)
+                        && matches!(*dst_width_bits, 32 | 64),
+                    "invalid IntToFloat operands"
+                );
+                let raw = self.eval_operand(*src);
+                let signed = if *src_width_bits == 64 {
+                    raw as i64
+                } else {
+                    raw as u32 as i32 as i64
+                };
+                if *dst_width_bits == 64 {
+                    let r = signed as f64;
+                    self.write_xmm_low64_preserve_hi(*dst_xmm, r.to_bits());
+                } else {
+                    let r = signed as f32;
+                    self.write_xmm_low32_preserve_hi(*dst_xmm, r.to_bits());
+                }
+                Ok(true)
+            }
+            LlilKind::FloatToIntTrunc {
+                dst,
+                src,
+                src_width_bits,
+                dst_width_bits,
+            } => {
+                anyhow::ensure!(
+                    matches!(*src_width_bits, 32 | 64) && matches!(*dst_width_bits, 32 | 64),
+                    "invalid FloatToIntTrunc operands"
+                );
+                let raw = self.eval_float_operand_bits(*src, *src_width_bits)?;
+                let f = if *src_width_bits == 64 {
+                    f64::from_bits(raw)
+                } else {
+                    f64::from(f32::from_bits(raw as u32))
+                };
+                let t = f.trunc();
+                let res = if *dst_width_bits == 32 {
+                    if !t.is_finite() || t < f64::from(i32::MIN) || t > f64::from(i32::MAX) {
+                        0x8000_0000u64
+                    } else {
+                        u64::from(t as i32 as u32)
+                    }
+                } else if !t.is_finite()
+                    || t < -9_223_372_036_854_775_808.0_f64
+                    || t >= 9_223_372_036_854_775_808.0_f64
+                {
+                    i64::MIN as u64
+                } else {
+                    (t as i64) as u64
+                };
+                self.write_lane(*dst, res);
+                Ok(true)
+            }
+            LlilKind::BinOpFromMem {
+                op,
+                dst,
+                addr,
+                width_bits,
+                sets_flags,
+            } => {
+                let ea = self.eval_addr(addr);
+                let b = self.read_mem(ea, *width_bits);
+                let a = self.read_lane(*dst);
+                let res = self.apply_binop(*op, a, b, *width_bits, *sets_flags);
+                self.write_lane(*dst, res);
+                Ok(true)
+            }
+            LlilKind::CarryBinOp {
+                op,
+                dst,
+                rhs,
+                width_bits,
+            } => {
+                let cf_in = self
+                    .flags
+                    .cf
+                    .ok_or_else(|| anyhow::anyhow!("undefined CF for adc/sbb"))?
+                    as u128;
+                let m = Self::mask(*width_bits);
+                let sbit = Self::sign_bit(*width_bits);
+                let a = self.read_lane(*dst) & m;
+                let b = self.eval_operand(*rhs) & m;
+                let (res, cf_out, of_out) = match op {
+                    CarryOp::Adc => {
+                        let wide = u128::from(a) + u128::from(b) + cf_in;
+                        let r = (wide as u64) & m;
+                        (
+                            r,
+                            (wide >> *width_bits) != 0,
+                            (((a ^ r) & (b ^ r)) & sbit) != 0,
+                        )
+                    }
+                    CarryOp::Sbb => {
+                        let wide_b = u128::from(b) + cf_in;
+                        let r = (u128::from(a).wrapping_sub(wide_b) as u64) & m;
+                        (r, u128::from(a) < wide_b, (((a ^ b) & (a ^ r)) & sbit) != 0)
+                    }
+                };
+                self.set_szp(res, *width_bits);
+                self.flags.cf = Some(cf_out);
+                self.flags.of = Some(of_out);
+                self.write_lane(*dst, res);
+                Ok(true)
+            }
+            LlilKind::SignExtSplit {
+                src_width_bits,
+                writes_rdx,
+            } => {
+                match (*src_width_bits, *writes_rdx) {
+                    (8, false) => {
+                        let v = self.regs[0] as u8 as i8 as i16 as u16 as u64;
+                        self.regs[0] = (self.regs[0] & !0xffff) | v;
+                    }
+                    (16, false) => {
+                        let v = self.regs[0] as u16 as i16 as i32 as u32 as u64;
+                        self.regs[0] = v;
+                    }
+                    (32, false) => {
+                        let v = self.regs[0] as u32 as i32 as i64 as u64;
+                        self.regs[0] = v;
+                    }
+                    (16, true) => {
+                        let hi = if (self.regs[0] as i16) < 0 {
+                            0xffffu64
+                        } else {
+                            0u64
+                        };
+                        self.regs[2] = (self.regs[2] & !0xffff) | hi;
+                    }
+                    (32, true) => {
+                        let hi = if (self.regs[0] as i32) < 0 {
+                            0xffff_ffffu64
+                        } else {
+                            0u64
+                        };
+                        self.regs[2] = hi;
+                    }
+                    (64, true) => {
+                        self.regs[2] = if (self.regs[0] as i64) < 0 {
+                            u64::MAX
+                        } else {
+                            0
+                        };
+                    }
+                    _ => anyhow::bail!(
+                        "invalid SignExtSplit: src_width_bits={src_width_bits}, writes_rdx={writes_rdx}"
+                    ),
+                }
+                Ok(true)
+            }
+            LlilKind::WideningMul {
+                src,
+                signed,
+                width_bits,
+            } => {
+                let b = self.eval_operand(*src);
+                let ov = match (*width_bits, *signed) {
+                    (8, false) => {
+                        let prod = (self.regs[0] & 0xff) * (b & 0xff);
+                        self.regs[0] = (self.regs[0] & !0xffff) | (prod & 0xffff);
+                        (prod >> 8) != 0
+                    }
+                    (8, true) => {
+                        let prod = (self.regs[0] as u8 as i8 as i16) * (b as u8 as i8 as i16);
+                        self.regs[0] = (self.regs[0] & !0xffff) | u64::from(prod as u16);
+                        i16::from(prod as i8) != prod
+                    }
+                    (16, false) => {
+                        let prod = (self.regs[0] & 0xffff) * (b & 0xffff);
+                        self.regs[0] = (self.regs[0] & !0xffff) | (prod & 0xffff);
+                        self.regs[2] = (self.regs[2] & !0xffff) | ((prod >> 16) & 0xffff);
+                        (prod >> 16) != 0
+                    }
+                    (16, true) => {
+                        let prod = (self.regs[0] as u16 as i16 as i32) * (b as u16 as i16 as i32);
+                        let lo = prod as u16;
+                        let hi = ((prod as u32) >> 16) as u16;
+                        self.regs[0] = (self.regs[0] & !0xffff) | u64::from(lo);
+                        self.regs[2] = (self.regs[2] & !0xffff) | u64::from(hi);
+                        i32::from(lo as i16) != prod
+                    }
+                    (32, false) => {
+                        let prod = (self.regs[0] & 0xffff_ffff) * (b & 0xffff_ffff);
+                        self.regs[0] = prod & 0xffff_ffff;
+                        self.regs[2] = prod >> 32;
+                        (prod >> 32) != 0
+                    }
+                    (32, true) => {
+                        let prod = (self.regs[0] as u32 as i32 as i64) * (b as u32 as i32 as i64);
+                        let lo = prod as u32;
+                        let hi = ((prod as u64) >> 32) as u32;
+                        self.regs[0] = u64::from(lo);
+                        self.regs[2] = u64::from(hi);
+                        i64::from(lo as i32) != prod
+                    }
+                    (64, false) => {
+                        let prod = u128::from(self.regs[0]) * u128::from(b);
+                        let lo = prod as u64;
+                        let hi = (prod >> 64) as u64;
+                        self.regs[0] = lo;
+                        self.regs[2] = hi;
+                        hi != 0
+                    }
+                    (64, true) => {
+                        let prod = i128::from(self.regs[0] as i64) * i128::from(b as i64);
+                        let lo = prod as u64;
+                        let hi = ((prod as u128) >> 64) as u64;
+                        self.regs[0] = lo;
+                        self.regs[2] = hi;
+                        i128::from(lo as i64) != prod
+                    }
+                    _ => anyhow::bail!("invalid WideningMul width {width_bits}"),
+                };
+                self.flags.cf = Some(ov);
+                self.flags.of = Some(ov);
+                self.flags.sf = None;
+                self.flags.zf = None;
+                self.flags.pf = None;
+                Ok(true)
+            }
+            LlilKind::DivRem {
+                divisor,
+                signed,
+                width_bits,
+            } => {
+                let d_raw = self.eval_operand(*divisor) & Self::mask(*width_bits);
+                anyhow::ensure!(d_raw != 0, "division by zero in DivRem");
+                match (*width_bits, *signed) {
+                    (64, false) => {
+                        let num = (u128::from(self.regs[2]) << 64) | u128::from(self.regs[0]);
+                        let den = u128::from(d_raw);
+                        let q = num / den;
+                        let r = num % den;
+                        anyhow::ensure!(q <= u128::from(u64::MAX), "unsigned 64-bit div overflow");
+                        self.regs[0] = q as u64;
+                        self.regs[2] = r as u64;
+                    }
+                    (64, true) => {
+                        let num =
+                            ((u128::from(self.regs[2]) << 64) | u128::from(self.regs[0])) as i128;
+                        let den = i128::from(d_raw as i64);
+                        anyhow::ensure!(
+                            !(num == i128::MIN && den == -1),
+                            "signed 64-bit idiv overflow"
+                        );
+                        let q = num / den;
+                        let r = num % den;
+                        anyhow::ensure!(
+                            q >= i128::from(i64::MIN) && q <= i128::from(i64::MAX),
+                            "signed 64-bit idiv quotient overflow"
+                        );
+                        self.regs[0] = q as i64 as u64;
+                        self.regs[2] = r as i64 as u64;
+                    }
+                    (32, false) => {
+                        let num =
+                            ((self.regs[2] & 0xffff_ffff) << 32) | (self.regs[0] & 0xffff_ffff);
+                        let q = num / d_raw;
+                        let r = num % d_raw;
+                        anyhow::ensure!(q <= u64::from(u32::MAX), "unsigned 32-bit div overflow");
+                        self.regs[0] = q;
+                        self.regs[2] = r;
+                    }
+                    (32, true) => {
+                        let num = (((self.regs[2] & 0xffff_ffff) << 32)
+                            | (self.regs[0] & 0xffff_ffff))
+                            as i64;
+                        let den = i64::from(d_raw as u32 as i32);
+                        anyhow::ensure!(
+                            !(num == i64::MIN && den == -1),
+                            "signed 32-bit idiv overflow"
+                        );
+                        let q = num / den;
+                        let r = num % den;
+                        anyhow::ensure!(
+                            q >= i64::from(i32::MIN) && q <= i64::from(i32::MAX),
+                            "signed 32-bit idiv quotient overflow"
+                        );
+                        self.regs[0] = u64::from(q as i32 as u32);
+                        self.regs[2] = u64::from(r as i32 as u32);
+                    }
+                    (16, false) => {
+                        let num = ((self.regs[2] & 0xffff) << 16) | (self.regs[0] & 0xffff);
+                        let q = num / d_raw;
+                        let r = num % d_raw;
+                        anyhow::ensure!(q <= u64::from(u16::MAX), "unsigned 16-bit div overflow");
+                        self.regs[0] = (self.regs[0] & !0xffff) | q;
+                        self.regs[2] = (self.regs[2] & !0xffff) | r;
+                    }
+                    (16, true) => {
+                        let num = (((self.regs[2] & 0xffff) << 16) | (self.regs[0] & 0xffff)) as u32
+                            as i32;
+                        let den = i32::from(d_raw as u16 as i16);
+                        anyhow::ensure!(
+                            !(num == i32::MIN && den == -1),
+                            "signed 16-bit idiv overflow"
+                        );
+                        let q = num / den;
+                        let r = num % den;
+                        anyhow::ensure!(
+                            q >= i32::from(i16::MIN) && q <= i32::from(i16::MAX),
+                            "signed 16-bit idiv quotient overflow"
+                        );
+                        self.regs[0] = (self.regs[0] & !0xffff) | u64::from(q as i16 as u16);
+                        self.regs[2] = (self.regs[2] & !0xffff) | u64::from(r as i16 as u16);
+                    }
+                    (8, false) => {
+                        let num = self.regs[0] & 0xffff;
+                        let q = num / d_raw;
+                        let r = num % d_raw;
+                        anyhow::ensure!(q <= u64::from(u8::MAX), "unsigned 8-bit div overflow");
+                        self.regs[0] = (self.regs[0] & !0xffff) | q | (r << 8);
+                    }
+                    (8, true) => {
+                        let num = self.regs[0] as u16 as i16;
+                        let den = i16::from(d_raw as u8 as i8);
+                        anyhow::ensure!(
+                            !(num == i16::MIN && den == -1),
+                            "signed 8-bit idiv overflow"
+                        );
+                        let q = num / den;
+                        let r = num % den;
+                        anyhow::ensure!(
+                            q >= i16::from(i8::MIN) && q <= i16::from(i8::MAX),
+                            "signed 8-bit idiv quotient overflow"
+                        );
+                        self.regs[0] = (self.regs[0] & !0xffff)
+                            | u64::from(q as i8 as u8)
+                            | (u64::from(r as i8 as u8) << 8);
+                    }
+                    _ => anyhow::bail!("invalid DivRem width {width_bits}"),
+                }
+                self.flags = Flags::default();
+                Ok(true)
+            }
+            LlilKind::MemTest {
+                addr,
+                rhs,
+                width_bits,
+            } => {
+                let ea = self.eval_addr(addr);
+                let cur = self.read_mem(ea, *width_bits);
+                let b = self.eval_operand(*rhs);
+                let _ = self.apply_binop(LlilBinOp::And, cur, b, *width_bits, true);
                 Ok(true)
             }
             LlilKind::MemBinOp {

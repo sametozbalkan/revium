@@ -1,0 +1,74 @@
+{
+  "suite": "r4.18.17",
+  "cli": "target\\r41817-baseline-revium.exe",
+  "platform": "win32",
+  "compiler": "gcc.EXE",
+  "full_corpus": true,
+  "passed": 10,
+  "total": 10,
+  "groups": {
+    "g1_unified_int_mem_alu": {
+      "passed": true,
+      "errors": []
+    },
+    "g2_shifts_rotates": {
+      "passed": true,
+      "errors": []
+    },
+    "g3_knownbits_width": {
+      "passed": true,
+      "errors": []
+    },
+    "g4_sse_scalar": {
+      "passed": true,
+      "errors": []
+    },
+    "g5_movsxd_mixed_mem": {
+      "passed": true,
+      "errors": []
+    },
+    "g6_flags_cmov_setcc": {
+      "passed": true,
+      "errors": []
+    },
+    "g7_nop_stack_stops": {
+      "passed": true,
+      "errors": []
+    },
+    "g8_llil_trace_consistency_and_corpus": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "synthetic_matched": 330,
+        "synthetic_trace_only": 0,
+        "synthetic_tc_lo": 0,
+        "synthetic_span_mismatches": 0,
+        "full_corpus_enabled": true,
+        "full_corpus": {
+          "ready_count": 442,
+          "lost_ready_count": 0,
+          "ready_tc_lo": 0,
+          "total_tc_lo": 0,
+          "pqdownheap_sign_extend_read_le64": 0
+        }
+      }
+    },
+    "g9_version_cache_and_mcp": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "analysis_version": 24,
+        "mcp": "ok"
+      }
+    },
+    "g10_determinism_ssa_and_c99_truth": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "compiler": "gcc.EXE",
+        "truth_vectors_passed": 26,
+        "truth_vectors_total": 26
+      }
+    }
+  }
+}

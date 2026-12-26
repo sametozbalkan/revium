@@ -13,6 +13,7 @@ mod types;
 
 pub use self::lift::{lift_decoded, lift_graph, lift_instruction};
 pub use self::types::{
-    CondCode, LlilBinOp, LlilBlock, LlilKind, LlilOp, LlilOperand, LlilReport, LlilUnaryOp,
-    MemExpr, OpaqueBarrier, RegLane, SegReg, mask_to_reg_names,
+    CarryOp, CondCode, FloatBinOpKind, FloatOperand, LlilBinOp, LlilBlock, LlilKind, LlilOp,
+    LlilOperand, LlilReport, LlilUnaryOp, MemExpr, OpaqueBarrier, RegLane, SegReg,
+    mask_to_reg_names,
 };

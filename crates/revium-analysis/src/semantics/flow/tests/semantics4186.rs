@@ -1803,15 +1803,16 @@ fn m9_m10_wide_cvtsi2sd_signature_and_program_validate_tampers() -> Result<()> {
             .is_ok(),
         "SetByte from Equal32 positive control must pass"
     );
+    // R4.18.17: `ucomisd; sete al` now validly consumes FloatCmp64 flags via SetByte.
     assert!(
         make_setbyte_from(Op::FloatCmp64 {
-            pred: FloatPred::LtOrUnordered,
+            pred: FloatPred::EqOrUnordered,
             lhs: Use::Input(Slot(stack::XMM_BASE)),
             rhs: Use::Input(Slot(stack::XMM_BASE + 1)),
         })
         .validate()
-        .is_err(),
-        "SetByte from FloatCmp64 must fail validate()"
+        .is_ok(),
+        "SetByte from FloatCmp64 must pass validate() for IEEE-754 ucomisd; sete"
     );
 
     // (b) BitTestImm32 feeding Select32 must fail validate().

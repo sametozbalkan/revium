@@ -157,7 +157,7 @@ fn parity_shared_unshared_reversed_isolated_and_metrics() {
     let (bytes, starts) = build_stack_and_call_fixture();
     let image = Image::parse(&bytes).expect("parse fixture");
 
-    assert_eq!(ANALYSIS_VERSION, 23);
+    assert_eq!(ANALYSIS_VERSION, 24);
 
     // 1. Isolated single-entry reports (verified against source bytes)
     let mut isolated_json = std::collections::BTreeMap::new();

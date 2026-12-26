@@ -40,6 +40,8 @@ pub(crate) fn is_pure(op: Op<Use>) -> bool {
             | Op::IndexedEqualImm { .. }
             | Op::IndexedEqualReg { .. }
             | Op::StaticTableWord { .. }
+            | Op::StaticTableQword { .. }
+            | Op::FloatBinField { .. }
             | Op::ReadRip64 { .. }
             | Op::ReadRip32 { .. }
             | Op::WriteRip32 { .. }
@@ -80,43 +82,150 @@ pub(crate) fn is_pure(op: Op<Use>) -> bool {
     )
 }
 
-/// Compute a conservative bitmask of bits in `0..32` **provably zero** in the
-/// low 32 bits of `op`. A `1` bit in the returned mask means that bit is proven
-/// to be `0` at runtime; a `0` bit means unknown or possibly `1`.
-pub(super) fn known_zero_mask(op: Op<Use>, prior: &Map<usize, u32>) -> Option<u32> {
-    let lookup = |v: Use| match v {
-        Use::Def(id) => prior.get(&id).copied().unwrap_or(0),
-        Use::Input(_) => 0,
+/// Compute sound 64-bit [`KnownBits`] facts for `op` using previously derived
+/// facts in `prior`.
+///
+/// Key x86-64 rules:
+/// - `Use::Input(_)` is always unknown (`None`).
+/// - 32-bit GPR writes (e.g., `Constant32`, `Copy32`, `Add32`, `AndImmediate`,
+///   `ZeroExtend`, `NarrowField`, `TableByte`) zero-extend bits `32..63` to `0`.
+/// - Partial-register lane writes (`InsertLane64`) preserve untouched bits via
+///   [`KnownBits::apply_write_lane`] (NEVER assuming `al`/`ah`/`ax` clear upper bits!).
+/// - `ByteLogic32` / `InsertLow` / `Opaque` / unverified calls return `None`.
+pub(super) fn known_bits_of(
+    op: Op<Use>,
+    prior: &Map<usize, crate::semantics::known_bits::KnownBits>,
+) -> Option<crate::semantics::known_bits::KnownBits> {
+    use crate::semantics::known_bits::{BitWidth, KnownBits, RegLane};
+    let lookup64 = |v: Use| match v {
+        Use::Def(id) => prior
+            .get(&id)
+            .copied()
+            .unwrap_or_else(|| KnownBits::unknown(BitWidth::B64)),
+        Use::Input(_) => KnownBits::unknown(BitWidth::B64),
     };
+    let lookup32 = |v: Use| lookup64(v).trunc(BitWidth::B32);
     use Op::*;
     Some(match op {
-        Constant32(c) => !c,
-        Copy32(x) => lookup(x),
-        ZeroExtend(x, w) | ZeroExtend64(x, w) => lookup(x) | !w.mask(),
-        AndImmediate(x, m) => lookup(x) | !m,
-        AndImm64(x, m) => lookup(x) | !(m as u32),
-        And32(x, y) | And64(x, y) => lookup(x) | lookup(y),
-        OrImmediate(x, m) => lookup(x) & !m,
-        Or32(x, y) => lookup(x) & lookup(y),
-        XorImmediate(x, m) => lookup(x) & !m,
-        Xor32(x, y) => lookup(x) & lookup(y),
-        NarrowField { width, .. } => !width.mask(),
-        TableByte { .. } => !0xff,
-        ShiftRight(x, n) if n < 32 => {
-            let shifted = lookup(x) >> n;
-            let top = if n == 0 {
-                0
-            } else {
-                u32::MAX << (32 - u32::from(n))
+        Constant32(c) => KnownBits::constant(u64::from(c), BitWidth::B32).zext(BitWidth::B64),
+        Constant64(c) => KnownBits::constant(c, BitWidth::B64),
+        Copy32(x) => lookup32(x).zext(BitWidth::B64),
+        Move64(x) | CopyWide(x) => lookup64(x),
+        ZeroExtend(x, w) | ZeroExtend64(x, w) => {
+            let bw = BitWidth::from_bits(w.bits() as u8)?;
+            lookup64(x).trunc(bw).zext(BitWidth::B64)
+        }
+        SignExtend(x, w) => {
+            let bw = BitWidth::from_bits(w.bits() as u8)?;
+            lookup64(x)
+                .trunc(bw)
+                .sext(BitWidth::B32)
+                .zext(BitWidth::B64)
+        }
+        SignExtend32To64(x) => lookup32(x).sext(BitWidth::B64),
+        SignExtend64(x, w) => {
+            let bw = BitWidth::from_bits(w.bits() as u8)?;
+            lookup64(x).trunc(bw).sext(BitWidth::B64)
+        }
+        InsertLane64 {
+            dst,
+            src,
+            dst_shift,
+            src_shift,
+            bits,
+        } => {
+            let lane = match (bits, dst_shift) {
+                (8, 0) => RegLane::Low8,
+                (8, 8) => RegLane::High8,
+                (16, 0) => RegLane::Low16,
+                _ => return None,
             };
-            shifted | top
+            let val = if src_shift == 0 {
+                lookup64(src)
+            } else {
+                lookup64(src).lshr_const(src_shift)
+            };
+            KnownBits::apply_write_lane(lookup64(dst), lane, val)
         }
-        ShiftLeft(x, n) if n < 32 => {
-            let shifted = lookup(x) << n;
-            let low = if n == 0 { 0 } else { (1u32 << n) - 1 };
-            shifted | low
+        AndImmediate(x, m) => lookup32(x)
+            .bit_and(KnownBits::constant(u64::from(m), BitWidth::B32))
+            .zext(BitWidth::B64),
+        AndImm64(x, m) => lookup64(x).bit_and(KnownBits::constant(m, BitWidth::B64)),
+        And32(x, y) => lookup32(x).bit_and(lookup32(y)).zext(BitWidth::B64),
+        And64(x, y) => lookup64(x).bit_and(lookup64(y)),
+        OrImmediate(x, m) => lookup32(x)
+            .bit_or(KnownBits::constant(u64::from(m), BitWidth::B32))
+            .zext(BitWidth::B64),
+        OrImm64(x, m) => lookup64(x).bit_or(KnownBits::constant(m, BitWidth::B64)),
+        Or32(x, y) => lookup32(x).bit_or(lookup32(y)).zext(BitWidth::B64),
+        Or64(x, y) => lookup64(x).bit_or(lookup64(y)),
+        XorImmediate(x, m) => lookup32(x)
+            .bit_xor(KnownBits::constant(u64::from(m), BitWidth::B32))
+            .zext(BitWidth::B64),
+        XorImm64(x, m) => lookup64(x).bit_xor(KnownBits::constant(m, BitWidth::B64)),
+        Xor32(x, y) => lookup32(x).bit_xor(lookup32(y)).zext(BitWidth::B64),
+        Xor64(x, y) => lookup64(x).bit_xor(lookup64(y)),
+        Not32(x) => lookup32(x).bit_not().zext(BitWidth::B64),
+        Not64(x) => lookup64(x).bit_not(),
+        Neg32(x) => lookup32(x).neg().zext(BitWidth::B64),
+        Neg64(x) => lookup64(x).neg(),
+        Add32(x, y) => lookup32(x).add(lookup32(y)).zext(BitWidth::B64),
+        AddImmediate(x, c) => lookup32(x)
+            .add(KnownBits::constant(u64::from(c), BitWidth::B32))
+            .zext(BitWidth::B64),
+        Sub32(x, y) => lookup32(x).sub(lookup32(y)).zext(BitWidth::B64),
+        SubImmediate(x, c) => lookup32(x)
+            .sub(KnownBits::constant(u64::from(c), BitWidth::B32))
+            .zext(BitWidth::B64),
+        Add64(x, y) => lookup64(x).add(lookup64(y)),
+        AddImm64(x, c) => lookup64(x).add(KnownBits::constant(c, BitWidth::B64)),
+        Sub64(x, y) => lookup64(x).sub(lookup64(y)),
+        SubImm64(x, c) => lookup64(x).sub(KnownBits::constant(c, BitWidth::B64)),
+        Multiply32(x, y) => lookup32(x).mul(lookup32(y)).zext(BitWidth::B64),
+        Multiply(x, c) => lookup32(x)
+            .mul(KnownBits::constant(u64::from(c), BitWidth::B32))
+            .zext(BitWidth::B64),
+        Mul64(x, y) | Imul64(x, y) => lookup64(x).mul(lookup64(y)),
+        MulImm64(x, c) => lookup64(x).mul(KnownBits::constant(c, BitWidth::B64)),
+        ShiftLeft(x, n) => lookup32(x).shl_const(n).zext(BitWidth::B64),
+        ShiftRight(x, n) => lookup32(x).lshr_const(n).zext(BitWidth::B64),
+        ShiftArith32(x, n) => lookup32(x).ashr_const(n).zext(BitWidth::B64),
+        ShiftLeft64(x, n) => lookup64(x).shl_const(n),
+        ShiftRight64(x, n) => lookup64(x).lshr_const(n),
+        ShiftArith64(x, n) => lookup64(x).ashr_const(n),
+        RotateLeftImm64(x, n) => lookup64(x).rol_const(n),
+        RotateRightImm64(x, n) => lookup64(x).ror_const(n),
+        RotateImmediate(x, n) => lookup32(x).rol_const(n).zext(BitWidth::B64),
+        NarrowField { width, .. } => {
+            let bw = BitWidth::from_bits(width.bits() as u8)?;
+            KnownBits::unknown(bw).zext(BitWidth::B64)
         }
-        ByteLogic32(x, m, n) => (lookup(x) | !m) & !n,
+        FieldLoadExt64 {
+            bits,
+            signed: false,
+            ..
+        } => {
+            let bw = BitWidth::from_bits(bits)?;
+            KnownBits::unknown(bw).zext(BitWidth::B64)
+        }
+        FieldLoadSignedOff {
+            bits,
+            signed: false,
+            ..
+        } => {
+            let bw = BitWidth::from_bits(bits)?;
+            KnownBits::unknown(bw).zext(BitWidth::B64)
+        }
+        TableByte { .. } | TableByte16 { .. } => {
+            KnownBits::unknown(BitWidth::B8).zext(BitWidth::B64)
+        }
+        SetByte { dst, .. } | SetByteCmp64 { dst, .. } => {
+            let bit0 = KnownBits::from_parts(0xfe, 0, BitWidth::B8)?;
+            KnownBits::apply_write_lane(lookup64(dst), RegLane::Low8, bit0)
+        }
+        Field32 { .. } | TableWord { .. } | TableWord4 { .. } | StaticTableWord { .. } => {
+            KnownBits::unknown(BitWidth::B32).zext(BitWidth::B64)
+        }
         _ => return None,
     })
 }
@@ -128,19 +237,21 @@ pub(super) fn rewrite_combine(
     op: Op<Use>,
     exprs: &Map<usize, Op<Use>>,
     evidence: &Map<usize, Vec<Span>>,
-    zero_masks: &Map<usize, u32>,
+    known_bits: &Map<usize, crate::semantics::known_bits::KnownBits>,
     origins: &mut Vec<Span>,
     absorbed: &mut Set<usize>,
     metrics: &mut OptimizeMetrics,
 ) -> Op<Use> {
     use Op::*;
     match op {
-        // High-bit-guarded ZeroExtend elimination (Ghidra ruleaction.cc pattern):
-        // drop redundant mask only when every bit above `w` is proven zero.
+        // High-bit-guarded ZeroExtend elimination (Ghidra ruleaction.cc + KnownBits):
+        // drop redundant mask only when every bit in 0..32 above `w` is proven zero.
         ZeroExtend(Use::Def(src_id), w) => {
-            let high_bits = !w.mask();
-            let proven_zero = zero_masks.get(&src_id).copied().unwrap_or(0);
-            if (proven_zero & high_bits) == high_bits {
+            let high_bits = u64::from(!w.mask());
+            if known_bits
+                .get(&src_id)
+                .is_some_and(|kb| kb.is_zero_for_mask(high_bits))
+            {
                 metrics.eliminated_zero_ext += 1;
                 Copy32(Use::Def(src_id))
             } else {
@@ -163,11 +274,14 @@ pub(super) fn rewrite_combine(
                 AndImmediate(x, w.mask() & m2)
             }
             _ => {
-                // If every cleared bit in `m2` is already proven zero in `src_id`,
+                // If every cleared bit in `m2` (within 0..32) is already proven zero in `src_id`,
                 // the mask is a pure no-op.
-                let cleared = !m2;
-                let proven_zero = zero_masks.get(&src_id).copied().unwrap_or(0);
-                if cleared != 0 && (proven_zero & cleared) == cleared {
+                let cleared = u64::from(!m2);
+                if cleared != 0
+                    && known_bits
+                        .get(&src_id)
+                        .is_some_and(|kb| kb.is_zero_for_mask(cleared))
+                {
                     metrics.combined_bitmasks += 1;
                     Copy32(Use::Def(src_id))
                 } else {
@@ -392,8 +506,50 @@ pub(super) fn rewrite_combine(
                 metrics.combined_bitmasks += 1;
                 ZeroExtend64(x, w)
             }
-            _ => op,
+            _ => {
+                let cleared = !m2;
+                if cleared != 0
+                    && known_bits
+                        .get(&src_id)
+                        .is_some_and(|kb| kb.is_zero_for_mask(cleared))
+                {
+                    metrics.combined_bitmasks += 1;
+                    Move64(Use::Def(src_id))
+                } else {
+                    op
+                }
+            }
         },
+        And64(Use::Def(a_id), Use::Def(b_id)) => {
+            let const_mask = |id: usize| match exprs.get(&id).copied() {
+                Some(Constant32(c)) => Some(u64::from(c)),
+                Some(Constant64(c)) => Some(c),
+                _ => None,
+            };
+            if let Some(m) = const_mask(b_id)
+                && m != 0
+                && known_bits
+                    .get(&a_id)
+                    .is_some_and(|kb| kb.is_zero_for_mask(!m))
+            {
+                origins.extend_from_slice(&evidence[&b_id]);
+                absorbed.insert(b_id);
+                metrics.combined_bitmasks += 1;
+                Move64(Use::Def(a_id))
+            } else if let Some(m) = const_mask(a_id)
+                && m != 0
+                && known_bits
+                    .get(&b_id)
+                    .is_some_and(|kb| kb.is_zero_for_mask(!m))
+            {
+                origins.extend_from_slice(&evidence[&a_id]);
+                absorbed.insert(a_id);
+                metrics.combined_bitmasks += 1;
+                Move64(Use::Def(b_id))
+            } else {
+                op
+            }
+        }
         OrImm64(Use::Def(src_id), m2) => {
             if let Some(OrImm64(x, m1)) = exprs.get(&src_id).copied() {
                 origins.extend_from_slice(&evidence[&src_id]);

@@ -422,6 +422,7 @@ impl Slots {
                 | Op::FloatBinConst32 { .. }
                 | Op::FloatBinConst64 { .. }
                 | Op::FloatFieldLoad { .. }
+                | Op::FloatBinField { .. }
                 | Op::FloatReloadStack { .. }
                 | Op::FloatFromInt { .. }
                 | Op::FloatConvert { .. }
@@ -497,6 +498,7 @@ impl Slots {
                             | Op::FloatBin64(..)
                             | Op::FloatBinConst32 { .. }
                             | Op::FloatBinConst64 { .. }
+                            | Op::FloatBinField { .. }
                             | Op::FloatStoreStack { .. }
                             | Op::FloatTruncToInt { .. }
                             | Op::FloatConvert { .. }
@@ -702,6 +704,18 @@ impl Slots {
             } => {
                 let width = if double { 8 } else { 4 };
                 return matches!(base.0, 0..=3 | 5..=15)
+                    && (-65_536..=(65_536 - width)).contains(&offset);
+            }
+            Op::FloatBinField {
+                lhs,
+                base,
+                offset,
+                double,
+                ..
+            } => {
+                let width = if double { 8 } else { 4 };
+                return is_xmm(lhs)
+                    && matches!(base.0, 0..=3 | 5..=15)
                     && (-65_536..=(65_536 - width)).contains(&offset);
             }
             Op::FloatFromInt { src, .. } => {

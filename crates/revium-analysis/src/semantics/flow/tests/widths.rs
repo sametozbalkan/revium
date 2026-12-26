@@ -86,12 +86,30 @@ fn partial_writes_and_extensions_preserve_width_and_flags() {
         assert_eq!(global(&p, 128, 129), Some(0));
     }
     reject(&[0x0f, 0xbe, 0xc4, 0xc3]);
-    reject(&[0x88, 0xe0, 0xc3]);
-    reject(&[0x88, 0xc4, 0xc3]);
-    reject(&[0x40, 0x88, 0xc7, 0x8b, 7, 0xc3]);
-    reject(&[
-        0x89, 0xf8, 0x89, 0xf1, 0x88, 0xc8, 0x48, 0x0f, 0xaf, 0xc1, 0xc3,
-    ]);
+    // R4.18.17: `mov al, ah` and `mov ah, al` now preserve untouched 64 bits via `InsertLane64`.
+    assert!(matches!(
+        report(&arithmetic(false, &[0x88, 0xe0, 0xc3])).flow,
+        Flow::Ready(_)
+    ));
+    assert!(matches!(
+        report(&arithmetic(false, &[0x88, 0xc4, 0xc3])).flow,
+        Flow::Ready(_)
+    ));
+    // R4.18.17: `mov dil, al` preserves upper 56 bits via `InsertLane64`, so `mov eax, [rdi]` stays valid.
+    assert!(matches!(
+        report(&arithmetic(false, &[0x40, 0x88, 0xc7, 0x8b, 7, 0xc3])).flow,
+        Flow::Ready(_)
+    ));
+    assert!(matches!(
+        report(&arithmetic(
+            false,
+            &[
+                0x89, 0xf8, 0x89, 0xf1, 0x88, 0xc8, 0x48, 0x0f, 0xaf, 0xc1, 0xc3,
+            ],
+        ))
+        .flow,
+        Flow::Ready(_)
+    ));
     reject(&[
         0x39, 0xf7, 0x01, 0xf7, 0x0f, 0xbf, 0xc7, 0x74, 1, 0xc3, 0xc3,
     ]);
@@ -185,7 +203,15 @@ fn wide_copy_needs_current_product_and_preserves_upper_half() {
                 .any(|a| matches!(a.expr, Op::CopyWide(_)) && a.output.ty == Type::Wide64)
         );
         reject(&[&prefix[..], &[0x89, 0xf0], &copy, &tail].concat());
-        reject(&[&prefix[..], &copy, &[0x88, 0xc2], &tail].concat());
+        // R4.18.17: `mov dl, al` now preserves upper 56 bits via `InsertLane64`
+        // so `shr rdx, 32` validly recovers the upper 32 bits of `Product64`.
+        let preserved = ready(false, &[&prefix[..], &copy, &[0x88, 0xc2], &tail].concat());
+        assert!(
+            preserved.nodes[0]
+                .body
+                .iter()
+                .any(|a| matches!(a.expr, Op::InsertLane64 { bits: 8, .. }))
+        );
     }
 }
 #[test]

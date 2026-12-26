@@ -27,6 +27,7 @@ pub(super) fn render(
         TestNarrowImm(a, k, w) => {
             format!("(({} & {:#x}u) == 0u)", word(a), u32::from(k) & w.mask())
         }
+        TestHighByteImm(a, m) => format!("((({} >> 8u) & {m:#x}u) == 0u)", word(a)),
         TestNarrowImmSign(a, k, w) => format!(
             "(({})({} & {:#x}u) < 0)",
             stype_for_bits(w.bits() as u8),
@@ -148,6 +149,9 @@ pub(super) fn render_negated(
         ),
         TestNarrowImm(a, k, w) if allow_equality => {
             format!("(({} & {:#x}u) != 0u)", word(a), u32::from(k) & w.mask())
+        }
+        TestHighByteImm(a, m) if allow_equality => {
+            format!("((({} >> 8u) & {m:#x}u) != 0u)", word(a))
         }
         TestNarrowImmSign(a, k, w) => format!(
             "(({})({} & {:#x}u) >= 0)",

@@ -53,6 +53,45 @@ pub(super) fn render(
             word(y),
             w.mask()
         ),
+        InsertLane64 {
+            dst,
+            src,
+            dst_shift,
+            src_shift,
+            bits,
+        } => {
+            let lane_mask = (1u64 << bits) - 1;
+            let dst_mask = lane_mask << dst_shift;
+            let shifted_src = if src_shift == 0 {
+                format!("({} & {lane_mask:#x}ull)", raw(src))
+            } else {
+                format!("(({} >> {src_shift}u) & {lane_mask:#x}ull)", raw(src))
+            };
+            let placed = if dst_shift == 0 {
+                shifted_src
+            } else {
+                format!("({shifted_src} << {dst_shift}u)")
+            };
+            format!("(({} & {:#x}ull) | {placed})", raw(dst), !dst_mask)
+        }
+        RotateLeftImm64(x, n) => format!("rotate_left64({}, {n}u)", raw(x)),
+        RotateRightImm64(x, n) => format!("rotate_right64({}, {n}u)", raw(x)),
+        StaticTableQword { index, table_va } => {
+            format!("read_le64({table_va:#x}ull + ({} * 8ull))", raw(index))
+        }
+        ScaledIndex64(idx, k, d) => {
+            let lhs = if k == 1 {
+                raw(idx)
+            } else {
+                format!("{} * {k}ull", raw(idx))
+            };
+            if d == 0 {
+                lhs
+            } else {
+                format!("({lhs} + {d}ull)")
+            }
+        }
+        Imul64(a, b) => format!("({} * {})", raw(a), raw(b)),
         SignExtend(x, w) => format!("sign_extend_i{}({} & {:#x}u)", w.bits(), word(x), w.mask()),
         SignedField {
             base,
@@ -378,7 +417,7 @@ pub(super) fn render(
             signed,
         } => {
             let addr = fmt_idx_addr(&raw(base), &raw(index), scale, disp);
-            if signed && bits == 64 {
+            if signed && bits == 32 {
                 format!("sign_extend_i64(read_le32({addr}))")
             } else if signed {
                 format!("sign_extend_i{bits}(read_le{bits}({addr}))")
@@ -506,9 +545,26 @@ pub(super) fn render(
             invert,
             yes,
             no,
+            cmp_32,
+            cmp_is_test,
             ..
         } => {
-            let p = fmt_cmp_pred(&raw(lhs), &raw(rhs), 64, pred);
+            let p = if cmp_is_test {
+                match (cmp_32, pred) {
+                    (true, crate::semantics::ir::CmpPred::Eq) => {
+                        format!("({} == 0u)", word(lhs))
+                    }
+                    (false, crate::semantics::ir::CmpPred::Eq) => {
+                        format!("({} == 0ull)", raw(lhs))
+                    }
+                    (true, _) => format!("((int32_t){} < 0)", word(lhs)),
+                    (false, _) => format!("((int64_t){} < 0ll)", raw(lhs)),
+                }
+            } else if cmp_32 {
+                fmt_cmp_pred(&word(lhs), &word(rhs), 32, pred)
+            } else {
+                fmt_cmp_pred(&raw(lhs), &raw(rhs), 64, pred)
+            };
             let c = if invert { format!("!{p}") } else { p };
             format!("({c} ? {} : {})", raw(yes), raw(no))
         }

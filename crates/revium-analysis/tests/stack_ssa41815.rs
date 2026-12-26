@@ -96,7 +96,7 @@ fn find_obj(
 
 #[test]
 fn analysis_version_bumped_to_23() {
-    assert_eq!(ANALYSIS_VERSION, 23);
+    assert_eq!(ANALYSIS_VERSION, 24);
 }
 
 #[test]

@@ -1009,18 +1009,37 @@ pub(super) fn callee_tree_is_pure_shared(
 }
 
 pub(super) fn llil_reads_memory(llil: &crate::semantics::llil::LlilReport) -> bool {
-    use crate::semantics::llil::LlilKind;
+    use crate::semantics::llil::{FloatOperand, LlilKind};
     llil.blocks.iter().flat_map(|b| &b.ops).any(|op| {
         matches!(
             &op.kind,
-            LlilKind::Load { .. } | LlilKind::MemBinOp { .. } | LlilKind::MemCompare { .. }
+            LlilKind::Load { .. }
+                | LlilKind::MemBinOp { .. }
+                | LlilKind::MemCompare { .. }
+                | LlilKind::MemTest { .. }
+                | LlilKind::BinOpFromMem { .. }
+                | LlilKind::FloatLoad { .. }
+                | LlilKind::FloatBinOp {
+                    rhs: FloatOperand::Mem(_),
+                    ..
+                }
+                | LlilKind::FloatCompare {
+                    rhs: FloatOperand::Mem(_),
+                    ..
+                }
+                | LlilKind::FloatToIntTrunc {
+                    src: FloatOperand::Mem(_),
+                    ..
+                }
         )
     })
 }
 
 pub(super) fn llil_reads_rsp(llil: &crate::semantics::llil::LlilReport) -> bool {
-    use crate::semantics::llil::{LlilKind, LlilOperand};
+    use crate::semantics::llil::{FloatOperand, LlilKind, LlilOperand, MemExpr};
     let reads_rsp_op = |v: &LlilOperand| matches!(v, LlilOperand::Reg(r) if r.slot == 4);
+    let addr_reads_rsp =
+        |addr: &MemExpr| addr.base == Some(4) || addr.index.is_some_and(|(s, _)| s == 4);
     llil.blocks
         .iter()
         .flat_map(|b| &b.ops)
@@ -1030,17 +1049,95 @@ pub(super) fn llil_reads_rsp(llil: &crate::semantics::llil::LlilReport) -> bool 
             | LlilKind::SignExt { dst, src }
             | LlilKind::UnaryOp { dst, src, .. }
             | LlilKind::CondMove { dst, src, .. } => dst.slot != 4 && src.slot == 4,
-            LlilKind::Load { addr, .. } | LlilKind::FloatStore { addr, .. } => {
-                addr.base == Some(4) || addr.index.is_some_and(|(s, _)| s == 4)
+            LlilKind::Load { addr, .. }
+            | LlilKind::FloatStore { addr, .. }
+            | LlilKind::FloatLoad { addr, .. }
+            | LlilKind::VectorStore { addr, .. } => addr_reads_rsp(addr),
+            LlilKind::Store { src, .. } | LlilKind::Push { src, .. } => reads_rsp_op(src),
+            LlilKind::MemBinOp { addr, rhs, .. }
+            | LlilKind::MemCompare { addr, rhs, .. }
+            | LlilKind::MemTest { addr, rhs, .. } => addr_reads_rsp(addr) || reads_rsp_op(rhs),
+            LlilKind::BinOpFromMem { dst, addr, .. } => dst.slot == 4 || addr_reads_rsp(addr),
+            LlilKind::FloatBinOp {
+                rhs: FloatOperand::Mem(addr),
+                ..
             }
+            | LlilKind::FloatCompare {
+                rhs: FloatOperand::Mem(addr),
+                ..
+            }
+            | LlilKind::FloatToIntTrunc {
+                src: FloatOperand::Mem(addr),
+                ..
+            } => addr_reads_rsp(addr),
             LlilKind::BinOp { dst, lhs, rhs, .. } => {
                 dst.slot != 4 && (reads_rsp_op(lhs) || reads_rsp_op(rhs))
             }
+            LlilKind::CarryBinOp { dst, rhs, .. } => dst.slot == 4 || reads_rsp_op(rhs),
+            LlilKind::WideningMul { src, .. } => reads_rsp_op(src),
+            LlilKind::DivRem { divisor, .. } => reads_rsp_op(divisor),
+            LlilKind::IntToFloat { src, .. } => reads_rsp_op(src),
             LlilKind::Compare { lhs, rhs, .. } => reads_rsp_op(lhs) || reads_rsp_op(rhs),
             LlilKind::BitTest { base, bit, .. } => reads_rsp_op(base) || reads_rsp_op(bit),
-            LlilKind::EffectiveAddr { dst, addr } => {
-                dst.slot != 4 && (addr.base == Some(4) || addr.index.is_some_and(|(s, _)| s == 4))
-            }
+            LlilKind::EffectiveAddr { dst, addr } => dst.slot != 4 && addr_reads_rsp(addr),
             _ => false,
         })
+}
+
+#[cfg(test)]
+mod m5_tests {
+    use super::llil_reads_rsp;
+    use crate::semantics::llil::{LlilBlock, LlilReport, lift_instruction};
+
+    fn report_of(insns: &[&[u8]]) -> LlilReport {
+        let mut va = 0x40_1000u64;
+        let ops = insns
+            .iter()
+            .map(|bytes| {
+                let op = lift_instruction(va, 0, bytes).expect("decode");
+                va += bytes.len() as u64;
+                op
+            })
+            .collect();
+        LlilReport {
+            blocks: vec![LlilBlock {
+                start: 0x40_1000,
+                ops,
+                total_instructions: insns.len(),
+                lifted_instructions: insns.len(),
+                opaque_instructions: 0,
+                continued_after_opaque: 0,
+                barriers: Vec::new(),
+            }],
+            total_instructions: insns.len(),
+            lifted_instructions: insns.len(),
+            opaque_instructions: 0,
+            continued_after_opaque: 0,
+            barriers: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn llil_reads_rsp_catches_push_store_and_mem_ops() {
+        // push rsp; pop rax; ret
+        assert!(llil_reads_rsp(&report_of(&[&[0x54], &[0x58], &[0xc3]])));
+        // sub rsp, 8; mov [rsp], rsp; add rsp, 8; ret
+        assert!(llil_reads_rsp(&report_of(&[
+            &[0x48, 0x83, 0xec, 0x08],
+            &[0x48, 0x89, 0x24, 0x24],
+            &[0x48, 0x83, 0xc4, 0x08],
+            &[0xc3],
+        ])));
+        // Local frame spill mov [rsp], eax; ret should NOT count as leaking rsp.
+        assert!(!llil_reads_rsp(&report_of(&[
+            &[0x48, 0x83, 0xec, 0x08],
+            &[0x89, 0x04, 0x24],
+            &[0x48, 0x83, 0xc4, 0x08],
+            &[0xc3],
+        ])));
+        // test [rdi], rsp; add rsp, [rdi]; sbb rsp, 8
+        assert!(llil_reads_rsp(&report_of(&[&[0x48, 0x85, 0x27]])));
+        assert!(llil_reads_rsp(&report_of(&[&[0x48, 0x03, 0x27]])));
+        assert!(llil_reads_rsp(&report_of(&[&[0x48, 0x83, 0xdc, 0x08]])));
+    }
 }
