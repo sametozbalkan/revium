@@ -3,6 +3,28 @@ use anyhow::Result;
 use clap::Subcommand;
 use std::path::PathBuf;
 
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum DecompileMode {
+    CLike,
+    CValid,
+    Ssa,
+    Explain,
+}
+
+impl DecompileMode {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::CLike => "c-like",
+            Self::CValid => "c-valid",
+            Self::Ssa => "ssa",
+            Self::Explain => "explain",
+        }
+    }
+}
+
 #[derive(Subcommand, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Query {
     /// Summarize the input and loadable mappings
@@ -169,6 +191,51 @@ pub(crate) enum Query {
         va: u64,
         #[arg(long,default_value_t=8,value_parser=clap::value_parser!(u8).range(1..=64))]
         count: u8,
+    },
+    /// Analyze many function starts in one binary load with bounded JSON output
+    DecompileAll {
+        /// Comma-separated list of function start VAs (hex or decimal)
+        #[arg(long, value_delimiter = ',', value_parser = parse_number, conflicts_with = "starts_file")]
+        #[serde(default)]
+        starts: Option<Vec<u64>>,
+        /// UTF-8 file listing start VAs (newlines/commas, `#` comments allowed)
+        #[arg(long, conflicts_with = "starts")]
+        #[serde(skip)]
+        starts_file: Option<PathBuf>,
+        /// Output mode per entry
+        #[arg(long, value_enum, default_value_t = DecompileMode::CLike)]
+        mode: DecompileMode,
+        /// Include source-linked partial block listing on Partial entries (`--mode c-like` only)
+        #[arg(long)]
+        #[serde(default)]
+        partial: bool,
+        /// Maximum blocks allowed in whole-function flow derivation (1..=512)
+        #[arg(long, value_parser = clap::value_parser!(usize))]
+        #[serde(default)]
+        max_blocks: Option<usize>,
+        /// Maximum instructions allowed in whole-function flow derivation (1..=2048)
+        #[arg(long, value_parser = clap::value_parser!(usize))]
+        #[serde(default)]
+        max_insns: Option<usize>,
+        /// Maximum number of entries to process (1..=16384; default 4096)
+        #[arg(long, value_parser = clap::value_parser!(usize))]
+        #[serde(default)]
+        max_entries: Option<usize>,
+        /// Maximum cumulative JSON entry bytes to emit (1..=67108864; default 33554432)
+        #[arg(long, value_parser = clap::value_parser!(usize))]
+        #[serde(default)]
+        max_output_bytes: Option<usize>,
+        /// Per-entry soft timeout in milliseconds (0 = none; max 600000)
+        #[arg(long, default_value_t = 0)]
+        #[serde(default)]
+        timeout_ms: u64,
+        /// Disable cross-entry shared SummaryStore reuse
+        #[arg(long)]
+        #[serde(default)]
+        no_shared_summaries: bool,
+        /// Emit structured `revium.decompile_all/1` JSON output
+        #[arg(long)]
+        json: bool,
     },
 }
 

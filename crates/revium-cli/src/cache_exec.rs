@@ -10,12 +10,12 @@ use revium_analysis::{MAX_BYTES, semantics::ANALYSIS_VERSION};
 use revium_project::{CacheKey, CacheOutcome, Project, SnapshotMeta, hash_hex};
 use std::{io::Write, path::Path};
 
-fn recipe_hash(meta: &SnapshotMeta) -> String {
+pub(crate) fn recipe_hash(meta: &SnapshotMeta) -> String {
     let canonical = format!("recipe={}|loader=v1", meta.manifest.recipe_str());
     hash_hex(canonical.as_bytes())
 }
 
-fn cache_key_for(
+pub(crate) fn cache_key_for(
     meta: &SnapshotMeta,
     schema_version: i64,
     debug_sha256: &str,
@@ -199,6 +199,7 @@ fn cache_key_for(
                 count: *count,
             },
         ),
+        Query::DecompileAll { .. } => unreachable!("DecompileAll uses run_decompile_all_inspect"),
     };
 
     let key = CacheKey {
@@ -214,15 +215,15 @@ fn cache_key_for(
     (key, worker_query)
 }
 
-struct FetchOpts<'a> {
-    meta: &'a SnapshotMeta,
-    key: &'a CacheKey,
-    debug_bytes: Option<&'a [u8]>,
-    no_cache: bool,
-    stats: bool,
+pub(crate) struct FetchOpts<'a> {
+    pub(crate) meta: &'a SnapshotMeta,
+    pub(crate) key: &'a CacheKey,
+    pub(crate) debug_bytes: Option<&'a [u8]>,
+    pub(crate) no_cache: bool,
+    pub(crate) stats: bool,
 }
 
-fn fetch_or_compute<FHit, FFresh>(
+pub(crate) fn fetch_or_compute<FHit, FFresh>(
     db: &mut Project,
     opts: &FetchOpts<'_>,
     worker_query: Query,
@@ -300,7 +301,7 @@ where
     Ok(raw)
 }
 
-fn ensure_not_cancelled(report: &revium_analysis::semantics::Report) -> Result<()> {
+pub(crate) fn ensure_not_cancelled(report: &revium_analysis::semantics::Report) -> Result<()> {
     if matches!(
         &report.flow,
         revium_analysis::semantics::Flow::Partial(r) if r.contains("analysis cancelled")
@@ -321,6 +322,38 @@ pub(crate) fn run_inspect(
     let mut db = Project::open(path)?;
     let meta = db.load_meta(snapshot)?;
     let schema_ver = db.schema_version()?;
+
+    if let Query::DecompileAll {
+        starts,
+        starts_file,
+        mode,
+        partial,
+        max_blocks,
+        max_insns,
+        max_entries,
+        max_output_bytes,
+        timeout_ms,
+        no_shared_summaries,
+        json,
+    } = query
+    {
+        let opts = crate::batch::BatchOptions::from_cli(
+            starts,
+            starts_file.as_deref(),
+            mode,
+            partial,
+            max_blocks,
+            max_insns,
+            max_entries,
+            max_output_bytes,
+            timeout_ms,
+            no_shared_summaries,
+            json,
+        )?;
+        return crate::cache_exec_batch::run_decompile_all_inspect(
+            &mut db, &meta, schema_ver, opts, no_cache, stats, out,
+        );
+    }
 
     let debug_bytes = match &query {
         Query::Xrefs {

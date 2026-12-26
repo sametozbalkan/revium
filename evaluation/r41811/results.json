@@ -1,0 +1,78 @@
+{
+  "suite": "r4.18.11",
+  "cli": "target\\release\\revium.exe",
+  "compiler_check": "gcc.EXE",
+  "passed": 10,
+  "total": 10,
+  "groups": {
+    "explicit_elf_parity": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "entries": 6,
+        "analysis_version": 20
+      }
+    },
+    "explicit_pe_starts_file": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "entries": 5
+      }
+    },
+    "forward_reverse_order_parity": {
+      "passed": true,
+      "errors": []
+    },
+    "shared_summary_store_reuse": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "elf_shared_summary_hits": 7,
+        "elf_unshared_summary_hits": 0,
+        "pe_shared_summary_hits": 3,
+        "pe_unshared_summary_hits": 0
+      }
+    },
+    "multi_mode_parity": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "compiler_check": "gcc.EXE"
+      }
+    },
+    "error_non_contamination": {
+      "passed": true,
+      "errors": []
+    },
+    "auto_discovered_batch": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "elf": 6,
+        "pe": 5
+      }
+    },
+    "project_cache_lifecycle": {
+      "passed": true,
+      "errors": []
+    },
+    "budgets_and_truncation": {
+      "passed": true,
+      "errors": []
+    },
+    "stress_batch_telemetry": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "functions": 28,
+        "wall_ms": 124.621,
+        "load_ms": 0,
+        "first_result_ms": 1,
+        "total_wall_ms": 3,
+        "summary_hits": 15,
+        "summary_misses": 3
+      }
+    }
+  }
+}

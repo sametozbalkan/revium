@@ -53,6 +53,7 @@ pub(super) struct CallerCollection {
 
 /// 1. Collect caller-only blocks (stopping at proven noreturn calls, hardware traps,
 ///    and verified PLT/GOT/IAT/sibling tail-calls while including cold fragments).
+#[allow(clippy::too_many_arguments)]
 pub(super) fn collect_caller_blocks(
     image: &Image<'_>,
     graph: &Structure,
@@ -60,6 +61,7 @@ pub(super) fn collect_caller_blocks(
     block_map: &Map<u64, &Block>,
     pe: bool,
     budget: FlowBudget,
+    ret_cache: &mut Option<&mut crate::functions::SharedRetContext<'_>>,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<CallerCollection> {
     let mut prover = crate::functions::ReturnabilityProver::new(image, boundaries);
@@ -181,7 +183,9 @@ pub(super) fn collect_caller_blocks(
                     .is_verified_sibling_entry(graph.root, dst)
                     .is_some()
             {
-                let (ret, _) = prover.prove_direct_target(dst);
+                let (ret, _) = prover
+                    .prove_direct_target_cached(dst, ret_cache, cancelled)
+                    .ok_or_else(|| diagnostics::stop_no_site("analysis cancelled"))?;
                 tail_vas.insert(b.last);
                 tail_targets.insert(dst);
                 if matches!(
@@ -215,7 +219,9 @@ pub(super) fn collect_caller_blocks(
         }
         if last_ins.code() == Code::Call_rel32_64 {
             let dst = last_ins.near_branch_target();
-            let (ret, _) = prover.prove_direct_target(dst);
+            let (ret, _) = prover
+                .prove_direct_target_cached(dst, ret_cache, cancelled)
+                .ok_or_else(|| diagnostics::stop_no_site("analysis cancelled"))?;
             if matches!(
                 ret,
                 crate::functions::Returnability::ImportedKnownAbiNoReturn
@@ -423,25 +429,71 @@ pub(super) fn is_got_tail_stub(
     None
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn resolve_direct_target(
     image: &Image<'_>,
     target: u64,
     pe: bool,
     plt_thunks: &Map<u64, String>,
+    summary_budget: SummaryBudget,
+    boundaries: Option<&crate::functions::BoundaryIndex>,
+    ret_cache: &mut Option<&mut crate::functions::SharedRetContext<'_>>,
+    sum_cache: &mut Option<&mut crate::semantics::summaries::StagedSummaryCache<'_>>,
+    cancelled: &dyn Fn() -> bool,
 ) -> ResolvedCall {
     if let Some(name) = plt_thunks.get(&target) {
         return ResolvedCall::external_import(target, CallSymbol::new(name), pe);
     }
+    if cancelled() {
+        return ResolvedCall {
+            target,
+            provenance: CallProvenance::UnverifiedInternalAbi,
+            import_name: None,
+            clobbered_mask: volatile_mask(pe),
+            required_input_mask: 0,
+            wide_return: true,
+            arg_count: abi_arg_slots(pe).len() as u8,
+            wide_args: 0x3f,
+        };
+    }
     // Check if the internal callee is small and machine-verified via R4.17 CallSummary
     // (proving exact preserved/clobbered registers, e.g. GCC IPA-RA state checks).
-    if let Ok(callee_graph) = image.function_structure(Some(revium_core::Va(target)))
-        && callee_graph.lines.len() <= 64
+    if let Ok(callee_graph) = image.function_structure_with_shared_state(
+        Some(revium_core::Va(target)),
+        crate::structure::ExpansionBudget::local_default(),
+        boundaries,
+        ret_cache,
+        cancelled,
+    ) && callee_graph.lines.len() <= 64
     {
-        let summary = crate::semantics::summaries::summarize_single_callee(
-            image,
-            target,
-            SummaryBudget::default(),
-        );
+        let summary_opt = match sum_cache.as_deref_mut() {
+            Some(sc) => crate::semantics::summaries::summarize_single_callee_cached(
+                image,
+                target,
+                summary_budget,
+                sc,
+                boundaries,
+                ret_cache,
+                cancelled,
+            ),
+            None => Some(crate::semantics::summaries::summarize_single_callee(
+                image,
+                target,
+                summary_budget,
+            )),
+        };
+        let Some(summary) = summary_opt else {
+            return ResolvedCall {
+                target,
+                provenance: CallProvenance::UnverifiedInternalAbi,
+                import_name: None,
+                clobbered_mask: volatile_mask(pe),
+                required_input_mask: 0,
+                wide_return: true,
+                arg_count: abi_arg_slots(pe).len() as u8,
+                wide_args: 0x3f,
+            };
+        };
         let is_read_only_mem = summary.memory.kind == "None"
             || (summary.memory.kind == "Proven"
                 && summary.memory.effects.iter().all(|e| e.direction == "read"));
@@ -451,21 +503,38 @@ pub(super) fn resolve_direct_target(
             .is_none_or(|llil| summary_bridge::llil_reads_rsp(&llil));
         let nested_clean = if summary.nested_calls.is_empty() {
             true
-        } else if let Ok(ip) =
-            image.analyze_interprocedural(Some(revium_core::Va(target)), SummaryBudget::default())
-        {
-            let by_callee: Map<u64, _> = ip.summaries.iter().map(|s| (s.callee, s)).collect();
-            let mut verified_clean = Set::new();
-            summary_bridge::callee_tree_is_pure(
-                image,
-                target,
-                &by_callee,
-                &mut verified_clean,
-                target,
-            )
-            .is_ok()
         } else {
-            false
+            let ip_res = match sum_cache.as_deref_mut() {
+                Some(sc) => image.analyze_interprocedural_staged(
+                    Some(revium_core::Va(target)),
+                    Some(&callee_graph),
+                    summary_budget,
+                    sc,
+                    boundaries,
+                    ret_cache,
+                    cancelled,
+                ),
+                None => {
+                    image.analyze_interprocedural(Some(revium_core::Va(target)), summary_budget)
+                }
+            };
+            if let Ok(ip) = ip_res {
+                let by_callee: Map<u64, _> = ip.summaries.iter().map(|s| (s.callee, s)).collect();
+                let mut verified_clean = Set::new();
+                summary_bridge::callee_tree_is_pure_shared(
+                    image,
+                    target,
+                    &by_callee,
+                    &mut verified_clean,
+                    target,
+                    boundaries,
+                    ret_cache,
+                    cancelled,
+                )
+                .is_ok()
+            } else {
+                false
+            }
         };
         if summary.status == SummaryStatus::Verified
             && summary.rsp_delta == Some(0)
@@ -538,11 +607,32 @@ pub(super) fn analyze_loop_calls(
     cycles: &[cycle::Cycle],
     frame: &AbiFramePlan,
     max_fixpoint_iters: usize,
+    summary_budget: SummaryBudget,
+    boundaries: Option<&crate::functions::BoundaryIndex>,
+    ret_cache: &mut Option<&mut crate::functions::SharedRetContext<'_>>,
+    sum_cache: &mut Option<&mut crate::semantics::summaries::StagedSummaryCache<'_>>,
+    cancelled: &dyn Fn() -> bool,
 ) -> Result<LoopCallAnalysis> {
     // Resolve each direct internal call target (PLT -> VerifiedSummary -> UnverifiedInternalAbi).
     let mut resolved_targets = Map::new();
     for &target in call_targets {
-        resolved_targets.insert(target, resolve_direct_target(image, target, pe, plt_thunks));
+        if cancelled() {
+            return Err(diagnostics::stop_no_site("analysis cancelled"));
+        }
+        resolved_targets.insert(
+            target,
+            resolve_direct_target(
+                image,
+                target,
+                pe,
+                plt_thunks,
+                summary_budget,
+                boundaries,
+                ret_cache,
+                sum_cache,
+                cancelled,
+            ),
+        );
     }
 
     // Build per-block call clobber/escape effects and run bounded fixed-point

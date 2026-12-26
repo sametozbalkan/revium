@@ -12,7 +12,8 @@ mod store;
 mod tests;
 mod types;
 
-pub(crate) use self::extract::summarize_single_callee;
+pub(crate) use self::extract::{summarize_single_callee, summarize_single_callee_cached};
+pub(crate) use self::store::StagedSummaryCache;
 pub use self::store::SummaryStore;
 pub use self::types::{
     ANALYSIS_VERSION, CallSummary, InterproceduralReport, ProvenanceHop, SummarizedCall,

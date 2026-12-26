@@ -61,6 +61,15 @@ pub struct BoundaryIndex {
 
 impl BoundaryIndex {
     pub fn from_image(image: &Image<'_>) -> Self {
+        Self::from_image_with_symbols(image, None)
+    }
+
+    /// Build a [`BoundaryIndex`] reusing an already-parsed [`SymbolsReport`]
+    /// when supplied (avoids redundant ELF/PE symbol and import parsing).
+    pub(crate) fn from_image_with_symbols(
+        image: &Image<'_>,
+        symbols: Option<&crate::symbols::SymbolsReport>,
+    ) -> Self {
         let is_pe = image.header.is_none();
         let entry = image.entry().map(|v| v.0);
         let mut idx = Self {
@@ -125,7 +134,15 @@ impl BoundaryIndex {
         }
 
         // 3. Verified dynamic import thunks and GOT/IAT slots.
-        if let Ok(report) = image.symbols_report() {
+        let owned_report;
+        let report_opt = match symbols {
+            Some(r) => Some(r),
+            None => {
+                owned_report = image.symbols_report().ok();
+                owned_report.as_ref()
+            }
+        };
+        if let Some(report) = report_opt {
             for imp in &report.imports {
                 let clean = imp
                     .name

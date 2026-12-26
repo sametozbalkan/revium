@@ -10,6 +10,7 @@ pub use data_ref::{DataBacking, DataRef};
 pub mod llil;
 pub use llil::{LlilBlock, LlilKind, LlilOp, LlilReport, OpaqueBarrier};
 mod summaries;
+pub(crate) use summaries::StagedSummaryCache;
 pub use summaries::{
     ANALYSIS_VERSION, CallSummary, InterproceduralReport, ProvenanceHop, SummarizedCall,
     SummaryBudget, SummaryInput, SummaryMemory, SummaryMemoryEffect, SummaryReturn, SummaryStatus,
@@ -474,26 +475,107 @@ impl Image<'_> {
         flow_budget: FlowBudget,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Report> {
-        let graph = if local {
-            self.function_structure_with_budget(start, structure_budget, cancelled)?
-        } else {
-            self.structure_with_budget(start, structure_budget, cancelled)?
-        };
-        self.explain_graph_with_budget_cancellable(graph, flow_budget, cancelled)
+        let mut no_ret = None;
+        let mut no_sum = None;
+        self.explain_with_shared_state(
+            start,
+            local,
+            structure_budget,
+            flow_budget,
+            SummaryBudget::default(),
+            None,
+            &mut no_ret,
+            &mut no_sum,
+            cancelled,
+        )
     }
 
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn explain_with_shared_state(
+        &self,
+        start: Option<Va>,
+        local: bool,
+        structure_budget: crate::structure::ExpansionBudget,
+        flow_budget: FlowBudget,
+        summary_budget: SummaryBudget,
+        boundaries: Option<&crate::functions::BoundaryIndex>,
+        ret_cache: &mut Option<&mut crate::functions::SharedRetContext<'_>>,
+        sum_cache: &mut Option<&mut crate::semantics::summaries::StagedSummaryCache<'_>>,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Report> {
+        let graph = if local {
+            self.function_structure_with_shared_state(
+                start,
+                structure_budget,
+                boundaries,
+                ret_cache,
+                cancelled,
+            )?
+        } else {
+            self.structure_with_shared_state(
+                start,
+                structure_budget,
+                boundaries,
+                ret_cache,
+                cancelled,
+            )?
+        };
+        self.explain_graph_with_shared_state(
+            graph,
+            flow_budget,
+            summary_budget,
+            boundaries,
+            ret_cache,
+            sum_cache,
+            cancelled,
+        )
+    }
+
+    #[cfg(test)]
     fn explain_graph_with_budget_cancellable(
         &self,
         graph: Structure,
         flow_budget: FlowBudget,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Report> {
-        let traces = self.lift_graph_cancellable(&graph, cancelled)?;
-        let (mut flow, diagnostics) = Flow::derive_with_image_budget_cancellable(
+        let mut no_ret = None;
+        let mut no_sum = None;
+        self.explain_graph_with_shared_state(
+            graph,
+            flow_budget,
+            SummaryBudget::default(),
+            None,
+            &mut no_ret,
+            &mut no_sum,
+            cancelled,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn explain_graph_with_shared_state(
+        &self,
+        graph: Structure,
+        flow_budget: FlowBudget,
+        summary_budget: SummaryBudget,
+        boundaries: Option<&crate::functions::BoundaryIndex>,
+        ret_cache: &mut Option<&mut crate::functions::SharedRetContext<'_>>,
+        sum_cache: &mut Option<&mut crate::semantics::summaries::StagedSummaryCache<'_>>,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Report> {
+        let traces = self.lift_graph_cancellable_with_imports(
+            &graph,
+            boundaries.map(crate::functions::BoundaryIndex::import_slots),
+            cancelled,
+        )?;
+        let (mut flow, diagnostics) = Flow::derive_with_shared_state(
             &graph,
             &traces,
             Some(self),
             flow_budget,
+            summary_budget,
+            boundaries,
+            ret_cache,
+            sum_cache,
             cancelled,
         );
         if cancelled() || matches!(&flow, Flow::Partial(r) if r.contains("analysis cancelled")) {
@@ -515,12 +597,22 @@ impl Image<'_> {
     }
 
     fn lift_graph(&self, graph: &Structure) -> Result<BTreeMap<u64, Trace>> {
-        self.lift_graph_cancellable(graph, &|| false)
+        self.lift_graph_cancellable_with_imports(graph, None, &|| false)
     }
 
+    #[cfg(test)]
     fn lift_graph_cancellable(
         &self,
         graph: &Structure,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<BTreeMap<u64, Trace>> {
+        self.lift_graph_cancellable_with_imports(graph, None, cancelled)
+    }
+
+    fn lift_graph_cancellable_with_imports(
+        &self,
+        graph: &Structure,
+        shared_import_slots: Option<&BTreeMap<u64, String>>,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<BTreeMap<u64, Trace>> {
         if cancelled() {
@@ -530,7 +622,14 @@ impl Image<'_> {
         // Conflicting starts invalidate both interpretations, even across blocks.
         let ambiguous = frames::ambiguous_sites(graph);
         let frame = frames::Plan::new(graph, self.header.is_none());
-        let (_, import_slots) = flow::abi_import_maps(self);
+        let owned_import_slots;
+        let import_slots = match shared_import_slots {
+            Some(m) => m,
+            None => {
+                owned_import_slots = flow::abi_import_maps(self).1;
+                &owned_import_slots
+            }
+        };
         let mut insn_polls = 0usize;
         for (block_idx, b) in graph.blocks.iter().enumerate() {
             if block_idx % 64 == 0 && cancelled() {
@@ -591,7 +690,7 @@ impl Image<'_> {
                         graph.blocks.len() > 1 && b.start != graph.root,
                         false,
                         allow_stack64,
-                        &import_slots,
+                        import_slots,
                     )
                 };
                 let self_zero_rem = matches!(

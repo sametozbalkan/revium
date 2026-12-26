@@ -19,10 +19,15 @@ use crate::structure::{Block, Structure};
 use anyhow::{Context, Result, bail, ensure};
 use std::collections::{BTreeMap as Map, BTreeSet as Set};
 
-pub(super) fn build_abi_program_budget_cancellable(
+#[allow(clippy::too_many_arguments)]
+pub(super) fn build_abi_program_shared(
     image: &Image<'_>,
     graph: &Structure,
     budget: FlowBudget,
+    summary_budget: crate::semantics::SummaryBudget,
+    shared_boundaries: Option<&crate::functions::BoundaryIndex>,
+    ret_cache: &mut Option<&mut crate::functions::SharedRetContext<'_>>,
+    sum_cache: &mut Option<&mut crate::semantics::summaries::StagedSummaryCache<'_>>,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<Program> {
     let budget = budget.clamped();
@@ -30,14 +35,22 @@ pub(super) fn build_abi_program_budget_cancellable(
         return Err(diagnostics::stop_no_site("analysis cancelled"));
     }
     let pe = image.header.is_none();
-    let boundaries = crate::functions::BoundaryIndex::from_image(image);
+    let owned_boundaries;
+    let boundaries = match shared_boundaries {
+        Some(b) => b,
+        None => {
+            owned_boundaries = crate::functions::BoundaryIndex::from_image(image);
+            &owned_boundaries
+        }
+    };
     let plt_thunks = boundaries.plt_thunks();
     let import_slots = boundaries.import_slots();
     let block_map: Map<u64, &Block> = graph.blocks.iter().map(|b| (b.start, b)).collect();
 
     // 1. Collect caller-only blocks.
-    let collected =
-        collect_caller_blocks(image, graph, &boundaries, &block_map, pe, budget, cancelled)?;
+    let collected = collect_caller_blocks(
+        image, graph, boundaries, &block_map, pe, budget, ret_cache, cancelled,
+    )?;
     let caller_set = collected.caller_set;
     let switches = collected.switches;
     let tail_vas = collected.tail_vas;
@@ -102,6 +115,11 @@ pub(super) fn build_abi_program_budget_cancellable(
         &cycles,
         &frame,
         budget.max_fixpoint_iters,
+        summary_budget,
+        Some(boundaries),
+        ret_cache,
+        sum_cache,
+        cancelled,
     )?;
     let (resolved_targets, loop_fp, written) = (
         loop_analysis.resolved_targets,
@@ -415,7 +433,17 @@ pub(super) fn build_abi_program_budget_cancellable(
                             {
                                 ResolvedCall::external_import(dst, CallSymbol::new(&name), pe)
                             } else {
-                                resolve_direct_target(image, dst, pe, plt_thunks)
+                                resolve_direct_target(
+                                    image,
+                                    dst,
+                                    pe,
+                                    plt_thunks,
+                                    summary_budget,
+                                    Some(boundaries),
+                                    ret_cache,
+                                    sum_cache,
+                                    cancelled,
+                                )
                             };
                             exit = Some(emit_tail_call(
                                 &info,

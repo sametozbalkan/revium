@@ -89,6 +89,33 @@ impl Flow {
         budget: FlowBudget,
         cancelled: &dyn Fn() -> bool,
     ) -> (Self, FlowDiagnostics) {
+        let mut no_ret = None;
+        let mut no_sum = None;
+        Self::derive_with_shared_state(
+            graph,
+            traces,
+            image,
+            budget,
+            crate::semantics::SummaryBudget::default(),
+            None,
+            &mut no_ret,
+            &mut no_sum,
+            cancelled,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn derive_with_shared_state(
+        graph: &Structure,
+        traces: &Map<u64, Trace>,
+        image: Option<&crate::Image<'_>>,
+        budget: FlowBudget,
+        summary_budget: crate::semantics::SummaryBudget,
+        boundaries: Option<&crate::functions::BoundaryIndex>,
+        ret_cache: &mut Option<&mut crate::functions::SharedRetContext<'_>>,
+        sum_cache: &mut Option<&mut crate::semantics::summaries::StagedSummaryCache<'_>>,
+        cancelled: &dyn Fn() -> bool,
+    ) -> (Self, FlowDiagnostics) {
         let budget = budget.clamped();
         let cancelled_result = || {
             let stop = StopDiagnostic {
@@ -167,8 +194,16 @@ impl Flow {
                         },
                     );
                 }
-                match summary_bridge::build_with_summaries_budget_cancellable(
-                    image, graph, traces, budget, cancelled,
+                match summary_bridge::build_with_summaries_shared(
+                    image,
+                    graph,
+                    traces,
+                    budget,
+                    summary_budget,
+                    boundaries,
+                    ret_cache,
+                    sum_cache,
+                    cancelled,
                 )
                 .and_then(check_final)
                 {
@@ -194,8 +229,15 @@ impl Flow {
                                 },
                             );
                         }
-                        match abi_calls::build_abi_program_budget_cancellable(
-                            image, graph, budget, cancelled,
+                        match abi_calls::build_abi_program_shared(
+                            image,
+                            graph,
+                            budget,
+                            summary_budget,
+                            boundaries,
+                            ret_cache,
+                            sum_cache,
+                            cancelled,
                         )
                         .and_then(check_final)
                         {

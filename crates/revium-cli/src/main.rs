@@ -1,5 +1,7 @@
 mod atomic;
+mod batch;
 mod cache_exec;
+mod cache_exec_batch;
 #[cfg(feature = "desktop")]
 mod desktop;
 #[cfg(feature = "extensions")]
@@ -189,15 +191,65 @@ fn run(cli: Cli, mut out: impl Write) -> Result<()> {
         }
         Action::Raw(query) => {
             let file = file_source::BoundedFile::open(path)?;
-            let debug_bytes = match &query {
-                Query::Xrefs {
-                    debug: Some(dbg_path),
-                    ..
-                } => Some(input::read_bounded(dbg_path, MAX_BYTES)?),
-                _ => None,
+            let reply = match query {
+                Query::DecompileAll {
+                    starts,
+                    starts_file,
+                    mode,
+                    partial,
+                    max_blocks,
+                    max_insns,
+                    max_entries,
+                    max_output_bytes,
+                    timeout_ms,
+                    no_shared_summaries,
+                    json,
+                } => {
+                    let opts = batch::BatchOptions::from_cli(
+                        starts,
+                        starts_file.as_deref(),
+                        mode,
+                        partial,
+                        max_blocks,
+                        max_insns,
+                        max_entries,
+                        max_output_bytes,
+                        timeout_ms,
+                        no_shared_summaries,
+                        json,
+                    )?;
+                    let count = opts
+                        .resolved_starts
+                        .as_ref()
+                        .map_or(opts.max_entries, |v| v.len().min(opts.max_entries));
+                    let deadline = opts.worker_deadline(count);
+                    let req = batch::BatchWorkerRequest {
+                        options: opts,
+                        mode: batch::BatchWorkerMode::Envelope,
+                    };
+                    worker::run_batch_source(
+                        &file,
+                        &req,
+                        worker::WorkerLimits::batch(deadline),
+                        stats,
+                    )?
+                }
+                other => {
+                    let debug_bytes = match &other {
+                        Query::Xrefs {
+                            debug: Some(dbg_path),
+                            ..
+                        } => Some(input::read_bounded(dbg_path, MAX_BYTES)?),
+                        _ => None,
+                    };
+                    worker::run_source_with_debug(
+                        &file,
+                        debug_bytes.as_deref(),
+                        Some(other),
+                        stats,
+                    )?
+                }
             };
-            let reply =
-                worker::run_source_with_debug(&file, debug_bytes.as_deref(), Some(query), stats)?;
             file.verify_unchanged()?;
             out.write_all(&reply)?;
         }

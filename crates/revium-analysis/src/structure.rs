@@ -1,7 +1,8 @@
 //! Entry-directed, bounded navigation. No scanning of unrelated bytes.
 use super::*;
 use crate::functions::{
-    BoundaryIndex, Returnability, ReturnabilityProver, is_ambiguous_stop, is_hardware_trap,
+    BoundaryIndex, Returnability, ReturnabilityProver, SharedRetContext, is_ambiguous_stop,
+    is_hardware_trap,
 };
 use iced_x86::{Code, FlowControl, OpKind, Register};
 use serde::{Deserialize, Serialize};
@@ -230,12 +231,24 @@ impl Image<'_> {
         budget: ExpansionBudget,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Structure> {
+        let mut no_ret = None;
+        self.structure_with_shared_state(seed, budget, None, &mut no_ret, cancelled)
+    }
+
+    pub(crate) fn structure_with_shared_state(
+        &self,
+        seed: Option<Va>,
+        budget: ExpansionBudget,
+        boundaries: Option<&BoundaryIndex>,
+        ret_cache: &mut Option<&mut SharedRetContext<'_>>,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Structure> {
         budget.validate()?;
         let root = seed
             .or_else(|| self.entry())
             .context("no entry, supply --start")?
             .0;
-        let mut graph = self.walk_with_budget(root, budget, cancelled)?;
+        let mut graph = self.walk_with_budget(root, budget, boundaries, ret_cache, cancelled)?;
         if !budget.follow_calls {
             graph.local_only = graph.edges.iter().any(|e| e.kind == Kind::Call);
         }
@@ -248,11 +261,23 @@ impl Image<'_> {
         budget: ExpansionBudget,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Structure> {
+        let mut no_ret = None;
+        self.function_structure_with_shared_state(seed, budget, None, &mut no_ret, cancelled)
+    }
+
+    pub(crate) fn function_structure_with_shared_state(
+        &self,
+        seed: Option<Va>,
+        budget: ExpansionBudget,
+        boundaries: Option<&BoundaryIndex>,
+        ret_cache: &mut Option<&mut SharedRetContext<'_>>,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Structure> {
         let local_budget = ExpansionBudget {
             follow_calls: false,
             ..budget
         };
-        self.structure_with_budget(seed, local_budget, cancelled)
+        self.structure_with_shared_state(seed, local_budget, boundaries, ret_cache, cancelled)
     }
 
     // Check each supplied instruction against its actual virtual mapping,
@@ -307,11 +332,14 @@ impl Image<'_> {
             }
             let mut matched = false;
             for &owner in &line.owners {
+                let mut no_ret = None;
                 let mut decoded = self.decode_line_classified_with_lines(
                     va,
                     owner,
                     &boundaries,
                     &mut prover,
+                    &mut no_ret,
+                    &|| false,
                     &mut formatter,
                     Some(&graph.lines),
                 )?;
@@ -376,13 +404,22 @@ impl Image<'_> {
         &self,
         root: u64,
         budget: ExpansionBudget,
+        shared_boundaries: Option<&BoundaryIndex>,
+        ret_cache: &mut Option<&mut SharedRetContext<'_>>,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Structure> {
         ensure!(!cancelled(), "analysis cancelled");
         self.executable_bytes(Va(root))?;
         let follow_calls = budget.follow_calls;
-        let boundaries = BoundaryIndex::from_image(self);
-        let mut prover = ReturnabilityProver::new(self, &boundaries);
+        let owned_boundaries;
+        let boundaries = match shared_boundaries {
+            Some(b) => b,
+            None => {
+                owned_boundaries = BoundaryIndex::from_image(self);
+                &owned_boundaries
+            }
+        };
+        let mut prover = ReturnabilityProver::new(self, boundaries);
         let mut result = Structure {
             root,
             functions: BTreeMap::from([(root, vec![])]),
@@ -424,6 +461,8 @@ impl Image<'_> {
                         follow_calls: false,
                         ..budget
                     },
+                    Some(boundaries),
+                    ret_cache,
                     cancelled,
                 )?;
                 local
@@ -440,8 +479,10 @@ impl Image<'_> {
                 match self.decode_line_classified_with_lines(
                     va,
                     owner,
-                    &boundaries,
+                    boundaries,
                     &mut prover,
+                    ret_cache,
+                    cancelled,
                     &mut formatter,
                     Some(&result.lines),
                 ) {
@@ -470,18 +511,34 @@ impl Image<'_> {
                         }
                     }
                     Err(error) => {
+                        if cancelled() {
+                            return Err(error);
+                        }
                         result.gaps.insert(va, error.to_string());
                         continue;
                     }
                 }
-            } else if let Ok(decoded) =
-                self.decode_line_classified(va, owner, &boundaries, &mut prover, &mut formatter)
-            {
-                if decoded.suppress_next_walk {
-                    suppressed_next.insert((owner, va));
+            } else {
+                if cancelled() {
+                    bail!("analysis cancelled");
                 }
-                if decoded.suppress_jump_walk {
-                    suppressed_jump.insert((owner, va));
+                if let Ok(decoded) = self.decode_line_classified(
+                    va,
+                    owner,
+                    boundaries,
+                    &mut prover,
+                    ret_cache,
+                    cancelled,
+                    &mut formatter,
+                ) {
+                    if decoded.suppress_next_walk {
+                        suppressed_next.insert((owner, va));
+                    }
+                    if decoded.suppress_jump_walk {
+                        suppressed_jump.insert((owner, va));
+                    }
+                } else if cancelled() {
+                    bail!("analysis cancelled");
                 }
             }
             result.lines.get_mut(&va).unwrap().owners.insert(owner);
@@ -633,23 +690,31 @@ impl Image<'_> {
         })
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn decode_line_classified(
         &self,
         va: u64,
         owner: u64,
         boundaries: &BoundaryIndex,
         prover: &mut ReturnabilityProver<'_>,
+        ret_cache: &mut Option<&mut SharedRetContext<'_>>,
+        cancelled: &dyn Fn() -> bool,
         formatter: &mut IntelFormatter,
     ) -> Result<DecodedLine> {
-        self.decode_line_classified_with_lines(va, owner, boundaries, prover, formatter, None)
+        self.decode_line_classified_with_lines(
+            va, owner, boundaries, prover, ret_cache, cancelled, formatter, None,
+        )
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn decode_line_classified_with_lines(
         &self,
         va: u64,
         owner: u64,
         boundaries: &BoundaryIndex,
         prover: &mut ReturnabilityProver<'_>,
+        ret_cache: &mut Option<&mut SharedRetContext<'_>>,
+        cancelled: &dyn Fn() -> bool,
         formatter: &mut IntelFormatter,
         existing_lines: Option<&BTreeMap<u64, Line>>,
     ) -> Result<DecodedLine> {
@@ -750,7 +815,9 @@ impl Image<'_> {
                             boundaries.is_verified_sibling_entry(owner, dst)
                         {
                             suppress_jump_walk = true;
-                            let (ret, _) = prover.prove_direct_target(dst);
+                            let (ret, _) = prover
+                                .prove_direct_target_cached(dst, ret_cache, cancelled)
+                                .ok_or_else(|| anyhow::anyhow!("analysis cancelled"))?;
                             boundary = Some(if ret == Returnability::ProvenBodyNoReturn {
                                 BoundaryNote {
                                     kind: BoundaryKind::NoReturnProvenBody,
@@ -845,7 +912,9 @@ impl Image<'_> {
                 FlowControl::Call => {
                     add(Kind::Call, direct);
                     let (ret, imp_name) = if let Some(dst) = direct {
-                        prover.prove_direct_target(dst)
+                        prover
+                            .prove_direct_target_cached(dst, ret_cache, cancelled)
+                            .ok_or_else(|| anyhow::anyhow!("analysis cancelled"))?
                     } else {
                         (Returnability::Unknown, None)
                     };

@@ -38,5 +38,39 @@ pub(super) fn build_abi_program_budget_cancellable(
     budget: FlowBudget,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<Program> {
-    lower::build_abi_program_budget_cancellable(image, graph, budget, cancelled)
+    let mut no_ret = None;
+    let mut no_sum = None;
+    lower::build_abi_program_shared(
+        image,
+        graph,
+        budget,
+        crate::semantics::SummaryBudget::default(),
+        None,
+        &mut no_ret,
+        &mut no_sum,
+        cancelled,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn build_abi_program_shared(
+    image: &Image<'_>,
+    graph: &Structure,
+    budget: FlowBudget,
+    summary_budget: crate::semantics::SummaryBudget,
+    boundaries: Option<&crate::functions::BoundaryIndex>,
+    ret_cache: &mut Option<&mut crate::functions::SharedRetContext<'_>>,
+    sum_cache: &mut Option<&mut crate::semantics::summaries::StagedSummaryCache<'_>>,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Program> {
+    lower::build_abi_program_shared(
+        image,
+        graph,
+        budget,
+        summary_budget,
+        boundaries,
+        ret_cache,
+        sum_cache,
+        cancelled,
+    )
 }

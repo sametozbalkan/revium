@@ -8,7 +8,7 @@ mod args;
 mod pseudocode;
 mod views;
 
-pub(crate) use args::{Query, flow_budget_from_args};
+pub(crate) use args::{DecompileMode, Query, flow_budget_from_args};
 pub(crate) use pseudocode::write_type_report;
 pub use pseudocode::{write_c_valid_with_overlay, write_pseudocode_with_overlay_and_partial};
 pub(crate) use views::write_xrefs_bundle;
@@ -63,6 +63,45 @@ pub fn render_with_debug(
 ) -> Result<()> {
     let image = Image::parse(data)?;
     render_image(query, &image, debug_bytes, out)
+}
+
+pub(crate) fn render_batch(
+    req: &crate::batch::BatchWorkerRequest,
+    data: &[u8],
+    out: impl Write,
+) -> Result<()> {
+    let image = Image::parse(data)?;
+    render_batch_image(req, &image, out)
+}
+
+pub(crate) fn render_batch_source(
+    req: &crate::batch::BatchWorkerRequest,
+    source: &dyn revium_core::ByteSource,
+    out: impl Write,
+) -> Result<()> {
+    if let Some(slice) = source.as_slice()
+        && slice.len() <= revium_analysis::MAX_BYTES
+    {
+        return render_batch(req, slice, out);
+    }
+    let sparse = revium_analysis::SparseBytes::from_source(source)?;
+    let image = Image::parse_sparse(&sparse)?;
+    render_batch_image(req, &image, out)
+}
+
+fn render_batch_image(
+    req: &crate::batch::BatchWorkerRequest,
+    image: &Image<'_>,
+    out: impl Write,
+) -> Result<()> {
+    match &req.mode {
+        crate::batch::BatchWorkerMode::Envelope => {
+            crate::batch::execute_envelope_on_image(image, &req.options, out)
+        }
+        crate::batch::BatchWorkerMode::Reports { discover_if_empty } => {
+            crate::batch::execute_reports_on_image(image, &req.options, *discover_if_empty, out)
+        }
+    }
 }
 
 fn render_image(
@@ -197,6 +236,7 @@ fn render_image(
             json,
         } => views::render_structure(image, start, local, max_lines, max_seen, json, out)?,
         Query::Listing { va, count } => views::render_listing(image, va, count, out)?,
+        Query::DecompileAll { .. } => return Err(crate::batch::render_decompile_all_error()),
     }
     Ok(())
 }

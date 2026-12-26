@@ -33,6 +33,33 @@ pub(super) fn build_with_summaries_budget_cancellable(
     budget: FlowBudget,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<Program> {
+    let mut no_ret = None;
+    let mut no_sum = None;
+    build_with_summaries_shared(
+        image,
+        graph,
+        traces,
+        budget,
+        SummaryBudget::default(),
+        None,
+        &mut no_ret,
+        &mut no_sum,
+        cancelled,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn build_with_summaries_shared(
+    image: &Image<'_>,
+    graph: &Structure,
+    traces: &Map<u64, Trace>,
+    budget: FlowBudget,
+    summary_budget: SummaryBudget,
+    boundaries: Option<&crate::functions::BoundaryIndex>,
+    ret_cache: &mut Option<&mut crate::functions::SharedRetContext<'_>>,
+    sum_cache: &mut Option<&mut crate::semantics::summaries::StagedSummaryCache<'_>>,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Program> {
     let budget = budget.clamped();
     if cancelled() {
         return Err(diagnostics::stop_no_site("analysis cancelled"));
@@ -212,8 +239,21 @@ pub(super) fn build_with_summaries_budget_cancellable(
     }
 
     // 2. Analyze direct calls via R4.17 interprocedural summary engine.
-    let ip = image
-        .analyze_interprocedural(Some(revium_core::Va(graph.root)), SummaryBudget::default())?;
+    let ip = match sum_cache.as_deref_mut() {
+        Some(sc) => image.analyze_interprocedural_staged(
+            Some(revium_core::Va(graph.root)),
+            graph.local_only.then_some(graph),
+            summary_budget,
+            sc,
+            boundaries,
+            ret_cache,
+            cancelled,
+        )?,
+        None => image.analyze_interprocedural(Some(revium_core::Va(graph.root)), summary_budget)?,
+    };
+    if cancelled() {
+        return Err(diagnostics::stop_no_site("analysis cancelled"));
+    }
     let summary_by_callee: Map<u64, _> = ip.summaries.iter().map(|s| (s.callee, s)).collect();
     let mut call_summaries = Map::new();
     for site in &ip.calls {
@@ -313,12 +353,15 @@ pub(super) fn build_with_summaries_budget_cancellable(
                     ));
                 }
                 if in_loop && !verified_clean_callees.contains(&target) {
-                    callee_tree_is_pure(
+                    callee_tree_is_pure_shared(
                         image,
                         target,
                         &summary_by_callee,
                         &mut verified_clean_callees,
                         step.source.va,
+                        boundaries,
+                        ret_cache,
+                        cancelled,
                     )?;
                 }
                 let preserved = summary.preserved_mask();
@@ -552,12 +595,15 @@ pub(super) fn build_with_summaries_budget_cancellable(
                             // or `rsp`/`esp` value reads even when no external memory effect
                             // was classified.
                             if !verified_clean_callees.contains(&target) {
-                                callee_tree_is_pure(
+                                callee_tree_is_pure_shared(
                                     image,
                                     target,
                                     &summary_by_callee,
                                     &mut verified_clean_callees,
                                     step.source.va,
+                                    boundaries,
+                                    ret_cache,
+                                    cancelled,
                                 )?;
                             }
                             let ret = summary
@@ -888,17 +934,24 @@ pub(super) fn build_with_summaries_budget_cancellable(
 /// Transitively verify that `root_callee` and all of its `nested_calls` are
 /// `SummaryStatus::Verified`, pure (`memory.kind == "None"`), stack-balanced
 /// (`rsp_delta == Some(0)`), and free of LLIL memory/`rsp` reads.
-pub(super) fn callee_tree_is_pure(
+#[allow(clippy::too_many_arguments)]
+pub(super) fn callee_tree_is_pure_shared(
     image: &Image<'_>,
     root_callee: u64,
     summary_by_callee: &Map<u64, &crate::semantics::CallSummary>,
     verified_clean: &mut Set<u64>,
     call_site_va: u64,
+    boundaries: Option<&crate::functions::BoundaryIndex>,
+    ret_cache: &mut Option<&mut crate::functions::SharedRetContext<'_>>,
+    cancelled: &dyn Fn() -> bool,
 ) -> Result<()> {
     const MAX_CALLEES: usize = 16;
     let mut visited = Set::new();
     let mut work = VecDeque::from([root_callee]);
     while let Some(target) = work.pop_front() {
+        if cancelled() {
+            return Err(diagnostics::stop_no_site("analysis cancelled"));
+        }
         if verified_clean.contains(&target) || !visited.insert(target) {
             continue;
         }
@@ -918,7 +971,13 @@ pub(super) fn callee_tree_is_pure(
                 && nested_summary.rsp_delta == Some(0),
             "unverified, unbalanced, or memory-accessing nested callee {target:#x} from {call_site_va:#x}"
         );
-        let callee_graph = image.function_structure(Some(revium_core::Va(target)))?;
+        let callee_graph = image.function_structure_with_shared_state(
+            Some(revium_core::Va(target)),
+            crate::structure::ExpansionBudget::local_default(),
+            boundaries,
+            ret_cache,
+            cancelled,
+        )?;
         let callee_llil = crate::semantics::llil::lift_graph(&callee_graph)?;
         ensure!(
             !llil_reads_memory(&callee_llil) && !llil_reads_rsp(&callee_llil),

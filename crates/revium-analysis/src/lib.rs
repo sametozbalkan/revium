@@ -1,4 +1,5 @@
 //! Static, read-only projections over a single owned fixture.
+pub mod batch;
 pub mod functions;
 mod pe;
 pub mod semantics;

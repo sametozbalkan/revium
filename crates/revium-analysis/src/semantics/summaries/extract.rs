@@ -1,16 +1,24 @@
 use super::callee_flow::{CalleeFlowOutput, analyze_callee_flow};
-use super::store::SummaryStore;
+use super::store::{StagedSummaryCache, SummaryStore};
 use super::types::{
     ANALYSIS_VERSION, CallSummary, SummaryBudget, SummaryInput, SummaryMemory, SummaryReturn,
     SummaryStatus, abi_argument_position, abi_name,
 };
+use crate::functions::{BoundaryIndex, SharedRetContext};
 use crate::semantics::{
     Slot, Span, display, frames,
     llil::{self, mask_to_reg_names},
 };
+use crate::structure::ExpansionBudget;
 use crate::{Image, structure::Kind};
 use revium_core::Va;
 use std::collections::{BTreeMap, BTreeSet};
+
+/// Result of summarizing one callee, paired with its call-tree height.
+pub(super) struct CalleeOutcome {
+    pub(super) summary: CallSummary,
+    pub(super) subtree_depth: usize,
+}
 
 /// Summarize one specific callee target directly (used by `abi_calls` to query
 /// machine-verified IPA-RA summaries without spending budget on unrelated siblings).
@@ -37,38 +45,101 @@ pub(crate) fn summarize_single_callee(
     )
 }
 
+/// Summarize one specific callee using an atomic [`StagedSummaryCache`] and shared
+/// immutable boundary/returnability state. Returns `None` if `cancelled()` fires,
+/// without mutating any cache.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn summarize_callee(
+pub(crate) fn summarize_single_callee_cached(
+    image: &Image<'_>,
+    callee_va: u64,
+    budget: SummaryBudget,
+    cache: &mut StagedSummaryCache<'_>,
+    boundaries: Option<&BoundaryIndex>,
+    ret_cache: &mut Option<&mut SharedRetContext<'_>>,
+    cancelled: &dyn Fn() -> bool,
+) -> Option<CallSummary> {
+    let pe = image.header.is_none();
+    let mut ephemeral = BTreeMap::new();
+    let mut query_budget_used = BTreeSet::new();
+    let mut visiting = Vec::new();
+    let mut recursive_nodes = BTreeSet::new();
+    summarize_callee_cached(
+        image,
+        callee_va,
+        pe,
+        budget,
+        cache,
+        boundaries,
+        ret_cache,
+        &mut ephemeral,
+        &mut query_budget_used,
+        &mut visiting,
+        &mut recursive_nodes,
+        0,
+        cancelled,
+    )
+    .map(|o| o.summary)
+}
+
+/// Returns true if adding `callee` and `deps` to `used` stays within `max_callees`.
+fn fits_callee_budget(used: &BTreeSet<u64>, callee: u64, deps: &[u64], max_callees: usize) -> bool {
+    let mut count = used.len();
+    if !used.contains(&callee) {
+        count += 1;
+        if count > max_callees {
+            return false;
+        }
+    }
+    for &dep in deps {
+        if !used.contains(&dep) {
+            count += 1;
+            if count > max_callees {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn summarize_callee_cached(
     image: &Image<'_>,
     callee_va: u64,
     pe: bool,
     budget: SummaryBudget,
-    store: &mut SummaryStore,
+    cache: &mut StagedSummaryCache<'_>,
+    boundaries: Option<&BoundaryIndex>,
+    ret_cache: &mut Option<&mut SharedRetContext<'_>>,
     ephemeral: &mut BTreeMap<u64, CallSummary>,
+    query_budget_used: &mut BTreeSet<u64>,
     visiting: &mut Vec<u64>,
     recursive_nodes: &mut BTreeSet<u64>,
     depth: usize,
-) -> CallSummary {
-    let abi = abi_name(pe);
-    if let Some(cached) = store.get(callee_va) {
-        return cached.clone();
+    cancelled: &dyn Fn() -> bool,
+) -> Option<CalleeOutcome> {
+    if cancelled() {
+        return None;
     }
+    let abi = abi_name(pe);
 
     if let Some(pos) = visiting.iter().position(|&va| va == callee_va) {
         for &node in &visiting[pos..] {
             recursive_nodes.insert(node);
         }
-        return CallSummary::conservative(
-            callee_va,
-            abi,
-            SummaryStatus::Recursive,
-            format!("Recursive call cycle involving {callee_va:#x}"),
-            vec![callee_va],
-            Vec::new(),
-            Vec::new(),
-            0,
-            Vec::new(),
-        );
+        return Some(CalleeOutcome {
+            summary: CallSummary::conservative(
+                callee_va,
+                abi,
+                SummaryStatus::Recursive,
+                format!("Recursive call cycle involving {callee_va:#x}"),
+                vec![callee_va],
+                Vec::new(),
+                Vec::new(),
+                0,
+                Vec::new(),
+            ),
+            subtree_depth: 0,
+        });
     }
 
     if depth > budget.max_depth {
@@ -83,12 +154,53 @@ pub(super) fn summarize_callee(
             0,
             Vec::new(),
         );
-        // Never poison the persistent SummaryStore with depth-dependent cutoffs.
         ephemeral.insert(callee_va, s.clone());
-        return s;
+        return Some(CalleeOutcome {
+            summary: s,
+            subtree_depth: 0,
+        });
     }
 
-    if store.len() >= budget.max_callees {
+    if let Some((cached, from_base)) =
+        cache.peek_with_source(callee_va, budget.max_blocks, budget.max_lines)
+    {
+        let accepted = if cache.is_legacy() {
+            true
+        } else {
+            let depth_ok = depth.saturating_add(cached.subtree_depth) <= budget.max_depth;
+            let budget_ok = fits_callee_budget(
+                query_budget_used,
+                callee_va,
+                &cached.summary.dependencies,
+                budget.max_callees,
+            );
+            // M2: reject cache hit if FIFO eviction dropped any transitive dependency.
+            let deps_present = cached.summary.dependencies.iter().all(|&dep| {
+                cache
+                    .peek(dep, budget.max_blocks, budget.max_lines)
+                    .is_some()
+            });
+            depth_ok && budget_ok && deps_present
+        };
+        if accepted {
+            if from_base {
+                cache.record_hit();
+            }
+            query_budget_used.insert(callee_va);
+            query_budget_used.extend(cached.summary.dependencies.iter().copied());
+            return Some(CalleeOutcome {
+                summary: cached.summary,
+                subtree_depth: cached.subtree_depth,
+            });
+        }
+        if from_base {
+            cache.record_miss();
+        }
+    } else {
+        cache.record_miss();
+    }
+
+    if !query_budget_used.contains(&callee_va) && query_budget_used.len() >= budget.max_callees {
         let s = CallSummary::conservative(
             callee_va,
             abi,
@@ -100,26 +212,48 @@ pub(super) fn summarize_callee(
             0,
             Vec::new(),
         );
-        // Never grow the persistent SummaryStore past max_callees.
         ephemeral.insert(callee_va, s.clone());
-        return s;
+        return Some(CalleeOutcome {
+            summary: s,
+            subtree_depth: 0,
+        });
     }
 
-    let Ok(graph) = image.function_structure(Some(Va(callee_va))) else {
-        let s = CallSummary::conservative(
-            callee_va,
-            abi,
-            SummaryStatus::Unresolved,
-            format!("Callee target {callee_va:#x} could not be decoded"),
-            vec![callee_va],
-            Vec::new(),
-            Vec::new(),
-            0,
-            Vec::new(),
-        );
-        store.insert(s.clone());
-        return s;
+    let graph = match image.function_structure_with_shared_state(
+        Some(Va(callee_va)),
+        ExpansionBudget::local_default(),
+        boundaries,
+        ret_cache,
+        cancelled,
+    ) {
+        Ok(g) => g,
+        Err(_) => {
+            if cancelled() {
+                return None;
+            }
+            let s = CallSummary::conservative(
+                callee_va,
+                abi,
+                SummaryStatus::Unresolved,
+                format!("Callee target {callee_va:#x} could not be decoded"),
+                vec![callee_va],
+                Vec::new(),
+                Vec::new(),
+                0,
+                Vec::new(),
+            );
+            query_budget_used.insert(callee_va);
+            cache.insert(budget.max_blocks, budget.max_lines, s.clone(), 0);
+            return Some(CalleeOutcome {
+                summary: s,
+                subtree_depth: 0,
+            });
+        }
     };
+
+    if cancelled() {
+        return None;
+    }
 
     if graph.blocks.len() > budget.max_blocks || graph.lines.len() > budget.max_lines {
         let s = CallSummary::conservative(
@@ -136,8 +270,12 @@ pub(super) fn summarize_callee(
             0,
             Vec::new(),
         );
-        store.insert(s.clone());
-        return s;
+        query_budget_used.insert(callee_va);
+        cache.insert(budget.max_blocks, budget.max_lines, s.clone(), 0);
+        return Some(CalleeOutcome {
+            summary: s,
+            subtree_depth: 0,
+        });
     }
 
     let Ok(llil_report) = llil::lift_graph(&graph) else {
@@ -152,8 +290,12 @@ pub(super) fn summarize_callee(
             0,
             Vec::new(),
         );
-        store.insert(s.clone());
-        return s;
+        query_budget_used.insert(callee_va);
+        cache.insert(budget.max_blocks, budget.max_lines, s.clone(), 0);
+        return Some(CalleeOutcome {
+            summary: s,
+            subtree_depth: 0,
+        });
     };
 
     let source_spans: Vec<Span> = llil_report
@@ -164,7 +306,6 @@ pub(super) fn summarize_callee(
     let opaque_barriers = llil_report.opaque_instructions;
     let frame = frames::analyze(&graph, pe);
 
-    // 1. Summarize all direct callees bottom-up.
     visiting.push(callee_va);
     let mut nested_calls = BTreeSet::new();
     let mut dependencies = BTreeSet::new();
@@ -173,6 +314,7 @@ pub(super) fn summarize_callee(
     let mut has_budget_exhausted_sub = false;
     let mut has_partial_sub = false;
     let mut has_recursive_sub = false;
+    let mut max_sub_depth = 0usize;
 
     for edge in graph.edges.iter().filter(|e| e.kind == Kind::Call) {
         let Some(target) = edge.to else {
@@ -180,17 +322,26 @@ pub(super) fn summarize_callee(
             continue;
         };
         nested_calls.insert(target);
-        let sub = summarize_callee(
+        let Some(sub_out) = summarize_callee_cached(
             image,
             target,
             pe,
             budget,
-            store,
+            cache,
+            boundaries,
+            ret_cache,
             ephemeral,
+            query_budget_used,
             visiting,
             recursive_nodes,
             depth + 1,
-        );
+            cancelled,
+        ) else {
+            visiting.pop();
+            return None;
+        };
+        max_sub_depth = max_sub_depth.max(sub_out.subtree_depth + 1);
+        let sub = sub_out.summary;
         dependencies.insert(target);
         dependencies.extend(sub.dependencies.iter().copied());
         match sub.status {
@@ -219,8 +370,12 @@ pub(super) fn summarize_callee(
             opaque_barriers,
             source_spans,
         );
-        store.insert(s.clone());
-        return s;
+        // Never persist cycle-derived Recursive summaries across callers (Hazard C).
+        ephemeral.insert(callee_va, s.clone());
+        return Some(CalleeOutcome {
+            summary: s,
+            subtree_depth: max_sub_depth,
+        });
     }
 
     if has_budget_exhausted_sub {
@@ -235,9 +390,11 @@ pub(super) fn summarize_callee(
             opaque_barriers,
             source_spans,
         );
-        // Context-dependent budget exhaustion stays query-local.
         ephemeral.insert(callee_va, s.clone());
-        return s;
+        return Some(CalleeOutcome {
+            summary: s,
+            subtree_depth: max_sub_depth,
+        });
     }
 
     if !graph.gaps.is_empty() || has_unresolved_call {
@@ -260,8 +417,17 @@ pub(super) fn summarize_callee(
             opaque_barriers,
             source_spans,
         );
-        store.insert(s.clone());
-        return s;
+        query_budget_used.insert(callee_va);
+        cache.insert(
+            budget.max_blocks,
+            budget.max_lines,
+            s.clone(),
+            max_sub_depth,
+        );
+        return Some(CalleeOutcome {
+            summary: s,
+            subtree_depth: max_sub_depth,
+        });
     }
 
     if has_partial_sub || opaque_barriers > 0 {
@@ -280,8 +446,17 @@ pub(super) fn summarize_callee(
             opaque_barriers,
             source_spans,
         );
-        store.insert(s.clone());
-        return s;
+        query_budget_used.insert(callee_va);
+        cache.insert(
+            budget.max_blocks,
+            budget.max_lines,
+            s.clone(),
+            max_sub_depth,
+        );
+        return Some(CalleeOutcome {
+            summary: s,
+            subtree_depth: max_sub_depth,
+        });
     }
 
     let Some(flow) = analyze_callee_flow(callee_va, pe, &graph, &llil_report, &sub_summaries)
@@ -297,8 +472,17 @@ pub(super) fn summarize_callee(
             opaque_barriers,
             source_spans,
         );
-        store.insert(s.clone());
-        return s;
+        query_budget_used.insert(callee_va);
+        cache.insert(
+            budget.max_blocks,
+            budget.max_lines,
+            s.clone(),
+            max_sub_depth,
+        );
+        return Some(CalleeOutcome {
+            summary: s,
+            subtree_depth: max_sub_depth,
+        });
     };
     let CalleeFlowOutput {
         first_reads,
@@ -338,11 +522,19 @@ pub(super) fn summarize_callee(
             opaque_barriers,
             source_spans,
         );
-        store.insert(s.clone());
-        return s;
+        query_budget_used.insert(callee_va);
+        cache.insert(
+            budget.max_blocks,
+            budget.max_lines,
+            s.clone(),
+            max_sub_depth,
+        );
+        return Some(CalleeOutcome {
+            summary: s,
+            subtree_depth: max_sub_depth,
+        });
     }
 
-    // Build proven inputs sorted by ABI position (then slot).
     let mut inputs = Vec::new();
     for slot in 0..16u8 {
         if let Some((width_bits, span)) = first_reads[slot as usize] {
@@ -377,7 +569,6 @@ pub(super) fn summarize_callee(
         None
     };
 
-    // Every non-RSP GPR not clobbered unsaved on any return path is proven preserved.
     let clobbered_mask = final_clobbered_unsaved & !(1u16 << 4);
     let preserved_mask = (!clobbered_mask) & !(1u16 << 4);
 
@@ -415,8 +606,58 @@ pub(super) fn summarize_callee(
         opaque_barriers,
         source_spans,
     };
-    store.insert(summary.clone());
-    summary
+    query_budget_used.insert(callee_va);
+    cache.insert(
+        budget.max_blocks,
+        budget.max_lines,
+        summary.clone(),
+        max_sub_depth,
+    );
+    Some(CalleeOutcome {
+        summary,
+        subtree_depth: max_sub_depth,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn summarize_callee(
+    image: &Image<'_>,
+    callee_va: u64,
+    pe: bool,
+    budget: SummaryBudget,
+    store: &mut SummaryStore,
+    ephemeral: &mut BTreeMap<u64, CallSummary>,
+    visiting: &mut Vec<u64>,
+    recursive_nodes: &mut BTreeSet<u64>,
+    depth: usize,
+) -> CallSummary {
+    if let Some(cached) = store.get(callee_va) {
+        return cached.clone();
+    }
+    let mut staged = StagedSummaryCache::new_legacy(store);
+    let mut query_budget_used: BTreeSet<u64> = store.entries().keys().copied().collect();
+    let mut no_ret = None;
+    let out = summarize_callee_cached(
+        image,
+        callee_va,
+        pe,
+        budget,
+        &mut staged,
+        None,
+        &mut no_ret,
+        ephemeral,
+        &mut query_budget_used,
+        visiting,
+        recursive_nodes,
+        depth,
+        &|| false,
+    )
+    .expect("uncancellable summary extraction cannot be cancelled");
+    let (new_entries, _, _) = staged.into_staged();
+    for entry in new_entries.into_values() {
+        store.insert(entry.summary);
+    }
+    out.summary
 }
 
 /// Summarize direct internal `Call` targets from `report.graph` into `store`,

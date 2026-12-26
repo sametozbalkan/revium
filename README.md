@@ -30,7 +30,7 @@
 Revium is an independent x86-64 reverse engineering engine, CLI, durable project store, optional native desktop workbench, and read-only MCP server written from scratch in safe Rust. No Ghidra backend, no SLEIGH runtime, no JVM, no account, and no AI provider are required.
 
 > [!IMPORTANT]
-> **Development preview (`R4.18.10`).** Analyze only binaries you own or have permission to study. Input processing runs in a separate worker with I/O and memory budgets, but OS sandbox isolation is scheduled for [R4.18.13](ROADMAP.md#foundation-work). Projects and backups store the input artifact bytes locally.
+> **Development preview (`R4.18.11`).** Analyze only binaries you own or have permission to study. Input processing runs in a separate worker with I/O and memory budgets, but OS sandbox isolation is scheduled for [R4.18.13](ROADMAP.md#foundation-work). Projects and backups store the input artifact bytes locally.
 
 ## Why Revium
 
@@ -61,9 +61,9 @@ We track Revium openly against **Ghidra 12.2** and **Kuna v1.1023** on the same 
 | **Built-in durable project + read-only MCP** | **Native** | CLI only | External plugin required |
 
 > [!NOTE]
-> Coverage counts are **not** semantic accuracy verdicts. The three-way table above reflects the pinned 23 Dec 2026 GCC 13.3.0 study (`R4.18.3` Revium baseline). Revium's batch driver (`decompile-all`) is scheduled in **R4.18.11**, and the first local **DecBench** evaluation (`-O0` / `-O2` / inlined) is planned once the R4 engine sequence completes.
+> Coverage counts are **not** semantic accuracy verdicts. The three-way table above reflects the pinned 23 Dec 2026 GCC 13.3.0 study (`R4.18.3` Revium baseline). Revium's single-load batch driver (`decompile-all`, **R4.18.11**) now processes all 841 Lua + minigzip starts in **20.66 s** cold (`32.2 MiB` max RSS) and **416 ms** warm (`841/841` SQLite `v5` hits) with **0/841** semantic diffs against isolated single-entry runs. The first local **DecBench** evaluation (`-O0` / `-O2` / inlined) is planned once the R4 engine sequence completes.
 
-### Revium progression track (`R4.18.3 → R4.18.10`)
+### Revium progression track (`R4.18.3 → R4.18.11`)
 
 Measured on matched stripped GCC 15.2.0 builds of Lua 5.4.7 + minigzip/zlib 1.3.1 (Windows x86-64 release builds) alongside the frozen 48-row C/C++/Rust compiler verification suite (Ubuntu/WSL2 x86-64):
 
@@ -75,11 +75,12 @@ Measured on matched stripped GCC 15.2.0 builds of Lua 5.4.7 + minigzip/zlib 1.3.
 | `R4.18.7` | 384 / 837 (`45.9%`) | **453 / 453 (`100%`)** | 46/48 SSA, **0 wrong** | Dynamic dominators `(512/2048)`, RO jump tables, loop calls, `PartialPseudocode` |
 | `R4.18.8` | 387 / 824\* (`47.0%`, +7 net / 0 lost) | **437 / 437 (`100%`)** | 46/48 SSA, **0 wrong** | RO string/global provenance (`115` global `data_refs`), RW/`.bss` globals, negative offsets, imported API conflicts, `SummaryStore → type_recovery` |
 | `R4.18.9` | 406 / 822\* (`49.4%`, +21 net / 0 lost; `>256 B`: `21 → 29/224`, jump tables `7 → 31`) | **416 / 416 (`100%`)** | 46/48 SSA · 36/48 C-like · **0 wrong** | Local stack SSA (`mem2reg` across diamonds & `-O0`/`-O2` loops), visible non-folding ELF64 `fs:[0x28]` stack canaries, 16-byte SIMD zero-init, biased/`-no-pie` CET `notrack`/8-bit RO jump tables, `comisd`/`comiss` + 32-bit `cmov*` + 16-bit `cmp` |
-| **`R4.18.10`** *(current)* | **408 / 824**\* (**`49.5%`**, **0 lost**, **`408/408` (`100%`) compiled with `gcc -std=c99 -c`**) | **416 / 416 (`100%`)** | **46/48 SSA · 36/48 C-like · `46/46` (`100%`) `gcc -std=c99 -c` · 0 wrong** | Compound `&&`/`||` (side-effect & NaN-safe), canonical `for`/`while`/`do-while` (incl. `mem2reg`), `goto`-free `switch`/`else if`, cross-block `.rodata` write guard, standalone compilable C99 (`--c-valid [--json]` + MCP `get_listing("c_valid")`) |
+| `R4.18.10` | **408 / 824**\* (**`49.5%`**, **0 lost**, **`408/408` (`100%`) compiled with `gcc -std=c99 -c`**) | **416 / 416 (`100%`)** | **46/48 SSA · 36/48 C-like · `46/46` (`100%`) `gcc -std=c99 -c` · 0 wrong** | Compound `&&`/`||` (side-effect & NaN-safe), canonical `for`/`while`/`do-while` (incl. `mem2reg`), `goto`-free `switch`/`else if`, cross-block `.rodata` write guard, standalone compilable C99 (`--c-valid [--json]` + MCP `get_listing("c_valid")`) |
+| **`R4.18.11`** *(current)* | **414 / 841** auto-discovered (`406/822` non-`.cold` `nm`, **`0/841` diffs vs isolated**, `20.66 s` cold @ `32.2 MiB` RSS, **`416 ms` warm** `841/841` hits) | **427 / 427 (`100%`)** | **46/48 SSA · `0` regressions** (`10/10` R4.18.10 + `10/10` R4.18.11) | Single-load `BatchContext`, hardened order-independent shared `SummaryStore` + `ReturnabilityProver`, `decompile-all --json` (`c-like`/`c-valid`/`ssa`/`explain`), parameterized worker framing, single-savepoint SQLite `v5` cache (`4,096` entries) |
 
-\* The R4.18.8 paired run evaluated 824 non-`.cold`/non-CRT functions (`380 → 387/824`, +7 net / 0 lost); R4.18.9 evaluated 822 (`385 → 406/822`, +21 net / 0 lost); R4.18.10 evaluated 824 (`408 → 408/824`, 0 lost, `0` errors) and verified `408/408` (`100%`) `--c-valid` real `gcc -std=c99 -c` object compilation.
+\* The R4.18.8 paired run evaluated 824 non-`.cold`/non-CRT functions (`380 → 387/824`, +7 net / 0 lost); R4.18.9 evaluated 822 (`385 → 406/822`, +21 net / 0 lost); R4.18.10 evaluated 824 (`408 → 408/824`, 0 lost, `0` errors) and verified `408/408` (`100%`) `--c-valid` real `gcc -std=c99 -c` object compilation; R4.18.11 reconciled all `841` auto-discovered functions (`minigzip` 144 + `lua` 697) across auto-discovered, forward, reverse, `--no-shared-summaries`, `.revium` project cold/warm/`--no-cache`, and isolated single-entry runs with `0/841` semantic diffs (`ANALYSIS_VERSION = 20` unchanged).
 
-**What unlocks the next major jump:** Next up is **R4.18.11 (`decompile-all` batch analysis with shared `SummaryStore`)**, replacing hundreds of isolated CLI spawns with one immutable-image pass across full programs, followed by **R4.18.12 (graph & desktop)** and **R4.18.13 (OS worker sandbox)**.
+**What unlocks the next major jump:** Next up is **R4.18.12 (graph & desktop responsiveness under background work)**, followed by **R4.18.13 (OS worker sandbox isolation)** and **R4.19 + first local DecBench baseline**.
 
 ## What Revium does today
 
@@ -88,6 +89,7 @@ Measured on matched stripped GCC 15.2.0 builds of Lua 5.4.7 + minigzip/zlib 1.3.
 - **Data, strings, globals & type recovery (`R4.18.8`):** Single-segment, file-range-disjoint read-only C-string decoding (`const char *`, rejecting integer lookalikes, unterminated tails, writable `.data`, and `.bss`); RO vs. writable `.data` vs. `.bss` global loads and stores (RO writes fail closed); signed negative structure field offsets (`[rdi - 0x10]`, `[rdi - 0x8]`) with signed overlap/stride recovery and signed analyst overlays (`field:rdi:-0x8`); offline imported C/POSIX/WinCRT API signature checking with non-destructive `imported_vs_observed_mismatch` conflicts; and narrowed `SummaryStore → type_recovery` multi-call origin propagation.
 - **Local stack SSA & real-world compiler idioms (`R4.18.9`):** Uniform-width, non-escaped `[rbp-off]` / `[rsp+off]` stack SSA (`mem2reg`) across acyclic diamonds and natural loops (`-O0` locals and `-O2` spills across verified calls); visible, non-folding ELF64 `fs:[0x28]` stack-canary guards linked to `__stack_chk_fail@plt`; proven-zero 16-byte SIMD stores (`pxor` + `movdqu`/`movdqa`/`movups`/`movaps`, blocking RO `.rodata` targets); biased & `-no-pie` CET `notrack`/8-bit RO jump tables emitting exact shifted switch keys; and `comisd`/`comiss` + 32-bit `cmov*` + 16-bit `cmp` scalar coverage.
 - **Readability, structuring & compilable C99 (`R4.18.10`):** Short-circuit `&&`/`||` condition folding (preserving evaluation order, side effects, and IEEE-754 NaN semantics); canonical counted `for`, `while`, and `do-while` loop structuring (including `-O0` `mem2reg` stack locals); `goto`-free `switch` and `else if`; cross-block `.rodata` write protection; and standalone compilable C99 emission (`pseudocode --c-valid [--json]`, `prepare --c-valid`, MCP `get_listing("c_valid")`) with UB-free `memcpy` helpers, positional ABI signatures, hoisted local/Phi declarations, non-destructive `AnalystOverlay` C99 sanitization, and fail-closed `Flow::Partial` rejection.
+- **Single-load batch analysis & shared `SummaryStore` (`R4.18.11`):** `decompile-all --json` (`revium.decompile_all/1`) across explicit (`--starts` / `--starts-file`) or auto-discovered starts in all 4 modes (`c-like` with optional `--partial`, fail-closed `c-valid`, `ssa`, `explain`), sharing immutable image indexes and an order-independent, budget-keyed `SummaryStore` + `ReturnabilityProver` cache with atomic per-entry fault/timeout/cancel isolation and batched single-savepoint SQLite `v5` caching (`841/841` warm Lua+minigzip hits in `416 ms`, `0/841` diffs vs isolated runs).
 - **Surfaces:** Offline CLI (`--json` + human views), optional `egui` native desktop workbench (`--features desktop`), and digest-granted read-only MCP server + WebAssembly component provider host (`--features extensions`).
 
 ![Memory shows an indexed 64-bit read with exact base, index, scale, and displacement while keeping an unproven target explicitly unresolved.](docs/assets/r415-stride.png)
@@ -114,6 +116,10 @@ cargo run --locked --bin revium -- target/range.elf types --json
 
 # Inspect partial functions honestly with source-linked block listings
 cargo run --locked --bin revium -- <binary> pseudocode --start 0x401000 --partial
+
+# Batch decompile an entire binary or explicit start list in one load
+cargo run --locked --bin revium -- target/range.elf decompile-all --json --mode c-like --partial
+cargo run --locked --bin revium -- target/range.elf decompile-all --json --mode c-valid
 
 # Inspect exact file-backed vs. zero-fill (.bss) address mappings
 cargo run --locked --bin revium -- target/player.elf map 0x40010f
@@ -166,9 +172,9 @@ Full details, exit gates, and milestone records live in [ROADMAP.md](ROADMAP.md)
 
 | Stage | Status | Focus |
 | --- | --- | --- |
-| **R0–R4.18.10** | Completed ([R4.18.10](docs/51-r41810.md)) | Independent ELF64/PE32+ reader, SQLite `v5` projects, discovery, symbols/xrefs, boundaries/CFG, integer + scalar SSE/FP semantics, RO + biased/`-no-pie` jump tables, loop calls, partial pseudocode, RO string/global/negative-offset/imported-API/summary-propagated type recovery, local stack SSA (`mem2reg`), visible ELF64 stack canaries, 16-byte SIMD zero-init, `&&`/`||` + `for`/`while`/`do-while`/`switch` structuring, compilable C99 (`--c-valid`), desktop & MCP parity |
-| **R4.18.11** | **Next** | Batch analysis (`decompile-all`) over one immutable image with shared `SummaryStore` + full sweep reconciliation |
-| **R4.18.12–R4.18.13** | Planned | Graph/desktop responsiveness under background work (`R2.5`) and OS worker sandbox isolation (`R1`) |
+| **R0–R4.18.11** | Completed ([R4.18.11](docs/52-r41811.md)) | Independent ELF64/PE32+ reader, SQLite `v5` projects, discovery, symbols/xrefs, boundaries/CFG, integer + scalar SSE/FP semantics, RO + biased/`-no-pie` jump tables, loop calls, partial pseudocode, RO string/global/negative-offset/imported-API/summary-propagated type recovery, local stack SSA (`mem2reg`), visible ELF64 stack canaries, 16-byte SIMD zero-init, `&&`/`||` + `for`/`while`/`do-while`/`switch` structuring, compilable C99 (`--c-valid`), single-load batch `decompile-all` & shared `SummaryStore`, desktop & MCP parity |
+| **R4.18.12** | **Next** | Graph/desktop responsiveness under background work (`R2.5`) |
+| **R4.18.13** | Planned | OS worker sandbox isolation (`R1`) |
 | **R4.19 & DecBench** | Planned | First-run validation on unseen real-world binaries and first local DecBench (`-O0` / `-O2` / inlined) baseline |
 | **R5 & R5.5** | Planned | Packaged public preview, clean-host acceptance, and competitive benchmarking (native + MCP-only verified analyst tasks) |
 | **R6–R7** | Longer term | Additional architectures (AArch64, Mach-O), richer debug/type streams, and sustainable 1.0 |

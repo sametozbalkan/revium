@@ -15,6 +15,7 @@ mod noreturn;
 pub use boundaries::{BoundaryIndex, BoundarySource, Returnability};
 pub use catalog::{Candidate, Catalog, DiscoveryBudget, MAX_CANDIDATES, MAX_EXPORTS, PageQuery};
 pub use intervals::{RangeEntry, RangeIndex};
+pub(crate) use noreturn::{CachedReturnability, SharedRetContext};
 pub use noreturn::{ReturnabilityProver, is_ambiguous_stop, is_hardware_trap};
 
 const MAX_EXPORT_NAME_BYTES: usize = 4096;

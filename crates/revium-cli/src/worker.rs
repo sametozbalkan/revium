@@ -14,6 +14,8 @@ use std::{
 const CHILD: &str = "--revium-reader-v1";
 const CHILD_DEBUG: &str = "--revium-reader-debug-v1";
 const CHILD_RANGED: &str = "--revium-reader-ranged-v1";
+const CHILD_BATCH: &str = "--revium-reader-batch-v1";
+const CHILD_RANGED_BATCH: &str = "--revium-reader-ranged-batch-v1";
 const OP_READ_RANGE: u8 = 1;
 const OP_FINAL_OUTPUT: u8 = 2;
 const OP_GET_SHA256: u8 = 3;
@@ -24,6 +26,26 @@ const MAX_SHA256_REQUESTS: usize = 4;
 const MAX_QUERY: usize = 32 * 1024;
 const MAX_REPLY: usize = 12 * 1024 * 1024;
 const DEADLINE: Duration = Duration::from_secs(30);
+const MAX_BATCH_QUERY: usize = 1024 * 1024;
+const MAX_BATCH_REPLY: usize = 128 * 1024 * 1024;
+const BATCH_DEADLINE: Duration = Duration::from_secs(600);
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct WorkerLimits {
+    pub(crate) max_query: usize,
+    pub(crate) max_reply: usize,
+    pub(crate) deadline: Duration,
+}
+
+impl WorkerLimits {
+    pub(crate) fn batch(deadline: Duration) -> Self {
+        Self {
+            max_query: MAX_BATCH_QUERY,
+            max_reply: MAX_BATCH_REPLY,
+            deadline: deadline.min(BATCH_DEADLINE),
+        }
+    }
+}
 
 fn read_capped(input: impl Read, limit: usize) -> Result<Vec<u8>> {
     let mut buf = Vec::new();
@@ -107,18 +129,29 @@ pub fn child() -> Result<bool> {
     let is_plain = arg1.as_deref() == Some(std::ffi::OsStr::new(CHILD));
     let is_debug = arg1.as_deref() == Some(std::ffi::OsStr::new(CHILD_DEBUG));
     let is_ranged = arg1.as_deref() == Some(std::ffi::OsStr::new(CHILD_RANGED));
-    if !is_plain && !is_debug && !is_ranged {
+    let is_batch = arg1.as_deref() == Some(std::ffi::OsStr::new(CHILD_BATCH));
+    let is_ranged_batch = arg1.as_deref() == Some(std::ffi::OsStr::new(CHILD_RANGED_BATCH));
+    if !is_plain && !is_debug && !is_ranged && !is_batch && !is_ranged_batch {
         return Ok(false);
     }
-    if is_ranged {
+    if is_ranged || is_ranged_batch {
+        let query_cap = if is_ranged_batch {
+            MAX_BATCH_QUERY
+        } else {
+            MAX_QUERY
+        };
+        let reply_cap = if is_ranged_batch {
+            MAX_BATCH_REPLY
+        } else {
+            MAX_REPLY
+        };
         let mut stdin = io::stdin();
         let mut hdr = [0u8; 4];
         stdin.read_exact(&mut hdr)?;
         let qsize = u32::from_le_bytes(hdr) as usize;
-        ensure!(qsize <= MAX_QUERY, "query too large");
+        ensure!(qsize <= query_cap, "query too large");
         let mut qbody = vec![0u8; qsize];
         stdin.read_exact(&mut qbody)?;
-        let query: Option<Query> = serde_json::from_slice(&qbody)?;
 
         let mut len_buf = [0u8; 8];
         stdin.read_exact(&mut len_buf)?;
@@ -145,8 +178,14 @@ pub fn child() -> Result<bool> {
             io: std::sync::Mutex::new((stdin, io::stdout())),
         };
         let mut result = Vec::new();
-        render::render_source(query, &pipe_source, debug_bytes.as_deref(), &mut result)?;
-        ensure!(result.len() <= MAX_REPLY, "worker reply exceeds budget");
+        if is_ranged_batch {
+            let req: crate::batch::BatchWorkerRequest = serde_json::from_slice(&qbody)?;
+            render::render_batch_source(&req, &pipe_source, &mut result)?;
+        } else {
+            let query: Option<Query> = serde_json::from_slice(&qbody)?;
+            render::render_source(query, &pipe_source, debug_bytes.as_deref(), &mut result)?;
+        }
+        ensure!(result.len() <= reply_cap, "worker reply exceeds budget");
 
         let mut guard = pipe_source
             .io
@@ -163,11 +202,16 @@ pub fn child() -> Result<bool> {
     let mut header = [0; 4];
     input.read_exact(&mut header)?;
     let size = u32::from_le_bytes(header) as usize;
-    ensure!(size <= MAX_QUERY, "query too large");
+    let query_cap = if is_batch { MAX_BATCH_QUERY } else { MAX_QUERY };
+    ensure!(size <= query_cap, "query too large");
     let mut body = vec![0; size];
     input.read_exact(&mut body)?;
-    let query = serde_json::from_slice(&body)?;
-    if is_debug {
+    if is_batch {
+        let req: crate::batch::BatchWorkerRequest = serde_json::from_slice(&body)?;
+        let bytes = read_capped(input, MAX_BYTES)?;
+        render::render_batch(&req, &bytes, io::stdout().lock())?;
+    } else if is_debug {
+        let query = serde_json::from_slice(&body)?;
         let mut main_hdr = [0; 4];
         input.read_exact(&mut main_hdr)?;
         let main_len = u32::from_le_bytes(main_hdr) as usize;
@@ -177,6 +221,7 @@ pub fn child() -> Result<bool> {
         let debug_bytes = read_capped(input, MAX_BYTES)?;
         render::render_with_debug(query, &main_bytes, Some(&debug_bytes), io::stdout().lock())?;
     } else {
+        let query = serde_json::from_slice(&body)?;
         let bytes = read_capped(input, MAX_BYTES)?;
         render::render(query, &bytes, io::stdout().lock())?;
     }
@@ -253,21 +298,78 @@ pub fn run_source_with_debug(
     }
     let args = serde_json::to_vec(&query)?;
     ensure!(args.len() <= MAX_QUERY, "query too large");
-    invoke_ranged(source, debug_bytes, &args, stats, DEADLINE)
+    invoke_ranged(
+        CHILD_RANGED,
+        source,
+        debug_bytes,
+        &args,
+        stats,
+        DEADLINE,
+        MAX_REPLY,
+    )
+}
+
+pub(crate) fn run_batch_source(
+    source: &dyn revium_core::ByteSource,
+    req: &crate::batch::BatchWorkerRequest,
+    limits: WorkerLimits,
+    stats: bool,
+) -> Result<Vec<u8>> {
+    let total = source.len();
+    ensure!(
+        (1..=revium_core::MAX_LARGE_FILE).contains(&total),
+        "input budget exceeded"
+    );
+    let args = serde_json::to_vec(req)?;
+    ensure!(args.len() <= limits.max_query, "query too large");
+    if total <= MAX_BYTES as u64 {
+        if let Some(slice) = source.as_slice() {
+            return invoke_cancellable(
+                CHILD_BATCH,
+                &args,
+                slice,
+                stats,
+                limits.deadline,
+                limits.max_reply,
+                None,
+            );
+        }
+        let buf = source.read_range(0, total as usize, MAX_BYTES)?;
+        return invoke_cancellable(
+            CHILD_BATCH,
+            &args,
+            &buf,
+            stats,
+            limits.deadline,
+            limits.max_reply,
+            None,
+        );
+    }
+    invoke_ranged(
+        CHILD_RANGED_BATCH,
+        source,
+        None,
+        &args,
+        stats,
+        limits.deadline,
+        limits.max_reply,
+    )
 }
 
 fn invoke_ranged(
+    flag: &str,
     source: &dyn revium_core::ByteSource,
     debug_bytes: Option<&[u8]>,
     args: &[u8],
     stats: bool,
     deadline: Duration,
+    max_reply: usize,
 ) -> Result<Vec<u8>> {
     use std::sync::{Arc, Condvar, Mutex};
 
     let start = Instant::now();
     let mut child = Command::new(std::env::current_exe()?)
-        .arg(CHILD_RANGED)
+        .arg(flag)
         .env_clear()
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -448,7 +550,7 @@ fn invoke_ranged(
                             break;
                         }
                         let out_len = u32::from_le_bytes(len_buf) as usize;
-                        if out_len > MAX_REPLY {
+                        if out_len > max_reply {
                             loop_err = Some(anyhow::anyhow!("worker reply exceeds budget"));
                             break;
                         }
@@ -506,7 +608,7 @@ fn invoke_ranged(
                 MAX_RANGED_TOTAL,
                 requests,
                 final_output.as_ref().map_or(0, Vec::len),
-                MAX_REPLY,
+                max_reply,
                 start.elapsed().as_millis()
             );
         }
