@@ -12,9 +12,11 @@ mod verify;
 mod tests;
 
 pub(crate) use pattern::analyze_dispatch_pattern;
+#[cfg(test)]
+pub(crate) use verify::verify_structure_jump_tables;
 pub(crate) use verify::{
     has_side_entry, has_side_entry_for_branch, pe_image_base, recover_jump_table_ctx,
-    verify_structure_jump_tables,
+    verify_structure_jump_tables_with_boundaries,
 };
 #[allow(unused_imports)]
 pub(crate) use verify::{recover_jump_table, verify_jump_table_bytes};

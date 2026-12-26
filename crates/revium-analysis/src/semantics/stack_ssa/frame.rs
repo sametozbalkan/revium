@@ -141,7 +141,12 @@ pub(super) fn collect_root_cfg(
     image: Option<&Image<'_>>,
     boundaries: Option<&BoundaryIndex>,
     pe: bool,
-) -> RootCfg {
+    ret_cache: &mut Option<&mut crate::functions::SharedRetContext<'_>>,
+    cancelled: &dyn Fn() -> bool,
+) -> Option<RootCfg> {
+    if cancelled() {
+        return None;
+    }
     let blocks_by_start: BTreeMap<u64, (u64, u64)> = graph
         .blocks
         .iter()
@@ -149,6 +154,9 @@ pub(super) fn collect_root_cfg(
         .collect();
     let plt_thunks = boundaries.map(|b| b.plt_thunks());
     let import_slots = boundaries.map(|b| b.import_slots());
+    let mut prover = image
+        .zip(boundaries)
+        .map(|(img, b)| crate::functions::ReturnabilityProver::new(img, b));
 
     let mut visited = BTreeSet::new();
     let mut order = Vec::new();
@@ -158,7 +166,12 @@ pub(super) fn collect_root_cfg(
     let mut succs: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
     let mut queue = VecDeque::from([graph.root]);
 
+    let mut visited_steps = 0usize;
     while let Some(bstart) = queue.pop_front() {
+        if visited_steps.is_multiple_of(64) && cancelled() {
+            return None;
+        }
+        visited_steps += 1;
         if !visited.insert(bstart) {
             continue;
         }
@@ -231,10 +244,9 @@ pub(super) fn collect_root_cfg(
                 && last_ins.memory_index() == Register::None
             {
                 let slot = last_ins.ip_rel_memory_address();
-                if let (Some(img), Some(b)) = (image, boundaries) {
-                    let prover = crate::functions::ReturnabilityProver::new(img, b);
+                if let Some(ref p) = prover {
                     matches!(
-                        prover.prove_import_slot(slot),
+                        p.prove_import_slot(slot),
                         Some((_, crate::functions::Returnability::ImportedKnownAbiNoReturn))
                     )
                 } else {
@@ -244,10 +256,14 @@ pub(super) fn collect_root_cfg(
                 false
             };
             let is_direct_nr = if last_ins.code() == Code::Call_rel32_64 {
-                if let (Some(img), Some(b)) = (image, boundaries) {
-                    let mut prover = crate::functions::ReturnabilityProver::new(img, b);
+                if let Some(ref mut p) = prover {
+                    let (ret, _) = p.prove_direct_target_cached(
+                        last_ins.near_branch_target(),
+                        ret_cache,
+                        cancelled,
+                    )?;
                     matches!(
-                        prover.prove_direct_target(last_ins.near_branch_target()).0,
+                        ret,
                         crate::functions::Returnability::ImportedKnownAbiNoReturn
                             | crate::functions::Returnability::ProvenBodyNoReturn
                     )
@@ -373,7 +389,7 @@ pub(super) fn collect_root_cfg(
         }
     }
 
-    RootCfg {
+    Some(RootCfg {
         blocks: order,
         block_map: blocks_by_start,
         preds,
@@ -381,7 +397,7 @@ pub(super) fn collect_root_cfg(
         frame_entry,
         frame_balanced,
         unknown_sp_site,
-    }
+    })
 }
 
 pub(super) fn step_frame(
@@ -666,51 +682,104 @@ pub(super) fn compute_rpo(root: u64, blocks: &[u64], succs: &BTreeMap<u64, Vec<u
     post
 }
 
-/// Deterministically discover verified pure register-only direct call targets
-/// referenced by root-owned blocks of `graph`, without requiring an external
-/// [`SummaryStore`]. Bounded to at most 64 unique targets; skips self-recursion,
-/// PLT thunks, and GOT import stubs.
-pub(crate) fn compute_pure_call_inputs(
+#[allow(clippy::too_many_arguments)]
+pub(super) fn compute_pure_call_inputs_from_cfg(
     image: &Image<'_>,
     graph: &Structure,
+    cfg: &RootCfg,
+    decoded: Option<&BTreeMap<u64, Vec<BlockInsn>>>,
     boundaries: Option<&BoundaryIndex>,
-    pe: bool,
-) -> BTreeMap<u64, u16> {
+    ret_cache: &mut Option<&mut crate::functions::SharedRetContext<'_>>,
+    sum_cache: &mut Option<&mut crate::semantics::summaries::StagedSummaryCache<'_>>,
+    cancelled: &dyn Fn() -> bool,
+) -> anyhow::Result<BTreeMap<u64, u16>> {
     const MAX_PURE_CALL_TARGETS: usize = 64;
-    let cfg = collect_root_cfg(graph, Some(image), boundaries, pe);
+    if cancelled() {
+        anyhow::bail!("analysis cancelled");
+    }
     let plt_thunks = boundaries.map(|b| b.plt_thunks());
     let mut targets = BTreeSet::new();
     for &bstart in &cfg.blocks {
-        let Some(&(_, blast)) = cfg.block_map.get(&bstart) else {
-            continue;
-        };
-        for (&va, line) in graph.lines.range(bstart..=blast) {
-            let ins = Decoder::with_ip(64, &line.bytes, va, DecoderOptions::NONE).decode();
-            if ins.code() != Code::Call_rel32_64 {
+        if let Some(dec) = decoded {
+            let Some(insns) = dec.get(&bstart) else {
                 continue;
+            };
+            for bi in insns {
+                if bi.ins.code() != Code::Call_rel32_64 {
+                    continue;
+                }
+                let target = bi.ins.near_branch_target();
+                if target == graph.root {
+                    continue;
+                }
+                if plt_thunks.is_some_and(|m| m.contains_key(&target))
+                    || boundaries.is_some_and(|b| b.got_stub_import(image, target).is_some())
+                {
+                    continue;
+                }
+                if targets.len() >= MAX_PURE_CALL_TARGETS {
+                    break;
+                }
+                targets.insert(target);
             }
-            let target = ins.near_branch_target();
-            if target == graph.root {
+        } else {
+            let Some(&(_, blast)) = cfg.block_map.get(&bstart) else {
                 continue;
+            };
+            for (&va, line) in graph.lines.range(bstart..=blast) {
+                let ins = Decoder::with_ip(64, &line.bytes, va, DecoderOptions::NONE).decode();
+                if ins.code() != Code::Call_rel32_64 {
+                    continue;
+                }
+                let target = ins.near_branch_target();
+                if target == graph.root {
+                    continue;
+                }
+                if plt_thunks.is_some_and(|m| m.contains_key(&target))
+                    || boundaries.is_some_and(|b| b.got_stub_import(image, target).is_some())
+                {
+                    continue;
+                }
+                if targets.len() >= MAX_PURE_CALL_TARGETS {
+                    break;
+                }
+                targets.insert(target);
             }
-            if plt_thunks.is_some_and(|m| m.contains_key(&target))
-                || boundaries.is_some_and(|b| b.got_stub_import(image, target).is_some())
-            {
-                continue;
-            }
-            if targets.len() >= MAX_PURE_CALL_TARGETS {
-                break;
-            }
-            targets.insert(target);
         }
         if targets.len() >= MAX_PURE_CALL_TARGETS {
             break;
         }
     }
+    if targets.is_empty() {
+        return Ok(BTreeMap::new());
+    }
     let budget = crate::semantics::SummaryBudget::default();
+    let mut local_cache;
     let mut out = BTreeMap::new();
     for target in targets {
-        let summary = crate::semantics::summaries::summarize_single_callee(image, target, budget);
+        if cancelled() {
+            anyhow::bail!("analysis cancelled");
+        }
+        let summary = match sum_cache.as_deref_mut() {
+            Some(sc) => crate::semantics::summaries::summarize_single_callee_cached(
+                image, target, budget, sc, boundaries, ret_cache, cancelled,
+            ),
+            None => {
+                local_cache = crate::semantics::summaries::StagedSummaryCache::new(None);
+                crate::semantics::summaries::summarize_single_callee_cached(
+                    image,
+                    target,
+                    budget,
+                    &mut local_cache,
+                    boundaries,
+                    ret_cache,
+                    cancelled,
+                )
+            }
+        };
+        let Some(summary) = summary else {
+            anyhow::bail!("analysis cancelled");
+        };
         if summary.status == SummaryStatus::Verified && !summary.has_memory_write_barrier() {
             let input_mask = summary.inputs.iter().fold(0u16, |acc, inp| {
                 if inp.slot < 16 {
@@ -722,5 +791,5 @@ pub(crate) fn compute_pure_call_inputs(
             out.insert(target, input_mask);
         }
     }
-    out
+    Ok(out)
 }

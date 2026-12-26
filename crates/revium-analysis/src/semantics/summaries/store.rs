@@ -1,6 +1,11 @@
 use super::types::{ANALYSIS_VERSION, CallSummary, abi_name};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+/// Key for top-level (`depth == 0`, empty `visiting` and `query_budget_used`)
+/// caller-independent summary lookups, including `Recursive` and
+/// `BudgetExhausted` outcomes.
+pub(crate) type RootSummaryKey = (u64, usize, usize, usize, usize);
+
 /// Cached caller-independent summary entry paired with its subtree call height
 /// so cache hits can enforce caller-specific `max_depth` identically to isolated runs.
 #[derive(Debug, Clone)]
@@ -22,6 +27,10 @@ pub struct SummaryStore {
     /// Budget-keyed, order-independent cache entries: `(callee_va, max_blocks, max_lines)`.
     budget_entries: BTreeMap<(u64, usize, usize), CachedSummaryEntry>,
     budget_order: VecDeque<(u64, usize, usize)>,
+    /// Strictly top-level-only cache entries (`depth == 0`, empty `visiting`,
+    /// empty `query_budget_used`), safe even for `Recursive`/`BudgetExhausted`.
+    root_entries: BTreeMap<RootSummaryKey, CallSummary>,
+    root_order: VecDeque<RootSummaryKey>,
     max_budget_entries: Option<usize>,
 }
 
@@ -35,6 +44,8 @@ impl SummaryStore {
             dependents: BTreeMap::new(),
             budget_entries: BTreeMap::new(),
             budget_order: VecDeque::new(),
+            root_entries: BTreeMap::new(),
+            root_order: VecDeque::new(),
             max_budget_entries: None,
         }
     }
@@ -119,6 +130,39 @@ impl SummaryStore {
         evictions
     }
 
+    pub(crate) fn get_root(&self, key: RootSummaryKey) -> Option<&CallSummary> {
+        self.root_entries.get(&key)
+    }
+
+    /// Insert a top-level-only caller-independent summary (including `Recursive`
+    /// and `BudgetExhausted` outcomes). Enforces `max_budget_entries` with FIFO
+    /// eviction; returns number of evictions.
+    pub(crate) fn insert_root(&mut self, key: RootSummaryKey, summary: CallSummary) -> usize {
+        if self.max_budget_entries == Some(0) {
+            return 0;
+        }
+        let mut evictions = 0usize;
+        if !self.root_entries.contains_key(&key) {
+            if let Some(cap) = self.max_budget_entries {
+                while self.root_entries.len() >= cap {
+                    let Some(oldest) = self.root_order.pop_front() else {
+                        break;
+                    };
+                    if self.root_entries.remove(&oldest).is_some() {
+                        evictions += 1;
+                    }
+                }
+            }
+            self.root_order.push_back(key);
+        }
+        let callee = summary.callee;
+        for &dep in &summary.dependencies {
+            self.dependents.entry(dep).or_default().insert(callee);
+        }
+        self.root_entries.insert(key, summary);
+        evictions
+    }
+
     /// Check whether the store matches the given snapshot digest, ABI, and
     /// analysis version without mutating or clearing cached entries.
     pub fn matches_context(&self, snapshot_digest: &str, pe: bool) -> bool {
@@ -144,6 +188,8 @@ impl SummaryStore {
         self.dependents.clear();
         self.budget_entries.clear();
         self.budget_order.clear();
+        self.root_entries.clear();
+        self.root_order.clear();
         false
     }
 
@@ -177,6 +223,10 @@ impl SummaryStore {
             .retain(|&(va, _, _), _| !evicted.contains(&va));
         self.budget_order
             .retain(|&(va, _, _)| !evicted.contains(&va));
+        self.root_entries
+            .retain(|&(va, _, _, _, _), _| !evicted.contains(&va));
+        self.root_order
+            .retain(|&(va, _, _, _, _)| !evicted.contains(&va));
         evicted
     }
 }
@@ -190,6 +240,7 @@ pub(crate) struct StagedSummaryCache<'b> {
     base: Option<&'b SummaryStore>,
     legacy_base: Option<&'b SummaryStore>,
     staged: BTreeMap<(u64, usize, usize), CachedSummaryEntry>,
+    staged_root: BTreeMap<RootSummaryKey, CallSummary>,
     pub(crate) hits: usize,
     pub(crate) misses: usize,
 }
@@ -200,6 +251,7 @@ impl<'b> StagedSummaryCache<'b> {
             base,
             legacy_base: None,
             staged: BTreeMap::new(),
+            staged_root: BTreeMap::new(),
             hits: 0,
             misses: 0,
         }
@@ -212,9 +264,26 @@ impl<'b> StagedSummaryCache<'b> {
             base: None,
             legacy_base: Some(legacy_base),
             staged: BTreeMap::new(),
+            staged_root: BTreeMap::new(),
             hits: 0,
             misses: 0,
         }
+    }
+
+    pub(crate) fn peek_root_with_source(&self, key: RootSummaryKey) -> Option<(CallSummary, bool)> {
+        if let Some(summary) = self.staged_root.get(&key) {
+            return Some((summary.clone(), false));
+        }
+        if let Some(base) = self.base
+            && let Some(summary) = base.get_root(key)
+        {
+            return Some((summary.clone(), true));
+        }
+        None
+    }
+
+    pub(crate) fn insert_root(&mut self, key: RootSummaryKey, summary: CallSummary) {
+        self.staged_root.insert(key, summary);
     }
 
     /// Peek a summary without altering `hits`/`misses`, also reporting whether
@@ -301,6 +370,18 @@ impl<'b> StagedSummaryCache<'b> {
     ) {
         (self.staged, self.hits, self.misses)
     }
+
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn into_staged_all(
+        self,
+    ) -> (
+        BTreeMap<(u64, usize, usize), CachedSummaryEntry>,
+        BTreeMap<RootSummaryKey, CallSummary>,
+        usize,
+        usize,
+    ) {
+        (self.staged, self.staged_root, self.hits, self.misses)
+    }
 }
 
 #[cfg(test)]
@@ -345,5 +426,43 @@ mod tests {
         assert!(evicted.contains(&0x2000));
         assert!(store.get_budgeted(0x1000, 64, 256).is_none());
         assert!(store.get_budgeted(0x2000, 64, 256).is_none());
+    }
+
+    #[test]
+    fn root_entries_invalidate_evicts_dependent_recursive_and_budget_entries() {
+        let mut store = SummaryStore::with_max_entries("snap", false, 16);
+        let rec = CallSummary::conservative(
+            0x3000,
+            "sysv_amd64",
+            SummaryStatus::Recursive,
+            "cycle",
+            vec![0x3000],
+            vec![0x3001],
+            vec![0x3001],
+            0,
+            Vec::new(),
+        );
+        let key_rec = (0x3000, 64, 256, 6, 32);
+        let key_other = (0x4000, 64, 256, 6, 32);
+        let other = CallSummary::conservative(
+            0x4000,
+            "sysv_amd64",
+            SummaryStatus::BudgetExhausted,
+            "budget",
+            vec![0x4000],
+            Vec::new(),
+            Vec::new(),
+            0,
+            Vec::new(),
+        );
+        store.insert_root(key_rec, rec);
+        store.insert_root(key_other, other);
+        assert!(store.get_root(key_rec).is_some());
+        assert!(store.get_root(key_other).is_some());
+
+        let evicted = store.invalidate(0x3001);
+        assert!(evicted.contains(&0x3000));
+        assert!(store.get_root(key_rec).is_none());
+        assert!(store.get_root(key_other).is_some());
     }
 }

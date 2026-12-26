@@ -287,6 +287,7 @@ impl Image<'_> {
 
     // Check each supplied instruction against its actual virtual mapping,
     // decoder edges, and deterministic boundary classifications.
+    #[cfg(test)]
     pub(crate) fn verify_call_listing(&self, graph: &Structure) -> Result<()> {
         ensure!(
             graph.lines.len() <= MAX_EXPANSION_LINES,
@@ -302,7 +303,15 @@ impl Image<'_> {
             );
         }
         let boundaries = BoundaryIndex::from_image(self);
-        let mut prover = ReturnabilityProver::new(self, &boundaries);
+        self.verify_call_listing_with_boundaries(graph, &boundaries)
+    }
+
+    pub(crate) fn verify_call_listing_with_boundaries(
+        &self,
+        graph: &Structure,
+        boundaries: &BoundaryIndex,
+    ) -> Result<()> {
+        let mut prover = ReturnabilityProver::new(self, boundaries);
         let mut formatter = IntelFormatter::new();
         if !graph.jump_tables.is_empty() {
             struct BackingSource<'a>(BackingRef<'a>);
@@ -329,7 +338,12 @@ impl Image<'_> {
                     Ok(take)
                 }
             }
-            jump_table::verify_structure_jump_tables(self, graph, &BackingSource(self.bytes))?;
+            jump_table::verify_structure_jump_tables_with_boundaries(
+                self,
+                graph,
+                &BackingSource(self.bytes),
+                boundaries,
+            )?;
         }
         let jt_by_branch: BTreeMap<u64, &JumpTable> = graph
             .jump_tables
@@ -371,7 +385,7 @@ impl Image<'_> {
                 let mut decoded = self.decode_line_classified_with_lines(
                     va,
                     owner,
-                    &boundaries,
+                    boundaries,
                     &mut prover,
                     &mut no_ret,
                     &|| false,
@@ -453,7 +467,7 @@ impl Image<'_> {
                     let Err(err) = self.decode_line_classified_with_lines(
                         va,
                         owner,
-                        &boundaries,
+                        boundaries,
                         &mut prover,
                         &mut no_ret,
                         &|| false,
@@ -473,7 +487,7 @@ impl Image<'_> {
                     let decoded = self.decode_line_classified_with_lines(
                         va,
                         owner,
-                        &boundaries,
+                        boundaries,
                         &mut prover,
                         &mut no_ret,
                         &|| false,

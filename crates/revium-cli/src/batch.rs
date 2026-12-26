@@ -252,11 +252,23 @@ pub(crate) struct BatchMetrics {
     pub(crate) load_ms: u64,
     pub(crate) first_result_ms: u64,
     pub(crate) total_wall_ms: u64,
+    #[serde(default)]
+    pub(crate) analysis_ms: u64,
+    #[serde(default)]
+    pub(crate) verification_ms: u64,
+    #[serde(default)]
+    pub(crate) serialization_ms: u64,
     pub(crate) peak_rss_bytes: Option<u64>,
     pub(crate) cache_hits: usize,
     pub(crate) cache_misses: usize,
     pub(crate) summary_hits: usize,
     pub(crate) summary_misses: usize,
+    #[serde(default)]
+    pub(crate) summary_builds: u64,
+    #[serde(default)]
+    pub(crate) facts_read: u64,
+    #[serde(default)]
+    pub(crate) bytes_verified: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -859,6 +871,7 @@ pub(crate) fn execute_envelope_on_image(
         ..BatchSummary::default()
     };
     let mut used_bytes: usize = 0;
+    let mut serialization_ns: u128 = 0;
 
     let stats = ctx.explain_batch(&slice, &cfg, &|| false, |res: BatchEntryResult| {
         let index = entries.len();
@@ -875,7 +888,9 @@ pub(crate) fn execute_envelope_on_image(
             partial_flag: opts.partial,
             overlay: &overlay,
         });
+        let ser_start = std::time::Instant::now();
         let entry_bytes = serde_json::to_vec(&entry).map_or(usize::MAX, |v| v.len());
+        serialization_ns = serialization_ns.saturating_add(ser_start.elapsed().as_nanos());
         let next_bytes = used_bytes.saturating_add(entry_bytes);
         if next_bytes > opts.max_output_bytes {
             truncated = true;
@@ -902,11 +917,17 @@ pub(crate) fn execute_envelope_on_image(
             load_ms: stats.load_ms,
             first_result_ms,
             total_wall_ms,
+            analysis_ms: stats.analysis_ms,
+            verification_ms: stats.verification_ms,
+            serialization_ms: (serialization_ns / 1_000_000) as u64,
             peak_rss_bytes: peak_rss_bytes(),
             cache_hits: 0,
             cache_misses: 0,
             summary_hits: stats.summary_hits,
             summary_misses: stats.summary_misses,
+            summary_builds: stats.summary_builds,
+            facts_read: stats.facts_read,
+            bytes_verified: stats.bytes_verified,
         },
         entries,
     };

@@ -395,6 +395,7 @@ fn invoke_ranged(
     let child_pid = child.id();
     let sandbox_tag = child.mode_tag();
     let (mut stdin, mut stdout, stderr) = child.take_stdio()?;
+    let worker_startup_ms = start.elapsed().as_millis() as u64;
 
     struct WatchdogState {
         child: Option<SandboxedChild>,
@@ -616,9 +617,10 @@ fn invoke_ranged(
 
         if stats {
             eprintln!(
-                "worker pid={} mode=ranged sandbox={} input={}/{} transferred={}/{} requests={} reply={}/{} elapsed_ms={}",
+                "worker pid={} mode=ranged sandbox={} worker_startup_ms={} input={}/{} transferred={}/{} requests={} reply={}/{} elapsed_ms={}",
                 child_pid,
                 sandbox_tag,
+                worker_startup_ms,
                 source.len(),
                 revium_core::MAX_LARGE_FILE,
                 transferred,
@@ -714,6 +716,7 @@ fn invoke_cancellable(
     let child_pid = child.id();
     let sandbox_tag = child.mode_tag();
     let (mut stdin, stdout, stderr) = child.take_stdio()?;
+    let worker_startup_ms = start.elapsed().as_millis() as u64;
     thread::scope(|scope| -> Result<_> {
         let sender = scope.spawn(move || -> io::Result<()> {
             stdin.write_all(&(args.len() as u32).to_le_bytes())?;
@@ -734,9 +737,10 @@ fn invoke_cancellable(
             .map_err(|_| anyhow::anyhow!("request writer failed"))?;
         if stats {
             eprintln!(
-                "worker pid={} sandbox={} input={}/{} reply={}/{} elapsed_ms={}",
+                "worker pid={} sandbox={} worker_startup_ms={} input={}/{} reply={}/{} elapsed_ms={}",
                 child_pid,
                 sandbox_tag,
+                worker_startup_ms,
                 bytes.len(),
                 MAX_BYTES,
                 result.len(),

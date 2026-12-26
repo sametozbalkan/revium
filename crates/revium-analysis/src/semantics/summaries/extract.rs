@@ -58,12 +58,30 @@ pub(crate) fn summarize_single_callee_cached(
     ret_cache: &mut Option<&mut SharedRetContext<'_>>,
     cancelled: &dyn Fn() -> bool,
 ) -> Option<CallSummary> {
+    if cancelled() {
+        return None;
+    }
+    let root_key = (
+        callee_va,
+        budget.max_blocks,
+        budget.max_lines,
+        budget.max_depth,
+        budget.max_callees,
+    );
+    if !cache.is_legacy()
+        && let Some((cached, from_base)) = cache.peek_root_with_source(root_key)
+    {
+        if from_base {
+            cache.record_hit();
+        }
+        return Some(cached);
+    }
     let pe = image.header.is_none();
     let mut ephemeral = BTreeMap::new();
     let mut query_budget_used = BTreeSet::new();
     let mut visiting = Vec::new();
     let mut recursive_nodes = BTreeSet::new();
-    summarize_callee_cached(
+    let out = summarize_callee_cached(
         image,
         callee_va,
         pe,
@@ -77,8 +95,11 @@ pub(crate) fn summarize_single_callee_cached(
         &mut recursive_nodes,
         0,
         cancelled,
-    )
-    .map(|o| o.summary)
+    )?;
+    if !cache.is_legacy() {
+        cache.insert_root(root_key, out.summary.clone());
+    }
+    Some(out.summary)
 }
 
 /// Returns true if adding `callee` and `deps` to `used` stays within `max_callees`.
@@ -321,7 +342,9 @@ pub(super) fn summarize_callee_cached(
             has_unresolved_call = true;
             continue;
         };
-        nested_calls.insert(target);
+        if !nested_calls.insert(target) {
+            continue;
+        }
         let Some(sub_out) = summarize_callee_cached(
             image,
             target,

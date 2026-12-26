@@ -61,6 +61,21 @@ impl TransferCtx<'_> {
         let obj_unknown_idx = &mut *self.obj_unknown_idx;
         let obj_unknown_sp = &mut *self.obj_unknown_sp;
         let emitted_unknown_sp_barrier = &mut *self.emitted_unknown_sp_barrier;
+        let surviving_except = |inv_sorted: &[usize], record: bool| -> Vec<usize> {
+            if !record {
+                return Vec::new();
+            }
+            let mut out = Vec::with_capacity(n_obj.saturating_sub(inv_sorted.len()));
+            let mut k = 0usize;
+            for i in 0..n_obj {
+                if k < inv_sorted.len() && inv_sorted[k] == i {
+                    k += 1;
+                } else {
+                    out.push(i);
+                }
+            }
+            out
+        };
         let push_barrier = |site: u64,
                             kind: MemoryBarrierKind,
                             detail: String,
@@ -224,8 +239,7 @@ impl TransferCtx<'_> {
                     } else {
                         Vec::new()
                     };
-                    let surviving: Vec<usize> =
-                        (0..n_obj).filter(|i| !invalidated.contains(i)).collect();
+                    let surviving = surviving_except(&invalidated, is_record_pass);
                     let detail = if st.escaped_all {
                         "unverified call after full-frame escape".into()
                     } else if let Some(off) = st.escaped_min_offset {
@@ -669,8 +683,7 @@ impl TransferCtx<'_> {
                         affected.sort_unstable();
                         affected.dedup();
                     }
-                    let surviving: Vec<usize> =
-                        (0..n_obj).filter(|i| !affected.contains(i)).collect();
+                    let surviving = surviving_except(&affected, is_record_pass);
                     let bid = push_barrier(
                         va,
                         MemoryBarrierKind::PartialOverlap,
@@ -817,8 +830,7 @@ impl TransferCtx<'_> {
                 } else {
                     Vec::new()
                 };
-                let surviving: Vec<usize> =
-                    (0..n_obj).filter(|i| !invalidated.contains(i)).collect();
+                let surviving = surviving_except(&invalidated, is_record_pass);
                 let bid = push_barrier(
                     va,
                     MemoryBarrierKind::IndirectStore,

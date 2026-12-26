@@ -13,9 +13,13 @@ use crate::{
 };
 use anyhow::{Result, ensure};
 use revium_analysis::{
+    Image, SparseBytes,
     batch::BatchEntryStatus,
-    semantics::{ANALYSIS_VERSION, AnalystOverlay, AnalystTypeDecision, Flow, Report},
+    semantics::{
+        ANALYSIS_VERSION, AnalystOverlay, AnalystTypeDecision, BatchVerifyContext, Flow, Report,
+    },
 };
+use revium_core::{ByteSource, OwnedSource};
 use revium_project::{
     CACHE_SCHEMA_MIN, CacheKey, CacheOutcome, Journal, Project, SnapshotMeta, hash_hex,
 };
@@ -109,6 +113,10 @@ fn run_bypass_inspect(
     let mut worker_rss = resp.peak_rss_bytes;
     let mut summary_hits = resp.summary_hits;
     let mut summary_misses = resp.summary_misses;
+    let mut analysis_ms: u64 = resp.entries.iter().map(|e| e.elapsed_ms).sum();
+    let mut verification_ns: u128 = 0;
+    let mut serialization_ns: u128 = 0;
+    let mut bytes_verified: u64 = 0;
 
     let all_vas = match (&opts.resolved_starts, resp.discovered_vas) {
         (Some(list), _) => list.clone(),
@@ -123,6 +131,31 @@ fn run_bypass_inspect(
     };
     let mut entries = Vec::with_capacity(all_vas.len());
     let mut used_bytes: usize = 0;
+
+    let owned_source =
+        if source.as_slice().is_none() && source.len() <= revium_analysis::MAX_BYTES as u64 {
+            Some(OwnedSource(source.read_range(
+                0,
+                source.len() as usize,
+                revium_analysis::MAX_BYTES,
+            )?))
+        } else {
+            None
+        };
+    let verify_source: &dyn ByteSource = match owned_source.as_ref() {
+        Some(buf) => buf,
+        None => source,
+    };
+    let owned_sparse = match verify_source.as_slice() {
+        Some(_) => None,
+        None => Some(SparseBytes::from_source(verify_source)?),
+    };
+    let verify_image = match (verify_source.as_slice(), owned_sparse.as_ref()) {
+        (Some(slice), _) => Image::parse(slice)?,
+        (None, Some(sparse)) => Image::parse_sparse(sparse)?,
+        (None, None) => unreachable!(),
+    };
+    let mut verifier = BatchVerifyContext::new(verify_source, &verify_image);
 
     let mut cursor = 0usize;
     let mut pending_entries = std::collections::VecDeque::from(resp.entries);
@@ -160,6 +193,8 @@ fn run_bypass_inspect(
                 .max();
             summary_hits = summary_hits.saturating_add(chunk_resp.summary_hits);
             summary_misses = summary_misses.saturating_add(chunk_resp.summary_misses);
+            analysis_ms = analysis_ms
+                .saturating_add(chunk_resp.entries.iter().map(|e| e.elapsed_ms).sum::<u64>());
             pending_entries.extend(chunk_resp.entries);
         }
 
@@ -171,13 +206,23 @@ fn run_bypass_inspect(
         let parsed_report = match w_entry.report_json {
             Some(ref json_str) => match serde_json::from_str::<Report>(json_str) {
                 Ok(report) => {
-                    if let Err(e) = ensure_not_cancelled(&report)
-                        .and_then(|()| report.verify_sources_with_budget(source, flow_budget))
-                    {
+                    let ver_start = std::time::Instant::now();
+                    let ver_res = ensure_not_cancelled(&report)
+                        .and_then(|()| verifier.verify_report(&report, flow_budget));
+                    verification_ns =
+                        verification_ns.saturating_add(ver_start.elapsed().as_nanos());
+                    if let Err(e) = ver_res {
                         eff_status = BatchEntryStatus::Error;
                         eff_error = Some(e.to_string());
                         None
                     } else {
+                        let entry_bytes: u64 = report
+                            .graph
+                            .lines
+                            .values()
+                            .map(|l| l.bytes.len() as u64)
+                            .sum();
+                        bytes_verified = bytes_verified.saturating_add(entry_bytes);
                         Some(report)
                     }
                 }
@@ -205,7 +250,9 @@ fn run_bypass_inspect(
             partial_flag: opts.partial,
             overlay: overlay.as_ref().unwrap_or(&empty_overlay),
         });
+        let ser_start = std::time::Instant::now();
         let entry_bytes = serde_json::to_vec(&entry).map_or(usize::MAX, |v| v.len());
+        serialization_ns = serialization_ns.saturating_add(ser_start.elapsed().as_nanos());
         let next_bytes = used_bytes.saturating_add(entry_bytes);
         if next_bytes > opts.max_output_bytes {
             truncated = true;
@@ -234,11 +281,17 @@ fn run_bypass_inspect(
             load_ms,
             first_result_ms,
             total_wall_ms,
+            analysis_ms,
+            verification_ms: (verification_ns / 1_000_000) as u64,
+            serialization_ms: (serialization_ns / 1_000_000) as u64,
             peak_rss_bytes: peak_rss_bytes().into_iter().chain(worker_rss).max(),
             cache_hits: 0,
             cache_misses: 0,
             summary_hits,
             summary_misses,
+            summary_builds: summary_misses as u64,
+            facts_read: summary_hits as u64,
+            bytes_verified,
         },
         entries,
     };
@@ -360,6 +413,10 @@ pub(crate) fn run_decompile_all_inspect(
     let mut worker_rss: Option<u64> = None;
     let mut summary_hits: usize = 0;
     let mut summary_misses: usize = 0;
+    let mut analysis_ms: u64 = 0;
+    let mut verification_ns: u128 = 0;
+    let mut serialization_ns: u128 = 0;
+    let mut bytes_verified: u64 = 0;
 
     let mut miss_map: BTreeMap<u64, MissResult> = BTreeMap::new();
     let mut summary = BatchSummary {
@@ -371,6 +428,44 @@ pub(crate) fn run_decompile_all_inspect(
     let mut cache_hits: usize = 0;
     let mut cache_misses: usize = 0;
     let mut first_recorded = false;
+
+    let has_misses = hit_reports.iter().any(Option::is_none);
+    let owned_source = if has_misses
+        && source.as_slice().is_none()
+        && source.len() <= revium_analysis::MAX_BYTES as u64
+    {
+        Some(OwnedSource(source.read_range(
+            0,
+            source.len() as usize,
+            revium_analysis::MAX_BYTES,
+        )?))
+    } else {
+        None
+    };
+    let verify_source: &dyn ByteSource = match owned_source.as_ref() {
+        Some(buf) => buf,
+        None => &source,
+    };
+    let owned_sparse = if has_misses {
+        match verify_source.as_slice() {
+            Some(_) => None,
+            None => Some(SparseBytes::from_source(verify_source)?),
+        }
+    } else {
+        None
+    };
+    let verify_image = if has_misses {
+        Some(match (verify_source.as_slice(), owned_sparse.as_ref()) {
+            (Some(slice), _) => Image::parse(slice)?,
+            (None, Some(sparse)) => Image::parse_sparse(sparse)?,
+            (None, None) => unreachable!(),
+        })
+    } else {
+        None
+    };
+    let mut verifier = verify_image
+        .as_ref()
+        .map(|img| BatchVerifyContext::new(verify_source, img));
 
     // M4: Emit entries in requested order, fetching missing VAs in bounded worker
     // chunks only as needed (1 worker call in the common case; stops immediately
@@ -429,6 +524,8 @@ pub(crate) fn run_decompile_all_inspect(
             worker_rss = worker_rss.into_iter().chain(resp.peak_rss_bytes).max();
             summary_hits = summary_hits.saturating_add(resp.summary_hits);
             summary_misses = summary_misses.saturating_add(resp.summary_misses);
+            analysis_ms =
+                analysis_ms.saturating_add(resp.entries.iter().map(|e| e.elapsed_ms).sum::<u64>());
 
             let mut to_store: Vec<(CacheKey, Vec<u8>)> = Vec::new();
             for w_entry in resp.entries {
@@ -444,12 +541,27 @@ pub(crate) fn run_decompile_all_inspect(
                     let bytes = json_str.as_bytes();
                     match serde_json::from_slice::<Report>(bytes) {
                         Ok(report) => {
-                            if let Err(e) = ensure_not_cancelled(&report).and_then(|()| {
-                                report.verify_sources_with_budget(&source, flow_budget)
-                            }) {
+                            let ver_start = std::time::Instant::now();
+                            let ver_res = ensure_not_cancelled(&report).and_then(|()| {
+                                if let Some(ref mut v) = verifier {
+                                    v.verify_report(&report, flow_budget)
+                                } else {
+                                    report.verify_sources_with_budget(&source, flow_budget)
+                                }
+                            });
+                            verification_ns =
+                                verification_ns.saturating_add(ver_start.elapsed().as_nanos());
+                            if let Err(e) = ver_res {
                                 eff_status = BatchEntryStatus::Error;
                                 eff_error = Some(e.to_string());
                             } else {
+                                let entry_bytes: u64 = report
+                                    .graph
+                                    .lines
+                                    .values()
+                                    .map(|l| l.bytes.len() as u64)
+                                    .sum();
+                                bytes_verified = bytes_verified.saturating_add(entry_bytes);
                                 let owned = bytes.to_vec();
                                 let key = explain_cache_key(
                                     meta,
@@ -543,7 +655,9 @@ pub(crate) fn run_decompile_all_inspect(
             (e, false)
         };
 
+        let ser_start = std::time::Instant::now();
         let entry_bytes = serde_json::to_vec(&entry).map_or(usize::MAX, |v| v.len());
+        serialization_ns = serialization_ns.saturating_add(ser_start.elapsed().as_nanos());
         let next_bytes = used_bytes.saturating_add(entry_bytes);
         if next_bytes > opts.max_output_bytes {
             truncated = true;
@@ -578,11 +692,17 @@ pub(crate) fn run_decompile_all_inspect(
             load_ms,
             first_result_ms,
             total_wall_ms,
+            analysis_ms,
+            verification_ms: (verification_ns / 1_000_000) as u64,
+            serialization_ms: (serialization_ns / 1_000_000) as u64,
             peak_rss_bytes: peak_rss_bytes().into_iter().chain(worker_rss).max(),
             cache_hits,
             cache_misses,
             summary_hits,
             summary_misses,
+            summary_builds: summary_misses as u64,
+            facts_read: summary_hits as u64,
+            bytes_verified,
         },
         entries,
     };

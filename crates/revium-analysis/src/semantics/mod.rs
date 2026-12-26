@@ -83,6 +83,83 @@ pub struct Report {
     pub stack_memory: Option<StackMemoryReport>,
 }
 
+/// Parent-side reusable verification context holding immutable parent-parsed
+/// `Image`, `BoundaryIndex`, and staged-commit summary/returnability caches.
+///
+/// Every admitted report is still independently verified from parent-owned
+/// bytes and parent-computed facts; staged verifier cache entries are only
+/// committed when verification succeeds cleanly.
+pub struct BatchVerifyContext<'a> {
+    source: &'a dyn revium_core::ByteSource,
+    image: &'a Image<'a>,
+    boundaries: crate::functions::BoundaryIndex,
+    summaries: SummaryStore,
+    returnability: BTreeMap<u64, crate::functions::CachedReturnability>,
+    returnability_order: std::collections::VecDeque<u64>,
+}
+
+impl<'a> BatchVerifyContext<'a> {
+    pub fn new(source: &'a dyn revium_core::ByteSource, image: &'a Image<'a>) -> Self {
+        let sha256 = image.sha256();
+        let pe = image.header.is_none();
+        let boundaries = crate::functions::BoundaryIndex::from_image(image);
+        let summaries =
+            SummaryStore::with_max_entries(&sha256, pe, crate::batch::DEFAULT_BATCH_CACHE_ENTRIES);
+        Self {
+            source,
+            image,
+            boundaries,
+            summaries,
+            returnability: BTreeMap::new(),
+            returnability_order: std::collections::VecDeque::new(),
+        }
+    }
+
+    pub fn verify_report(&mut self, report: &Report, budget: FlowBudget) -> Result<()> {
+        let mut ret_ctx = crate::functions::SharedRetContext::new(&self.returnability);
+        let mut sum_ctx =
+            crate::semantics::summaries::StagedSummaryCache::new(Some(&self.summaries));
+        {
+            let mut ret_opt = Some(&mut ret_ctx);
+            let mut sum_opt = Some(&mut sum_ctx);
+            report.verify_sources_with_shared(
+                self.source,
+                self.image,
+                &self.boundaries,
+                budget,
+                &mut ret_opt,
+                &mut sum_opt,
+            )?;
+        }
+        let (staged_sums, staged_roots, _, _) = sum_ctx.into_staged_all();
+        for ((_, max_blocks, max_lines), entry) in staged_sums {
+            self.summaries.insert_budgeted(
+                max_blocks,
+                max_lines,
+                entry.summary,
+                entry.subtree_depth,
+            );
+        }
+        for (root_key, summary) in staged_roots {
+            self.summaries.insert_root(root_key, summary);
+        }
+        for (va, ret) in ret_ctx.staged {
+            if self.returnability.contains_key(&va) {
+                continue;
+            }
+            while self.returnability.len() >= crate::batch::DEFAULT_RETURNABILITY_CACHE_ENTRIES {
+                let Some(oldest) = self.returnability_order.pop_front() else {
+                    break;
+                };
+                self.returnability.remove(&oldest);
+            }
+            self.returnability_order.push_back(va);
+            self.returnability.insert(va, ret);
+        }
+        Ok(())
+    }
+}
+
 impl Report {
     /// Check the result against immutable bytes after the worker round trip.
     pub fn verify_sources(&self, bytes: &[u8]) -> Result<()> {
@@ -101,6 +178,41 @@ impl Report {
         &self,
         source: &dyn revium_core::ByteSource,
         budget: FlowBudget,
+    ) -> Result<()> {
+        let owned_sparse = match source.as_slice() {
+            Some(_) => None,
+            None => Some(crate::SparseBytes::from_source(source)?),
+        };
+        let image = match (source.as_slice(), owned_sparse.as_ref()) {
+            (Some(slice), _) => Image::parse(slice)?,
+            (None, Some(sparse)) => Image::parse_sparse(sparse)?,
+            (None, None) => unreachable!(),
+        };
+        let boundaries = crate::functions::BoundaryIndex::from_image(&image);
+        static EMPTY_RET: BTreeMap<u64, crate::functions::CachedReturnability> = BTreeMap::new();
+        let mut local_ret = crate::functions::SharedRetContext::new(&EMPTY_RET);
+        let mut local_sum = crate::semantics::summaries::StagedSummaryCache::new(None);
+        let mut ret_opt = Some(&mut local_ret);
+        let mut sum_opt = Some(&mut local_sum);
+        self.verify_sources_with_shared(
+            source,
+            &image,
+            &boundaries,
+            budget,
+            &mut ret_opt,
+            &mut sum_opt,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn verify_sources_with_shared(
+        &self,
+        source: &dyn revium_core::ByteSource,
+        image: &Image<'_>,
+        expected_boundaries: &crate::functions::BoundaryIndex,
+        budget: FlowBudget,
+        ret_opt: &mut Option<&mut crate::functions::SharedRetContext<'_>>,
+        sum_opt: &mut Option<&mut crate::semantics::summaries::StagedSummaryCache<'_>>,
     ) -> Result<()> {
         let read_span =
             |file: u64, len: usize| -> Option<Vec<u8>> { source.read_range(file, len, 4096).ok() };
@@ -298,19 +410,10 @@ impl Report {
             ensure!(lines.count() == trace.skipped, "missing instruction count");
         }
         ensure!(entries.next().is_none(), "unassigned instruction");
-        let owned_sparse = match source.as_slice() {
-            Some(_) => None,
-            None => Some(crate::SparseBytes::from_source(source)?),
-        };
-        let image = match (source.as_slice(), owned_sparse.as_ref()) {
-            (Some(slice), _) => Image::parse(slice)?,
-            (None, Some(sparse)) => Image::parse_sparse(sparse)?,
-            (None, None) => unreachable!(),
-        };
         for step in self.traces.values().flat_map(|t| &t.steps) {
             match step.raw {
                 Op::ReadRip32 { va } => {
-                    let (backing, _) = data_ref::classify_va(&image, va, 4);
+                    let (backing, _) = data_ref::classify_va(image, va, 4);
                     ensure!(
                         matches!(
                             backing,
@@ -320,7 +423,7 @@ impl Report {
                     );
                 }
                 Op::ReadRip64 { va } => {
-                    let (backing, _) = data_ref::classify_va(&image, va, 8);
+                    let (backing, _) = data_ref::classify_va(image, va, 8);
                     ensure!(
                         matches!(
                             backing,
@@ -330,14 +433,14 @@ impl Report {
                     );
                 }
                 Op::WriteRip32 { va, .. } => {
-                    let (backing, _) = data_ref::classify_va(&image, va, 4);
+                    let (backing, _) = data_ref::classify_va(image, va, 4);
                     ensure!(
                         matches!(backing, DataBacking::RwFile | DataBacking::ZeroFill),
                         "WriteRip32 target is not writable data"
                     );
                 }
                 Op::WriteRip64 { va, .. } => {
-                    let (backing, _) = data_ref::classify_va(&image, va, 8);
+                    let (backing, _) = data_ref::classify_va(image, va, 8);
                     ensure!(
                         matches!(backing, DataBacking::RwFile | DataBacking::ZeroFill),
                         "WriteRip64 target is not writable data"
@@ -368,23 +471,37 @@ impl Report {
                 _ => {}
             }
         }
-        image.verify_call_listing(&self.graph)?;
-        crate::structure::jump_table::verify_structure_jump_tables(&image, &self.graph, source)?;
+        let pe = image.header.is_none();
+        image.verify_call_listing_with_boundaries(&self.graph, expected_boundaries)?;
+        crate::structure::jump_table::verify_structure_jump_tables_with_boundaries(
+            image,
+            &self.graph,
+            source,
+            expected_boundaries,
+        )?;
         // Unconditionally replay lifting from checked bytes so no basic op or
         // opaque barrier can be forged in serialized/cached reports.
         ensure!(
-            image.lift_graph(&self.graph)? == self.traces,
+            image.lift_graph_cancellable_with_imports(
+                &self.graph,
+                Some(expected_boundaries.import_slots()),
+                &|| false,
+            )? == self.traces,
             "instruction evidence mismatch"
         );
-        let (mut expected_flow, expected_diagnostics) = Flow::derive_with_image_budget_cancellable(
+        let (mut expected_flow, expected_diagnostics) = Flow::derive_with_shared_state(
             &self.graph,
             &self.traces,
-            Some(&image),
+            Some(image),
             budget,
+            SummaryBudget::default(),
+            Some(expected_boundaries),
+            ret_opt,
+            sum_opt,
             &|| false,
         );
         let expected_data_refs =
-            data_ref::collect_data_refs_iter(&image, self.traces.values(), &expected_flow);
+            data_ref::collect_data_refs_iter(image, self.traces.values(), &expected_flow);
         if let Flow::Ready(ref mut prog) = expected_flow {
             prog.ro_strings = data_ref::ro_string_map(&expected_data_refs);
         }
@@ -394,7 +511,7 @@ impl Report {
         );
         data_ref::verify_data_refs_iter(
             source,
-            &image,
+            image,
             self.traces.values(),
             &self.flow,
             &self.data_refs,
@@ -475,22 +592,16 @@ impl Report {
             );
             ensure!(expected_pp.is_none(), "missing required partial pseudocode");
         }
-        let pe = image.header.is_none();
-        let expected_boundaries = crate::functions::BoundaryIndex::from_image(&image);
-        let expected_pure_inputs = stack_ssa::compute_pure_call_inputs(
-            &image,
+        let expected_stack_memory = stack_ssa::analyze_with_shared_state(
             &self.graph,
-            Some(&expected_boundaries),
-            pe,
-        );
-        let expected_stack_memory = stack_ssa::analyze_with_pure_inputs(
-            &self.graph,
-            Some(&image),
-            Some(&expected_boundaries),
+            image,
+            expected_boundaries,
             &self.flow,
-            &expected_pure_inputs,
             pe,
-        );
+            ret_opt,
+            sum_opt,
+            &|| false,
+        )?;
         ensure!(
             self.stack_memory == expected_stack_memory,
             "derived stack memory SSA disagrees with source traces"
@@ -623,9 +734,30 @@ impl Image<'_> {
         sum_cache: &mut Option<&mut crate::semantics::summaries::StagedSummaryCache<'_>>,
         cancelled: &dyn Fn() -> bool,
     ) -> Result<Report> {
+        let pe = self.header.is_none();
+        let owned_boundaries;
+        let sm_boundaries = match boundaries {
+            Some(b) => b,
+            None => {
+                owned_boundaries = crate::functions::BoundaryIndex::from_image(self);
+                &owned_boundaries
+            }
+        };
+        static EMPTY_RET: BTreeMap<u64, crate::functions::CachedReturnability> = BTreeMap::new();
+        let mut local_ret = crate::functions::SharedRetContext::new(&EMPTY_RET);
+        let mut local_sum = crate::semantics::summaries::StagedSummaryCache::new(None);
+        let mut ret_opt: Option<&mut crate::functions::SharedRetContext<'_>> = match ret_cache {
+            Some(r) => Some(&mut **r),
+            None => Some(&mut local_ret),
+        };
+        let mut sum_opt: Option<&mut crate::semantics::summaries::StagedSummaryCache<'_>> =
+            match sum_cache {
+                Some(s) => Some(&mut **s),
+                None => Some(&mut local_sum),
+            };
         let traces = self.lift_graph_cancellable_with_imports(
             &graph,
-            boundaries.map(crate::functions::BoundaryIndex::import_slots),
+            Some(sm_boundaries.import_slots()),
             cancelled,
         )?;
         let (mut flow, diagnostics) = Flow::derive_with_shared_state(
@@ -634,9 +766,9 @@ impl Image<'_> {
             Some(self),
             flow_budget,
             summary_budget,
-            boundaries,
-            ret_cache,
-            sum_cache,
+            Some(sm_boundaries),
+            &mut ret_opt,
+            &mut sum_opt,
             cancelled,
         );
         if cancelled() || matches!(&flow, Flow::Partial(r) if r.contains("analysis cancelled")) {
@@ -647,25 +779,16 @@ impl Image<'_> {
             prog.ro_strings = data_ref::ro_string_map(&data_refs);
         }
         let partial_pseudocode = PartialPseudocode::derive(&graph, &traces, &flow, &diagnostics);
-        let pe = self.header.is_none();
-        let owned_boundaries;
-        let sm_boundaries = match boundaries {
-            Some(b) => b,
-            None => {
-                owned_boundaries = crate::functions::BoundaryIndex::from_image(self);
-                &owned_boundaries
-            }
-        };
-        let pure_inputs =
-            stack_ssa::compute_pure_call_inputs(self, &graph, Some(sm_boundaries), pe);
-        let stack_memory = stack_ssa::analyze_with_pure_inputs(
+        let stack_memory = stack_ssa::analyze_with_shared_state(
             &graph,
-            Some(self),
-            Some(sm_boundaries),
+            self,
+            sm_boundaries,
             &flow,
-            &pure_inputs,
             pe,
-        );
+            &mut ret_opt,
+            &mut sum_opt,
+            cancelled,
+        )?;
         Ok(Report {
             graph,
             traces,
@@ -677,6 +800,7 @@ impl Image<'_> {
         })
     }
 
+    #[cfg(test)]
     fn lift_graph(&self, graph: &Structure) -> Result<BTreeMap<u64, Trace>> {
         self.lift_graph_cancellable_with_imports(graph, None, &|| false)
     }

@@ -149,10 +149,9 @@ mod frame;
 mod solver;
 mod transfer;
 
-pub(crate) use frame::compute_pure_call_inputs;
 use frame::*;
-pub(crate) use solver::analyze_with_pure_inputs;
 use solver::{FlowState, PtrOrigin};
+pub(crate) use solver::{analyze_with_pure_inputs, analyze_with_shared_state};
 use transfer::{TransferCtx, version_is_clobbered};
 
 /// Analyze fixed-offset stack objects and emit a deterministic, verifiable

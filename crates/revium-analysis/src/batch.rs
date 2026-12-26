@@ -91,9 +91,15 @@ pub struct BatchStats {
     pub load_ms: u64,
     pub first_result_ms: u64,
     pub total_ms: u64,
+    pub analysis_ms: u64,
+    pub verification_ms: u64,
+    pub serialization_ms: u64,
     pub summary_hits: usize,
     pub summary_misses: usize,
     pub summary_evictions: usize,
+    pub summary_builds: u64,
+    pub facts_read: u64,
+    pub bytes_verified: u64,
     pub returnability_hits: usize,
     pub returnability_misses: usize,
 }
@@ -264,7 +270,8 @@ impl<'a> BatchContext<'a> {
 
         let elapsed_ms = entry_start.elapsed().as_millis() as u64;
         let timed_out = deadline.is_some_and(|dl| Instant::now() >= dl);
-        let (staged_sums, entry_sum_hits, entry_sum_misses) = sum_ctx.into_staged();
+        let (staged_sums, staged_roots, entry_sum_hits, entry_sum_misses) =
+            sum_ctx.into_staged_all();
         let entry_ret_hits = ret_ctx.hits;
         let entry_ret_misses = ret_ctx.misses;
         let staged_ret = ret_ctx.staged;
@@ -283,6 +290,9 @@ impl<'a> BatchContext<'a> {
                             entry.summary,
                             entry.subtree_depth,
                         );
+                    }
+                    for (root_key, summary) in staged_roots {
+                        self.summary_evictions += self.summaries.insert_root(root_key, summary);
                     }
                     self.commit_returnability(staged_ret);
                 }
@@ -415,6 +425,15 @@ impl<'a> BatchContext<'a> {
             }
             let res = self.explain_one(va, cfg, global_cancel);
             stats.processed += 1;
+            stats.analysis_ms = stats.analysis_ms.saturating_add(res.elapsed_ms);
+            if matches!(
+                res.status,
+                BatchEntryStatus::Ready | BatchEntryStatus::Partial
+            ) && let Some(ref rep) = res.report
+            {
+                let entry_bytes: u64 = rep.graph.lines.values().map(|l| l.bytes.len() as u64).sum();
+                stats.bytes_verified = stats.bytes_verified.saturating_add(entry_bytes);
+            }
             match res.status {
                 BatchEntryStatus::Ready => stats.ready += 1,
                 BatchEntryStatus::Partial => stats.partial += 1,
@@ -437,6 +456,8 @@ impl<'a> BatchContext<'a> {
         stats.summary_hits = self.summary_hits;
         stats.summary_misses = self.summary_misses;
         stats.summary_evictions = self.summary_evictions;
+        stats.summary_builds = self.summary_misses as u64;
+        stats.facts_read = self.summary_hits as u64;
         stats.returnability_hits = self.returnability_hits;
         stats.returnability_misses = self.returnability_misses;
         stats

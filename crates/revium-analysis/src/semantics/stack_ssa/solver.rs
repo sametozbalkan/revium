@@ -36,7 +36,97 @@ pub(crate) fn analyze_with_pure_inputs(
     pure_call_inputs: &BTreeMap<u64, u16>,
     pe: bool,
 ) -> Option<StackMemoryReport> {
-    let cfg = collect_root_cfg(graph, image, boundaries, pe);
+    let mut no_ret = None;
+    let cfg = collect_root_cfg(graph, image, boundaries, pe, &mut no_ret, &|| false)?;
+    let (rpo, decoded, intervals, has_potential_barrier, truncated) =
+        prepare_pass1(graph, &cfg, pe);
+    if intervals.is_empty() && !has_potential_barrier {
+        return None;
+    }
+    solve_with_prepared(
+        graph,
+        &cfg,
+        rpo,
+        decoded,
+        intervals,
+        truncated,
+        flow,
+        pure_call_inputs,
+        pe,
+        &|| false,
+    )
+    .ok()
+    .flatten()
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn analyze_with_shared_state(
+    graph: &Structure,
+    image: &Image<'_>,
+    boundaries: &BoundaryIndex,
+    flow: &Flow,
+    pe: bool,
+    ret_cache: &mut Option<&mut crate::functions::SharedRetContext<'_>>,
+    sum_cache: &mut Option<&mut crate::semantics::summaries::StagedSummaryCache<'_>>,
+    cancelled: &dyn Fn() -> bool,
+) -> anyhow::Result<Option<StackMemoryReport>> {
+    if cancelled() {
+        anyhow::bail!("analysis cancelled");
+    }
+    let Some(cfg) = collect_root_cfg(
+        graph,
+        Some(image),
+        Some(boundaries),
+        pe,
+        ret_cache,
+        cancelled,
+    ) else {
+        anyhow::bail!("analysis cancelled");
+    };
+    let (rpo, decoded, intervals, has_potential_barrier, truncated) =
+        prepare_pass1(graph, &cfg, pe);
+    if intervals.is_empty() && !has_potential_barrier {
+        return Ok(None);
+    }
+    if cancelled() {
+        anyhow::bail!("analysis cancelled");
+    }
+    let pure_call_inputs = compute_pure_call_inputs_from_cfg(
+        image,
+        graph,
+        &cfg,
+        Some(&decoded),
+        Some(boundaries),
+        ret_cache,
+        sum_cache,
+        cancelled,
+    )?;
+    solve_with_prepared(
+        graph,
+        &cfg,
+        rpo,
+        decoded,
+        intervals,
+        truncated,
+        flow,
+        &pure_call_inputs,
+        pe,
+        cancelled,
+    )
+}
+
+#[allow(clippy::type_complexity)]
+fn prepare_pass1(
+    graph: &Structure,
+    cfg: &RootCfg,
+    pe: bool,
+) -> (
+    Vec<u64>,
+    BTreeMap<u64, Vec<BlockInsn>>,
+    BTreeSet<(i32, i32)>,
+    bool,
+    bool,
+) {
     let rpo = compute_rpo(graph.root, &cfg.blocks, &cfg.succs);
     let mut factory = InstructionInfoFactory::new();
 
@@ -146,9 +236,23 @@ pub(crate) fn analyze_with_pure_inputs(
         }
     }
 
-    if intervals.is_empty() && !has_potential_barrier {
-        return None;
-    }
+    (rpo, decoded, intervals, has_potential_barrier, truncated)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn solve_with_prepared(
+    graph: &Structure,
+    cfg: &RootCfg,
+    rpo: Vec<u64>,
+    decoded: BTreeMap<u64, Vec<BlockInsn>>,
+    intervals: BTreeSet<(i32, i32)>,
+    mut truncated: bool,
+    flow: &Flow,
+    pure_call_inputs: &BTreeMap<u64, u16>,
+    pe: bool,
+    cancelled: &dyn Fn() -> bool,
+) -> anyhow::Result<Option<StackMemoryReport>> {
+    let mut factory = InstructionInfoFactory::new();
 
     // Build sorted object metadata and deterministic IDs.
     let mut start_counts: BTreeMap<i32, usize> = BTreeMap::new();
@@ -283,6 +387,9 @@ pub(crate) fn analyze_with_pure_inputs(
     let mut iter_count = 0usize;
     let mut non_converged = false;
     loop {
+        if cancelled() {
+            anyhow::bail!("analysis cancelled");
+        }
         iter_count += 1;
         if iter_count > MAX_MEM_SSA_ITERS {
             truncated = true;
@@ -453,7 +560,7 @@ pub(crate) fn analyze_with_pure_inputs(
             };
 
             TransferCtx {
-                cfg: &cfg,
+                cfg,
                 objects: &objects,
                 obj_index: &obj_index,
                 pure_call_inputs,
@@ -580,10 +687,10 @@ pub(crate) fn analyze_with_pure_inputs(
     }
 
     if objects.is_empty() && barriers.is_empty() {
-        return None;
+        return Ok(None);
     }
 
-    Some(StackMemoryReport {
+    Ok(Some(StackMemoryReport {
         root: graph.root,
         abi: if pe { "win64" } else { "sysv_amd64" }.into(),
         frame_balanced: cfg.frame_balanced,
@@ -594,5 +701,5 @@ pub(crate) fn analyze_with_pure_inputs(
         uses,
         barriers,
         truncated,
-    })
+    }))
 }

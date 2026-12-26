@@ -335,14 +335,24 @@ pub(crate) fn has_side_entry_for_branch(
 
 /// Validate jump tables recorded in a [`Structure`] against immutable bytes,
 /// dispatch syntax, side-entry absence, outgoing CFG edges, and unwind boundaries.
+#[cfg(test)]
 pub(crate) fn verify_structure_jump_tables(
     image: &crate::Image<'_>,
     graph: &Structure,
     source: &dyn ByteSource,
 ) -> Result<()> {
+    let boundaries = BoundaryIndex::from_image(image);
+    verify_structure_jump_tables_with_boundaries(image, graph, source, &boundaries)
+}
+
+pub(crate) fn verify_structure_jump_tables_with_boundaries(
+    image: &crate::Image<'_>,
+    graph: &Structure,
+    source: &dyn ByteSource,
+    boundaries: &BoundaryIndex,
+) -> Result<()> {
     let is_pe = image.format() == "PE32+";
     let pe_base = pe_image_base(image);
-    let boundaries = BoundaryIndex::from_image(image);
     let mut seen_branches = BTreeSet::new();
     for table in &graph.jump_tables {
         ensure!(
@@ -406,7 +416,7 @@ pub(crate) fn verify_structure_jump_tables(
         for &owner in &branch_line.owners {
             for &target in &table.targets {
                 ensure!(
-                    is_valid_code_target(image, target, Some(owner), Some(&boundaries)),
+                    is_valid_code_target(image, target, Some(owner), Some(boundaries)),
                     "jump table target {target:#x} violates unwind boundary for owner {owner:#x}"
                 );
             }
