@@ -1,0 +1,181 @@
+{
+  "suite": "r4.18.15",
+  "cli": "target\\r41814-baseline-revium.exe",
+  "platform": "win32",
+  "compiler": "gcc.EXE",
+  "passed": 0,
+  "total": 10,
+  "groups": {
+    "g1_disjoint_escape_elf_pe": {
+      "passed": false,
+      "errors": [
+        "g1.elf.uncompress: expected Flow::Ready, got {'Partial': 'callee or caller has unknown, stack or memory effects'}",
+        "g1.elf.uncompress: missing or non-object stack_memory",
+        "g1.elf.fn_disjoint_spill_and_outparam: missing or non-object stack_memory",
+        "g1.elf.fn_disjoint_spill_rbp: missing or non-object stack_memory",
+        "g1.elf.imm64_neg: expected Flow::Ready, got {'Partial': 'opaque effect at 0x402198'}",
+        "g1.elf.imm64_neg: missing or non-object stack_memory",
+        "g1.pe.uncompress: expected Flow::Ready, got {'Partial': 'requires distinct direct arithmetic leaves in a straight-line caller'}",
+        "g1.pe.uncompress: missing or non-object stack_memory",
+        "g1.pe.fn_disjoint_spill_and_outparam: missing or non-object stack_memory",
+        "g1.pe.fn_disjoint_spill_rbp: missing or non-object stack_memory",
+        "g1.pe.imm64_neg: expected Flow::Ready, got {'Partial': 'opaque effect at 0x140001084'}",
+        "g1.pe.imm64_neg: missing or non-object stack_memory"
+      ]
+    },
+    "g2_overlap_and_mixed_width": {
+      "passed": false,
+      "errors": [
+        "g2.elf.partial_overlap: missing or non-object stack_memory",
+        "g2.elf.adjacent: missing or non-object stack_memory",
+        "g2.pe.partial_overlap: missing or non-object stack_memory",
+        "g2.pe.adjacent: missing or non-object stack_memory"
+      ]
+    },
+    "g3_diamond_and_loop_memory_ssa": {
+      "passed": false,
+      "errors": [
+        "g3.elf.diamond_clean: missing or non-object stack_memory",
+        "g3.elf.diamond_dirty: missing or non-object stack_memory",
+        "g3.elf.loop_disjoint: missing or non-object stack_memory",
+        "g3.elf.loop_clean: missing or non-object stack_memory",
+        "g3.pe.diamond_clean: missing or non-object stack_memory",
+        "g3.pe.diamond_dirty: missing or non-object stack_memory",
+        "g3.pe.loop_disjoint: missing or non-object stack_memory",
+        "g3.pe.loop_clean: missing or non-object stack_memory"
+      ]
+    },
+    "g4_unknown_index_and_sp_copy_negatives": {
+      "passed": false,
+      "errors": [
+        "g4.elf.indexed: missing or non-object stack_memory",
+        "g4.elf.sp_copy: missing or non-object stack_memory",
+        "g4.elf.dyn_sp: missing or non-object stack_memory",
+        "g4.pe.indexed: missing or non-object stack_memory",
+        "g4.pe.sp_copy: missing or non-object stack_memory",
+        "g4.pe.dyn_sp: missing or non-object stack_memory"
+      ]
+    },
+    "g5_indirect_store_and_verified_call": {
+      "passed": false,
+      "errors": [
+        "g5.elf.ind_no_esc: missing or non-object stack_memory",
+        "g5.elf.ind_after_esc: missing or non-object stack_memory",
+        "g5.elf.pure_callee: missing or non-object stack_memory",
+        "g5.pe.ind_no_esc: missing or non-object stack_memory",
+        "g5.pe.ind_after_esc: missing or non-object stack_memory",
+        "g5.pe.pure_callee: missing or non-object stack_memory"
+      ]
+    },
+    "g6_c99_compilation_and_linked_truth": {
+      "passed": false,
+      "errors": [
+        "g6.elf_uncompress: analysis_version expected 23, got 22",
+        "g6.elf_uncompress: expected status='ready', got 'partial'",
+        "g6.elf_uncompress: missing or non-list additive field 'stack_objects'",
+        "g6.elf_uncompress: missing or non-list additive field 'memory_barriers'",
+        "g6.elf_uncompress: expected is_reconstruction=True for escaped/barrier stack function",
+        "g6.elf_uncompress: assumptions missing stack/escape/barrier disclosure: []",
+        "g6.elf_uncompress: missing source/signature",
+        "g6.elf_disjoint: analysis_version expected 23, got 22",
+        "g6.elf_disjoint: expected status='ready', got 'partial'",
+        "g6.elf_disjoint: missing or non-list additive field 'stack_objects'",
+        "g6.elf_disjoint: missing or non-list additive field 'memory_barriers'",
+        "g6.elf_disjoint: expected is_reconstruction=True for escaped/barrier stack function",
+        "g6.elf_disjoint: assumptions missing stack/escape/barrier disclosure: []",
+        "g6.elf_disjoint: missing source/signature",
+        "g6.elf_imm64_neg: analysis_version expected 23, got 22",
+        "g6.elf_imm64_neg: expected status='ready', got 'partial'",
+        "g6.elf_imm64_neg: missing or non-list additive field 'stack_objects'",
+        "g6.elf_imm64_neg: missing or non-list additive field 'memory_barriers'",
+        "g6.elf_imm64_neg: missing source/signature",
+        "g6.pe_uncompress: analysis_version expected 23, got 22",
+        "g6.pe_uncompress: expected status='ready', got 'partial'",
+        "g6.pe_uncompress: missing or non-list additive field 'stack_objects'",
+        "g6.pe_uncompress: missing or non-list additive field 'memory_barriers'",
+        "g6.pe_uncompress: expected is_reconstruction=True for escaped/barrier stack function",
+        "g6.pe_uncompress: assumptions missing stack/escape/barrier disclosure: []",
+        "g6.pe_uncompress: missing source/signature",
+        "g6.pe_imm64_neg: analysis_version expected 23, got 22",
+        "g6.pe_imm64_neg: expected status='ready', got 'partial'",
+        "g6.pe_imm64_neg: missing or non-list additive field 'stack_objects'",
+        "g6.pe_imm64_neg: missing or non-list additive field 'memory_barriers'",
+        "g6.pe_imm64_neg: missing source/signature",
+        "g6.elf_pure_callee: analysis_version expected 23, got 22",
+        "g6.elf_pure_callee: missing or non-list additive field 'stack_objects'",
+        "g6.elf_pure_callee: missing or non-list additive field 'memory_barriers'"
+      ],
+      "metrics": {
+        "compiler": "gcc.EXE",
+        "elf_pure_callee_cc": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "zero_warnings_ok": true
+        }
+      }
+    },
+    "g7_real_world_lua_minigzip": {
+      "passed": false,
+      "errors": [
+        "g7.minigzip.uncompress: expected Flow::Ready, got {'Partial': 'local listing only, callees not expanded'}",
+        "g7.minigzip.uncompress: missing or non-object stack_memory",
+        "g7.minigzip.uncompress.cvalid: analysis_version expected 23, got 22",
+        "g7.minigzip.uncompress.cvalid: expected status='ready', got 'partial'",
+        "g7.minigzip.uncompress.cvalid: missing or non-list additive field 'stack_objects'",
+        "g7.minigzip.uncompress.cvalid: missing or non-list additive field 'memory_barriers'",
+        "g7.minigzip.uncompress.cvalid: expected is_reconstruction=True for escaped/barrier stack function",
+        "g7.minigzip.uncompress.cvalid: assumptions missing stack/escape/barrier disclosure: []",
+        "g7.lua.str_len: missing or non-object stack_memory",
+        "g7.lua.luaK_int: missing or non-object stack_memory",
+        "g7.lua.luaH_getstr: missing or non-object stack_memory",
+        "g7.lua.luaL_checknumber: missing or non-object stack_memory"
+      ],
+      "metrics": {
+        "skipped": false
+      }
+    },
+    "g8_cli_partial_memory_batch_parity": {
+      "passed": false,
+      "errors": [
+        "g8.explain.sm: missing or non-object stack_memory",
+        "g8.memory.sm: missing or non-object stack_memory",
+        "g8.partial.indexed: --partial output missing 'Stack objects:' summary section",
+        "g8.cvalid: analysis_version expected 23, got 22",
+        "g8.cvalid: expected status='ready', got 'partial'",
+        "g8.cvalid: missing or non-list additive field 'stack_objects'",
+        "g8.cvalid: missing or non-list additive field 'memory_barriers'",
+        "g8.cvalid: expected is_reconstruction=True for escaped/barrier stack function",
+        "g8.cvalid: assumptions missing stack/escape/barrier disclosure: []",
+        "g8.decompile_all: missing entry for 0x402120"
+      ]
+    },
+    "g9_cache_version_tamper_and_overlay": {
+      "passed": false,
+      "errors": [
+        "g9: analysis_version expected 23, got 22",
+        "g9.v22_invalidation: cache missing analysis_version 23, got [22]"
+      ],
+      "metrics": {
+        "sqlite_after": {
+          "user_version": 5,
+          "analysis_versions": [
+            22
+          ]
+        }
+      }
+    },
+    "g10_mcp_view_parity": {
+      "passed": false,
+      "errors": [
+        "g10.view: missing required view record kind 'stack_object'",
+        "g10.view: missing required view record kind 'memory_ssa'",
+        "g10.view: missing required view record kind 'memory_barrier'"
+      ],
+      "metrics": {
+        "stack_object_count": 0,
+        "memory_ssa_count": 0,
+        "memory_barrier_count": 0
+      }
+    }
+  }
+}

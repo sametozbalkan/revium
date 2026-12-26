@@ -1,0 +1,514 @@
+{
+  "milestone": "R4.18.15",
+  "title": "Stack objects (Memory SSA pilot) & repeat agent pilot",
+  "expected_analysis_version": 23,
+  "expected_schema_version": 5,
+  "real_world": {
+    "minigzip_path": "target/r410/minigzip",
+    "minigzip_uncompress": {
+      "va": 4259520,
+      "va_hex": "0x40fec0"
+    },
+    "lua_path": "target/r410/lua",
+    "lua_str_len": {
+      "va": 4332992,
+      "va_hex": "0x421dc0",
+      "surviving_offset": -32,
+      "invalidated_offset": -24
+    },
+    "lua_luaK_int": {
+      "va": 4237488,
+      "va_hex": "0x40a8b0",
+      "surviving_offsets": [
+        -56,
+        -44
+      ],
+      "escaped_offsets": [
+        -40,
+        -32
+      ]
+    },
+    "lua_luaH_getstr": {
+      "va": 4351056,
+      "va_hex": "0x426450"
+    },
+    "lua_luaL_checknumber": {
+      "va": 4223088,
+      "va_hex": "0x407070",
+      "surviving_offset": -48,
+      "escaped_offset": -36
+    }
+  },
+  "fixtures": {
+    "g1_disjoint_escape.elf": {
+      "file": "g1_disjoint_escape.elf",
+      "sha256": "1a5529081467556df39c704ddb037e9f0104423eebf2ae468af2eb41cbf23eda",
+      "size_bytes": 13904,
+      "functions": {
+        "fn_uncompress_style": {
+          "va": 4202752,
+          "va_hex": "0x402100",
+          "size": 28,
+          "abi": "sysv_amd64",
+          "obj_escaped_start": -16,
+          "store_site": 4202760,
+          "escape_site": 4202765,
+          "call_site": 4202770
+        },
+        "fn_disjoint_spill_and_outparam": {
+          "va": 4202784,
+          "va_hex": "0x402120",
+          "size": 50,
+          "abi": "sysv_amd64",
+          "obj_low_start": -16,
+          "obj_high_start": -8,
+          "low_write_site": 4202792,
+          "high_write_site": 4202797,
+          "escape_site": 4202806,
+          "call_site": 4202811,
+          "low_read_site": 4202816,
+          "high_read_site": 4202821
+        },
+        "fn_disjoint_spill_rbp": {
+          "va": 4202848,
+          "va_hex": "0x402160",
+          "size": 46,
+          "abi": "sysv_amd64",
+          "obj_low_start": -24,
+          "obj_high_start": -16,
+          "low_write_site": 4202856,
+          "high_write_site": 4202860,
+          "escape_site": 4202868,
+          "call_site": 4202872,
+          "low_read_site": 4202877,
+          "high_read_site": 4202881
+        },
+        "fn_store_imm64_neg": {
+          "va": 4202896,
+          "va_hex": "0x402190",
+          "size": 30,
+          "abi": "sysv_amd64",
+          "obj_start": -16,
+          "imm_signed": -5,
+          "imm_u64_hex": "0xfffffffffffffffb",
+          "store_site": 4202904,
+          "read_site": 4202913
+        }
+      },
+      "plt_thunks": {
+        "ext_fill": "0x402000"
+      },
+      "rodata_va": 4198400
+    },
+    "g1_disjoint_escape.pe": {
+      "file": "g1_disjoint_escape.pe",
+      "sha256": "052f5bb2fc6894a39e26337e95b7330efcf0e3969493f7ac7143e9ce78329f35",
+      "size_bytes": 2560,
+      "functions": {
+        "fn_uncompress_style": {
+          "va": 5368713216,
+          "va_hex": "0x140001000",
+          "size": 25,
+          "abi": "win64",
+          "obj_escaped_start": -16,
+          "store_site": 5368713220,
+          "escape_site": 5368713225,
+          "call_site": 5368713230
+        },
+        "fn_disjoint_spill_and_outparam": {
+          "va": 5368713248,
+          "va_hex": "0x140001020",
+          "size": 47,
+          "abi": "win64",
+          "obj_low_start": -24,
+          "obj_high_start": -16,
+          "low_write_site": 5368713252,
+          "high_write_site": 5368713257,
+          "escape_site": 5368713266,
+          "call_site": 5368713271,
+          "low_read_site": 5368713277,
+          "high_read_site": 5368713282
+        },
+        "fn_disjoint_spill_rbp": {
+          "va": 5368713296,
+          "va_hex": "0x140001050",
+          "size": 47,
+          "abi": "win64",
+          "obj_low_start": -24,
+          "obj_high_start": -16,
+          "low_write_site": 5368713304,
+          "high_write_site": 5368713308,
+          "escape_site": 5368713316,
+          "call_site": 5368713320,
+          "low_read_site": 5368713326,
+          "high_read_site": 5368713330
+        },
+        "fn_store_imm64_neg": {
+          "va": 5368713344,
+          "va_hex": "0x140001080",
+          "size": 26,
+          "abi": "win64",
+          "obj_start": -24,
+          "imm_signed": -5,
+          "imm_u64_hex": "0xfffffffffffffffb",
+          "store_site": 5368713348,
+          "read_site": 5368713357
+        }
+      },
+      "iat_slots": {
+        "extlib.dll!ext_fill": "0x140003000",
+        "ext_fill": "0x140003000"
+      },
+      "rdata_va": 5368717312
+    },
+    "g2_overlap_mixed.elf": {
+      "file": "g2_overlap_mixed.elf",
+      "sha256": "38188ac6d0af38c3cebab497f94d1c9f83c57b08942738d5735bcb8987a8e84a",
+      "size_bytes": 13824,
+      "functions": {
+        "fn_partial_overlap_read": {
+          "va": 4202752,
+          "va_hex": "0x402100",
+          "size": 24,
+          "abi": "sysv_amd64",
+          "obj_start": -16,
+          "write_site": 4202756,
+          "read_lo_site": 4202761,
+          "read_hi_site": 4202765
+        },
+        "fn_adjacent_escaped_struct": {
+          "va": 4202784,
+          "va_hex": "0x402120",
+          "size": 53,
+          "abi": "sysv_amd64",
+          "obj_low_start": -40,
+          "obj_val_start": -24,
+          "obj_tag_start": -16,
+          "low_write_site": 4202788,
+          "val_write_site": 4202792,
+          "tag_write_site": 4202797,
+          "escape_site": 4202802,
+          "call_site": 4202807,
+          "low_read_site": 4202812,
+          "val_read_site": 4202816,
+          "tag_read_site": 4202824
+        }
+      },
+      "plt_thunks": {
+        "ext_fill": "0x402000"
+      },
+      "rodata_va": 4198400
+    },
+    "g2_overlap_mixed.pe": {
+      "file": "g2_overlap_mixed.pe",
+      "sha256": "456f8fe18f23837bb57163c7f868146b2776f95d62cf759fd1ee2995f99bbf9e",
+      "size_bytes": 2560,
+      "functions": {
+        "fn_partial_overlap_read": {
+          "va": 5368713216,
+          "va_hex": "0x140001000",
+          "size": 24,
+          "abi": "win64",
+          "obj_start": -24,
+          "write_site": 5368713220,
+          "read_lo_site": 5368713225,
+          "read_hi_site": 5368713229
+        },
+        "fn_adjacent_escaped_struct": {
+          "va": 5368713248,
+          "va_hex": "0x140001020",
+          "size": 56,
+          "abi": "win64",
+          "obj_low_start": -40,
+          "obj_val_start": -24,
+          "obj_tag_start": -16,
+          "low_write_site": 5368713252,
+          "val_write_site": 5368713257,
+          "tag_write_site": 5368713262,
+          "escape_site": 5368713267,
+          "call_site": 5368713272,
+          "low_read_site": 5368713278,
+          "val_read_site": 5368713283,
+          "tag_read_site": 5368713291
+        }
+      },
+      "iat_slots": {
+        "extlib.dll!ext_fill": "0x140003000",
+        "ext_fill": "0x140003000"
+      },
+      "rdata_va": 5368717312
+    },
+    "g3_joins_and_loops.elf": {
+      "file": "g3_joins_and_loops.elf",
+      "sha256": "9aff4f5426ad0d03fc67e05a9dede3744166b7416b5828300424da96e451ed10",
+      "size_bytes": 13904,
+      "functions": {
+        "fn_diamond_clean_phi": {
+          "va": 4202752,
+          "va_hex": "0x402100",
+          "size": 45,
+          "abi": "sysv_amd64",
+          "obj_start": -16,
+          "join_va": 4202787,
+          "read_site": 4202787
+        },
+        "fn_diamond_dirty_phi": {
+          "va": 4202800,
+          "va_hex": "0x402130",
+          "size": 55,
+          "abi": "sysv_amd64",
+          "obj_start": -16,
+          "escape_site": 4202813,
+          "call_site": 4202826,
+          "join_va": 4202845,
+          "read_site": 4202845
+        },
+        "fn_loop_disjoint_and_escaped": {
+          "va": 4202864,
+          "va_hex": "0x402170",
+          "size": 59,
+          "abi": "sysv_amd64",
+          "obj_low_start": -32,
+          "obj_high_start": -24,
+          "loop_header_va": 4202885,
+          "escape_site": 4202885,
+          "call_site": 4202890,
+          "low_read_site": 4202904,
+          "high_read_site": 4202909
+        },
+        "fn_loop_clean_counter": {
+          "va": 4202928,
+          "va_hex": "0x4021b0",
+          "size": 46,
+          "abi": "sysv_amd64",
+          "obj_start": -16,
+          "loop_header_va": 4202941,
+          "read_site": 4202964
+        }
+      },
+      "plt_thunks": {
+        "ext_fill": "0x402000"
+      },
+      "rodata_va": 4198400
+    },
+    "g3_joins_and_loops.pe": {
+      "file": "g3_joins_and_loops.pe",
+      "sha256": "d9a30f316490e7ed08507bf45a5dbef6cf757ecca8e2acd6f96d43018102217c",
+      "size_bytes": 2560,
+      "functions": {
+        "fn_diamond_clean_phi": {
+          "va": 5368713216,
+          "va_hex": "0x140001000",
+          "size": 45,
+          "abi": "win64",
+          "obj_start": -24,
+          "join_va": 5368713251,
+          "read_site": 5368713251
+        },
+        "fn_diamond_dirty_phi": {
+          "va": 5368713264,
+          "va_hex": "0x140001030",
+          "size": 56,
+          "abi": "win64",
+          "obj_start": -24,
+          "escape_site": 5368713277,
+          "call_site": 5368713290,
+          "join_va": 5368713310,
+          "read_site": 5368713310
+        },
+        "fn_loop_disjoint_and_escaped": {
+          "va": 5368713328,
+          "va_hex": "0x140001070",
+          "size": 60,
+          "abi": "win64",
+          "obj_low_start": -40,
+          "obj_high_start": -32,
+          "loop_header_va": 5368713349,
+          "escape_site": 5368713349,
+          "call_site": 5368713354,
+          "low_read_site": 5368713369,
+          "high_read_site": 5368713374
+        },
+        "fn_loop_clean_counter": {
+          "va": 5368713392,
+          "va_hex": "0x1400010b0",
+          "size": 46,
+          "abi": "win64",
+          "obj_start": -24,
+          "loop_header_va": 5368713405,
+          "read_site": 5368713428
+        }
+      },
+      "iat_slots": {
+        "extlib.dll!ext_fill": "0x140003000",
+        "ext_fill": "0x140003000"
+      },
+      "rdata_va": 5368717312
+    },
+    "g4_negatives.elf": {
+      "file": "g4_negatives.elf",
+      "sha256": "b26232815622daf856bc31db6ba2735a3941a0a245d9f141fee2a709e71de576",
+      "size_bytes": 13856,
+      "functions": {
+        "fn_indexed_stack_write": {
+          "va": 4202752,
+          "va_hex": "0x402100",
+          "size": 28,
+          "abi": "sysv_amd64",
+          "barrier_site": 4202766,
+          "read_site": 4202770
+        },
+        "fn_sp_copy_escape": {
+          "va": 4202784,
+          "va_hex": "0x402120",
+          "size": 27,
+          "abi": "sysv_amd64",
+          "escape_site": 4202793,
+          "call_site": 4202796,
+          "read_site": 4202801
+        },
+        "fn_dynamic_sp_unbalanced": {
+          "va": 4202816,
+          "va_hex": "0x402140",
+          "size": 18,
+          "abi": "sysv_amd64",
+          "barrier_site": 4202825,
+          "read_site": 4202828
+        }
+      },
+      "plt_thunks": {
+        "ext_fill": "0x402000"
+      },
+      "rodata_va": 4198400
+    },
+    "g4_negatives.pe": {
+      "file": "g4_negatives.pe",
+      "sha256": "d2ad6c13fe8895fc812cff5c9bed3294bd858c28267b579c7954b059c3d224a1",
+      "size_bytes": 2560,
+      "functions": {
+        "fn_indexed_stack_write": {
+          "va": 5368713216,
+          "va_hex": "0x140001000",
+          "size": 29,
+          "abi": "win64",
+          "barrier_site": 5368713230,
+          "read_site": 5368713235
+        },
+        "fn_sp_copy_escape": {
+          "va": 5368713248,
+          "va_hex": "0x140001020",
+          "size": 28,
+          "abi": "win64",
+          "escape_site": 5368713257,
+          "call_site": 5368713260,
+          "read_site": 5368713266
+        },
+        "fn_dynamic_sp_unbalanced": {
+          "va": 5368713280,
+          "va_hex": "0x140001040",
+          "size": 18,
+          "abi": "win64",
+          "barrier_site": 5368713289,
+          "read_site": 5368713292
+        }
+      },
+      "iat_slots": {
+        "extlib.dll!ext_fill": "0x140003000",
+        "ext_fill": "0x140003000"
+      },
+      "rdata_va": 5368717312
+    },
+    "g5_indirect_and_pure.elf": {
+      "file": "g5_indirect_and_pure.elf",
+      "sha256": "66d6222ae39963d16d35b2b23f1be2ce901e01f81ed265750a6aace697fa1599",
+      "size_bytes": 13176,
+      "functions": {
+        "pure_add7": {
+          "va": 4202496,
+          "va_hex": "0x402000",
+          "size": 6,
+          "abi": "sysv_amd64"
+        },
+        "fn_indirect_store_no_escape": {
+          "va": 4202512,
+          "va_hex": "0x402010",
+          "size": 21,
+          "abi": "sysv_amd64",
+          "obj_start": -16,
+          "indirect_site": 4202521,
+          "read_site": 4202523
+        },
+        "fn_indirect_store_after_escape": {
+          "va": 4202544,
+          "va_hex": "0x402030",
+          "size": 43,
+          "abi": "sysv_amd64",
+          "obj_low_start": -16,
+          "obj_high_start": -8,
+          "escape_site": 4202562,
+          "indirect_site": 4202567,
+          "low_read_site": 4202569,
+          "high_read_site": 4202574
+        },
+        "fn_pure_verified_callee": {
+          "va": 4202592,
+          "va_hex": "0x402060",
+          "size": 27,
+          "abi": "sysv_amd64",
+          "obj_start": -16,
+          "call_site": 4202601,
+          "callee_va": 4202496,
+          "read_site": 4202606
+        }
+      },
+      "plt_thunks": {},
+      "rodata_va": 4198400
+    },
+    "g5_indirect_and_pure.pe": {
+      "file": "g5_indirect_and_pure.pe",
+      "sha256": "9f5095ba742fb4f397a5c7dcdb7374acc4f9c8f263a79f385bf1510bcacc5baa",
+      "size_bytes": 2048,
+      "functions": {
+        "pure_add7": {
+          "va": 5368713216,
+          "va_hex": "0x140001000",
+          "size": 6,
+          "abi": "win64"
+        },
+        "fn_indirect_store_no_escape": {
+          "va": 5368713232,
+          "va_hex": "0x140001010",
+          "size": 21,
+          "abi": "win64",
+          "obj_start": -24,
+          "indirect_site": 5368713241,
+          "read_site": 5368713243
+        },
+        "fn_indirect_store_after_escape": {
+          "va": 5368713264,
+          "va_hex": "0x140001030",
+          "size": 43,
+          "abi": "win64",
+          "obj_low_start": -24,
+          "obj_high_start": -16,
+          "escape_site": 5368713282,
+          "indirect_site": 5368713287,
+          "low_read_site": 5368713289,
+          "high_read_site": 5368713294
+        },
+        "fn_pure_verified_callee": {
+          "va": 5368713312,
+          "va_hex": "0x140001060",
+          "size": 27,
+          "abi": "win64",
+          "obj_start": -24,
+          "call_site": 5368713321,
+          "callee_va": 5368713216,
+          "read_site": 5368713326
+        }
+      },
+      "iat_slots": {},
+      "rdata_va": 5368717312
+    }
+  }
+}
