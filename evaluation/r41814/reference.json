@@ -1,0 +1,482 @@
+{
+  "milestone": "R4.18.14",
+  "title": "Instruction effects (movsd shared LLIL pilot), calls and C99",
+  "expected_analysis_version": 22,
+  "expected_schema_version": 5,
+  "ieee754_vectors": [
+    {
+      "id": "pos_zero",
+      "bits_hex": "0x0000000000000000"
+    },
+    {
+      "id": "neg_zero",
+      "bits_hex": "0x8000000000000000"
+    },
+    {
+      "id": "pos_inf",
+      "bits_hex": "0x7ff0000000000000"
+    },
+    {
+      "id": "neg_inf",
+      "bits_hex": "0xfff0000000000000"
+    },
+    {
+      "id": "qnan",
+      "bits_hex": "0x7ff8000000000001"
+    },
+    {
+      "id": "snan",
+      "bits_hex": "0x7ff0000000000001"
+    },
+    {
+      "id": "subnormal",
+      "bits_hex": "0x0000000000000001"
+    },
+    {
+      "id": "neg_1_5",
+      "bits_hex": "0xbff8000000000000"
+    }
+  ],
+  "lua_real_world": {
+    "path": "target/r410/lua",
+    "lua_pushnumber": {
+      "va": 4211216,
+      "va_hex": "0x404210",
+      "movsd_va": 4211232
+    },
+    "lua_warning": {
+      "va": 4217760,
+      "va_hex": "0x405ba0"
+    },
+    "math_exp": {
+      "va": 4295312,
+      "va_hex": "0x418a90",
+      "exp_site": 4295335
+    }
+  },
+  "fixtures": {
+    "g1_movsd_shared.elf": {
+      "file": "g1_movsd_shared.elf",
+      "sha256": "fe9fb08b2f3f1f8bc04b730d1f1cab969654851a334c5a6313ea4e94317a3df1",
+      "size_bytes": 13256,
+      "functions": {
+        "store_rdi_xmm0": {
+          "va": 4202496,
+          "va_hex": "0x402000",
+          "size": 5,
+          "movsd_va": 4202496,
+          "src_xmm": 0,
+          "disp": 0,
+          "trace_kind": "FloatFieldStore"
+        },
+        "store_rax_neg10_xmm0": {
+          "va": 4202512,
+          "va_hex": "0x402010",
+          "size": 26,
+          "movsd_va": 4202528,
+          "src_xmm": 0,
+          "disp": -16,
+          "trace_kind": "FloatFieldStore"
+        },
+        "store_r8_disp100_xmm10": {
+          "va": 4202544,
+          "va_hex": "0x402030",
+          "size": 10,
+          "movsd_va": 4202544,
+          "src_xmm": 10,
+          "disp": 256,
+          "trace_kind": "FloatFieldStore"
+        },
+        "store_rsp_neg10_xmm0": {
+          "va": 4202560,
+          "va_hex": "0x402040",
+          "size": 7,
+          "movsd_va": 4202560,
+          "src_xmm": 0,
+          "disp": -16,
+          "trace_kind": "FloatStoreStack"
+        },
+        "store_rbp_neg10_xmm0": {
+          "va": 4202576,
+          "va_hex": "0x402050",
+          "size": 19,
+          "movsd_va": 4202584,
+          "src_xmm": 0,
+          "disp": -16,
+          "trace_kind": "FloatStoreStack"
+        },
+        "call_movsd_callee": {
+          "va": 4202608,
+          "va_hex": "0x402070",
+          "size": 14,
+          "call_site": 4202612,
+          "callee_va": 4202496
+        }
+      },
+      "plt_thunks": {},
+      "rodata_va": 4198400
+    },
+    "g1_movsd_shared.pe": {
+      "file": "g1_movsd_shared.pe",
+      "sha256": "09d9723b0901cf27e74fee39b7a3cf2b60c024cb5d9d079560d4be6f48451b84",
+      "size_bytes": 2048,
+      "functions": {
+        "store_rcx_xmm15": {
+          "va": 5368713216,
+          "va_hex": "0x140001000",
+          "size": 6,
+          "movsd_va": 5368713216,
+          "src_xmm": 15,
+          "disp": 0,
+          "trace_kind": "FloatFieldStore"
+        },
+        "store_rcx_xmm0": {
+          "va": 5368713232,
+          "va_hex": "0x140001010",
+          "size": 5,
+          "movsd_va": 5368713232,
+          "src_xmm": 0,
+          "disp": 0,
+          "trace_kind": "FloatFieldStore"
+        },
+        "store_rbp_neg10_xmm0": {
+          "va": 5368713248,
+          "va_hex": "0x140001020",
+          "size": 19,
+          "movsd_va": 5368713256,
+          "src_xmm": 0,
+          "disp": -16,
+          "trace_kind": "FloatStoreStack"
+        },
+        "call_movsd_callee": {
+          "va": 5368713280,
+          "va_hex": "0x140001040",
+          "size": 14,
+          "call_site": 5368713284,
+          "callee_va": 5368713232
+        }
+      },
+      "rdata_va": 5368717312
+    },
+    "g2_movsd_negatives.elf": {
+      "file": "g2_movsd_negatives.elf",
+      "sha256": "423e3a52ebf713e0d200427d3aab2d91417e83228cf8413b8b064d0884d865cc",
+      "size_bytes": 13416,
+      "functions": {
+        "sib_load_xmm0_rdi": {
+          "va": 4202496,
+          "va_hex": "0x402000",
+          "size": 5,
+          "target_va": 4202496
+        },
+        "sib_reg_xmm0_xmm1": {
+          "va": 4202512,
+          "va_hex": "0x402010",
+          "size": 5,
+          "target_va": 4202512
+        },
+        "sib_movss_rdi_xmm0": {
+          "va": 4202528,
+          "va_hex": "0x402020",
+          "size": 5,
+          "target_va": 4202528
+        },
+        "sib_movapd_rdi_xmm0": {
+          "va": 4202544,
+          "va_hex": "0x402030",
+          "size": 5,
+          "target_va": 4202544
+        },
+        "neg_dyn_index": {
+          "va": 4202560,
+          "va_hex": "0x402040",
+          "size": 6,
+          "target_va": 4202560
+        },
+        "neg_rip_rodata": {
+          "va": 4202576,
+          "va_hex": "0x402050",
+          "size": 9,
+          "target_va": 4202576
+        },
+        "neg_lea_rip_rodata": {
+          "va": 4202592,
+          "va_hex": "0x402060",
+          "size": 12,
+          "target_va": 4202599
+        },
+        "neg_fs_segment": {
+          "va": 4202608,
+          "va_hex": "0x402070",
+          "size": 6,
+          "target_va": 4202608
+        },
+        "neg_vex_vmovsd": {
+          "va": 4202624,
+          "va_hex": "0x402080",
+          "size": 5,
+          "target_va": 4202624
+        },
+        "neg_unclosed_rsp_plus8": {
+          "va": 4202640,
+          "va_hex": "0x402090",
+          "size": 7,
+          "target_va": 4202640
+        }
+      },
+      "plt_thunks": {},
+      "rodata_va": 4198400
+    },
+    "g2_movsd_negatives.pe": {
+      "file": "g2_movsd_negatives.pe",
+      "sha256": "2e9b7dd67d230521edd5bf322d82ce2e854e0c1924d013f9e8953c16895a494a",
+      "size_bytes": 2048,
+      "functions": {
+        "sib_load_xmm0_rcx": {
+          "va": 5368713216,
+          "va_hex": "0x140001000",
+          "size": 5,
+          "target_va": 5368713216
+        },
+        "sib_movss_rcx_xmm0": {
+          "va": 5368713232,
+          "va_hex": "0x140001010",
+          "size": 5,
+          "target_va": 5368713232
+        },
+        "neg_dyn_index_pe": {
+          "va": 5368713248,
+          "va_hex": "0x140001020",
+          "size": 6,
+          "target_va": 5368713248
+        },
+        "neg_rip_rdata_pe": {
+          "va": 5368713264,
+          "va_hex": "0x140001030",
+          "size": 9,
+          "target_va": 5368713264
+        },
+        "neg_unclosed_rsp_plus8_pe": {
+          "va": 5368713280,
+          "va_hex": "0x140001040",
+          "size": 7,
+          "target_va": 5368713280
+        }
+      },
+      "rdata_va": 5368717312
+    },
+    "g3_fp_chain.elf": {
+      "file": "g3_fp_chain.elf",
+      "sha256": "923722f606673b75e4e8f7758b24f9c083ae762f52e181784b3ceca659fafe6e",
+      "size_bytes": 13872,
+      "functions": {
+        "produce_double": {
+          "va": 4202752,
+          "va_hex": "0x402100",
+          "size": 9
+        },
+        "consume_double": {
+          "va": 4202768,
+          "va_hex": "0x402110",
+          "size": 5
+        },
+        "math_exp_chain": {
+          "va": 4202784,
+          "va_hex": "0x402120",
+          "size": 48,
+          "produce_site": 4202802,
+          "produce_va": 4202752,
+          "exp_site": 4202807,
+          "exp_va": 4202496,
+          "consume_site": 4202817,
+          "consume_va": 4202768
+        },
+        "forward_exp": {
+          "va": 4202832,
+          "va_hex": "0x402150",
+          "size": 18,
+          "exp_site": 4202840,
+          "exp_va": 4202496
+        }
+      },
+      "plt_thunks": {
+        "exp": "0x402000"
+      },
+      "rodata_va": 4198400
+    },
+    "g4_tail_call.elf": {
+      "file": "g4_tail_call.elf",
+      "sha256": "002bb727dda6d685fef83369c77c132bb906ca48c3d98a594660f3d31f4e9283",
+      "size_bytes": 13064,
+      "functions": {
+        "tail_target": {
+          "va": 4202496,
+          "va_hex": "0x402000",
+          "size": 6
+        },
+        "tail_wrapper": {
+          "va": 4202512,
+          "va_hex": "0x402010",
+          "size": 9,
+          "tail_site": 4202516,
+          "target_va": 4202496
+        }
+      },
+      "plt_thunks": {},
+      "rodata_va": 4198400
+    },
+    "g4_tail_call.pe": {
+      "file": "g4_tail_call.pe",
+      "sha256": "4c256daeaa1ee562523d57a985cbec1d4eca2474fcc33ac36b30cc89c1c5ff04",
+      "size_bytes": 2048,
+      "functions": {
+        "tail_target_pe": {
+          "va": 5368713216,
+          "va_hex": "0x140001000",
+          "size": 7
+        },
+        "tail_wrapper_pe": {
+          "va": 5368713232,
+          "va_hex": "0x140001010",
+          "size": 5,
+          "tail_site": 5368713232,
+          "target_va": 5368713216
+        }
+      },
+      "rdata_va": 5368717312
+    },
+    "g5_void_vs_value.elf": {
+      "file": "g5_void_vs_value.elf",
+      "sha256": "dabae92918495eeb2bc7bbd50d4b9e3478df920546678ae0e6a7a9bea22ac471",
+      "size_bytes": 13240,
+      "functions": {
+        "void_ptr_lookalike": {
+          "va": 4202496,
+          "va_hex": "0x402000",
+          "size": 26
+        },
+        "pure_arith_ret": {
+          "va": 4202528,
+          "va_hex": "0x402020",
+          "size": 4
+        },
+        "true_void_fn": {
+          "va": 4202544,
+          "va_hex": "0x402030",
+          "size": 3
+        },
+        "verified_leaf": {
+          "va": 4202560,
+          "va_hex": "0x402040",
+          "size": 5
+        },
+        "unverified_callee": {
+          "va": 4202576,
+          "va_hex": "0x402050",
+          "size": 7
+        },
+        "caller_verified_and_unverified": {
+          "va": 4202592,
+          "va_hex": "0x402060",
+          "size": 37,
+          "verified_site": 4202601,
+          "verified_va": 4202560,
+          "unverified_site": 4202615,
+          "unverified_va": 4202576
+        }
+      },
+      "plt_thunks": {},
+      "rodata_va": 4198400
+    },
+    "g5_void_vs_value.pe": {
+      "file": "g5_void_vs_value.pe",
+      "sha256": "f46fbf2339c043a5c11313655f3f629825d1e83ea3b3bf1a3b4d54139e6a2151",
+      "size_bytes": 2048,
+      "functions": {
+        "void_ptr_lookalike_pe": {
+          "va": 5368713216,
+          "va_hex": "0x140001000",
+          "size": 22
+        },
+        "pure_arith_ret_pe": {
+          "va": 5368713248,
+          "va_hex": "0x140001020",
+          "size": 4
+        },
+        "true_void_fn_pe": {
+          "va": 5368713264,
+          "va_hex": "0x140001030",
+          "size": 3
+        }
+      },
+      "rdata_va": 5368717312
+    },
+    "g6_mixed_abi.elf": {
+      "file": "g6_mixed_abi.elf",
+      "sha256": "0415ef5129bf4d6b86a0994d8fbbe30932387240ef997e591bbc51eb124c6d4b",
+      "size_bytes": 13160,
+      "functions": {
+        "callee_mixed_sysv": {
+          "va": 4202496,
+          "va_hex": "0x402000",
+          "size": 7
+        },
+        "callee_sparse_xmm1": {
+          "va": 4202512,
+          "va_hex": "0x402010",
+          "size": 5
+        },
+        "caller_sysv_mixed": {
+          "va": 4202528,
+          "va_hex": "0x402020",
+          "size": 32,
+          "call_site": 4202550,
+          "target_va": 4202496
+        },
+        "caller_sysv_sparse_xmm1": {
+          "va": 4202560,
+          "va_hex": "0x402040",
+          "size": 23,
+          "call_site": 4202573,
+          "target_va": 4202512
+        }
+      },
+      "plt_thunks": {},
+      "rodata_va": 4198400
+    },
+    "g6_mixed_abi.pe": {
+      "file": "g6_mixed_abi.pe",
+      "sha256": "55d8d0ae1f9760fd18c1ff73d67db31765bb7c849296f7800dfe553b1b08ea51",
+      "size_bytes": 2048,
+      "functions": {
+        "callee_win64_target": {
+          "va": 5368713216,
+          "va_hex": "0x140001000",
+          "size": 5
+        },
+        "caller_win64_unambiguous_rcx_xmm1": {
+          "va": 5368713232,
+          "va_hex": "0x140001010",
+          "size": 23,
+          "call_site": 5368713245,
+          "target_va": 5368713216
+        },
+        "caller_win64_livein_rcx_xmm0": {
+          "va": 5368713264,
+          "va_hex": "0x140001030",
+          "size": 18,
+          "call_site": 5368713272,
+          "target_va": 5368713216
+        },
+        "caller_win64_ambig_slot0": {
+          "va": 5368713296,
+          "va_hex": "0x140001050",
+          "size": 23,
+          "call_site": 5368713309,
+          "target_va": 5368713216
+        }
+      },
+      "rdata_va": 5368717312
+    }
+  }
+}
