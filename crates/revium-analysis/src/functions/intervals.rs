@@ -16,7 +16,26 @@ pub struct RangeEntry {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RangeIndex {
     entries: Vec<RangeEntry>,
-    prefix_max_end: Vec<u64>,
+    /// Per-node maximum `end` in the implicit balanced binary interval tree over `entries`.
+    subtree_max_end: Vec<u64>,
+}
+
+fn fill_subtree_max_end(entries: &[RangeEntry], max_ends: &mut [u64]) -> u64 {
+    if entries.is_empty() {
+        return 0;
+    }
+    let mid = entries.len() / 2;
+    let (left_e, right_e) = entries.split_at(mid);
+    let (mid_entry, right_e) = right_e.split_first().expect("non-empty right partition");
+    let (left_m, right_m) = max_ends.split_at_mut(mid);
+    let (mid_m, right_m) = right_m
+        .split_first_mut()
+        .expect("non-empty right max slice");
+    let left_max = fill_subtree_max_end(left_e, left_m);
+    let right_max = fill_subtree_max_end(right_e, right_m);
+    let max_end = mid_entry.end.max(left_max).max(right_max);
+    *mid_m = max_end;
+    max_end
 }
 
 impl RangeIndex {
@@ -26,15 +45,11 @@ impl RangeIndex {
         let mut sorted: Vec<RangeEntry> = entries.into_iter().filter(|e| e.end > e.start).collect();
         sorted.sort_unstable();
         sorted.dedup();
-        let mut prefix_max_end = Vec::with_capacity(sorted.len());
-        let mut max_end = 0u64;
-        for entry in &sorted {
-            max_end = max_end.max(entry.end);
-            prefix_max_end.push(max_end);
-        }
+        let mut subtree_max_end = vec![0u64; sorted.len()];
+        fill_subtree_max_end(&sorted, &mut subtree_max_end);
         Self {
             entries: sorted,
-            prefix_max_end,
+            subtree_max_end,
         }
     }
 
@@ -119,21 +134,41 @@ impl RangeIndex {
 
     /// Interval-containment lookup: returns all entries satisfying
     /// `entry.start <= va < entry.end` in canonical `(start, end, owner)` order.
+    /// Uses an implicit balanced binary interval tree so queries stay `O(log N + K)`
+    /// even when an early wide range overlaps many subsequent short ranges.
     pub fn containing(&self, va: u64) -> Vec<RangeEntry> {
-        let hi = self.entries.partition_point(|e| e.start <= va);
+        if self.entries.is_empty() {
+            return Vec::new();
+        }
+        let mut stack = Vec::with_capacity(64);
+        stack.push((0usize, self.entries.len()));
         let mut out = Vec::new();
-        let mut idx = hi;
-        while idx > 0 {
-            if self.prefix_max_end[idx - 1] <= va {
-                break;
+        while let Some((l, r)) = stack.pop() {
+            if l >= r {
+                continue;
             }
-            idx -= 1;
-            let entry = self.entries[idx];
-            if entry.end > va {
+            let mid = l + (r - l) / 2;
+            if self.subtree_max_end[mid] <= va {
+                continue;
+            }
+            let entry = self.entries[mid];
+            if entry.start <= va && va < entry.end {
                 out.push(entry);
             }
+            if mid > l {
+                let l_mid = l + (mid - l) / 2;
+                if self.subtree_max_end[l_mid] > va {
+                    stack.push((l, mid));
+                }
+            }
+            if entry.start <= va && mid + 1 < r {
+                let r_mid = (mid + 1) + (r - (mid + 1)) / 2;
+                if self.subtree_max_end[r_mid] > va {
+                    stack.push((mid + 1, r));
+                }
+            }
         }
-        out.reverse();
+        out.sort_unstable();
         out
     }
 
@@ -298,5 +333,63 @@ mod tests {
         // Interior bytes of the final 4-byte instruction at 0x401003..0x401007 must match.
         assert_eq!(index.containing_owners(0x401006), vec![0x401000, 0x401020]);
         assert!(index.containing(0x401007).is_empty());
+    }
+
+    #[test]
+    fn wide_outer_range_and_many_short_ranges_match_naive_scan() {
+        let mut raw = Vec::with_capacity(5010);
+        // Single wide outer range at the very start that previously degraded prefix_max_end to O(N).
+        raw.push(RangeEntry {
+            start: 0x1000,
+            end: 0x1000_0000,
+            owner: 0x1000,
+        });
+        // 5,000 tiny disjoint ranges + a few overlapping/duplicate-owner ranges.
+        for i in 0..5000u64 {
+            let start = 0x2000 + i * 16;
+            raw.push(RangeEntry {
+                start,
+                end: start + 8,
+                owner: start,
+            });
+        }
+        raw.push(RangeEntry {
+            start: 0x2000 + 2500 * 16,
+            end: 0x2000 + 2500 * 16 + 8,
+            owner: 0xdead_beef,
+        });
+        raw.push(RangeEntry {
+            start: 0x2000 + 2500 * 16,
+            end: 0x2000 + 2500 * 16 + 24,
+            owner: 0xcafe_babe,
+        });
+        let index = RangeIndex::new(raw.clone());
+        let probes = [
+            0x0fff,
+            0x1000,
+            0x1fff,
+            0x2000,
+            0x2007,
+            0x2008,
+            0x2000 + 2500 * 16,
+            0x2000 + 2500 * 16 + 7,
+            0x2000 + 2500 * 16 + 8,
+            0x2000 + 2500 * 16 + 23,
+            0x2000 + 2500 * 16 + 24,
+            0x0fff_ffff,
+            0x1000_0000,
+        ];
+        for va in probes {
+            assert_eq!(
+                index.containing(va),
+                naive_containing(&raw, va),
+                "wide outer containing at {va:#x}"
+            );
+            assert_eq!(
+                index.exact_start(va),
+                naive_exact(&raw, va),
+                "wide outer exact_start at {va:#x}"
+            );
+        }
     }
 }

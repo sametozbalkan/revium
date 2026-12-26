@@ -4,6 +4,7 @@ mod catalog;
 mod project;
 mod query;
 mod stack_memory;
+mod summary;
 mod symbols;
 mod types;
 use anyhow::{Result, ensure};
@@ -12,6 +13,10 @@ pub use query::{Session, TOOLS, input_schema};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
+pub use summary::{
+    FUNCTION_SUMMARY_KIND, FunctionSummaryMeta, IMAGE_DIGEST_ID, IMAGE_IDENTITY_KIND,
+    parse_canonical_hex_va,
+};
 pub use symbols::MAX_SYMBOL_VIEW_RECORDS;
 
 pub const MAX_VIEW: usize = 8 * 1024 * 1024;
@@ -166,6 +171,7 @@ impl View {
         let mut stack_objs = 0;
         let mut mem_ssa = 0;
         let mut mem_barriers = 0;
+        let mut fn_summaries = 0;
         for r in &self.records {
             if r.kind == "proposal" {
                 proposed += 1;
@@ -185,11 +191,37 @@ impl View {
             } else {
                 ensure!(r.producer == "native", "unknown producer");
             }
+            ensure!(
+                r.id != IMAGE_DIGEST_ID || r.kind == IMAGE_IDENTITY_KIND,
+                "reserved image_digest id used with wrong kind"
+            );
             match r.kind.as_str() {
                 "partial_notice" => ensure!(
                     r.va.is_empty() && r.parents.is_empty(),
                     "invalid partial_notice record"
                 ),
+                "image_identity" => ensure!(
+                    r.id == IMAGE_DIGEST_ID
+                        && r.va.is_empty()
+                        && r.parents.is_empty()
+                        && r.target.is_none()
+                        && r.span.is_none()
+                        && summary::is_hex64_lower(&r.text),
+                    "invalid image_identity record"
+                ),
+                "function_summary" => {
+                    fn_summaries += 1;
+                    ensure!(
+                        fn_summaries <= 1
+                            && r.id.starts_with("summary:")
+                            && r.target.is_none()
+                            && r.parents.len() <= 1
+                            && r.text.len() <= 4096
+                            && serde_json::from_str::<serde_json::Value>(&r.text)
+                                .is_ok_and(|v| v.is_object()),
+                        "invalid function_summary record"
+                    );
+                }
                 "partial_pseudocode" => ensure!(
                     !r.va.is_empty() && !r.parents.is_empty(),
                     "invalid partial_pseudocode record"

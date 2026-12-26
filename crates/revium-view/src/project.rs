@@ -106,7 +106,7 @@ impl View {
                          view: &mut View,
                          approx_bytes: &mut usize,
                          emitted_meta_ids: &mut BTreeSet<String>| {
-            if view.records.len() >= 20_000 || emitted_meta_ids.contains(&id) {
+            if view.records.len() >= 19_998 || emitted_meta_ids.contains(&id) {
                 return;
             }
             parents.retain(|p| emitted_insns.contains(p));
@@ -196,7 +196,7 @@ impl View {
 
         // 4. Valid C99 source rows.
         for (i, row) in cv.rows.into_iter().enumerate() {
-            if view.records.len() >= 20_000 {
+            if view.records.len() >= 19_998 {
                 break;
             }
             let text = truncate_text(row.text, 4096);
@@ -286,7 +286,7 @@ impl View {
         let partial_count = valid_pp.map_or(0, |pp| pp.rows.len().min(MAX_PARTIAL_ROWS));
         let reserved_partial = (partial_count + diag_count).min(260);
         let reserved_stack_meta = stack_meta_reserve(report.stack_memory.as_ref());
-        let row_limit = 20_000usize.saturating_sub(reserve_extra);
+        let row_limit = 19_998usize.saturating_sub(reserve_extra);
         let non_partial_limit = row_limit
             .saturating_sub(reserved_partial)
             .saturating_sub(reserved_stack_meta);

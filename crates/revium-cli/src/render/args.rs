@@ -38,7 +38,41 @@ pub(crate) enum Query {
         from_file: bool,
     },
     /// Find named object and function definitions by raw or leaf name
-    Symbols { name: String },
+    Symbols {
+        #[arg(default_value = "")]
+        name: String,
+        /// Emit structured JSON including symbols, imports, and needed libraries
+        #[arg(long)]
+        #[serde(default)]
+        json: bool,
+    },
+    /// Emit a compact read-only function summary with diagnostics, spans, and assumptions
+    Summary {
+        #[arg(long, value_parser = parse_number)]
+        start: Option<u64>,
+        /// Restrict traversal to the selected function and its call continuations
+        #[arg(long)]
+        #[serde(default)]
+        local: bool,
+        /// Emit structured `revium.summary/1` JSON output
+        #[arg(long)]
+        #[serde(default)]
+        json: bool,
+    },
+    /// Look up exact function starts, containing `[start, end)` intervals, and xrefs at a VA
+    Lookup {
+        #[arg(long, value_parser = parse_number)]
+        va: u64,
+        #[arg(long, value_parser = parse_number)]
+        start: Option<u64>,
+        /// Cross-reference direction filter: `in`, `out`, or `both`
+        #[arg(long, default_value = "both")]
+        direction: String,
+        /// Emit structured `revium.lookup/1` JSON output
+        #[arg(long)]
+        #[serde(default)]
+        json: bool,
+    },
     /// Inspect imports, relocations, symbol provenance, debug identity, and bidirectional cross-references
     Xrefs {
         #[arg(long, value_parser = parse_number)]

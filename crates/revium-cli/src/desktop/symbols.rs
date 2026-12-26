@@ -413,20 +413,8 @@ impl Workbench {
                     // 5. Xrefs at selection (bidirectional)
                     if matches!(tab, SubTab::All | SubTab::Xrefs) {
                         caption(ui, format!("XREFS AT SELECTION  {selected_va:#x}"));
-                        let incoming: Vec<&XrefEdge> = xrefs
-                            .edges
-                            .iter()
-                            .filter(|e| {
-                                e.to == Some(selected_va)
-                                    || e.via_slot == Some(selected_va)
-                                    || e.via_thunk == Some(selected_va)
-                            })
-                            .collect();
-                        let outgoing: Vec<&XrefEdge> = xrefs
-                            .edges
-                            .iter()
-                            .filter(|e| e.from == selected_va)
-                            .collect();
+                        let incoming = xrefs.incoming_for(selected_va);
+                        let outgoing = xrefs.outgoing_for(selected_va);
                         ui.label(mono(format!("INCOMING ({})", incoming.len()), MUTED));
                         if incoming.is_empty() {
                             ui.colored_label(MUTED, "None");

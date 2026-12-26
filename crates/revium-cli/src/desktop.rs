@@ -12,11 +12,13 @@ mod memory;
 mod program;
 #[cfg(feature = "extensions")]
 mod review;
+mod routes;
 mod symbols;
 mod types;
 mod views;
 #[cfg(feature = "extensions")]
 pub use review::review;
+use routes::{RouteIndex, routes};
 use std::collections::BTreeMap;
 mod behavior;
 use revium_analysis::structure::{Kind, Line, Structure};
@@ -162,37 +164,6 @@ fn theme(ctx: &Context) {
     });
 }
 
-#[derive(Debug)]
-struct Route {
-    from: usize,
-    to: usize,
-    slot: usize,
-    kind: Kind,
-}
-
-fn routes(graph: &Structure) -> Vec<Route> {
-    let mut result = vec![];
-    for (from, block) in graph.blocks.iter().enumerate() {
-        for (slot, e) in graph
-            .outgoing(block.last)
-            .filter(|e| e.kind != Kind::Data)
-            .enumerate()
-        {
-            if let Some(to) =
-                e.to.and_then(|v| graph.blocks.binary_search_by_key(&v, |b| b.start).ok())
-            {
-                result.push(Route {
-                    from,
-                    to,
-                    slot,
-                    kind: e.kind,
-                });
-            }
-        }
-    }
-    result
-}
-
 fn visible_rows(top: f32, bottom: f32, total: usize) -> std::ops::Range<usize> {
     let first = ((top / 84.).floor() as usize).min(total);
     let end = ((bottom / 84.).ceil() as usize).clamp(first, total);
@@ -234,7 +205,7 @@ struct Workbench {
     partial_pseudocode: Option<PartialPseudocode>,
     joined_ssa: bool,
     data_flow: bool,
-    routes: Vec<Route>,
+    routes: RouteIndex,
     unresolved: usize,
     name: String,
     db: Project,

@@ -7,6 +7,19 @@ use crate::structure::{Kind, Structure};
 use std::collections::BTreeMap;
 
 impl XrefReport {
+    /// Return all incoming cross-references targeting `va` directly or via its import/thunk slot.
+    pub fn incoming_for(&self, va: u64) -> Vec<&XrefEdge> {
+        self.edges
+            .iter()
+            .filter(|e| is_incoming_to(e, va))
+            .collect()
+    }
+
+    /// Return all outgoing cross-references originating at `va`.
+    pub fn outgoing_for(&self, va: u64) -> Vec<&XrefEdge> {
+        self.edges.iter().filter(|e| e.from == va).collect()
+    }
+
     pub(super) fn apply_analyst_labels(&mut self, labels: &BTreeMap<u64, String>) {
         let update = |edges: &mut [XrefEdge]| {
             for edge in edges {
@@ -24,6 +37,10 @@ impl XrefReport {
         update(&mut self.incoming);
         update(&mut self.outgoing);
     }
+}
+
+fn is_incoming_to(edge: &XrefEdge, va: u64) -> bool {
+    edge.to == Some(va) || edge.via_slot == Some(va) || edge.via_thunk == Some(va)
 }
 
 pub(super) fn build_xrefs(
@@ -322,7 +339,7 @@ pub(super) fn build_xrefs(
     let (incoming, outgoing) = if let Some(va) = filter_va {
         let inc = edges
             .iter()
-            .filter(|e| e.to == Some(va) || e.via_slot == Some(va) || e.via_thunk == Some(va))
+            .filter(|e| is_incoming_to(e, va))
             .cloned()
             .collect();
         let out = edges.iter().filter(|e| e.from == va).cloned().collect();
@@ -339,5 +356,52 @@ pub(super) fn build_xrefs(
         filter_va,
         incoming,
         outgoing,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn mk_edge(
+        from: u64,
+        to: Option<u64>,
+        via_slot: Option<u64>,
+        via_thunk: Option<u64>,
+    ) -> XrefEdge {
+        XrefEdge {
+            from,
+            to,
+            kind: "call".into(),
+            unresolved: to.is_none(),
+            via_slot,
+            via_thunk,
+            target_name: None,
+            target_library: None,
+            provenance: "test".into(),
+            writable_slot: via_slot.is_some(),
+        }
+    }
+
+    #[test]
+    fn directional_helpers_distinguish_incoming_outgoing_slots_and_empty() {
+        let report = XrefReport {
+            edges: vec![
+                mk_edge(0x1000, Some(0x2000), None, None),
+                mk_edge(0x1010, Some(0x3000), Some(0x4000), Some(0x5000)),
+                mk_edge(0x2000, Some(0x6000), None, None),
+            ],
+            ..Default::default()
+        };
+        assert_eq!(report.incoming_for(0x2000).len(), 1);
+        assert_eq!(report.incoming_for(0x2000)[0].from, 0x1000);
+        assert_eq!(report.outgoing_for(0x2000).len(), 1);
+        assert_eq!(report.outgoing_for(0x2000)[0].to, Some(0x6000));
+        // Incoming matches direct target, via_slot, and via_thunk.
+        assert_eq!(report.incoming_for(0x4000).len(), 1);
+        assert_eq!(report.incoming_for(0x5000).len(), 1);
+        assert!(report.outgoing_for(0x4000).is_empty());
+        assert!(report.incoming_for(0xdead).is_empty());
+        assert!(report.outgoing_for(0xdead).is_empty());
     }
 }

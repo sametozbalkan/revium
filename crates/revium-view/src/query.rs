@@ -149,12 +149,35 @@ impl Session {
             out["groups"] = json!(v.groups());
             out["root"] = json!(v.root);
             out["count"] = json!(v.records.len());
+            out["view_id"] = json!(self.id);
+            out["snapshot_id"] = json!(v.snapshot);
+            out["image_digest"] = json!(v.image_digest());
+            out["summary"] = summary::build_describe_summary(v);
+            summary::fit_describe_budget(&mut out);
             if out.to_string().len() > 20000 {
                 return Err("BUDGET_EXCEEDED");
             }
             check()?;
             return Ok(out);
         }
+        let va_filter = if name == "list_entities" {
+            match args.get("va").and_then(Value::as_str) {
+                Some(raw) => {
+                    let parsed = summary::parse_canonical_hex_va(raw).ok_or("INVALID_ARGUMENTS")?;
+                    let canon = addr(parsed);
+                    obj_normalize_va(&mut args, &canon);
+                    Some(canon)
+                }
+                None => None,
+            }
+        } else {
+            None
+        };
+        let id_filter = if name == "list_entities" {
+            args.get("id").and_then(Value::as_str)
+        } else {
+            None
+        };
         let start = match cursor {
             Some(c) => self
                 .offset(name, &args, c.as_str().unwrap())
@@ -164,21 +187,18 @@ impl Session {
         let limit = args["limit"].as_u64().unwrap_or(25) as usize;
         let mut rows = vec![];
         let mut cost = 0;
-        let lookup = |key: &str| {
-            self.index
-                .get_or_init(|| {
-                    #[cfg(test)]
-                    self.builds.fetch_add(1, Ordering::Relaxed);
-                    v.records
-                        .iter()
-                        .enumerate()
-                        .map(|(i, r)| (r.id.clone(), i))
-                        .collect()
-                })
-                .get(key)
-                .copied()
-                .ok_or("OUT_OF_SCOPE")
+        let get_index = || {
+            self.index.get_or_init(|| {
+                #[cfg(test)]
+                self.builds.fetch_add(1, Ordering::Relaxed);
+                v.records
+                    .iter()
+                    .enumerate()
+                    .map(|(i, r)| (r.id.clone(), i))
+                    .collect()
+            })
         };
+        let lookup = |key: &str| get_index().get(key).copied().ok_or("OUT_OF_SCOPE");
         let va = if name == "list_references" {
             Some(&v.records[lookup(args["entity"].as_str().unwrap())?].va)
         } else {
@@ -187,6 +207,11 @@ impl Session {
         let range = if name == "get_evidence" {
             let i = lookup(args["fact"].as_str().unwrap())?;
             i..i + 1
+        } else if let Some(exact_id) = id_filter {
+            match get_index().get(exact_id).copied() {
+                Some(i) if i >= start => i..i + 1,
+                _ => 0..0,
+            }
         } else {
             start..v.records.len()
         };
@@ -210,6 +235,11 @@ impl Session {
                 _ => {
                     (args["kind"].is_null() || args["kind"] == r.kind)
                         && r.text.starts_with(args["prefix"].as_str().unwrap_or(""))
+                        && id_filter.is_none_or(|id| r.id == id)
+                        && va_filter.as_deref().is_none_or(|target_va| {
+                            summary::parse_canonical_hex_va(&r.va).map(addr).as_deref()
+                                == Some(target_va)
+                        })
                 }
             };
             if !matches {
@@ -262,6 +292,8 @@ pub fn input_schema(name: &str) -> Option<Value> {
         "list_entities" => {
             p["kind"] = text(32);
             p["prefix"] = text(256);
+            p["va"] = text(18);
+            p["id"] = text(128);
         }
         "get_evidence" => {
             p["fact"] = text(128);
@@ -280,4 +312,10 @@ pub fn input_schema(name: &str) -> Option<Value> {
         _ => return None,
     }
     Some(json!({"type":"object","properties":p,"required":req,"additionalProperties":false}))
+}
+
+fn obj_normalize_va(args: &mut Value, canon: &str) {
+    if let Some(map) = args.as_object_mut() {
+        map.insert("va".into(), json!(canon));
+    }
 }

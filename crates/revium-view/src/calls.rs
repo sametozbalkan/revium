@@ -53,7 +53,7 @@ impl View {
                 .map(|r| approx_record_json_bytes(r) + 1)
                 .sum::<usize>();
         let mut push_record = |mut r: Record| -> bool {
-            if view.records.len() >= 20_000 || r.id.is_empty() || r.id.len() > 128 {
+            if view.records.len() >= 19_998 || r.id.is_empty() || r.id.len() > 128 {
                 return false;
             }
             if r.kind.len() > 32 || emitted.contains(&r.id) {

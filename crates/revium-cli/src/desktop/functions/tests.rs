@@ -653,6 +653,325 @@ fn keyboard_selection_filter_and_recent_return_to_initial() -> Result<()> {
 }
 
 #[test]
+fn cancel_initial_discovery_stays_paused_until_explicit_resume() -> Result<()> {
+    let bytes = preview::leaf(false);
+    let image = Image::parse(&bytes)?;
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("cancel_disc.revium");
+    let mut wire = Vec::new();
+    render(None, &bytes, &mut wire)?;
+    Project::import(&path, &bytes, &Manifest::decode(&wire, &bytes)?)?;
+    let db = Project::open(&path)?;
+    let view = db.load(None)?;
+    let snapshot_id = view.id.clone();
+    let log = db.journal(&view)?;
+    let mut app = Workbench::new("CancelDisc".into(), db, view, log, image.explain(None)?);
+    app.browser.catalog = None;
+    app.mode = Mode::Functions;
+
+    let cancel_flag = Arc::new(AtomicBool::new(false));
+    app.browser.request_id = 1;
+    app.browser.pending_id = 1;
+    app.browser.cancel = Some(cancel_flag.clone());
+    let snap = snapshot_id.clone();
+    app.browser.pending = Some(thread::spawn(move || {
+        thread::sleep(Duration::from_millis(50));
+        Ok((
+            1,
+            Reply::Index {
+                snapshot: snap,
+                evidence: None,
+                catalog: Catalog::default(),
+            },
+        ))
+    }));
+
+    // Cancel while initial discovery is in flight.
+    app.cancel_pending();
+    assert!(cancel_flag.load(Ordering::Acquire));
+    assert!(app.browser.discovery_cancelled);
+    assert!(app.browser.pending.is_none());
+
+    // Rendering subsequent frames MUST stay paused and NOT auto-restart discovery.
+    let ctx = Context::default();
+    theme(&ctx);
+    let render_functions = |app: &mut Workbench, events: Vec<Event>| {
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(640., 480.))),
+            events,
+            ..Default::default()
+        };
+        ctx.run(input, |ctx| {
+            CentralPanel::default().show(ctx, |ui| app.functions(ui));
+        })
+    };
+    let out = render_functions(&mut app, vec![]);
+    assert!(
+        app.browser.pending.is_none(),
+        "initial discovery must not auto-restart after cancel"
+    );
+    assert!(app.browser.discovery_cancelled);
+    assert_eq!(app.view.id, snapshot_id);
+    let resume_pos = out
+        .shapes
+        .iter()
+        .find_map(|s| match &s.shape {
+            Shape::Text(t) if t.galley.text() == "Resume discovery" => {
+                Some(t.visual_bounding_rect().center())
+            }
+            _ => None,
+        })
+        .expect("expected Resume discovery button after cancel");
+    assert!(out.shapes.iter().any(|s| match &s.shape {
+        Shape::Text(t) => t.galley.text().contains("Discovery cancelled"),
+        _ => false,
+    }));
+
+    // Clicking Resume discovery clears the paused state and starts a new request.
+    render_functions(&mut app, vec![Event::PointerMoved(resume_pos)]);
+    for pressed in [true, false] {
+        render_functions(
+            &mut app,
+            vec![Event::PointerButton {
+                pos: resume_pos,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            }],
+        );
+    }
+    assert!(!app.browser.discovery_cancelled);
+    assert!(app.browser.pending.is_some());
+    app.cancel_pending();
+    Ok(())
+}
+
+#[test]
+fn cancel_preserves_selection_history_drafts_cache_and_snapshot_identity() -> Result<()> {
+    let bytes = preview::leaf(false);
+    let image = Image::parse(&bytes)?;
+    let root = image.entry().unwrap().0;
+    let other = root + 12;
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("cancel_state.revium");
+    let mut wire = Vec::new();
+    render(None, &bytes, &mut wire)?;
+    Project::import(&path, &bytes, &Manifest::decode(&wire, &bytes)?)?;
+    let db = Project::open(&path)?;
+    let view = db.load(None)?;
+    let snapshot_id = view.id.clone();
+    let log = db.journal(&view)?;
+    let mut app = Workbench::new("CancelState".into(), db, view, log, image.explain(None)?);
+    app.browser.catalog = Some(image.functions(None)?);
+    let cached_other = render_region(&bytes, Some(other))?;
+    app.browser.cache.insert(
+        CacheKey::new(&snapshot_id, other),
+        cached_other.clone().into_boxed_slice(),
+    );
+
+    app.selected = root;
+    app.back = vec![root];
+    app.forward = vec![other];
+
+    // Up-front draft guard rejects switch without launching a worker or losing draft.
+    app.editor = "draft_label".into();
+    app.field = "draft_note".into();
+    app.type_target = format!("{root:#x}");
+    app.type_spec = "u32".into();
+    app.request_region(Some(other));
+    assert!(
+        app.browser.pending.is_none(),
+        "draft guard must block before spawning worker"
+    );
+    assert!(app.error.contains("draft"));
+    assert_eq!(app.editor, "draft_label");
+    assert_eq!(app.field, "draft_note");
+    assert_eq!(app.type_target, format!("{root:#x}"));
+    assert_eq!(app.type_spec, "u32");
+    assert_eq!(app.back, vec![root]);
+    assert_eq!(app.forward, vec![other]);
+    assert_eq!(app.view.id, snapshot_id);
+    assert_eq!(app.browser.cache.roots(&snapshot_id), vec![other]);
+
+    // Clear drafts, start a cached region switch, cancel immediately, and verify the
+    // cached entry was NOT destructively evicted.
+    app.editor.clear();
+    app.field.clear();
+    app.type_target.clear();
+    app.type_spec.clear();
+    app.error.clear();
+    app.request_region(Some(other));
+    assert!(app.browser.pending.is_some());
+    app.cancel_pending();
+    assert_eq!(app.graph.root, root);
+    assert_eq!(app.selected, root);
+    assert_eq!(app.back, vec![root]);
+    assert_eq!(app.forward, vec![other]);
+    assert_eq!(app.view.id, snapshot_id);
+    assert!(
+        app.browser.cache.roots(&snapshot_id).contains(&other),
+        "cached region must survive cancel"
+    );
+    let kept = app
+        .browser
+        .cache
+        .take(&CacheKey::new(&snapshot_id, other))
+        .expect("cached payload still present");
+    assert_eq!(&*kept, cached_other.as_slice());
+    Ok(())
+}
+
+#[test]
+fn cancel_acknowledges_within_100ms_and_cleanly_resumes_target_region() -> Result<()> {
+    let bytes = preview::leaf(false);
+    let image = Image::parse(&bytes)?;
+    let root = image.entry().unwrap().0;
+    let other = root + 12;
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("cancel_ack.revium");
+    let mut wire = Vec::new();
+    render(None, &bytes, &mut wire)?;
+    Project::import(&path, &bytes, &Manifest::decode(&wire, &bytes)?)?;
+    let db = Project::open(&path)?;
+    let view = db.load(None)?;
+    let snapshot_id = view.id.clone();
+    let log = db.journal(&view)?;
+    let mut app = Workbench::new("CancelAck".into(), db, view, log, image.explain(None)?);
+    app.browser.catalog = Some(image.functions(None)?);
+    app.browser.cache.insert(
+        CacheKey::new(&snapshot_id, other),
+        render_region(&bytes, Some(other))?.into_boxed_slice(),
+    );
+
+    // Simulate a long-running worker checking the cancellation flag every 3ms
+    // (matching worker::wait_for_sandboxed).
+    let cancel_flag = Arc::new(AtomicBool::new(false));
+    let worker_flag = cancel_flag.clone();
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    app.browser.request_id = 1;
+    app.browser.pending_id = 1;
+    app.browser.cancel = Some(cancel_flag.clone());
+    app.browser.pending = Some(thread::spawn(move || {
+        while !worker_flag.load(Ordering::Acquire) {
+            thread::sleep(Duration::from_millis(3));
+        }
+        let _ = done_tx.send(());
+        anyhow::bail!("analysis cancelled");
+    }));
+
+    let started = Instant::now();
+    app.cancel_pending();
+    done_rx
+        .recv_timeout(Duration::from_millis(100))
+        .expect("cancelled worker must acknowledge within 100ms");
+    assert!(
+        started.elapsed() < Duration::from_millis(100),
+        "cancellation ack exceeded 100ms: {:?}",
+        started.elapsed()
+    );
+    assert_eq!(app.graph.root, root);
+    assert_eq!(app.view.id, snapshot_id);
+
+    // Resuming immediately after cancel cleanly loads the target region.
+    let ctx = Context::default();
+    app.request_region(Some(other));
+    let resume_start = Instant::now();
+    while app.browser.pending.is_some() {
+        assert!(resume_start.elapsed() < Duration::from_secs(5));
+        app.poll_browser(&ctx);
+        thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(app.graph.root, other);
+    assert_eq!(app.selected, other);
+    assert_eq!(app.view.id, snapshot_id);
+    assert!(app.error.is_empty(), "{}", app.error);
+    Ok(())
+}
+
+#[test]
+fn cancel_rejects_late_stale_and_cross_snapshot_replies() -> Result<()> {
+    let bytes = preview::leaf(false);
+    let image = Image::parse(&bytes)?;
+    let root = image.entry().unwrap().0;
+    let other = root + 12;
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("cancel_stale.revium");
+    let mut wire = Vec::new();
+    render(None, &bytes, &mut wire)?;
+    Project::import(&path, &bytes, &Manifest::decode(&wire, &bytes)?)?;
+    let db = Project::open(&path)?;
+    let view = db.load(None)?;
+    let snapshot_id = view.id.clone();
+    let log = db.journal(&view)?;
+    let mut app = Workbench::new("CancelStale".into(), db, view, log, image.explain(None)?);
+    app.browser.catalog = Some(image.functions(None)?);
+    app.back = vec![root];
+
+    let ctx = Context::default();
+    let drain = |app: &mut Workbench| {
+        let start = Instant::now();
+        while app.browser.pending.is_some() {
+            assert!(start.elapsed() < Duration::from_secs(5));
+            app.poll_browser(&ctx);
+            thread::sleep(Duration::from_millis(1));
+        }
+    };
+
+    // 1. Late reply arriving with cancelled flag set is dropped.
+    let report = image.explain(Some(revium_core::Va(other)))?;
+    let raw = render_region(&bytes, Some(other))?.into_boxed_slice();
+    let key = CacheKey::new(&snapshot_id, other);
+    let cancelled = Arc::new(AtomicBool::new(true));
+    app.browser.request_id = 10;
+    app.browser.pending_id = 10;
+    app.browser.cancel = Some(cancelled);
+    app.browser.pending = Some(thread::spawn(move || {
+        Ok((10, Reply::Region(Box::new(Region { key, raw, report }))))
+    }));
+    drain(&mut app);
+    assert_eq!(app.graph.root, root);
+    assert_eq!(app.back, vec![root]);
+    assert!(app.error.is_empty());
+
+    // 2. Reply carrying a stale request ID is dropped.
+    let report = image.explain(Some(revium_core::Va(other)))?;
+    let raw = render_region(&bytes, Some(other))?.into_boxed_slice();
+    let key = CacheKey::new(&snapshot_id, other);
+    app.browser.request_id = 11;
+    app.browser.pending_id = 11;
+    app.browser.cancel = None;
+    app.browser.pending = Some(thread::spawn(move || {
+        Ok((10, Reply::Region(Box::new(Region { key, raw, report }))))
+    }));
+    drain(&mut app);
+    assert_eq!(app.graph.root, root);
+    assert_eq!(app.back, vec![root]);
+
+    // 3. Reply from a different snapshot ID is rejected without mutating state.
+    let report = image.explain(Some(revium_core::Va(other)))?;
+    let raw = render_region(&bytes, Some(other))?.into_boxed_slice();
+    let foreign_key = CacheKey::new("foreign-snapshot-id", other);
+    app.browser.request_id = 12;
+    app.browser.pending_id = 12;
+    app.browser.pending = Some(thread::spawn(move || {
+        Ok((
+            12,
+            Reply::Region(Box::new(Region {
+                key: foreign_key,
+                raw,
+                report,
+            })),
+        ))
+    }));
+    drain(&mut app);
+    assert_eq!(app.graph.root, root);
+    assert_eq!(app.view.id, snapshot_id);
+    assert_eq!(app.back, vec![root]);
+    assert!(app.error.contains("snapshot changed"));
+    Ok(())
+}
+
+#[test]
 #[ignore = "local release timing on owned fixtures"]
 fn measure_region_reuse() -> Result<()> {
     const RUNS: usize = 101;

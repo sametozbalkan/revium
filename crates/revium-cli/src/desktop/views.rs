@@ -336,14 +336,12 @@ impl Workbench {
                 );
                 r.on_hover_text(desc);
             }
-            // Clip nodes independently of routes. Incoming links from above
-            // or below the viewport must still reach their visible destinations.
+            // Clip nodes independently of routes. Incoming and crossing links from
+            // above or below the viewport must still render their vertical segments.
             let p = ui.painter();
-            for e in &self.routes {
+            for idx in self.routes.visible_indices(rows.clone()) {
+                let e = &self.routes[idx];
                 let (i, j, dst) = (e.from, e.slot, e.to);
-                if i.min(dst) >= rows.end || i.max(dst) < rows.start {
-                    continue;
-                }
                 let rect = node(i);
                 let a = rect.right_center() + vec2(0., -16. + j as f32 * 16.);
                 let z = node(dst).right_center() + vec2(0., 21.);
@@ -353,27 +351,29 @@ impl Workbench {
                 p.line_segment([a, pos2(x, a.y)], stroke);
                 p.line_segment([pos2(x, a.y), pos2(x, z.y)], stroke);
                 p.arrow(pos2(x, z.y), z - pos2(x, z.y), stroke);
-                p.text(
-                    a + vec2(5., -2.),
-                    Align2::LEFT_BOTTOM,
-                    format!("{:?}", e.kind),
-                    FontId::monospace(11.),
-                    c,
-                );
-                if rows.contains(&i) && !rows.contains(&dst) {
-                    let side = if dst < i { "above" } else { "below" };
-                    let hit = ui.interact(
-                        Rect::from_min_size(a - vec2(0., 14.), vec2(58., 16.)),
-                        ui.id().with(("link", i, j)),
-                        Sense::click(),
+                if rows.contains(&i) {
+                    p.text(
+                        a + vec2(5., -2.),
+                        Align2::LEFT_BOTTOM,
+                        format!("{:?}", e.kind),
+                        FontId::monospace(11.),
+                        c,
                     );
-                    if hit
-                        .on_hover_text(format!("Open {:#x} ({side})", blocks[dst].start))
-                        .clicked()
-                    {
-                        jump = Some(blocks[dst].start);
+                    if !rows.contains(&dst) {
+                        let side = if dst < i { "above" } else { "below" };
+                        let hit = ui.interact(
+                            Rect::from_min_size(a - vec2(0., 14.), vec2(58., 16.)),
+                            ui.id().with(("link", i, j)),
+                            Sense::click(),
+                        );
+                        if hit
+                            .on_hover_text(format!("Open {:#x} ({side})", blocks[dst].start))
+                            .clicked()
+                        {
+                            jump = Some(blocks[dst].start);
+                        }
+                        p.circle_filled(a, 3., TEAL);
                     }
-                    p.circle_filled(a, 3., TEAL);
                 }
             }
         });

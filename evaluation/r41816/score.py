@@ -402,6 +402,7 @@ def validate_cancel_budget_outcome(
     *,
     expect_not_ready: bool = True,
     allowed_statuses: tuple[str, ...] = ("cancelled", "timeout", "partial", "error"),
+    target_va: str | None = None,
     label: str = "cancel_budget",
 ) -> list[str]:
     if not isinstance(doc, dict):
@@ -411,7 +412,14 @@ def validate_cancel_budget_outcome(
     summary = doc.get("summary")
     if not isinstance(entries, list) or not isinstance(summary, dict):
         return [f"{label}: envelope missing entries/summary"]
-    statuses = [str(e.get("status", "")).lower() for e in entries if isinstance(e, dict)]
+    if target_va is not None:
+        want = norm_hex(target_va)
+        matched = [e for e in entries if isinstance(e, dict) and norm_hex(e.get("va")) == want]
+        if not matched:
+            return [f"{label}: target entry {target_va} missing from envelope"]
+        statuses = [str(e.get("status", "")).lower() for e in matched]
+    else:
+        statuses = [str(e.get("status", "")).lower() for e in entries if isinstance(e, dict)]
     if expect_not_ready and any(s == "ready" for s in statuses):
         errors.append(f"{label}: bounded/cancelled entry falsely reported status='ready'")
     if expect_not_ready and statuses and not any(s in allowed_statuses for s in statuses):
@@ -928,7 +936,13 @@ def eval_g3_16a_cancel_and_budget(cli: Path, fdir: Path, ref: dict[str, Any], tm
                 if sq["corrupt_rows"] > 0:
                     errors.append(f"g3.{tag}.timeout: corrupt SQLite rows after failure: {sq['corrupt_rows']}")
             else:
-                errors.extend(validate_cancel_budget_outcome(dt, sq, label=f"g3.{tag}.timeout"))
+                errors.extend(validate_cancel_budget_outcome(
+                    dt,
+                    sq,
+                    allowed_statuses=("timeout", "cancelled", "partial"),
+                    target_va=root_va,
+                    label=f"g3.{tag}.timeout",
+                ))
     return _summary(not errors, errors)
 
 

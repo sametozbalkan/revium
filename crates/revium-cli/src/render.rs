@@ -5,6 +5,7 @@ use revium_project::{Load, Manifest};
 use std::io::Write;
 
 mod args;
+mod nav;
 mod pseudocode;
 mod views;
 
@@ -139,7 +140,22 @@ fn render_image(
     match query {
         Query::Info => views::render_info(image, out)?,
         Query::Map { value, from_file } => views::render_map(image, value, from_file, out)?,
-        Query::Symbols { name } => views::render_symbols(image, &name, out)?,
+        Query::Symbols { name, json } => {
+            if json {
+                nav::render_symbols_json(image, &name, out)?
+            } else {
+                views::render_symbols(image, &name, out)?
+            }
+        }
+        Query::Summary { start, local, json } => {
+            nav::render_summary(image, is_pe, start, local, json, out)?
+        }
+        Query::Lookup {
+            va,
+            start,
+            direction,
+            json,
+        } => nav::render_lookup(image, va, start, &direction, json, out)?,
         Query::Xrefs {
             start,
             local,

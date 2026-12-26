@@ -30,6 +30,7 @@ pub(super) struct Browser {
     pending_id: u64,
     pending: Option<thread::JoinHandle<Result<(u64, Reply)>>>,
     failed: bool,
+    discovery_cancelled: bool,
     cache: Cache,
     initial_region: Option<CacheKey>,
 }
@@ -188,6 +189,9 @@ impl Workbench {
         self.browser.request_id = self.browser.request_id.wrapping_add(1);
         self.browser.pending_id = 0;
         self.browser.pending = None;
+        if self.browser.catalog.is_none() {
+            self.browser.discovery_cancelled = true;
+        }
     }
 
     pub(super) fn function_tabs(&mut self, ui: &mut Ui) {
@@ -260,8 +264,14 @@ impl Workbench {
         if self.browser.pending.is_some() {
             return;
         }
+        if va.is_some() && self.has_unsaved_draft() {
+            self.error = "Save or clear the draft before changing functions".into();
+            return;
+        }
         if va.is_some() {
             self.browser.ensure_initial(&self.view.id, self.graph.root);
+        } else {
+            self.browser.discovery_cancelled = false;
         }
         let data = self.view.bytes.clone();
         let root = self.graph.root;
@@ -279,7 +289,13 @@ impl Workbench {
         self.browser.cancel = Some(cancel.clone());
         let lookup = va.map(|va| {
             let key = CacheKey::with_mode(&self.view.id, va, local);
-            let cached = self.browser.cache.take(&key);
+            // Keep cached bytes in the LRU cache so cancelling an in-flight switch
+            // does not evict a verified region and force recomputation on resume.
+            let cached = self.browser.cache.take(&key).map(|raw| {
+                let copy = raw.clone();
+                self.browser.cache.insert(key.clone(), raw);
+                copy
+            });
             (key, cached)
         });
         self.browser.pending = Some(thread::spawn(move || {
@@ -467,6 +483,15 @@ impl Workbench {
             return;
         }
         if self.browser.catalog.is_none() {
+            if self.browser.discovery_cancelled {
+                ui.colored_label(MUTED, "Discovery cancelled.");
+                if ui.button("Resume discovery").clicked() {
+                    self.browser.discovery_cancelled = false;
+                    self.request_region(None);
+                    ui.ctx().request_repaint();
+                }
+                return;
+            }
             if !self.browser.failed || ui.button("Retry discovery").clicked() {
                 self.request_region(None);
                 ui.ctx().request_repaint();
@@ -519,6 +544,7 @@ impl Workbench {
                 let refresh = ui.button("Refresh from current root").clicked();
                 if refresh {
                     self.browser.failed = false;
+                    self.browser.discovery_cancelled = false;
                     self.browser.filter.clear();
                     self.browser.evidence_filter = None;
                     self.browser.paging.reset();

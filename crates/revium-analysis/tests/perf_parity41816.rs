@@ -432,3 +432,71 @@ fn batch_verify_context_matches_standalone_and_rejects_tampering() {
         .verify_report(&saved_reports[2], budget)
         .expect("clean verify after tampered rejection");
 }
+
+#[test]
+fn m1_verify_rejects_forged_local_only_and_oversized_listing() {
+    use revium_analysis::semantics::{BatchVerifyContext, FlowBudget};
+    use revium_analysis::structure::{Line, MAX_EXPANSION_LINES};
+    use revium_core::SliceSource;
+    use std::collections::BTreeSet;
+
+    let (bytes, starts) = build_stack_and_call_fixture();
+    let image = Image::parse(&bytes).expect("parse fixture");
+    let source = SliceSource(&bytes);
+    let budget = FlowBudget::default();
+    // starts[0] is pure_leaf (no calls at all)
+    let leaf_rep = image.explain(Some(starts[0])).expect("explain leaf");
+    assert!(!leaf_rep.graph.local_only);
+
+    let mut verifier = BatchVerifyContext::new(&source, &image);
+    verifier
+        .verify_report(&leaf_rep, budget)
+        .expect("clean leaf verify");
+
+    // 1. Forged local_only = true on a call-less graph without budget fallback
+    let mut forged_local = serde_json::from_value::<revium_analysis::semantics::Report>(
+        serde_json::to_value(&leaf_rep).unwrap(),
+    )
+    .unwrap();
+    forged_local.graph.local_only = true;
+    assert!(
+        forged_local
+            .verify_sources_with_budget(&source, budget)
+            .is_err(),
+        "standalone verify must reject forged local_only"
+    );
+    assert!(
+        verifier.verify_report(&forged_local, budget).is_err(),
+        "BatchVerifyContext must reject forged local_only"
+    );
+
+    // 2. Oversized listing (> MAX_EXPANSION_LINES)
+    let mut oversized = serde_json::from_value::<revium_analysis::semantics::Report>(
+        serde_json::to_value(&leaf_rep).unwrap(),
+    )
+    .unwrap();
+    let template_file = oversized.graph.lines.values().next().unwrap().file;
+    for i in 0..=MAX_EXPANSION_LINES {
+        let va = 0x50_0000 + i as u64;
+        oversized.graph.lines.insert(
+            va,
+            Line {
+                va,
+                file: template_file,
+                bytes: vec![0x90],
+                text: "nop".into(),
+                owners: BTreeSet::from([starts[0].0]),
+            },
+        );
+    }
+    assert!(
+        oversized
+            .verify_sources_with_budget(&source, budget)
+            .is_err(),
+        "standalone verify must reject oversized listing"
+    );
+    assert!(
+        verifier.verify_report(&oversized, budget).is_err(),
+        "BatchVerifyContext must reject oversized listing"
+    );
+}

@@ -289,6 +289,15 @@ impl Image<'_> {
     // decoder edges, and deterministic boundary classifications.
     #[cfg(test)]
     pub(crate) fn verify_call_listing(&self, graph: &Structure) -> Result<()> {
+        let boundaries = BoundaryIndex::from_image(self);
+        self.verify_call_listing_with_boundaries(graph, &boundaries)
+    }
+
+    pub(crate) fn verify_call_listing_with_boundaries(
+        &self,
+        graph: &Structure,
+        boundaries: &BoundaryIndex,
+    ) -> Result<()> {
         ensure!(
             graph.lines.len() <= MAX_EXPANSION_LINES,
             "oversized call listing"
@@ -302,15 +311,6 @@ impl Image<'_> {
                 "invalid local_only flag on graph without calls or budget fallback"
             );
         }
-        let boundaries = BoundaryIndex::from_image(self);
-        self.verify_call_listing_with_boundaries(graph, &boundaries)
-    }
-
-    pub(crate) fn verify_call_listing_with_boundaries(
-        &self,
-        graph: &Structure,
-        boundaries: &BoundaryIndex,
-    ) -> Result<()> {
         let mut prover = ReturnabilityProver::new(self, boundaries);
         let mut formatter = IntelFormatter::new();
         if !graph.jump_tables.is_empty() {

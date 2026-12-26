@@ -160,7 +160,7 @@ pub fn run(path: &Path, command: Command, stats: bool, out: &mut impl Write) -> 
                 let report: Report = serde_json::from_slice(&raw)?;
                 report.verify_sources(&snapshot.bytes)?;
                 let pe = snapshot.bytes.starts_with(b"MZ");
-                if types {
+                let v_inner = if types {
                     let types_raw = worker::run(
                         &snapshot.bytes,
                         Some(Query::Types {
@@ -228,8 +228,105 @@ pub fn run(path: &Path, command: Command, stats: bool, out: &mut impl Write) -> 
                     View::project_c_like_with_overlay(&report, snapshot.id, revision, pe, &overlay)?
                 } else {
                     View::project(&report, snapshot.id, revision)
+                };
+                // Attach import DLL metadata and compact function_summary record
+                // from the image's Xrefs bundle so C3/K3 work directly via MCP.
+                let mut slot_libs = std::collections::BTreeMap::new();
+                let mut import_libs = std::collections::BTreeSet::new();
+                let mut resolved_imp_sites = std::collections::BTreeSet::new();
+                if let Ok(xraw) = worker::run(
+                    &snapshot.bytes,
+                    Some(Query::Xrefs {
+                        start: Some(report.graph.root),
+                        local: false,
+                        va: None,
+                        debug: None,
+                        json: true,
+                    }),
+                    stats,
+                ) && let Ok(bundle) =
+                    serde_json::from_slice::<revium_analysis::symbols::ReferencesBundle>(&xraw)
+                {
+                    for imp in &bundle.symbols.imports {
+                        if let Some(ref lib) = imp.library
+                            && !lib.is_empty()
+                        {
+                            if imp.slot_va != 0 {
+                                slot_libs.insert(imp.slot_va, lib.clone());
+                            }
+                            if let Some(tva) = imp.thunk_va {
+                                slot_libs.insert(tva, lib.clone());
+                            }
+                        }
+                    }
+                    for edge in &bundle.xrefs.edges {
+                        if !edge.unresolved
+                            && matches!(edge.kind.as_str(), "import_call" | "import_jump")
+                        {
+                            resolved_imp_sites.insert(edge.from);
+                            if let Some(ref lib) = edge.target_library
+                                && !lib.is_empty()
+                            {
+                                import_libs.insert(lib.clone());
+                            }
+                        }
+                    }
                 }
+                let unresolved_indirect_calls: Vec<u64> = report
+                    .graph
+                    .edges
+                    .iter()
+                    .filter(|e| {
+                        e.kind == revium_analysis::structure::Kind::Call
+                            && e.to.is_none()
+                            && !resolved_imp_sites.contains(&e.from)
+                    })
+                    .map(|e| e.from)
+                    .collect();
+                let (root_status, unverified_abi) = match &report.flow {
+                    revium_analysis::semantics::Flow::Ready(p) => {
+                        let calls = p.call_evidence(pe);
+                        let unv = calls
+                            .iter()
+                            .filter(|c| c.provenance == "unverified_internal_abi")
+                            .count();
+                        ("ready", unv)
+                    }
+                    revium_analysis::semantics::Flow::Partial(_) => ("partial", 0),
+                };
+                let flow_strategy = match report.diagnostics.as_ref().and_then(|d| d.resolved_by) {
+                    Some(revium_analysis::semantics::FlowStrategy::Direct) => "direct",
+                    Some(revium_analysis::semantics::FlowStrategy::SummaryBridge) => {
+                        "summary_bridge"
+                    }
+                    Some(revium_analysis::semantics::FlowStrategy::AbiCalls) => "abi_calls",
+                    None => "none",
+                };
+                let mut v = v_inner;
+                v.annotate_import_libraries(&slot_libs);
+                v.attach_function_summary(&revium_view::FunctionSummaryMeta {
+                    root_status: root_status.into(),
+                    flow_strategy: flow_strategy.into(),
+                    partial_pseudocode_truncated: report
+                        .partial_pseudocode
+                        .as_ref()
+                        .is_some_and(|p| p.truncated),
+                    stack_memory_truncated: report
+                        .stack_memory
+                        .as_ref()
+                        .is_some_and(|sm| sm.truncated),
+                    imported_call_libs: import_libs.into_iter().collect(),
+                    unresolved_indirect_calls,
+                    unverified_internal_abi_calls: unverified_abi,
+                })?;
+                v
             };
+            view.attach_image_digest(&snapshot.manifest.artifact)?;
+            if symbols {
+                view.attach_collection_summary("symbols")?;
+            } else if functions {
+                view.attach_collection_summary("catalog")?;
+            }
             for manifest in provider {
                 plugin::Provider::load(&manifest)?.apply(&mut view, stats)?;
             }
@@ -259,12 +356,17 @@ pub fn run(path: &Path, command: Command, stats: bool, out: &mut impl Write) -> 
             if desktop {
                 return super::desktop::review(view, digest(&data));
             }
+            let view_digest = digest(&data);
             writeln!(
                 out,
-                "{}\nSHA-256 {}",
+                "{}\nView SHA-256 {view_digest}\nSnapshot ID {}",
                 serde_json::to_string_pretty(&view)?,
-                digest(&data)
+                view.snapshot
             )?;
+            if let Some(img_digest) = view.image_digest() {
+                writeln!(out, "Image SHA-256 {img_digest}")?;
+            }
+            writeln!(out, "SHA-256 {view_digest}")?;
         }
         Command::Query(ref grant) | Command::Mcp(ref grant) => {
             let data = input::read_bounded(path, MAX_VIEW)?;

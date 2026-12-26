@@ -32,15 +32,44 @@ pub(crate) fn cache_key_for(
                 from_file: *from_file,
             },
         ),
-        Query::Symbols { name } => (
+        Query::Symbols { name, json } => (
             "symbols",
             if !name.is_empty() && name.len() <= 120 {
                 name.clone()
             } else {
                 hash_hex(name.as_bytes())
             },
-            format!("name={}", hash_hex(name.as_bytes())),
-            Query::Symbols { name: name.clone() },
+            format!("name={}|json={json}", hash_hex(name.as_bytes())),
+            Query::Symbols {
+                name: name.clone(),
+                json: *json,
+            },
+        ),
+        Query::Summary { start, local, json } => (
+            "summary",
+            start.map_or_else(|| "entry".into(), |v| format!("{v:#x}")),
+            format!("local={local}|json={json}"),
+            Query::Summary {
+                start: *start,
+                local: *local,
+                json: *json,
+            },
+        ),
+        Query::Lookup {
+            va,
+            start,
+            direction,
+            json,
+        } => (
+            "lookup",
+            format!("{va:#x}"),
+            format!("start={start:?}|direction={direction}|json={json}"),
+            Query::Lookup {
+                va: *va,
+                start: *start,
+                direction: direction.clone(),
+                json: *json,
+            },
         ),
         Query::Xrefs {
             start,
@@ -513,6 +542,9 @@ pub(crate) fn run_inspect(
                     | Query::Structure { json: true, .. }
                     | Query::Calls { json: true, .. }
                     | Query::Memory { json: true, .. }
+                    | Query::Symbols { json: true, .. }
+                    | Query::Summary { json: true, .. }
+                    | Query::Lookup { json: true, .. }
             );
             let raw = fetch_or_compute(
                 &mut db,

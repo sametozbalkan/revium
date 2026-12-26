@@ -1,0 +1,186 @@
+{
+  "suite": "r4.18.16",
+  "cli": "target\\r41816-baseline-revium.exe",
+  "baseline": "target\\r41815-baseline-revium.exe",
+  "platform": "win32",
+  "full_corpus": true,
+  "passed": 10,
+  "total": 10,
+  "groups": {
+    "g1_16a_semantic_parity": {
+      "passed": true,
+      "errors": []
+    },
+    "g2_16a_cache_invalidation": {
+      "passed": true,
+      "errors": []
+    },
+    "g3_16a_cancel_and_budget": {
+      "passed": true,
+      "errors": []
+    },
+    "g4_16a_paired_timing_harness": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "runs_per_binary": 4,
+        "candidate_sha256": "0bc27151175622712fd915304abf926162b9dd78bd86e530471679bd10c6c201",
+        "baseline_sha256": "fc571def0c2c7058382ebf9bc0bacc2206fb50a623acbb4003a326eddd1831cd",
+        "p1_batch_parity.elf": {
+          "exe_sha256": "0bc27151175622712fd915304abf926162b9dd78bd86e530471679bd10c6c201",
+          "cache_state": "raw_no_cache",
+          "order": [
+            "candidate",
+            "baseline",
+            "baseline",
+            "candidate",
+            "candidate",
+            "baseline",
+            "baseline",
+            "candidate"
+          ],
+          "median_ms": 477.404,
+          "min_ms": 467.888,
+          "max_ms": 484.734,
+          "baseline_median_ms": 465.743,
+          "semantic_parity_ok": true,
+          "metrics": {
+            "load_ms": 0,
+            "first_result_ms": 1,
+            "total_wall_ms": 2,
+            "analysis_ms": 1,
+            "verification_ms": 0,
+            "serialization_ms": 0,
+            "peak_rss_bytes": null,
+            "cache_hits": 0,
+            "cache_misses": 0,
+            "summary_hits": 3,
+            "summary_misses": 2,
+            "summary_builds": 2,
+            "facts_read": 3,
+            "bytes_verified": 171
+          },
+          "worker_startup_ms": 199
+        },
+        "lua_43": {
+          "exe_sha256": "0bc27151175622712fd915304abf926162b9dd78bd86e530471679bd10c6c201",
+          "cache_state": "raw_no_cache",
+          "order": [
+            "candidate",
+            "baseline",
+            "baseline",
+            "candidate",
+            "candidate",
+            "baseline",
+            "baseline",
+            "candidate"
+          ],
+          "median_ms": 2237.59,
+          "min_ms": 2185.909,
+          "max_ms": 2271.291,
+          "baseline_median_ms": 6874.761,
+          "semantic_parity_ok": true,
+          "metrics": {
+            "load_ms": 0,
+            "first_result_ms": 73,
+            "total_wall_ms": 1776,
+            "analysis_ms": 1749,
+            "verification_ms": 0,
+            "serialization_ms": 0,
+            "peak_rss_bytes": null,
+            "cache_hits": 0,
+            "cache_misses": 0,
+            "summary_hits": 2946,
+            "summary_misses": 6178,
+            "summary_builds": 6178,
+            "facts_read": 2946,
+            "bytes_verified": 9961
+          },
+          "worker_startup_ms": 193
+        },
+        "minigzip_136": {
+          "exe_sha256": "0bc27151175622712fd915304abf926162b9dd78bd86e530471679bd10c6c201",
+          "cache_state": "raw_no_cache",
+          "order": [
+            "candidate",
+            "baseline",
+            "baseline",
+            "candidate",
+            "candidate",
+            "baseline",
+            "baseline",
+            "candidate"
+          ],
+          "median_ms": 745.871,
+          "min_ms": 717.941,
+          "max_ms": 762.855,
+          "baseline_median_ms": 967.505,
+          "semantic_parity_ok": true,
+          "metrics": {
+            "load_ms": 0,
+            "first_result_ms": 19,
+            "total_wall_ms": 216,
+            "analysis_ms": 148,
+            "verification_ms": 0,
+            "serialization_ms": 3,
+            "peak_rss_bytes": null,
+            "cache_hits": 0,
+            "cache_misses": 0,
+            "summary_hits": 540,
+            "summary_misses": 263,
+            "summary_builds": 263,
+            "facts_read": 540,
+            "bytes_verified": 78765
+          },
+          "worker_startup_ms": 191
+        }
+      }
+    },
+    "g5_16b_compact_summary_cli_mcp": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "elf_mcp": {
+          "calls": 3,
+          "bytes": 6570
+        },
+        "pe_mcp": {
+          "calls": 3,
+          "bytes": 6664
+        },
+        "k3_minigzip_mcp": {
+          "calls": 3,
+          "bytes": 6704
+        }
+      }
+    },
+    "g6_16b_lookup_and_boundaries": {
+      "passed": true,
+      "errors": []
+    },
+    "g7_16b_digest_distinction": {
+      "passed": true,
+      "errors": []
+    },
+    "g8_16b_pe_import_module_names": {
+      "passed": true,
+      "errors": []
+    },
+    "g9_16b_range_interval_xref_boundaries": {
+      "passed": true,
+      "errors": []
+    },
+    "g10_16b_desktop_route_index_verification": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "authoritative_verifier": "rust_unit_tests",
+        "desktop_rust_test_filters": [
+          "desktop::routes",
+          "desktop::functions::tests::cancel_"
+        ],
+        "desktop_rust_tests_executed": false
+      }
+    }
+  }
+}
