@@ -331,6 +331,7 @@ impl Workbench {
         self.frame = report.frame_analysis(pe);
         self.memory_rows = report.memory_accesses();
         self.base_flow = report.base_flow(&self.memory_rows);
+        self.stack_memory = report.stack_memory.clone();
         self.type_report = worker::run(
             &self.view.bytes,
             Some(Query::Types {

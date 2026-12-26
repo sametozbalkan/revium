@@ -678,4 +678,20 @@ pub enum Op<T> {
         span: Span,
         bits: u64,
     },
+    // R4.18.15 fixed-offset stack object & per-object escape ops.
+    /// Address of a normalized entry-relative stack object (`lea r64, [rsp/rbp+disp]`).
+    StackAddr {
+        offset: i32,
+    },
+    /// 64-bit sign-extended immediate store to a normalized stack slot (`mov qword [rsp+disp], imm32`).
+    StoreImm64 {
+        offset: i32,
+        value: i64,
+    },
+    /// Post-call reload of an escaped stack slot explicitly bound to the clobbering call barrier def.
+    StackLoadBarrier {
+        offset: i32,
+        width: crate::semantics::Width,
+        barrier: T,
+    },
 }

@@ -37,7 +37,8 @@ pub(super) fn render_memory(
             &serde_json::json!({
                 "root":report.graph.root,"local":local || report.graph.local_only,
                 "operands":operands,"partial":partial,"diagnostics":report.diagnostics,
-                "accesses":accesses,"frame":frame,"base_flow":base_flow
+                "accesses":accesses,"frame":frame,"base_flow":base_flow,
+                "stack_memory":report.stack_memory
             }),
         )?;
         return Ok(());
@@ -50,6 +51,66 @@ pub(super) fn render_memory(
     )?;
     if let Some(why) = partial {
         writeln!(out, "Partial analysis    {why}")?;
+    }
+    if let Some(sm) = &report.stack_memory {
+        writeln!(
+            out,
+            "Stack objects    {} object(s)    {} version(s)    {} barrier(s)    frame_balanced={}    escaped_all={}",
+            sm.objects.len(),
+            sm.versions.len(),
+            sm.barriers.len(),
+            sm.frame_balanced,
+            sm.escaped_all
+        )?;
+        for obj in &sm.objects {
+            let escapes = if obj.escape_sites.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "    escapes [{}]",
+                    obj.escape_sites
+                        .iter()
+                        .map(|v| format!("{v:#x}"))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
+            };
+            let barriers = if obj.barrier_ids.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "    barriers [{}]",
+                    obj.barrier_ids
+                        .iter()
+                        .map(|id| id.to_string())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
+            };
+            writeln!(
+                out,
+                "  {}  [{}, {})  {}-bit  {:?}  {}  survives={}{escapes}{barriers}",
+                obj.id,
+                obj.start,
+                obj.end,
+                obj.width_bits,
+                obj.status,
+                obj.provenance,
+                obj.survives_barriers
+            )?;
+        }
+        for b in &sm.barriers {
+            writeln!(
+                out,
+                "  Barrier #{} at {:#x}  {:?}  invalidated=[{}]  surviving=[{}]  {}",
+                b.id,
+                b.site,
+                b.kind,
+                b.invalidated_objects.join(", "),
+                b.surviving_objects.join(", "),
+                b.detail
+            )?;
+        }
     }
     writeln!(
         out,
@@ -650,7 +711,44 @@ pub fn write_c_valid_with_overlay(
     use revium_analysis::semantics::Flow;
     match &report.flow {
         Flow::Ready(p) => {
-            let cv = p.c_valid_with_overlay(pe, overlay)?;
+            let mut cv = p.c_valid_with_overlay(pe, overlay)?;
+            let was_reconstruction = cv.is_reconstruction;
+            let (stack_objects, memory_barriers) = match &report.stack_memory {
+                Some(sm) => {
+                    let escaped = sm
+                        .objects
+                        .iter()
+                        .filter(|o| {
+                            o.status == revium_analysis::semantics::StackObjectStatus::Escaped
+                        })
+                        .count();
+                    if escaped > 0 || !sm.barriers.is_empty() || sm.escaped_all {
+                        cv.is_reconstruction = true;
+                        let note = format!(
+                            "stack memory: {escaped} escaped object(s), {} barrier(s); disjoint non-escaped objects assume C object separation",
+                            sm.barriers.len()
+                        );
+                        if let Some(existing) = cv
+                            .assumptions
+                            .iter_mut()
+                            .find(|a| a.starts_with("stack memory:"))
+                        {
+                            *existing = note;
+                        } else {
+                            cv.assumptions.push(note);
+                        }
+                    }
+                    (sm.objects.as_slice(), sm.barriers.as_slice())
+                }
+                None => (&[][..], &[][..]),
+            };
+            if !was_reconstruction && cv.is_reconstruction {
+                let abi_label = if pe { "Windows x64" } else { "System V AMD64" };
+                cv.source = format!(
+                    "/* Revium C99 reconstruction — NOT proven original source. ABI: {abi_label}. */\n\n{}",
+                    cv.source
+                );
+            }
             if json {
                 let rows: Vec<serde_json::Value> = cv
                     .rows
@@ -680,6 +778,8 @@ pub fn write_c_valid_with_overlay(
                         "call_evidence": cv.call_evidence,
                         "synthetic_decls": cv.synthetic_decls,
                         "assumptions": cv.assumptions,
+                        "stack_objects": stack_objects,
+                        "memory_barriers": memory_barriers,
                         "partial": serde_json::Value::Null,
                     }),
                 )?;
@@ -691,6 +791,10 @@ pub fn write_c_valid_with_overlay(
         }
         Flow::Partial(reason) => {
             if json {
+                let (stack_objects, memory_barriers) = match &report.stack_memory {
+                    Some(sm) => (sm.objects.as_slice(), sm.barriers.as_slice()),
+                    None => (&[][..], &[][..]),
+                };
                 serde_json::to_writer(
                     &mut out,
                     &serde_json::json!({
@@ -708,6 +812,8 @@ pub fn write_c_valid_with_overlay(
                         "call_evidence": [],
                         "synthetic_decls": [],
                         "assumptions": [],
+                        "stack_objects": stack_objects,
+                        "memory_barriers": memory_barriers,
                         "partial": reason,
                     }),
                 )?;
@@ -853,6 +959,40 @@ pub fn write_pseudocode_with_overlay_and_partial(
                 report.covered(),
                 report.graph.lines.len()
             )?;
+            if partial && let Some(sm) = &report.stack_memory {
+                let escaped = sm
+                    .objects
+                    .iter()
+                    .filter(|o| o.status == revium_analysis::semantics::StackObjectStatus::Escaped)
+                    .count();
+                let surviving = sm.objects.iter().filter(|o| o.survives_barriers).count();
+                let barrier_sites = sm
+                    .barriers
+                    .iter()
+                    .take(8)
+                    .map(|b| format!("{:#x}", b.site))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                if barrier_sites.is_empty() {
+                    writeln!(
+                        out,
+                        "Stack objects: {} object(s), {} escaped, {} surviving, {} barrier(s)",
+                        sm.objects.len(),
+                        escaped,
+                        surviving,
+                        sm.barriers.len()
+                    )?;
+                } else {
+                    writeln!(
+                        out,
+                        "Stack objects: {} object(s), {} escaped, {} surviving, {} barrier(s) [{barrier_sites}]",
+                        sm.objects.len(),
+                        escaped,
+                        surviving,
+                        sm.barriers.len()
+                    )?;
+                }
+            }
             if partial && let Some(pp) = &report.partial_pseudocode {
                 writeln!(out)?;
                 writeln!(out, "Partial block listing")?;

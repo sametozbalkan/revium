@@ -16,6 +16,33 @@ enum MemoryTab {
     #[default]
     Accesses,
     Frame,
+    Objects,
+}
+
+fn stack_obj_status_info(
+    status: revium_analysis::semantics::StackObjectStatus,
+) -> (&'static str, Color32) {
+    use revium_analysis::semantics::StackObjectStatus::*;
+    match status {
+        LocalPromoted => ("local promoted", TEAL),
+        LocalTracked => ("local tracked", TEAL),
+        Escaped => ("escaped", GOLD),
+        Overlapping => ("overlapping", GOLD),
+        BarrierInvalidated => ("invalidated", GOLD),
+    }
+}
+
+fn barrier_kind_label(kind: revium_analysis::semantics::MemoryBarrierKind) -> &'static str {
+    use revium_analysis::semantics::MemoryBarrierKind::*;
+    match kind {
+        EscapeLea => "escape_lea",
+        EscapeSpCopy => "escape_sp_copy",
+        UnknownIndex => "unknown_index",
+        UnknownCall => "unknown_call",
+        IndirectStore => "indirect_store",
+        PartialOverlap => "partial_overlap",
+        UnknownSp => "unknown_sp",
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -410,6 +437,215 @@ impl Workbench {
         });
     }
 
+    fn stack_objects_panel(&mut self, ui: &mut Ui) {
+        let Some(sm) = self.stack_memory.clone() else {
+            ui.colored_label(MUTED, "No stack-object analysis available for this region.");
+            return;
+        };
+        let phi_count = sm
+            .versions
+            .iter()
+            .filter(|v| v.kind == revium_analysis::semantics::MemoryVersionKind::Phi)
+            .count();
+        let clobber_count = sm
+            .versions
+            .iter()
+            .filter(|v| v.kind == revium_analysis::semantics::MemoryVersionKind::Clobber)
+            .count();
+        ui.horizontal_wrapped(|ui| {
+            ui.label(mono(
+                format!(
+                    "{} objects · {} versions ({} phi, {} clobber) · {} barriers",
+                    sm.objects.len(),
+                    sm.versions.len(),
+                    phi_count,
+                    clobber_count,
+                    sm.barriers.len()
+                ),
+                if sm.escaped_all || !sm.barriers.is_empty() {
+                    GOLD
+                } else {
+                    TEAL
+                },
+            ));
+            if sm.truncated {
+                ui.label(mono("(truncated)", GOLD));
+            }
+        });
+        if self.has_draft() {
+            ui.colored_label(
+                GOLD,
+                format!(
+                    "Unsaved draft at {:#x} in Evidence. Save or clear it before switching sites.",
+                    self.selected
+                ),
+            );
+        }
+        ui.separator();
+        if sm.objects.is_empty() && sm.barriers.is_empty() {
+            ui.colored_label(MUTED, "No fixed-offset stack objects observed.");
+            return;
+        }
+        let sel_id = Id::new(("stack-objects-sel", &self.view.id, self.graph.root));
+        let mut selected_idx = ui
+            .ctx()
+            .data(|d| d.get_temp::<usize>(sel_id))
+            .filter(|&i| i < sm.objects.len())
+            .unwrap_or(0);
+        let mut jump_listing: Option<u64> = None;
+
+        let avail_w = ui.available_width().max(240.);
+        let avail_h = ui.available_height().max(120.);
+        let list_h = (avail_h * 0.42).max(64.);
+        ui.allocate_ui(vec2(avail_w, list_h), |ui| {
+            ui.set_max_height(list_h);
+            ScrollArea::vertical()
+                .id_salt(("stack-objects-list", &self.view.id, self.graph.root))
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    for (idx, obj) in sm.objects.iter().enumerate() {
+                        let (status_lbl, color) = stack_obj_status_info(obj.status);
+                        let active = idx == selected_idx;
+                        let summary = format!(
+                            "{}  [{}, {})  {}-bit  {}{}",
+                            obj.id,
+                            obj.start,
+                            obj.end,
+                            obj.width_bits,
+                            status_lbl,
+                            if obj.survives_barriers {
+                                " · survives"
+                            } else {
+                                ""
+                            }
+                        );
+                        if ui
+                            .add(Button::selectable(active, mono(summary, color)).truncate())
+                            .clicked()
+                        {
+                            selected_idx = idx;
+                        }
+                    }
+                    for b in &sm.barriers {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(mono(format!("barrier #{}", b.id), GOLD));
+                            if ui
+                                .link(mono(format!("{:#x}", b.site), TEAL))
+                                .on_hover_text("Open barrier site in Listing")
+                                .clicked()
+                            {
+                                jump_listing = Some(b.site);
+                            }
+                            ui.label(mono(barrier_kind_label(b.kind), GOLD));
+                        });
+                    }
+                });
+        });
+        ui.ctx().data_mut(|d| d.insert_temp(sel_id, selected_idx));
+        ui.separator();
+
+        if let Some(obj) = sm.objects.get(selected_idx) {
+            let (status_lbl, color) = stack_obj_status_info(obj.status);
+            let obj_versions: Vec<_> = sm
+                .versions
+                .iter()
+                .filter(|v| v.object_id == obj.id)
+                .collect();
+            let obj_phis = obj_versions
+                .iter()
+                .filter(|v| v.kind == revium_analysis::semantics::MemoryVersionKind::Phi)
+                .count();
+            ScrollArea::vertical()
+                .id_salt((
+                    "stack-object-detail",
+                    &self.view.id,
+                    self.graph.root,
+                    &obj.id,
+                ))
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(mono(&obj.id, TEAL));
+                        ui.label(mono(
+                            format!("[{}, {}) {}-bit", obj.start, obj.end, obj.width_bits),
+                            PAPER,
+                        ));
+                        ui.label(mono(status_lbl.to_uppercase(), color));
+                        ui.label(mono(format!("provenance={}", obj.provenance), MUTED));
+                    });
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(mono(
+                            format!(
+                                "SSA versions: {} ({} phi) · survives barriers: {}",
+                                obj_versions.len(),
+                                obj_phis,
+                                obj.survives_barriers
+                            ),
+                            PAPER,
+                        ));
+                    });
+                    let render_sites = |ui: &mut Ui,
+                                        label: &str,
+                                        sites: &[u64],
+                                        jump: &mut Option<u64>,
+                                        clr: Color32| {
+                        if sites.is_empty() {
+                            return;
+                        }
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(mono(label, MUTED));
+                            for &va in sites {
+                                if ui
+                                    .link(mono(format!("{va:#x}"), clr))
+                                    .on_hover_text("Open site in Listing")
+                                    .clicked()
+                                {
+                                    *jump = Some(va);
+                                }
+                            }
+                        });
+                    };
+                    render_sites(ui, "DEFS", &obj.def_sites, &mut jump_listing, TEAL);
+                    render_sites(ui, "READS", &obj.read_sites, &mut jump_listing, TEAL);
+                    render_sites(ui, "ESCAPES", &obj.escape_sites, &mut jump_listing, GOLD);
+                    for &bid in &obj.barrier_ids {
+                        if let Some(b) = sm.barriers.iter().find(|x| x.id == bid) {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(mono(
+                                    format!("BARRIER #{} {}", b.id, barrier_kind_label(b.kind)),
+                                    GOLD,
+                                ));
+                                if ui
+                                    .link(mono(format!("{:#x}", b.site), TEAL))
+                                    .on_hover_text("Open barrier site in Listing")
+                                    .clicked()
+                                {
+                                    jump_listing = Some(b.site);
+                                }
+                                if !b.surviving_objects.is_empty() {
+                                    ui.label(mono(
+                                        format!("surviving=[{}]", b.surviving_objects.join(",")),
+                                        TEAL,
+                                    ));
+                                }
+                                ui.label(RichText::new(&b.detail).color(MUTED));
+                            });
+                        }
+                    }
+                });
+        }
+
+        if let Some(va) = jump_listing {
+            if va != self.selected && self.has_draft() {
+                self.error = "Save or clear the draft before changing selection".into();
+            } else {
+                self.go(va);
+                self.mode = Mode::Listing;
+                self.scroll = true;
+            }
+        }
+    }
+
     pub(super) fn memory_panel(&mut self, ui: &mut Ui) {
         let tab_id = Id::new(("memory-tab", &self.view.id, self.graph.root));
         let mut tab = ui
@@ -459,47 +695,136 @@ impl Workbench {
             .filter(|r| self.log.fields.contains_key(&r.site))
             .count();
 
-        ui.horizontal_wrapped(|ui| {
-            ui.label(mono(
-                format!(
-                    "Root {:#x}  {}",
-                    self.graph.root,
-                    self.name_at(self.graph.root)
-                ),
-                TEAL,
-            ));
-            ui.separator();
-            let accesses_tint = if tab == MemoryTab::Accesses {
+        let compact = ui.max_rect().width() < 420.;
+        let render_tabs = |ui: &mut Ui, tab: &mut MemoryTab| {
+            let accesses_tint = if *tab == MemoryTab::Accesses {
                 TEAL
             } else {
                 PAPER
             };
+            let accesses_lbl = if compact && *tab != MemoryTab::Accesses {
+                "Access".to_owned()
+            } else {
+                format!("Accesses ({})", self.memory_rows.len())
+            };
             if ui
                 .selectable_label(
-                    tab == MemoryTab::Accesses,
-                    mono(
-                        format!("Accesses ({})", self.memory_rows.len()),
-                        accesses_tint,
-                    ),
+                    *tab == MemoryTab::Accesses,
+                    mono(accesses_lbl, accesses_tint),
                 )
                 .clicked()
             {
-                tab = MemoryTab::Accesses;
+                *tab = MemoryTab::Accesses;
             }
+            let frame_tab_lbl = if compact && *tab != MemoryTab::Frame && frame_issues == 0 {
+                "Frame".to_owned()
+            } else {
+                frame_label.clone()
+            };
             if ui
-                .selectable_label(tab == MemoryTab::Frame, mono(frame_label, frame_tint))
+                .selectable_label(*tab == MemoryTab::Frame, mono(frame_tab_lbl, frame_tint))
                 .on_hover_text("Root-local frame events, ABI assumptions, and call alignment")
                 .clicked()
             {
-                tab = MemoryTab::Frame;
+                *tab = MemoryTab::Frame;
             }
-            if tab == MemoryTab::Accesses {
+            let obj_count = self.stack_memory.as_ref().map_or(0, |sm| sm.objects.len());
+            let obj_flagged = self.stack_memory.as_ref().is_some_and(|sm| {
+                !sm.barriers.is_empty()
+                    || sm.objects.iter().any(|o| {
+                        !matches!(
+                            o.status,
+                            revium_analysis::semantics::StackObjectStatus::LocalPromoted
+                                | revium_analysis::semantics::StackObjectStatus::LocalTracked
+                        )
+                    })
+            });
+            let obj_tint = if obj_flagged {
+                GOLD
+            } else if *tab == MemoryTab::Objects {
+                TEAL
+            } else {
+                PAPER
+            };
+            let obj_label = if compact && *tab != MemoryTab::Objects && !obj_flagged {
+                "Obj".to_owned()
+            } else {
+                format!("Objects ({obj_count})")
+            };
+            if ui
+                .selectable_label(*tab == MemoryTab::Objects, mono(obj_label, obj_tint))
+                .on_hover_text(
+                    "Recovered fixed-offset stack objects, Memory SSA versions, escapes, and barriers",
+                )
+                .clicked()
+            {
+                *tab = MemoryTab::Objects;
+            }
+        };
+        if compact {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.;
+                ui.label(mono(format!("Root {:#x}", self.graph.root), TEAL));
+                render_tabs(ui, &mut tab);
+            });
+        } else {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(mono(
+                    format!(
+                        "Root {:#x}  {}",
+                        self.graph.root,
+                        self.name_at(self.graph.root)
+                    ),
+                    TEAL,
+                ));
                 ui.separator();
-                let compact = ui.max_rect().width() < 420.;
+                render_tabs(ui, &mut tab);
+                if tab == MemoryTab::Accesses {
+                    ui.separator();
+                    for kind in KindFilter::ALL {
+                        let count = kind_count(&self.memory_rows, kind);
+                        let active = state.kind == kind;
+                        let tint = if active {
+                            TEAL
+                        } else if count == 0 && kind != KindFilter::All {
+                            MUTED
+                        } else {
+                            PAPER
+                        };
+                        if ui
+                            .selectable_label(
+                                active,
+                                mono(format!("{} ({count})", kind.label()), tint),
+                            )
+                            .clicked()
+                        {
+                            state.kind = kind;
+                        }
+                    }
+                    let note_tint = if state.annotated_only || annotated > 0 {
+                        TEAL
+                    } else {
+                        MUTED
+                    };
+                    if ui
+                        .selectable_label(
+                            state.annotated_only,
+                            mono(format!("Annotated ({annotated})"), note_tint),
+                        )
+                        .on_hover_text("Show only sites with a saved analyst Field annotation")
+                        .clicked()
+                    {
+                        state.annotated_only = !state.annotated_only;
+                    }
+                }
+            });
+        }
+        if compact && tab == MemoryTab::Accesses {
+            ui.horizontal_wrapped(|ui| {
                 for kind in KindFilter::ALL {
                     let count = kind_count(&self.memory_rows, kind);
                     let active = state.kind == kind;
-                    if compact && count == 0 && !active && kind != KindFilter::All {
+                    if count == 0 && !active && kind != KindFilter::All {
                         continue;
                     }
                     let tint = if active {
@@ -531,11 +856,15 @@ impl Workbench {
                 {
                     state.annotated_only = !state.annotated_only;
                 }
-            }
-        });
+            });
+        }
         ui.ctx().data_mut(|d| d.insert_temp(tab_id, tab));
         if tab == MemoryTab::Frame {
             self.frame_panel(ui);
+            return;
+        }
+        if tab == MemoryTab::Objects {
+            self.stack_objects_panel(ui);
             return;
         }
         ui.horizontal_wrapped(|ui| {
@@ -1311,6 +1640,106 @@ mod tests {
         assert!(texts.iter().any(|t| t == "STOP"), "{texts:?}");
         click_exact(&ctx, &mut app, size, &format!("{root:#x}"));
         assert_eq!((app.selected, app.mode), (root, Mode::Listing));
+        Ok(())
+    }
+
+    #[test]
+    fn objects_tab_renders_escapes_and_respects_draft_guard() -> Result<()> {
+        use revium_analysis::semantics::{
+            MemoryBarrier, MemoryBarrierKind, MemorySsaVersion, MemoryVersionKind,
+            StackMemoryReport, StackObject, StackObjectStatus,
+        };
+        let bytes = preview::saved_word(false);
+        let (_dir, mut app) = test_workbench(&bytes)?;
+        let root = app.graph.root;
+        let escape_va = root + 4;
+        app.stack_memory = Some(StackMemoryReport {
+            root,
+            abi: "System V AMD64".into(),
+            frame_balanced: true,
+            escaped_all: false,
+            escaped_min_offset: Some(-16),
+            objects: vec![
+                StackObject {
+                    id: "stack_obj_m16".into(),
+                    start: -16,
+                    end: -8,
+                    width_bits: 64,
+                    status: StackObjectStatus::Escaped,
+                    provenance: "lea_escape".into(),
+                    def_sites: vec![root],
+                    read_sites: vec![],
+                    escape_sites: vec![escape_va],
+                    barrier_ids: vec![0],
+                    survives_barriers: false,
+                },
+                StackObject {
+                    id: "stack_obj_m32".into(),
+                    start: -32,
+                    end: -24,
+                    width_bits: 64,
+                    status: StackObjectStatus::LocalPromoted,
+                    provenance: "disjoint_below_escaped_object".into(),
+                    def_sites: vec![root],
+                    read_sites: vec![],
+                    escape_sites: vec![],
+                    barrier_ids: vec![],
+                    survives_barriers: true,
+                },
+            ],
+            versions: vec![MemorySsaVersion {
+                id: 1,
+                object_id: "stack_obj_m16".into(),
+                block_va: root,
+                site: Some(root),
+                kind: MemoryVersionKind::Phi,
+                width_bits: 64,
+                prev_version: None,
+                incoming: vec![],
+                has_clobber_incoming: false,
+                barrier_id: None,
+            }],
+            uses: vec![],
+            barriers: vec![MemoryBarrier {
+                id: 0,
+                site: escape_va,
+                block_va: root,
+                kind: MemoryBarrierKind::EscapeLea,
+                detail: "address taken via lea".into(),
+                invalidated_objects: vec!["stack_obj_m16".into()],
+                surviving_objects: vec!["stack_obj_m32".into()],
+            }],
+            truncated: false,
+        });
+        let ctx = Context::default();
+        theme(&ctx);
+        let size = vec2(900., 600.);
+        click_exact(&ctx, &mut app, size, "Objects (2)");
+        let texts = render_texts(&ctx, &mut app, size);
+        assert!(
+            texts.iter().any(|t| t.contains("stack_obj_m16")),
+            "{texts:?}"
+        );
+        assert!(texts.iter().any(|t| t.contains("ESCAPED")), "{texts:?}");
+        assert!(
+            texts
+                .iter()
+                .any(|t| t.contains("surviving=[stack_obj_m32]")),
+            "{texts:?}"
+        );
+
+        app.field = "unsaved".into();
+        app.mode = Mode::Memory;
+        click_exact(&ctx, &mut app, size, &format!("{escape_va:#x}"));
+        assert_eq!(app.selected, root);
+        assert_eq!(app.mode, Mode::Memory);
+        assert!(app.error.contains("draft"));
+
+        app.field.clear();
+        app.error.clear();
+        click_exact(&ctx, &mut app, size, &format!("{escape_va:#x}"));
+        assert_eq!(app.selected, escape_va);
+        assert_eq!(app.mode, Mode::Listing);
         Ok(())
     }
 }

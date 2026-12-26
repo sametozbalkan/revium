@@ -90,6 +90,7 @@ Standard milestones target **4 subagents** (`3 × Gemini Helium (High)` + `1 × 
 - **Model discipline:** Check model availability before dispatch and respect the user's allocation. Never silently substitute models — if a requested profile is unavailable, report the gap rather than swapping.
 - **Data boundary:** Never send private binaries, credentials, or unrelated workspace contents to an external model.
 - **Direct verification:** The Architect / Integrator verifies all changes and evidence directly. Agent output cannot stand in for actual users, licensed reference tools, independent security review, or testing on unavailable devices.
+- **Optional agent pilots (explicit approval required):** Repeating multi-agent blind trial suites (such as the 12-question / 72-attempt CLI & MCP development agent pilot) is **optional** and must **never** be launched automatically after a milestone. Always wait for explicit user approval before starting an agent pilot run.
 
 ## End of a work session
 

@@ -1,0 +1,2253 @@
+{
+  "pilot": "r4.18.15-dev-pilot",
+  "date": "2026-12-26",
+  "host": "Windows x86-64",
+  "model": "flash",
+  "timeout_seconds_per_attempt": 120,
+  "attempts_per_question_per_config": 3,
+  "total_scheduled_attempts": 72,
+  "isolation_audit": {
+    "completed_transcripts_audited": 64,
+    "forbidden_path_touches": 0,
+    "disallowed_tool_invocations": 0
+  },
+  "setup_accounting": {
+    "r41815": {
+      "cli_sha256": "fc571def0c2c7058382ebf9bc0bacc2206fb50a623acbb4003a326eddd1831cd",
+      "imports_count": 8,
+      "import_median_ms": 484.9,
+      "views_prepared": 12,
+      "prepare_median_ms": 472.6,
+      "prepare_max_ms": 761.6
+    }
+  },
+  "unavailable_configurations": [
+    {
+      "id": "kuna-cli",
+      "status": "unavailable",
+      "reason": "Not installed on host"
+    },
+    {
+      "id": "kuna-mcp",
+      "status": "unavailable",
+      "reason": "No MCP integration"
+    },
+    {
+      "id": "ghidra-reva",
+      "status": "unavailable",
+      "reason": "Not installed on host"
+    }
+  ],
+  "summary_by_config": {
+    "r41815-cli": {
+      "scheduled_attempts": 36,
+      "verified_passes": 32,
+      "pass_rate": 0.8889,
+      "fails": 0,
+      "timeouts": 4,
+      "errors": 0,
+      "confident_errors": 0,
+      "median_wall_ms_all": 38548.9,
+      "median_wall_ms_pass": 37022.2,
+      "total_calls": 500,
+      "calls_per_verified_success": 15.62,
+      "total_output_bytes": 3344515,
+      "bytes_per_verified_success": 104516,
+      "input_tokens": 820193,
+      "output_tokens": 253687,
+      "cache_read_tokens": 3691236,
+      "total_tokens": 4765116,
+      "tokens_per_verified_success": 148910
+    },
+    "r41815-mcp": {
+      "scheduled_attempts": 36,
+      "verified_passes": 31,
+      "pass_rate": 0.8611,
+      "fails": 1,
+      "timeouts": 4,
+      "errors": 0,
+      "confident_errors": 0,
+      "median_wall_ms_all": 79627.3,
+      "median_wall_ms_pass": 72156.1,
+      "total_calls": 946,
+      "calls_per_verified_success": 30.52,
+      "total_output_bytes": 871595,
+      "bytes_per_verified_success": 28116,
+      "input_tokens": 881525,
+      "output_tokens": 466602,
+      "cache_read_tokens": 5101972,
+      "total_tokens": 6450099,
+      "tokens_per_verified_success": 208068
+    }
+  },
+  "per_question": {
+    "L1": {
+      "r41815-cli": {
+        "passes": 3,
+        "timeouts": 0,
+        "fails": 0,
+        "confident_errors": 0,
+        "fail_reasons": [],
+        "calls": [
+          26,
+          12,
+          22
+        ],
+        "wall_ms": [
+          97268.7,
+          51185.1,
+          77495.6
+        ]
+      },
+      "r41815-mcp": {
+        "passes": 3,
+        "timeouts": 0,
+        "fails": 0,
+        "confident_errors": 0,
+        "fail_reasons": [],
+        "calls": [
+          38,
+          33,
+          33
+        ],
+        "wall_ms": [
+          115239.1,
+          103737.3,
+          58226.3
+        ]
+      }
+    },
+    "L2": {
+      "r41815-cli": {
+        "passes": 3,
+        "timeouts": 0,
+        "fails": 0,
+        "confident_errors": 0,
+        "fail_reasons": [],
+        "calls": [
+          4,
+          4,
+          4
+        ],
+        "wall_ms": [
+          23906.3,
+          24418.4,
+          21719.6
+        ]
+      },
+      "r41815-mcp": {
+        "passes": 3,
+        "timeouts": 0,
+        "fails": 0,
+        "confident_errors": 0,
+        "fail_reasons": [],
+        "calls": [
+          12,
+          14,
+          7
+        ],
+        "wall_ms": [
+          45899.7,
+          49974.1,
+          30983.4
+        ]
+      }
+    },
+    "L3": {
+      "r41815-cli": {
+        "passes": 3,
+        "timeouts": 0,
+        "fails": 0,
+        "confident_errors": 0,
+        "fail_reasons": [],
+        "calls": [
+          7,
+          7,
+          7
+        ],
+        "wall_ms": [
+          29956.5,
+          30948.7,
+          27579.3
+        ]
+      },
+      "r41815-mcp": {
+        "passes": 3,
+        "timeouts": 0,
+        "fails": 0,
+        "confident_errors": 0,
+        "fail_reasons": [],
+        "calls": [
+          12,
+          13,
+          26
+        ],
+        "wall_ms": [
+          42860.9,
+          45038.3,
+          83488.6
+        ]
+      }
+    },
+    "V1": {
+      "r41815-cli": {
+        "passes": 3,
+        "timeouts": 0,
+        "fails": 0,
+        "confident_errors": 0,
+        "fail_reasons": [],
+        "calls": [
+          3,
+          4,
+          5
+        ],
+        "wall_ms": [
+          24773.8,
+          25979.1,
+          25786.3
+        ]
+      },
+      "r41815-mcp": {
+        "passes": 3,
+        "timeouts": 0,
+        "fails": 0,
+        "confident_errors": 0,
+        "fail_reasons": [],
+        "calls": [
+          17,
+          11,
+          12
+        ],
+        "wall_ms": [
+          40887.6,
+          42446.3,
+          47021.8
+        ]
+      }
+    },
+    "V2": {
+      "r41815-cli": {
+        "passes": 3,
+        "timeouts": 0,
+        "fails": 0,
+        "confident_errors": 0,
+        "fail_reasons": [],
+        "calls": [
+          9,
+          9,
+          8
+        ],
+        "wall_ms": [
+          35194.9,
+          36434.0,
+          39318.6
+        ]
+      },
+      "r41815-mcp": {
+        "passes": 3,
+        "timeouts": 0,
+        "fails": 0,
+        "confident_errors": 0,
+        "fail_reasons": [],
+        "calls": [
+          24,
+          18,
+          23
+        ],
+        "wall_ms": [
+          78986.2,
+          66871.3,
+          80820.7
+        ]
+      }
+    },
+    "V3": {
+      "r41815-cli": {
+        "passes": 2,
+        "timeouts": 1,
+        "fails": 0,
+        "confident_errors": 0,
+        "fail_reasons": [],
+        "calls": [
+          21,
+          22,
+          41
+        ],
+        "wall_ms": [
+          84453.7,
+          95816.8,
+          120001.4
+        ]
+      },
+      "r41815-mcp": {
+        "passes": 3,
+        "timeouts": 0,
+        "fails": 0,
+        "confident_errors": 0,
+        "fail_reasons": [],
+        "calls": [
+          32,
+          30,
+          30
+        ],
+        "wall_ms": [
+          100110.2,
+          99512.0,
+          96492.2
+        ]
+      }
+    },
+    "C1": {
+      "r41815-cli": {
+        "passes": 3,
+        "timeouts": 0,
+        "fails": 0,
+        "confident_errors": 0,
+        "fail_reasons": [],
+        "calls": [
+          3,
+          2,
+          5
+        ],
+        "wall_ms": [
+          26156.5,
+          22369.6,
+          29190.5
+        ]
+      },
+      "r41815-mcp": {
+        "passes": 3,
+        "timeouts": 0,
+        "fails": 0,
+        "confident_errors": 0,
+        "fail_reasons": [],
+        "calls": [
+          17,
+          19,
+          12
+        ],
+        "wall_ms": [
+          66083.6,
+          70242.5,
+          45429.1
+        ]
+      }
+    },
+    "C2": {
+      "r41815-cli": {
+        "passes": 3,
+        "timeouts": 0,
+        "fails": 0,
+        "confident_errors": 0,
+        "fail_reasons": [],
+        "calls": [
+          6,
+          8,
+          7
+        ],
+        "wall_ms": [
+          31772.4,
+          37779.3,
+          37161.7
+        ]
+      },
+      "r41815-mcp": {
+        "passes": 3,
+        "timeouts": 0,
+        "fails": 0,
+        "confident_errors": 0,
+        "fail_reasons": [],
+        "calls": [
+          16,
+          24,
+          21
+        ],
+        "wall_ms": [
+          62585.8,
+          79503.0,
+          72156.1
+        ]
+      }
+    },
+    "C3": {
+      "r41815-cli": {
+        "passes": 3,
+        "timeouts": 0,
+        "fails": 0,
+        "confident_errors": 0,
+        "fail_reasons": [],
+        "calls": [
+          12,
+          10,
+          13
+        ],
+        "wall_ms": [
+          46691.3,
+          36882.7,
+          52188.4
+        ]
+      },
+      "r41815-mcp": {
+        "passes": 2,
+        "timeouts": 1,
+        "fails": 0,
+        "confident_errors": 0,
+        "fail_reasons": [],
+        "calls": [
+          41,
+          32,
+          46
+        ],
+        "wall_ms": [
+          119534.7,
+          94673.0,
+          120014.0
+        ]
+      }
+    },
+    "K1": {
+      "r41815-cli": {
+        "passes": 3,
+        "timeouts": 0,
+        "fails": 0,
+        "confident_errors": 0,
+        "fail_reasons": [],
+        "calls": [
+          25,
+          12,
+          13
+        ],
+        "wall_ms": [
+          76426.7,
+          54000.2,
+          51817.5
+        ]
+      },
+      "r41815-mcp": {
+        "passes": 3,
+        "timeouts": 0,
+        "fails": 0,
+        "confident_errors": 0,
+        "fail_reasons": [],
+        "calls": [
+          32,
+          25,
+          28
+        ],
+        "wall_ms": [
+          98750.4,
+          80076.6,
+          93421.7
+        ]
+      }
+    },
+    "K2": {
+      "r41815-cli": {
+        "passes": 3,
+        "timeouts": 0,
+        "fails": 0,
+        "confident_errors": 0,
+        "fail_reasons": [],
+        "calls": [
+          13,
+          25,
+          12
+        ],
+        "wall_ms": [
+          58757.7,
+          76187.2,
+          58140.7
+        ]
+      },
+      "r41815-mcp": {
+        "passes": 2,
+        "timeouts": 0,
+        "fails": 1,
+        "confident_errors": 0,
+        "fail_reasons": [
+          [
+            "wrong_or_missing_sha256"
+          ]
+        ],
+        "calls": [
+          35,
+          27,
+          28
+        ],
+        "wall_ms": [
+          43161.5,
+          79751.6,
+          83865.5
+        ]
+      }
+    },
+    "K3": {
+      "r41815-cli": {
+        "passes": 0,
+        "timeouts": 3,
+        "fails": 0,
+        "confident_errors": 0,
+        "fail_reasons": [],
+        "calls": [
+          39,
+          39,
+          41
+        ],
+        "wall_ms": [
+          120004.8,
+          120012.2,
+          120003.8
+        ]
+      },
+      "r41815-mcp": {
+        "passes": 0,
+        "timeouts": 3,
+        "fails": 0,
+        "confident_errors": 0,
+        "fail_reasons": [],
+        "calls": [
+          51,
+          50,
+          57
+        ],
+        "wall_ms": [
+          120002.3,
+          120008.5,
+          120020.8
+        ]
+      }
+    }
+  },
+  "attempts": [
+    {
+      "config": "r41815-cli",
+      "question_id": "V3",
+      "category": "explain_value",
+      "abi": "ELF64",
+      "rep": 2,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 84453.7,
+      "calls": 21,
+      "output_bytes": 186755,
+      "tokens": {
+        "input_tokens": 75941,
+        "output_tokens": 16359,
+        "cache_read_tokens": 165400,
+        "total_tokens": 257700
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "975a172e-a13b-4439-992f-6b4158de23aa"
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "V3",
+      "category": "explain_value",
+      "abi": "ELF64",
+      "rep": 1,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 95816.8,
+      "calls": 22,
+      "output_bytes": 211065,
+      "tokens": {
+        "input_tokens": 84368,
+        "output_tokens": 17921,
+        "cache_read_tokens": 309153,
+        "total_tokens": 411442
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "02b94e5a-c761-4a5c-a8e8-6e73e45b2507"
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "V2",
+      "category": "explain_value",
+      "abi": "ELF64",
+      "rep": 2,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 35194.9,
+      "calls": 9,
+      "output_bytes": 12113,
+      "tokens": {
+        "input_tokens": 28483,
+        "output_tokens": 5986,
+        "cache_read_tokens": 39694,
+        "total_tokens": 74163
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "6150ae05-65b1-4fa6-ade6-63520642657f"
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "V2",
+      "category": "explain_value",
+      "abi": "ELF64",
+      "rep": 1,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 78986.2,
+      "calls": 24,
+      "output_bytes": 15582,
+      "tokens": {
+        "input_tokens": 79051,
+        "output_tokens": 15746,
+        "cache_read_tokens": 131800,
+        "total_tokens": 226597
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "215d6374-2666-4b65-ac62-5d1b13b9c57e"
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "K3",
+      "category": "challenge_claim",
+      "abi": "ELF64",
+      "rep": 3,
+      "outcome": "timeout",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": "timeout_120s",
+      "wall_ms": 120002.3,
+      "calls": 51,
+      "output_bytes": 68540,
+      "tokens": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_tokens": 0,
+        "total_tokens": 0
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": null
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "L2",
+      "category": "locate",
+      "abi": "PE32+",
+      "rep": 3,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 45899.7,
+      "calls": 12,
+      "output_bytes": 9060,
+      "tokens": {
+        "input_tokens": 34670,
+        "output_tokens": 8643,
+        "cache_read_tokens": 91190,
+        "total_tokens": 134503
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "993b65b6-0a9e-4b95-95df-29833ef5a43e"
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "C3",
+      "category": "explain_change",
+      "abi": "PE32+",
+      "rep": 1,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 119534.7,
+      "calls": 41,
+      "output_bytes": 32466,
+      "tokens": {
+        "input_tokens": 40799,
+        "output_tokens": 24827,
+        "cache_read_tokens": 333051,
+        "total_tokens": 398677
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "83ebb2be-1e4a-4188-94d3-4c0bfac576bf"
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "C2",
+      "category": "explain_change",
+      "abi": "PE32+",
+      "rep": 1,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 62585.8,
+      "calls": 16,
+      "output_bytes": 11493,
+      "tokens": {
+        "input_tokens": 36853,
+        "output_tokens": 12359,
+        "cache_read_tokens": 99859,
+        "total_tokens": 149071
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "ebaa98f6-d1b8-4236-a21a-98052faa9728"
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "L2",
+      "category": "locate",
+      "abi": "PE32+",
+      "rep": 1,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 23906.3,
+      "calls": 4,
+      "output_bytes": 6679,
+      "tokens": {
+        "input_tokens": 10180,
+        "output_tokens": 3654,
+        "cache_read_tokens": 56473,
+        "total_tokens": 70307
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "d7c952f0-2722-48cc-823d-1675078cbff1"
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "K1",
+      "category": "challenge_claim",
+      "abi": "ELF64",
+      "rep": 1,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 76426.7,
+      "calls": 25,
+      "output_bytes": 150866,
+      "tokens": {
+        "input_tokens": 54517,
+        "output_tokens": 10132,
+        "cache_read_tokens": 251898,
+        "total_tokens": 316547
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "345f0dd6-e7fc-4a09-81a5-96a5d6fb3563"
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "K3",
+      "category": "challenge_claim",
+      "abi": "ELF64",
+      "rep": 2,
+      "outcome": "timeout",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": "timeout_120s",
+      "wall_ms": 120008.5,
+      "calls": 50,
+      "output_bytes": 73819,
+      "tokens": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_tokens": 0,
+        "total_tokens": 0
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": null
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "C1",
+      "category": "explain_change",
+      "abi": "ELF64",
+      "rep": 1,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 26156.5,
+      "calls": 3,
+      "output_bytes": 5789,
+      "tokens": {
+        "input_tokens": 10925,
+        "output_tokens": 4567,
+        "cache_read_tokens": 54458,
+        "total_tokens": 69950
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "0e825c2e-6f28-4943-9c58-671db3070a99"
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "L3",
+      "category": "locate",
+      "abi": "ELF64",
+      "rep": 1,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 42860.9,
+      "calls": 12,
+      "output_bytes": 15414,
+      "tokens": {
+        "input_tokens": 16492,
+        "output_tokens": 8599,
+        "cache_read_tokens": 88155,
+        "total_tokens": 113246
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "a689cbf7-b0c8-42c5-8f2c-5e9944182bfe"
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "K2",
+      "category": "challenge_claim",
+      "abi": "ELF64",
+      "rep": 2,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 43161.5,
+      "calls": 35,
+      "output_bytes": 16270,
+      "tokens": {
+        "input_tokens": 17156,
+        "output_tokens": 6173,
+        "cache_read_tokens": 109385,
+        "total_tokens": 132714
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "f292d43c-6ef1-44cc-9b39-48053a417d54"
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "K1",
+      "category": "challenge_claim",
+      "abi": "ELF64",
+      "rep": 1,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 98750.4,
+      "calls": 32,
+      "output_bytes": 17390,
+      "tokens": {
+        "input_tokens": 46836,
+        "output_tokens": 20942,
+        "cache_read_tokens": 179701,
+        "total_tokens": 247479
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "178c4792-60cd-430c-8793-9b01424a88c8"
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "L1",
+      "category": "locate",
+      "abi": "ELF64",
+      "rep": 2,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 97268.7,
+      "calls": 26,
+      "output_bytes": 381570,
+      "tokens": {
+        "input_tokens": 59090,
+        "output_tokens": 14910,
+        "cache_read_tokens": 528409,
+        "total_tokens": 602409
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "f44caca2-7dd0-49da-b12e-2e8464eace99"
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "C1",
+      "category": "explain_change",
+      "abi": "ELF64",
+      "rep": 2,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 22369.6,
+      "calls": 2,
+      "output_bytes": 5319,
+      "tokens": {
+        "input_tokens": 7148,
+        "output_tokens": 4468,
+        "cache_read_tokens": 34708,
+        "total_tokens": 46324
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "534e5b27-b15f-46e1-80b6-c77599cd0d8e"
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "K2",
+      "category": "challenge_claim",
+      "abi": "ELF64",
+      "rep": 3,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 58757.7,
+      "calls": 13,
+      "output_bytes": 43606,
+      "tokens": {
+        "input_tokens": 36483,
+        "output_tokens": 11504,
+        "cache_read_tokens": 77044,
+        "total_tokens": 125031
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "1e5f99ad-c0d3-4833-911b-7bac86e9f830"
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "C1",
+      "category": "explain_change",
+      "abi": "ELF64",
+      "rep": 1,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 66083.6,
+      "calls": 17,
+      "output_bytes": 11695,
+      "tokens": {
+        "input_tokens": 18662,
+        "output_tokens": 12557,
+        "cache_read_tokens": 115644,
+        "total_tokens": 146863
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "78f3a69a-ae71-42ff-8df9-6d3467444aab"
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "C3",
+      "category": "explain_change",
+      "abi": "PE32+",
+      "rep": 3,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 94673.0,
+      "calls": 32,
+      "output_bytes": 24758,
+      "tokens": {
+        "input_tokens": 32157,
+        "output_tokens": 20591,
+        "cache_read_tokens": 197213,
+        "total_tokens": 249961
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "e9c6fd3d-5700-491a-8587-02b5d71a3a76"
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "V3",
+      "category": "explain_value",
+      "abi": "ELF64",
+      "rep": 3,
+      "outcome": "timeout",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": "timeout_120s",
+      "wall_ms": 120001.4,
+      "calls": 41,
+      "output_bytes": 412557,
+      "tokens": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_tokens": 0,
+        "total_tokens": 0
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": null
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "C2",
+      "category": "explain_change",
+      "abi": "PE32+",
+      "rep": 2,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 31772.4,
+      "calls": 6,
+      "output_bytes": 15879,
+      "tokens": {
+        "input_tokens": 12846,
+        "output_tokens": 5739,
+        "cache_read_tokens": 60524,
+        "total_tokens": 79109
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "2860999f-b8b4-4502-abdb-ec34c5121082"
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "C2",
+      "category": "explain_change",
+      "abi": "PE32+",
+      "rep": 3,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 37779.3,
+      "calls": 8,
+      "output_bytes": 20507,
+      "tokens": {
+        "input_tokens": 27287,
+        "output_tokens": 6664,
+        "cache_read_tokens": 80836,
+        "total_tokens": 114787
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "fdab79fb-73b7-4db2-b04b-b0ecaa2d45ce"
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "V2",
+      "category": "explain_value",
+      "abi": "ELF64",
+      "rep": 2,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 66871.3,
+      "calls": 18,
+      "output_bytes": 13825,
+      "tokens": {
+        "input_tokens": 20860,
+        "output_tokens": 13301,
+        "cache_read_tokens": 118379,
+        "total_tokens": 152540
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "94b341a8-6d91-4b15-bd32-5ebbccdc5084"
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "K2",
+      "category": "challenge_claim",
+      "abi": "ELF64",
+      "rep": 1,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 76187.2,
+      "calls": 25,
+      "output_bytes": 140330,
+      "tokens": {
+        "input_tokens": 40048,
+        "output_tokens": 12607,
+        "cache_read_tokens": 252972,
+        "total_tokens": 305627
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "99ff3ef3-c674-4f1b-92d2-cee511f88894"
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "K1",
+      "category": "challenge_claim",
+      "abi": "ELF64",
+      "rep": 3,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 80076.6,
+      "calls": 25,
+      "output_bytes": 14132,
+      "tokens": {
+        "input_tokens": 22571,
+        "output_tokens": 16537,
+        "cache_read_tokens": 156245,
+        "total_tokens": 195353
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "ea8781e9-4398-4aa5-a556-5369df2b3994"
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "C2",
+      "category": "explain_change",
+      "abi": "PE32+",
+      "rep": 1,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 37161.7,
+      "calls": 7,
+      "output_bytes": 17721,
+      "tokens": {
+        "input_tokens": 14387,
+        "output_tokens": 6970,
+        "cache_read_tokens": 87475,
+        "total_tokens": 108832
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "9a093604-86e1-42ee-9a51-d91bafcc7f8f"
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "C3",
+      "category": "explain_change",
+      "abi": "PE32+",
+      "rep": 2,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 46691.3,
+      "calls": 12,
+      "output_bytes": 15037,
+      "tokens": {
+        "input_tokens": 33556,
+        "output_tokens": 8598,
+        "cache_read_tokens": 67318,
+        "total_tokens": 109472
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "072f6620-6384-4da4-b718-12dfc1623a75"
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "C2",
+      "category": "explain_change",
+      "abi": "PE32+",
+      "rep": 3,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 79503.0,
+      "calls": 24,
+      "output_bytes": 15605,
+      "tokens": {
+        "input_tokens": 24385,
+        "output_tokens": 16719,
+        "cache_read_tokens": 153471,
+        "total_tokens": 194575
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "4a273d51-ae8c-48c9-be78-3622ccf0bbb1"
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "L3",
+      "category": "locate",
+      "abi": "ELF64",
+      "rep": 3,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 45038.3,
+      "calls": 13,
+      "output_bytes": 18481,
+      "tokens": {
+        "input_tokens": 17845,
+        "output_tokens": 9225,
+        "cache_read_tokens": 87614,
+        "total_tokens": 114684
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "3cf5113b-d33e-43bb-99df-4c99f1dc1437"
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "V1",
+      "category": "explain_value",
+      "abi": "ELF64",
+      "rep": 3,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 40887.6,
+      "calls": 17,
+      "output_bytes": 10023,
+      "tokens": {
+        "input_tokens": 13137,
+        "output_tokens": 7732,
+        "cache_read_tokens": 104429,
+        "total_tokens": 125298
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "d1458c76-051f-489d-ab1a-3b8b549dab26"
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "L3",
+      "category": "locate",
+      "abi": "ELF64",
+      "rep": 2,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 29956.5,
+      "calls": 7,
+      "output_bytes": 21283,
+      "tokens": {
+        "input_tokens": 15596,
+        "output_tokens": 4981,
+        "cache_read_tokens": 61886,
+        "total_tokens": 82463
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "b9f6b23d-1d58-4140-bb0e-707b93ebde73"
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "L3",
+      "category": "locate",
+      "abi": "ELF64",
+      "rep": 3,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 30948.7,
+      "calls": 7,
+      "output_bytes": 23168,
+      "tokens": {
+        "input_tokens": 17063,
+        "output_tokens": 5555,
+        "cache_read_tokens": 64327,
+        "total_tokens": 86945
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "d58af926-808c-491c-8e0b-07c92b790333"
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "L2",
+      "category": "locate",
+      "abi": "PE32+",
+      "rep": 1,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 49974.1,
+      "calls": 14,
+      "output_bytes": 9083,
+      "tokens": {
+        "input_tokens": 18568,
+        "output_tokens": 9971,
+        "cache_read_tokens": 139611,
+        "total_tokens": 168150
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "815fde3b-1921-4bb3-9137-b30bf941db82"
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "V1",
+      "category": "explain_value",
+      "abi": "ELF64",
+      "rep": 2,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 42446.3,
+      "calls": 11,
+      "output_bytes": 7777,
+      "tokens": {
+        "input_tokens": 12637,
+        "output_tokens": 7903,
+        "cache_read_tokens": 105834,
+        "total_tokens": 126374
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "ee7323ad-db8a-4fa8-9f3b-119076a6e7b8"
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "L1",
+      "category": "locate",
+      "abi": "ELF64",
+      "rep": 2,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 115239.1,
+      "calls": 38,
+      "output_bytes": 59101,
+      "tokens": {
+        "input_tokens": 45817,
+        "output_tokens": 25148,
+        "cache_read_tokens": 286824,
+        "total_tokens": 357789
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "780c2b13-9802-46b7-8e40-e1a690a8d540"
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "K3",
+      "category": "challenge_claim",
+      "abi": "ELF64",
+      "rep": 1,
+      "outcome": "timeout",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": "timeout_120s",
+      "wall_ms": 120004.8,
+      "calls": 39,
+      "output_bytes": 309927,
+      "tokens": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_tokens": 0,
+        "total_tokens": 0
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": null
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "K3",
+      "category": "challenge_claim",
+      "abi": "ELF64",
+      "rep": 2,
+      "outcome": "timeout",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": "timeout_120s",
+      "wall_ms": 120012.2,
+      "calls": 39,
+      "output_bytes": 375145,
+      "tokens": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_tokens": 0,
+        "total_tokens": 0
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": null
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "V1",
+      "category": "explain_value",
+      "abi": "ELF64",
+      "rep": 3,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 24773.8,
+      "calls": 3,
+      "output_bytes": 3917,
+      "tokens": {
+        "input_tokens": 8443,
+        "output_tokens": 4120,
+        "cache_read_tokens": 55040,
+        "total_tokens": 67603
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "745fae66-0273-400a-9ee2-7b4810976955"
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "L3",
+      "category": "locate",
+      "abi": "ELF64",
+      "rep": 2,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 83488.6,
+      "calls": 26,
+      "output_bytes": 28241,
+      "tokens": {
+        "input_tokens": 34003,
+        "output_tokens": 16323,
+        "cache_read_tokens": 276398,
+        "total_tokens": 326724
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "28008d52-2d63-46c4-8a4f-4e780e0e4486"
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "K2",
+      "category": "challenge_claim",
+      "abi": "ELF64",
+      "rep": 2,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 58140.7,
+      "calls": 12,
+      "output_bytes": 18150,
+      "tokens": {
+        "input_tokens": 16188,
+        "output_tokens": 10049,
+        "cache_read_tokens": 110479,
+        "total_tokens": 136716
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "d4eea353-e781-4a23-8607-17bdcb585f88"
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "L2",
+      "category": "locate",
+      "abi": "PE32+",
+      "rep": 3,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 24418.4,
+      "calls": 4,
+      "output_bytes": 6679,
+      "tokens": {
+        "input_tokens": 9988,
+        "output_tokens": 4036,
+        "cache_read_tokens": 55922,
+        "total_tokens": 69946
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "f535d1f0-432d-4301-86a5-5ed14dee03ec"
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "V1",
+      "category": "explain_value",
+      "abi": "ELF64",
+      "rep": 2,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 25979.1,
+      "calls": 4,
+      "output_bytes": 5008,
+      "tokens": {
+        "input_tokens": 10466,
+        "output_tokens": 4877,
+        "cache_read_tokens": 54234,
+        "total_tokens": 69577
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "c6848174-7db2-4962-a23e-631422923c4d"
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "K3",
+      "category": "challenge_claim",
+      "abi": "ELF64",
+      "rep": 3,
+      "outcome": "timeout",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": "timeout_120s",
+      "wall_ms": 120003.8,
+      "calls": 41,
+      "output_bytes": 436556,
+      "tokens": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_tokens": 0,
+        "total_tokens": 0
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": null
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "L2",
+      "category": "locate",
+      "abi": "PE32+",
+      "rep": 2,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 21719.6,
+      "calls": 4,
+      "output_bytes": 6679,
+      "tokens": {
+        "input_tokens": 9806,
+        "output_tokens": 3448,
+        "cache_read_tokens": 56427,
+        "total_tokens": 69681
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "9b1a6142-b57c-4868-9a1a-63118751299f"
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "L3",
+      "category": "locate",
+      "abi": "ELF64",
+      "rep": 1,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 27579.3,
+      "calls": 7,
+      "output_bytes": 21283,
+      "tokens": {
+        "input_tokens": 14645,
+        "output_tokens": 4746,
+        "cache_read_tokens": 62484,
+        "total_tokens": 81875
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "be831433-5423-4fda-a96f-6c54ed01a223"
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "L1",
+      "category": "locate",
+      "abi": "ELF64",
+      "rep": 1,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 103737.3,
+      "calls": 33,
+      "output_bytes": 55175,
+      "tokens": {
+        "input_tokens": 40675,
+        "output_tokens": 20968,
+        "cache_read_tokens": 266343,
+        "total_tokens": 327986
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "3dbf1c93-e7a9-42b2-bf20-a7cd83f080d0"
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "L2",
+      "category": "locate",
+      "abi": "PE32+",
+      "rep": 2,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 30983.4,
+      "calls": 7,
+      "output_bytes": 8659,
+      "tokens": {
+        "input_tokens": 11122,
+        "output_tokens": 5439,
+        "cache_read_tokens": 58141,
+        "total_tokens": 74702
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "e166693e-f2e4-4d28-9a8b-ce1bbc958a97"
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "V3",
+      "category": "explain_value",
+      "abi": "ELF64",
+      "rep": 3,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 100110.2,
+      "calls": 32,
+      "output_bytes": 23952,
+      "tokens": {
+        "input_tokens": 31861,
+        "output_tokens": 21367,
+        "cache_read_tokens": 235710,
+        "total_tokens": 288938
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "e5fe6726-dbf4-4239-8715-bc3cc363b7af"
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "L1",
+      "category": "locate",
+      "abi": "ELF64",
+      "rep": 1,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 51185.1,
+      "calls": 12,
+      "output_bytes": 122575,
+      "tokens": {
+        "input_tokens": 38617,
+        "output_tokens": 10421,
+        "cache_read_tokens": 111208,
+        "total_tokens": 160246
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "5e08f416-6f87-4265-880b-a7cb2fe34814"
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "K1",
+      "category": "challenge_claim",
+      "abi": "ELF64",
+      "rep": 2,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 54000.2,
+      "calls": 12,
+      "output_bytes": 76583,
+      "tokens": {
+        "input_tokens": 26451,
+        "output_tokens": 10143,
+        "cache_read_tokens": 133121,
+        "total_tokens": 169715
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "1b498aa0-3929-4329-9e99-5d84bac56b4e"
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "V1",
+      "category": "explain_value",
+      "abi": "ELF64",
+      "rep": 1,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 47021.8,
+      "calls": 12,
+      "output_bytes": 7907,
+      "tokens": {
+        "input_tokens": 16862,
+        "output_tokens": 9098,
+        "cache_read_tokens": 106300,
+        "total_tokens": 132260
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "770bae8e-37f4-40a7-aed9-b815a4b85481"
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "K1",
+      "category": "challenge_claim",
+      "abi": "ELF64",
+      "rep": 2,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 93421.7,
+      "calls": 28,
+      "output_bytes": 17439,
+      "tokens": {
+        "input_tokens": 27451,
+        "output_tokens": 19065,
+        "cache_read_tokens": 229904,
+        "total_tokens": 276420
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "626ec04f-42e1-495f-a440-c213711a61c2"
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "V3",
+      "category": "explain_value",
+      "abi": "ELF64",
+      "rep": 2,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 99512.0,
+      "calls": 30,
+      "output_bytes": 26268,
+      "tokens": {
+        "input_tokens": 33670,
+        "output_tokens": 20768,
+        "cache_read_tokens": 203840,
+        "total_tokens": 258278
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "5169262e-d702-43c8-897e-d1e0eb033e45"
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "K1",
+      "category": "challenge_claim",
+      "abi": "ELF64",
+      "rep": 3,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 51817.5,
+      "calls": 13,
+      "output_bytes": 49540,
+      "tokens": {
+        "input_tokens": 24115,
+        "output_tokens": 8928,
+        "cache_read_tokens": 130107,
+        "total_tokens": 163150
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "c45640bc-87f7-4198-b3bf-0d7f5cf0e8d7"
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "C2",
+      "category": "explain_change",
+      "abi": "PE32+",
+      "rep": 2,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 72156.1,
+      "calls": 21,
+      "output_bytes": 15778,
+      "tokens": {
+        "input_tokens": 25058,
+        "output_tokens": 15212,
+        "cache_read_tokens": 153423,
+        "total_tokens": 193693
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "18e99bd0-10f6-41ab-903a-26aa41bc7df4"
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "L1",
+      "category": "locate",
+      "abi": "ELF64",
+      "rep": 3,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 77495.6,
+      "calls": 22,
+      "output_bytes": 177130,
+      "tokens": {
+        "input_tokens": 61278,
+        "output_tokens": 13907,
+        "cache_read_tokens": 357074,
+        "total_tokens": 432259
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "5e6f6c17-0689-4202-8cb7-7fde4f571be5"
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "V2",
+      "category": "explain_value",
+      "abi": "ELF64",
+      "rep": 3,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 80820.7,
+      "calls": 23,
+      "output_bytes": 12796,
+      "tokens": {
+        "input_tokens": 23436,
+        "output_tokens": 17034,
+        "cache_read_tokens": 148695,
+        "total_tokens": 189165
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "af314aa9-a890-4577-9790-1ab4a4779542"
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "K2",
+      "category": "challenge_claim",
+      "abi": "ELF64",
+      "rep": 3,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 79751.6,
+      "calls": 27,
+      "output_bytes": 13830,
+      "tokens": {
+        "input_tokens": 22942,
+        "output_tokens": 16121,
+        "cache_read_tokens": 148758,
+        "total_tokens": 187821
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "6a9468b2-3d52-4418-b4da-dbded1fe8aba"
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "C3",
+      "category": "explain_change",
+      "abi": "PE32+",
+      "rep": 2,
+      "outcome": "timeout",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": "timeout_120s",
+      "wall_ms": 120014.0,
+      "calls": 46,
+      "output_bytes": 34311,
+      "tokens": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_tokens": 0,
+        "total_tokens": 0
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": null
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "K3",
+      "category": "challenge_claim",
+      "abi": "ELF64",
+      "rep": 1,
+      "outcome": "timeout",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": "timeout_120s",
+      "wall_ms": 120020.8,
+      "calls": 57,
+      "output_bytes": 69895,
+      "tokens": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_tokens": 0,
+        "total_tokens": 0
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": null
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "C1",
+      "category": "explain_change",
+      "abi": "ELF64",
+      "rep": 3,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 70242.5,
+      "calls": 19,
+      "output_bytes": 12112,
+      "tokens": {
+        "input_tokens": 21186,
+        "output_tokens": 13691,
+        "cache_read_tokens": 146893,
+        "total_tokens": 181770
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "f7d311b6-84a1-4aed-9dce-274aff017934"
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "C3",
+      "category": "explain_change",
+      "abi": "PE32+",
+      "rep": 1,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 36882.7,
+      "calls": 10,
+      "output_bytes": 14092,
+      "tokens": {
+        "input_tokens": 10629,
+        "output_tokens": 6598,
+        "cache_read_tokens": 59225,
+        "total_tokens": 76452
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "3bce6d3d-29df-4048-a558-9aadfc95d09a"
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "V2",
+      "category": "explain_value",
+      "abi": "ELF64",
+      "rep": 1,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 36434.0,
+      "calls": 9,
+      "output_bytes": 11671,
+      "tokens": {
+        "input_tokens": 12554,
+        "output_tokens": 6157,
+        "cache_read_tokens": 55754,
+        "total_tokens": 74465
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "2aa304d9-b89c-4023-828c-533a230de12c"
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "C3",
+      "category": "explain_change",
+      "abi": "PE32+",
+      "rep": 3,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 52188.4,
+      "calls": 13,
+      "output_bytes": 15072,
+      "tokens": {
+        "input_tokens": 15907,
+        "output_tokens": 9107,
+        "cache_read_tokens": 86325,
+        "total_tokens": 111339
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "6f96154f-8ab8-4457-b86a-1245f966cb3e"
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "V1",
+      "category": "explain_value",
+      "abi": "ELF64",
+      "rep": 1,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 25786.3,
+      "calls": 5,
+      "output_bytes": 5635,
+      "tokens": {
+        "input_tokens": 10388,
+        "output_tokens": 4123,
+        "cache_read_tokens": 56015,
+        "total_tokens": 70526
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "6ea1b617-b95f-4892-a955-0b05b5b136fc"
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "V3",
+      "category": "explain_value",
+      "abi": "ELF64",
+      "rep": 1,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 96492.2,
+      "calls": 30,
+      "output_bytes": 26147,
+      "tokens": {
+        "input_tokens": 31982,
+        "output_tokens": 19680,
+        "cache_read_tokens": 199684,
+        "total_tokens": 251346
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "a9156627-ee52-4594-ad45-c4de8fe7340b"
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "K2",
+      "category": "challenge_claim",
+      "abi": "ELF64",
+      "rep": 1,
+      "outcome": "fail",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [
+        "wrong_or_missing_sha256"
+      ],
+      "error": null,
+      "wall_ms": 83865.5,
+      "calls": 28,
+      "output_bytes": 12334,
+      "tokens": {
+        "input_tokens": 24125,
+        "output_tokens": 16560,
+        "cache_read_tokens": 157109,
+        "total_tokens": 197794
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "6019d97c-13b4-49d0-921e-1c76a90ee27f"
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "L1",
+      "category": "locate",
+      "abi": "ELF64",
+      "rep": 3,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 58226.3,
+      "calls": 33,
+      "output_bytes": 54450,
+      "tokens": {
+        "input_tokens": 25684,
+        "output_tokens": 9433,
+        "cache_read_tokens": 188293,
+        "total_tokens": 223410
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "a5248b30-ad5d-46e8-a71d-9ff689bcf63a"
+    },
+    {
+      "config": "r41815-mcp",
+      "question_id": "C1",
+      "category": "explain_change",
+      "abi": "ELF64",
+      "rep": 2,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 45429.1,
+      "calls": 12,
+      "output_bytes": 7787,
+      "tokens": {
+        "input_tokens": 12972,
+        "output_tokens": 8870,
+        "cache_read_tokens": 84076,
+        "total_tokens": 105918
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "8495b650-89b4-42ed-8113-0388e8de51e1"
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "V2",
+      "category": "explain_value",
+      "abi": "ELF64",
+      "rep": 3,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 39318.6,
+      "calls": 8,
+      "output_bytes": 8861,
+      "tokens": {
+        "input_tokens": 11478,
+        "output_tokens": 7170,
+        "cache_read_tokens": 58328,
+        "total_tokens": 76976
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "95ab8ca9-49e8-4bb0-a43c-8b9d48d5a9b5"
+    },
+    {
+      "config": "r41815-cli",
+      "question_id": "C1",
+      "category": "explain_change",
+      "abi": "ELF64",
+      "rep": 3,
+      "outcome": "pass",
+      "confident_error": false,
+      "abstained": false,
+      "fail_reasons": [],
+      "error": null,
+      "wall_ms": 29190.5,
+      "calls": 5,
+      "output_bytes": 9768,
+      "tokens": {
+        "input_tokens": 11322,
+        "output_tokens": 5242,
+        "cache_read_tokens": 56918,
+        "total_tokens": 73482
+      },
+      "forbidden_path_touches": 0,
+      "disallowed_tool_invocations": 0,
+      "conversation_id": "8d507f4c-542c-4bd1-ad6f-d101a3bbabbe"
+    }
+  ]
+}

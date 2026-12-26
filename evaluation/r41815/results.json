@@ -1,0 +1,105 @@
+{
+  "suite": "r4.18.15",
+  "cli": "target\\r41815-baseline-revium.exe",
+  "platform": "win32",
+  "compiler": "gcc.EXE",
+  "passed": 10,
+  "total": 10,
+  "groups": {
+    "g1_disjoint_escape_elf_pe": {
+      "passed": true,
+      "errors": []
+    },
+    "g2_overlap_and_mixed_width": {
+      "passed": true,
+      "errors": []
+    },
+    "g3_diamond_and_loop_memory_ssa": {
+      "passed": true,
+      "errors": []
+    },
+    "g4_unknown_index_and_sp_copy_negatives": {
+      "passed": true,
+      "errors": []
+    },
+    "g5_indirect_store_and_verified_call": {
+      "passed": true,
+      "errors": []
+    },
+    "g6_c99_compilation_and_linked_truth": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "compiler": "gcc.EXE",
+        "elf_uncompress_cc": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "zero_warnings_ok": true
+        },
+        "elf_disjoint_cc": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "zero_warnings_ok": true
+        },
+        "elf_imm64_neg_cc": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "zero_warnings_ok": true
+        },
+        "pe_uncompress_cc": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "zero_warnings_ok": true
+        },
+        "pe_imm64_neg_cc": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "zero_warnings_ok": true
+        },
+        "elf_pure_callee_cc": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "zero_warnings_ok": true
+        }
+      }
+    },
+    "g7_real_world_lua_minigzip": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "skipped": false,
+        "minigzip_uncompress_cc": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "zero_warnings_ok": true
+        }
+      }
+    },
+    "g8_cli_partial_memory_batch_parity": {
+      "passed": true,
+      "errors": []
+    },
+    "g9_cache_version_tamper_and_overlay": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "sqlite_after": {
+          "user_version": 5,
+          "analysis_versions": [
+            22,
+            23
+          ]
+        }
+      }
+    },
+    "g10_mcp_view_parity": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "stack_object_count": 2,
+        "memory_ssa_count": 5,
+        "memory_barrier_count": 2
+      }
+    }
+  }
+}

@@ -325,6 +325,7 @@ pub(in crate::semantics::flow) fn infer(expr: Op<Use>) -> Result<Type> {
         | Op::WriteRip64 { .. }
         | Op::WriteFieldSignedOff { bits: 64, .. }
         | Op::Store64 { .. }
+        | Op::StoreImm64 { .. }
         | Op::StackRmw64 { .. }
         | Op::StackBinOp64 { .. }
         | Op::ReadStackCanary
@@ -343,9 +344,13 @@ pub(in crate::semantics::flow) fn infer(expr: Op<Use>) -> Result<Type> {
             width: super::super::Width::Qword,
             ..
         }
+        | Op::StackLoadBarrier {
+            width: super::super::Width::Qword,
+            ..
+        }
         | Op::CopyWide(..)
         | Op::Product64(..) => Ok(Type::Wide64),
-        Op::Address64(_) => Ok(Type::Address64),
+        Op::Address64(_) | Op::StackAddr { .. } => Ok(Type::Address64),
         Op::ReadLe32 { .. }
         | Op::ReadRip32 { .. }
         | Op::WriteRip32 { .. }
@@ -414,6 +419,7 @@ pub(in crate::semantics::flow) fn infer(expr: Op<Use>) -> Result<Type> {
         | Op::SelectPredCmp32 { .. }
         | Op::SelectCmp32 { .. }
         | Op::Reload { .. }
+        | Op::StackLoadBarrier { .. }
         | Op::Sub32(..)
         | Op::Xor32(..) => Ok(Type::Word32),
         _ => bail!("unsupported value expression"),

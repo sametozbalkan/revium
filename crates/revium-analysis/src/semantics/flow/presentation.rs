@@ -89,6 +89,10 @@ impl Context<'_> {
             }
             | Op::StackRmwImm32 {
                 prev: Use::Def(id), ..
+            }
+            | Op::StackLoadBarrier {
+                barrier: Use::Def(id),
+                ..
             } = a.expr
                 && let Some(span) = self.stores.get(&id)
             {

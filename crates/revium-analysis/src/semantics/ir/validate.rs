@@ -35,6 +35,7 @@ impl Trace {
                         | Op::SetByteCmp64 { .. }
                         | Op::SelectCmp64 { .. }
                         | Op::SelectCmp32 { .. }
+                        | Op::StackLoadBarrier { .. }
                 )
                 || matches!(s.raw, Op::BorrowBranch{word,..} if i==0 || self.steps[i-1].destination!=Some(word) || !matches!(self.steps[i-1].raw,Op::Sub32(x,_) if x==word))
                 || matches!(s.raw, Op::OverflowBranch{word,..} if i==0 || self.steps[i-1].destination!=Some(word) || !matches!(self.steps[i-1].raw,Op::Mul64(..)))

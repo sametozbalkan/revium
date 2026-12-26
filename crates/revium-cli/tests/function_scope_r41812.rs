@@ -159,7 +159,7 @@ fn build_caller_above_large_callee() -> (Vec<u8>, u64, u64) {
 
 #[test]
 fn cli_and_batch_partial_notice_and_root_first_ordering() {
-    assert_eq!(ANALYSIS_VERSION, 22);
+    assert_eq!(ANALYSIS_VERSION, 23);
 
     let dir = tempfile::tempdir().unwrap();
     let (elf_bytes, root_va, ready_va) = build_caller_above_large_callee();
@@ -265,7 +265,7 @@ fn stale_v20_cache_misses_under_v21_while_preserving_edits_and_views() {
     use revium_view::{Session, View, digest};
 
     assert_eq!(SCHEMA, 5);
-    assert_eq!(ANALYSIS_VERSION, 22);
+    assert_eq!(ANALYSIS_VERSION, 23);
 
     let dir = tempfile::tempdir().unwrap();
     let (elf_bytes, root_va, _ready_va) = build_caller_above_large_callee();

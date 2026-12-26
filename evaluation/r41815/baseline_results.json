@@ -146,7 +146,7 @@
         "g8.cvalid: missing or non-list additive field 'memory_barriers'",
         "g8.cvalid: expected is_reconstruction=True for escaped/barrier stack function",
         "g8.cvalid: assumptions missing stack/escape/barrier disclosure: []",
-        "g8.decompile_all: missing entry for 0x402120"
+        "g8.decompile_all.disjoint: decompile-all entry missing stack_summary object"
       ]
     },
     "g9_cache_version_tamper_and_overlay": {

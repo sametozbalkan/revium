@@ -144,7 +144,8 @@ pub(super) fn build_abi_program_shared(
     }
     let promotable = stack::promotable_slots(
         traces.values().flat_map(|t| t.steps.iter().map(|s| s.raw)),
-        frame.stack_escaped,
+        frame.escaped_all,
+        frame.escaped_min_offset,
     );
 
     // 6. Emit caller-only SSA nodes with strict clobber and stack-escape tracking.
@@ -185,7 +186,11 @@ pub(super) fn build_abi_program_shared(
             clobbered |= loop_fp.backedge_gpr_clobbers(c);
             xmm_clobbered |= loop_fp.backedge_xmm_clobbers(c);
             if loop_fp.backedge_stack_escaped(c) {
-                stack.invalidate_all();
+                if frame.escaped_all {
+                    stack.invalidate_all();
+                } else if let Some(min_off) = frame.escaped_min_offset {
+                    stack.invalidate_from(min_off);
+                }
             }
         }
         if let Some(first) = preds.first() {
@@ -377,7 +382,8 @@ pub(super) fn build_abi_program_shared(
                                 &mut clobbered,
                                 &mut xmm_clobbered,
                                 read_gpr_inputs,
-                                frame.stack_escaped,
+                                frame.escaped_all,
+                                frame.escaped_min_offset,
                                 &mut stack,
                                 &mut bindings,
                                 &mut used_defs,
@@ -404,7 +410,8 @@ pub(super) fn build_abi_program_shared(
                                 &mut clobbered,
                                 &mut xmm_clobbered,
                                 read_gpr_inputs,
-                                frame.stack_escaped,
+                                frame.escaped_all,
+                                frame.escaped_min_offset,
                                 &mut stack,
                                 &mut bindings,
                                 &mut used_defs,
@@ -518,7 +525,8 @@ pub(super) fn build_abi_program_shared(
                                 step.source,
                                 start,
                                 &cycles,
-                                frame.stack_escaped,
+                                frame.escaped_all,
+                                frame.escaped_min_offset,
                                 &promotable,
                                 &mut stack,
                                 &mut state,

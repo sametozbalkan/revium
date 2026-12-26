@@ -542,6 +542,9 @@ impl View {
                         | Op::StackRmw32 { .. }
                         | Op::StackRmwImm32 { .. }
                         | Op::ZeroFillStack16 { .. }
+                        | Op::StackAddr { .. }
+                        | Op::StoreImm64 { .. }
+                        | Op::StackLoadBarrier { .. }
                 )
             {
                 text = text.replace("rsp", "entry_rsp");
@@ -642,6 +645,9 @@ impl View {
                     | Op::SubStackCanary(..)
                     | Op::XorStackCanary(..)
                     | Op::Reload { .. }
+                    | Op::StackAddr { .. }
+                    | Op::StoreImm64 { .. }
+                    | Op::StackLoadBarrier { .. }
             );
             // Move only a pure single-use tree within the defining block.
             // A read or store is always printed exactly once, even if unused.

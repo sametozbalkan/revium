@@ -286,7 +286,8 @@ pub(super) fn emit_non_tail_call(
     clobbered: &mut u16,
     xmm_clobbered: &mut u16,
     read_gpr_inputs: u16,
-    stack_escaped: bool,
+    escaped_all: bool,
+    escaped_min_offset: Option<i32>,
     stack: &mut stack::Slots,
     bindings: &mut Vec<Binding>,
     used_defs: &mut Set<usize>,
@@ -359,8 +360,14 @@ pub(super) fn emit_non_tail_call(
     state[ret_slot.0 as usize] = Use::Def(output.id);
     *clobbered = next_clob;
     *xmm_clobbered = next_xmm_clob;
-    if stack_escaped && info.provenance != CallProvenance::VerifiedSummary {
-        stack.invalidate_all();
+    if info.provenance != CallProvenance::VerifiedSummary {
+        if escaped_all {
+            stack.invalidate_all();
+            stack.set_barrier_def(output.id);
+        } else if let Some(min_off) = escaped_min_offset {
+            stack.invalidate_from(min_off);
+            stack.set_barrier_def(output.id);
+        }
     }
     Ok(if is_nr {
         Exit::NoReturn

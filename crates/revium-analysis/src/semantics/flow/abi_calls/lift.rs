@@ -286,7 +286,8 @@ pub(super) fn lower_raw_step(
     source: Span,
     start: u64,
     cycles: &[cycle::Cycle],
-    stack_escaped: bool,
+    escaped_all: bool,
+    escaped_min_offset: Option<i32>,
     promotable: &Map<u8, stack::SlotAccess>,
     stack: &mut stack::Slots,
     state: &mut [Use; stack::COUNT],
@@ -298,26 +299,37 @@ pub(super) fn lower_raw_step(
     used_defs: &mut Set<usize>,
     body: &mut Vec<Assign>,
 ) -> Result<()> {
+    let mut barrier_reload: Option<(i32, Width, usize)> = None;
     let raw = match raw {
         Op::StackInput { offset, width } => {
-            let (base, _) = stack
-                .load(offset, width)
-                .context("no common stack definition")?;
-            let source = stack::slot(base).context("invalid stack offset")?;
-            if stack::is_xmm(slot) {
-                Op::FloatReloadStack {
-                    offset,
-                    base,
-                    source,
-                    double: width == Width::Qword,
+            if let Some((base, _)) = stack.load(offset, width) {
+                let source = stack::slot(base).context("invalid stack offset")?;
+                if stack::is_xmm(slot) {
+                    Op::FloatReloadStack {
+                        offset,
+                        base,
+                        source,
+                        double: width == Width::Qword,
+                    }
+                } else {
+                    Op::Reload {
+                        offset,
+                        base,
+                        source,
+                        width,
+                    }
                 }
+            } else if !stack::is_xmm(slot)
+                && (escaped_all
+                    || escaped_min_offset.is_some_and(|min_off| {
+                        i64::from(offset) + i64::from(width.size()) > i64::from(min_off)
+                    }))
+                && let Some(barrier_id) = stack.last_barrier_def()
+            {
+                barrier_reload = Some((offset, width, barrier_id));
+                Op::StackInput { offset, width }
             } else {
-                Op::Reload {
-                    offset,
-                    base,
-                    source,
-                    width,
-                }
+                bail!("no common stack definition");
             }
         }
         other => other,
@@ -332,7 +344,13 @@ pub(super) fn lower_raw_step(
     let self_zero = self_zero_32 || self_zero_64;
     let mut valid = true;
     let mut clobbered_use = false;
-    let expr = if let Op::SetByte {
+    let expr = if let Some((offset, width, barrier_id)) = barrier_reload {
+        Op::StackLoadBarrier {
+            offset,
+            width,
+            barrier: Use::Def(barrier_id),
+        }
+    } else if let Op::SetByte {
         dst,
         cond: ZF,
         invert,
@@ -494,8 +512,12 @@ pub(super) fn lower_raw_step(
             .get_mut(slot.0 as usize)
             .context("invalid destination")? = value;
     }
-    if stack_escaped && raw.is_memory_write() {
-        stack.invalidate_all();
+    if raw.is_memory_write() && stack::stack_access_of(raw).is_none() {
+        if escaped_all {
+            stack.invalidate_all();
+        } else if let Some(min_off) = escaped_min_offset {
+            stack.invalidate_from(min_off);
+        }
     }
     bindings.push(output);
     expr.map(|v| {

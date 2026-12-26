@@ -412,16 +412,24 @@ pub(super) fn build_with_summaries_shared(
         }
     }
 
-    let stack_escaped = traces.values().any(|t| {
-        t.steps.iter().any(|s| {
+    let mut escaped_all = false;
+    let mut escaped_min_offset: Option<i32> = None;
+    for t in traces.values() {
+        for s in &t.steps {
+            if let Op::StackAddr { offset } = s.raw {
+                escaped_min_offset = Some(escaped_min_offset.map_or(offset, |cur| cur.min(offset)));
+            }
             let mut reads_rsp = false;
             s.raw.map(|r| reads_rsp |= r == Slot(4));
-            reads_rsp || s.destination == Some(Slot(4))
-        })
-    });
+            if reads_rsp || s.destination == Some(Slot(4)) {
+                escaped_all = true;
+            }
+        }
+    }
     let promotable = stack::promotable_slots(
         traces.values().flat_map(|t| t.steps.iter().map(|s| s.raw)),
-        stack_escaped,
+        escaped_all,
+        escaped_min_offset,
     );
 
     let mut todo = Set::from([graph.root]);
@@ -761,6 +769,13 @@ pub(super) fn build_with_summaries_shared(
                                 stack.accept_ssa(raw, Some(slot), bindings.len()),
                                 "ambiguous stack access"
                             );
+                            if raw.is_memory_write() && stack::stack_access_of(raw).is_none() {
+                                if escaped_all {
+                                    stack.invalidate_all();
+                                } else if let Some(min_off) = escaped_min_offset {
+                                    stack.invalidate_from(min_off);
+                                }
+                            }
                             let mut valid = true;
                             let expr = raw.map(|s| {
                                 if s == ZF

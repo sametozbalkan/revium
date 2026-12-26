@@ -680,6 +680,11 @@ pub(super) fn analyze_loop_calls(
                     }
                     op if op.is_memory_write() => {
                         eff.mem_write = true;
+                        if frame.stack_escaped
+                            && crate::semantics::stack::stack_access_of(op).is_none()
+                        {
+                            eff.stack_escape = true;
+                        }
                     }
                     _ => {}
                 }

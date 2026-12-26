@@ -114,6 +114,7 @@ impl Program {
         let mut definitions = Map::<usize, (u64, Binding)>::new();
         let mut all_exprs = Map::<usize, Op<Use>>::new();
         let mut zf_exprs = Map::<usize, Op<Use>>::new();
+        let mut unverified_call_def_ids = Set::<usize>::new();
         let mut outputs = Map::<u64, [Use; COUNT]>::new();
         let mut clobbered_out = Map::<u64, u16>::new();
         let mut xmm_clobbered_out = Map::<u64, u16>::new();
@@ -133,9 +134,22 @@ impl Program {
             .filter(|a| a.output.slot == Slot(5))
             .map(|a| a.output.id)
             .collect();
-        let program_stack_escaped = self.nodes.iter().any(|n| {
-            n.body.iter().any(|ins| {
+        let mut program_escaped_all = false;
+        let mut program_escaped_min: Option<i32> = None;
+        // M1: Track SSA defs originating from `Op::StackAddr` and escalate
+        // `program_escaped_all` on any unsafe arithmetic, narrowing, negative
+        // displacement, or non-call-arg leak.
+        let mut stack_addr_defs = Set::<usize>::new();
+        for n in &self.nodes {
+            for ins in &n.body {
+                if let Op::StackAddr { offset } = ins.expr {
+                    program_escaped_min =
+                        Some(program_escaped_min.map_or(offset, |cur| cur.min(offset)));
+                    stack_addr_defs.insert(ins.output.id);
+                    continue;
+                }
                 let mut escapes = false;
+                let mut uses_stack_addr = false;
                 ins.expr.map(|u| {
                     if matches!(u, Use::Input(Slot(4))) {
                         escapes = true;
@@ -146,15 +160,41 @@ impl Program {
                     {
                         escapes = true;
                     }
+                    if matches!(u, Use::Def(id) if stack_addr_defs.contains(&id)) {
+                        uses_stack_addr = true;
+                    }
                 });
-                escapes || ins.output.slot == Slot(4)
-            })
-        });
+                if uses_stack_addr {
+                    match ins.expr {
+                        Op::Move64(_) | Op::CopyWide(_) => {
+                            stack_addr_defs.insert(ins.output.id);
+                        }
+                        Op::AddImm64(_, imm) if (imm as i64) >= 0 => {
+                            stack_addr_defs.insert(ins.output.id);
+                        }
+                        Op::AbiCall { .. } | Op::CallResult { .. } => {}
+                        op => {
+                            if let Some((_, off, _)) = op.field_signed() {
+                                if off < 0 {
+                                    escapes = true;
+                                }
+                            } else {
+                                escapes = true;
+                            }
+                        }
+                    }
+                }
+                if escapes || ins.output.slot == Slot(4) {
+                    program_escaped_all = true;
+                }
+            }
+        }
         let promotable = super::super::stack::promotable_slots(
             self.nodes
                 .iter()
                 .flat_map(|n| n.body.iter().map(|a| a.expr)),
-            program_stack_escaped,
+            program_escaped_all,
+            program_escaped_min,
         );
         let has_region_writes = self.nodes.iter().flat_map(|b| &b.body).any(|a| {
             matches!(
@@ -212,7 +252,11 @@ impl Program {
                     if let Some(c) = loop_at_header
                         && loop_fp.backedge_stack_escaped(c)
                     {
-                        stack.invalidate_all();
+                        if program_escaped_all {
+                            stack.invalidate_all();
+                        } else if let Some(min_off) = program_escaped_min {
+                            stack.invalidate_from(min_off);
+                        }
                     }
                     // M4: At a loop header, invalidate any stack slot written inside the
                     // loop body that does NOT have a header Phi so stale pre-loop values
@@ -445,97 +489,148 @@ impl Program {
                         );
                         let mut operands = vec![];
                         ins.expr.map(|v| operands.push(v));
-                        for (i, v) in operands.into_iter().enumerate() {
-                            let (slot, ty) = check_use(v, &dom, &definitions)?;
-                            if i > 0
-                                && matches!(ins.expr, Op::Borrow32(..) | Op::ScaledRemainder32(..))
-                            {
-                                continue;
-                            }
-                            if matches!(ins.expr, Op::MulOverflow64(..)) {
-                                continue;
-                            }
-                            if matches!(ins.expr, Op::SetByteCmp64 { .. }) && matches!(i, 1..=3) {
-                                continue;
-                            }
-                            if matches!(ins.expr, Op::SelectCmp64 { .. } | Op::SelectCmp32 { .. })
-                                && matches!(i, 0..=2)
-                            {
-                                continue;
-                            }
+                        if let Op::StackLoadBarrier {
+                            offset,
+                            width,
+                            barrier,
+                        } = ins.expr
+                        {
+                            let Use::Def(cid) = barrier else {
+                                bail!("StackLoadBarrier missing call barrier definition");
+                            };
                             ensure!(
-                                self_zero || !remainder_unknown || slot != Slot(2),
-                                "unmodeled division or multiplication remainder"
+                                unverified_call_def_ids.contains(&cid),
+                                "StackLoadBarrier barrier is not an unverified call definition"
                             );
                             ensure!(
-                                self_zero || slot.0 >= 16 || (clobbered & (1u16 << slot.0)) == 0,
-                                "use of call-clobbered register"
+                                stack.last_barrier_def() == Some(cid),
+                                "StackLoadBarrier barrier does not match active call barrier"
                             );
                             ensure!(
-                                !super::super::stack::is_xmm(slot)
-                                    || (xmm_clobbered
-                                        & (1u16 << (slot.0 - super::super::stack::XMM_BASE)))
-                                        == 0,
-                                "use of call-clobbered xmm register"
+                                stack.load(offset, width).is_none(),
+                                "StackLoadBarrier used on live non-clobbered stack slot"
                             );
-                            if i == 0 && matches!(ins.expr, Op::SelectPred32 { .. }) && slot == ZF {
-                                ensure!(
-                                    ty == Type::Bool && zf == Some(v),
-                                    "stale select predicate condition"
-                                );
-                                continue;
-                            }
-                            if i == 0
-                                && matches!(
+                            ensure!(
+                                ins.output.slot.0 < 16 && ins.output.slot != Slot(4),
+                                "StackLoadBarrier destination must be a GPR"
+                            );
+                            let (owner, _) = definitions.get(&cid).context("undefined barrier")?;
+                            ensure!(dom.contains(owner), "non-dominating StackLoadBarrier");
+                            ensure!(
+                                (-128..=-width.size()).contains(&offset),
+                                "StackLoadBarrier offset out of bounds"
+                            );
+                            ensure!(
+                                program_escaped_all
+                                    || program_escaped_min.is_some_and(|m| {
+                                        i64::from(offset) + i64::from(width.size()) > i64::from(m)
+                                    }),
+                                "StackLoadBarrier used on non-escaped stack slot"
+                            );
+                        } else {
+                            for (i, v) in operands.into_iter().enumerate() {
+                                let (slot, ty) = check_use(v, &dom, &definitions)?;
+                                if i > 0
+                                    && matches!(
+                                        ins.expr,
+                                        Op::Borrow32(..) | Op::ScaledRemainder32(..)
+                                    )
+                                {
+                                    continue;
+                                }
+                                if matches!(ins.expr, Op::MulOverflow64(..)) {
+                                    continue;
+                                }
+                                if matches!(ins.expr, Op::SetByteCmp64 { .. }) && matches!(i, 1..=3)
+                                {
+                                    continue;
+                                }
+                                if matches!(
                                     ins.expr,
-                                    Op::Select32(..) | Op::Select64(..) | Op::BorrowMask64(..)
-                                )
-                                && slot == ZF
-                            {
+                                    Op::SelectCmp64 { .. } | Op::SelectCmp32 { .. }
+                                ) && matches!(i, 0..=2)
+                                {
+                                    continue;
+                                }
                                 ensure!(
-                                    ty == Type::Bool && zf == Some(v),
-                                    "stale select condition"
+                                    self_zero || !remainder_unknown || slot != Slot(2),
+                                    "unmodeled division or multiplication remainder"
                                 );
-                                if let Use::Def(cid) = v
-                                    && let Some(&zexpr) = zf_exprs.get(&cid)
+                                ensure!(
+                                    self_zero
+                                        || slot.0 >= 16
+                                        || (clobbered & (1u16 << slot.0)) == 0,
+                                    "use of call-clobbered register"
+                                );
+                                ensure!(
+                                    !super::super::stack::is_xmm(slot)
+                                        || (xmm_clobbered
+                                            & (1u16 << (slot.0 - super::super::stack::XMM_BASE)))
+                                            == 0,
+                                    "use of call-clobbered xmm register"
+                                );
+                                if i == 0
+                                    && matches!(ins.expr, Op::SelectPred32 { .. })
+                                    && slot == ZF
                                 {
                                     ensure!(
-                                        !zexpr.is_float_cmp() && !zexpr.is_bit_test(),
-                                        "select or borrow cannot consume float or bit-test flags"
+                                        ty == Type::Bool && zf == Some(v),
+                                        "stale select predicate condition"
                                     );
+                                    continue;
                                 }
-                                continue;
-                            }
-                            if i == 1 && matches!(ins.expr, Op::SetByte { pred: None, .. }) {
-                                ensure!(
-                                    ty == Type::Bool && slot == ZF && zf == Some(v),
-                                    "stale setcc condition"
-                                );
-                                if let Use::Def(cid) = v
-                                    && let Some(&zexpr) = zf_exprs.get(&cid)
+                                if i == 0
+                                    && matches!(
+                                        ins.expr,
+                                        Op::Select32(..) | Op::Select64(..) | Op::BorrowMask64(..)
+                                    )
+                                    && slot == ZF
                                 {
                                     ensure!(
-                                        !zexpr.is_float_cmp(),
-                                        "setcc cannot consume float cmp flags"
+                                        ty == Type::Bool && zf == Some(v),
+                                        "stale select condition"
                                     );
+                                    if let Use::Def(cid) = v
+                                        && let Some(&zexpr) = zf_exprs.get(&cid)
+                                    {
+                                        ensure!(
+                                            !zexpr.is_float_cmp() && !zexpr.is_bit_test(),
+                                            "select or borrow cannot consume float or bit-test flags"
+                                        );
+                                    }
+                                    continue;
                                 }
-                                continue;
+                                if i == 1 && matches!(ins.expr, Op::SetByte { pred: None, .. }) {
+                                    ensure!(
+                                        ty == Type::Bool && slot == ZF && zf == Some(v),
+                                        "stale setcc condition"
+                                    );
+                                    if let Use::Def(cid) = v
+                                        && let Some(&zexpr) = zf_exprs.get(&cid)
+                                    {
+                                        ensure!(
+                                            !zexpr.is_float_cmp(),
+                                            "setcc cannot consume float cmp flags"
+                                        );
+                                    }
+                                    continue;
+                                }
+                                if matches!(
+                                    ins.expr,
+                                    Op::SetByte { pred: Some(_), .. }
+                                        | Op::SelectPred64 { .. }
+                                        | Op::SelectPredCmp32 { .. }
+                                ) {
+                                    bail!("trace-only derived predicate op in Program");
+                                }
+                                if matches!(ins.expr, Op::Upper32(..) | Op::CopyWide(..)) {
+                                    ensure!(ty == Type::Wide64, "missing wide product");
+                                }
+                                ensure!(
+                                    ty != Type::Bool && state.get(slot.0 as usize) == Some(&v),
+                                    "stale or non-word operand"
+                                );
                             }
-                            if matches!(
-                                ins.expr,
-                                Op::SetByte { pred: Some(_), .. }
-                                    | Op::SelectPred64 { .. }
-                                    | Op::SelectPredCmp32 { .. }
-                            ) {
-                                bail!("trace-only derived predicate op in Program");
-                            }
-                            if matches!(ins.expr, Op::Upper32(..) | Op::CopyWide(..)) {
-                                ensure!(ty == Type::Wide64, "missing wide product");
-                            }
-                            ensure!(
-                                ty != Type::Bool && state.get(slot.0 as usize) == Some(&v),
-                                "stale or non-word operand"
-                            );
                         }
                         if matches!(ins.expr, Op::ScaledRemainder32(..))
                             || ins.output.slot == Slot(2)
@@ -620,6 +715,17 @@ impl Program {
                             stack.accept_ssa(raw, Some(ins.output.slot), ins.output.id),
                             "invalid memory use"
                         );
+                        // M3: Mirror abi_calls/lift.rs — indirect/non-stack writes invalidate
+                        // escaped stack slots (or all slots when `program_escaped_all`).
+                        if ins.expr.is_memory_write()
+                            && super::super::stack::stack_access_of(ins.expr).is_none()
+                        {
+                            if program_escaped_all {
+                                stack.invalidate_all();
+                            } else if let Some(min_off) = program_escaped_min {
+                                stack.invalidate_from(min_off);
+                            }
+                        }
                         ensure!(
                             infer(ins.expr)? == ins.output.ty
                                 && (ins.output.slot == ZF) == (ins.output.ty == Type::Bool),
@@ -639,6 +745,7 @@ impl Program {
                             clobbered_mask,
                             xmm_clobbered_mask,
                             fp_return,
+                            provenance,
                             ..
                         } = ins.expr
                         {
@@ -654,6 +761,16 @@ impl Program {
                                 } else {
                                     u16::MAX
                                 };
+                            if provenance != super::super::CallProvenance::VerifiedSummary {
+                                unverified_call_def_ids.insert(ins.output.id);
+                                if program_escaped_all {
+                                    stack.invalidate_all();
+                                    stack.set_barrier_def(ins.output.id);
+                                } else if let Some(min_off) = program_escaped_min {
+                                    stack.invalidate_from(min_off);
+                                    stack.set_barrier_def(ins.output.id);
+                                }
+                            }
                         } else if ins.output.slot.0 < 16 {
                             clobbered &= !(1u16 << ins.output.slot.0);
                         } else if super::super::stack::is_xmm(ins.output.slot) {
@@ -1030,7 +1147,8 @@ pub(in crate::semantics::flow) fn check_loop_write(
             | Op::StoreImm32 { offset, .. }
             | Op::StackRmw32 { offset, .. }
             | Op::StackRmwImm32 { offset, .. }
-            | Op::Store64 { offset, .. } => {
+            | Op::Store64 { offset, .. }
+            | Op::StoreImm64 { offset, .. } => {
                 super::super::stack::slot(offset).is_some_and(|s| promotable.contains_key(&s.0))
             }
             _ => false,
@@ -1043,6 +1161,7 @@ pub(in crate::semantics::flow) fn check_loop_write(
                         Op::Store32 { .. }
                             | Op::Store64 { .. }
                             | Op::StoreImm32 { .. }
+                            | Op::StoreImm64 { .. }
                             | Op::StackRmw32 { .. }
                             | Op::StackRmwImm32 { .. }
                             | Op::StackRmw64 { .. }

@@ -276,6 +276,18 @@ pub(super) fn validate_memory_op(
                 "invalid bounded 16-byte table read"
             );
         }
+        Op::StackAddr { offset } => {
+            ensure!(
+                (-65_472..=-1).contains(&offset),
+                "stack address offset out of bounds"
+            );
+        }
+        Op::StoreImm64 { offset, .. } => {
+            ensure!(
+                (-128..=-8).contains(&offset),
+                "StoreImm64 offset out of bounds"
+            );
+        }
         _ => {}
     }
     Ok(())

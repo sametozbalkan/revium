@@ -44,6 +44,13 @@ mod ir;
 mod mem_ops;
 mod sse;
 mod stack;
+pub mod stack_ssa;
+pub use stack_ssa::{
+    MAX_MEM_SSA_ITERS, MAX_MEMORY_BARRIERS, MAX_MEMORY_SSA_USES, MAX_MEMORY_SSA_VERSIONS,
+    MAX_STACK_OBJECTS, MemoryBarrier, MemoryBarrierKind, MemoryPhiIncoming, MemorySsaUse,
+    MemorySsaVersion, MemoryUseStatus, MemoryVersionKind, StackMemoryReport, StackObject,
+    StackObjectStatus,
+};
 mod wide;
 mod wide_ops;
 use crate::{
@@ -72,6 +79,8 @@ pub struct Report {
     pub partial_pseudocode: Option<PartialPseudocode>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub data_refs: Vec<DataRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stack_memory: Option<StackMemoryReport>,
 }
 
 impl Report {
@@ -466,6 +475,26 @@ impl Report {
             );
             ensure!(expected_pp.is_none(), "missing required partial pseudocode");
         }
+        let pe = image.header.is_none();
+        let expected_boundaries = crate::functions::BoundaryIndex::from_image(&image);
+        let expected_pure_inputs = stack_ssa::compute_pure_call_inputs(
+            &image,
+            &self.graph,
+            Some(&expected_boundaries),
+            pe,
+        );
+        let expected_stack_memory = stack_ssa::analyze_with_pure_inputs(
+            &self.graph,
+            Some(&image),
+            Some(&expected_boundaries),
+            &self.flow,
+            &expected_pure_inputs,
+            pe,
+        );
+        ensure!(
+            self.stack_memory == expected_stack_memory,
+            "derived stack memory SSA disagrees with source traces"
+        );
         Ok(())
     }
 
@@ -618,6 +647,25 @@ impl Image<'_> {
             prog.ro_strings = data_ref::ro_string_map(&data_refs);
         }
         let partial_pseudocode = PartialPseudocode::derive(&graph, &traces, &flow, &diagnostics);
+        let pe = self.header.is_none();
+        let owned_boundaries;
+        let sm_boundaries = match boundaries {
+            Some(b) => b,
+            None => {
+                owned_boundaries = crate::functions::BoundaryIndex::from_image(self);
+                &owned_boundaries
+            }
+        };
+        let pure_inputs =
+            stack_ssa::compute_pure_call_inputs(self, &graph, Some(sm_boundaries), pe);
+        let stack_memory = stack_ssa::analyze_with_pure_inputs(
+            &graph,
+            Some(self),
+            Some(sm_boundaries),
+            &flow,
+            &pure_inputs,
+            pe,
+        );
         Ok(Report {
             graph,
             traces,
@@ -625,6 +673,7 @@ impl Image<'_> {
             diagnostics: Some(diagnostics),
             partial_pseudocode,
             data_refs,
+            stack_memory,
         })
     }
 
@@ -694,8 +743,8 @@ impl Image<'_> {
                 );
                 let raw_rsp_disp = (ins.memory_base() == Register::RSP
                     && ins.memory_index() == Register::None
-                    && !matches!(ins.code(), Code::Lea_r64_m | Code::Lea_r32_m))
-                .then_some(ins.memory_displacement64() as i64);
+                    && ins.code() != Code::Lea_r32_m)
+                    .then_some(ins.memory_displacement64() as i64);
                 let allow_stack64 = self.header.is_some() || raw_rsp_disp.is_none_or(|d| d >= 0);
                 let (destination, raw) = if ambiguous.contains(&line.va) {
                     (None, Op::Opaque(Stop::AmbiguousCode))

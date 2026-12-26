@@ -9,8 +9,9 @@ use revium_analysis::{
     Image,
     batch::{BatchConfig, BatchContext, BatchEntryResult, BatchEntryStatus},
     semantics::{
-        ANALYSIS_VERSION, AnalystOverlay, Flow, FlowBudget, FlowDiagnostics, PartialRowKind,
-        PartialRowScope, Report, data_ref::DataRef,
+        ANALYSIS_VERSION, AnalystOverlay, Flow, FlowBudget, FlowDiagnostics, MemoryVersionKind,
+        PartialRowKind, PartialRowScope, Report, StackMemoryReport, StackObjectStatus,
+        data_ref::DataRef,
     },
 };
 use revium_core::Va;
@@ -276,6 +277,35 @@ pub(crate) enum CacheTag {
     Miss,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct StackMemorySummary {
+    pub(crate) objects: usize,
+    pub(crate) escaped: usize,
+    pub(crate) surviving: usize,
+    pub(crate) barriers: usize,
+    pub(crate) phis: usize,
+}
+
+impl StackMemorySummary {
+    pub(crate) fn from_report(sm: &StackMemoryReport) -> Self {
+        Self {
+            objects: sm.objects.len(),
+            escaped: sm
+                .objects
+                .iter()
+                .filter(|o| o.status == StackObjectStatus::Escaped)
+                .count(),
+            surviving: sm.objects.iter().filter(|o| o.survives_barriers).count(),
+            barriers: sm.barriers.len(),
+            phis: sm
+                .versions
+                .iter()
+                .filter(|v| v.kind == MemoryVersionKind::Phi)
+                .count(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct BatchEntry {
     pub(crate) index: usize,
@@ -289,6 +319,8 @@ pub(crate) struct BatchEntry {
     pub(crate) partial_rows: Option<Vec<BatchRow>>,
     pub(crate) diagnostics: Option<FlowDiagnostics>,
     pub(crate) data_refs: Vec<DataRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) stack_summary: Option<StackMemorySummary>,
     pub(crate) error: Option<String>,
     pub(crate) elapsed_ms: u64,
 }
@@ -452,6 +484,7 @@ fn empty_error_entry(
         partial_rows: None,
         diagnostics: None,
         data_refs: Vec::new(),
+        stack_summary: None,
         error: Some(error),
         elapsed_ms,
     }
@@ -511,6 +544,10 @@ pub(crate) fn render_batch_entry(input: RenderEntryInput<'_>) -> BatchEntry {
     };
     let diagnostics = report.diagnostics.clone();
     let data_refs = report.data_refs.clone();
+    let stack_summary = report
+        .stack_memory
+        .as_ref()
+        .map(StackMemorySummary::from_report);
 
     match mode {
         DecompileMode::CLike => {
@@ -562,6 +599,7 @@ pub(crate) fn render_batch_entry(input: RenderEntryInput<'_>) -> BatchEntry {
                         partial_rows: None,
                         diagnostics,
                         data_refs,
+                        stack_summary,
                         error: None,
                         elapsed_ms,
                     }
@@ -596,6 +634,7 @@ pub(crate) fn render_batch_entry(input: RenderEntryInput<'_>) -> BatchEntry {
                         partial_rows,
                         diagnostics,
                         data_refs,
+                        stack_summary,
                         error: None,
                         elapsed_ms,
                     }
@@ -631,6 +670,7 @@ pub(crate) fn render_batch_entry(input: RenderEntryInput<'_>) -> BatchEntry {
                         partial_rows: None,
                         diagnostics,
                         data_refs,
+                        stack_summary,
                         error: None,
                         elapsed_ms,
                     }
@@ -656,6 +696,7 @@ pub(crate) fn render_batch_entry(input: RenderEntryInput<'_>) -> BatchEntry {
                 partial_rows: None,
                 diagnostics,
                 data_refs,
+                stack_summary,
                 error: None,
                 elapsed_ms,
             },
@@ -702,6 +743,7 @@ pub(crate) fn render_batch_entry(input: RenderEntryInput<'_>) -> BatchEntry {
                         partial_rows: None,
                         diagnostics,
                         data_refs,
+                        stack_summary,
                         error: None,
                         elapsed_ms,
                     }
@@ -718,6 +760,7 @@ pub(crate) fn render_batch_entry(input: RenderEntryInput<'_>) -> BatchEntry {
                     partial_rows: None,
                     diagnostics,
                     data_refs,
+                    stack_summary,
                     error: None,
                     elapsed_ms,
                 },
@@ -740,6 +783,7 @@ pub(crate) fn render_batch_entry(input: RenderEntryInput<'_>) -> BatchEntry {
                 partial_rows: None,
                 diagnostics,
                 data_refs,
+                stack_summary,
                 error: None,
                 elapsed_ms,
             }

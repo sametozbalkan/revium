@@ -773,12 +773,28 @@ def _link_and_run_c(cc: str, harness_src: str, tmp: Path, tag: str) -> list[str]
     return []
 
 
+C_TYPE_KEYWORDS = {
+    "int", "long", "short", "char", "signed", "unsigned", "void",
+    "float", "double", "const", "volatile", "struct", "union", "enum",
+}
+
+
+def _param_type_only(param: str) -> str:
+    """Strip an optional trailing C parameter identifier, returning only the C type."""
+    s = param.strip()
+    m = re.match(r"^(.*?)(\s*\*\s*|\s+)([A-Za-z_][A-Za-z0-9_]*)$", s)
+    if m and m.group(1).strip() and m.group(3) not in C_TYPE_KEYWORDS:
+        sep = m.group(2).strip()
+        return f"{m.group(1).strip()} {sep}".strip() if sep else m.group(1).strip()
+    return s
+
+
 def _stub_ext_decls(source: str, ext_body_fn: Any) -> str:
     stubs: list[str] = []
     for m in re.finditer(r"extern\s+([A-Za-z0-9_*\s]+?)\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\);", source):
         ret_ty = m.group(1).strip()
         fn_name = m.group(2).strip()
-        plist = [p.strip() for p in m.group(3).split(",") if p.strip() and p.strip() != "void"]
+        plist = [_param_type_only(p) for p in m.group(3).split(",") if p.strip() and p.strip() != "void"]
         named_args = ", ".join(f"{t} p{i}" for i, t in enumerate(plist)) or "void"
         body = ext_body_fn(ret_ty, fn_name, plist)
         stubs.append(f"{ret_ty} {fn_name}({named_args}) {{ {body} }}")
@@ -790,7 +806,7 @@ def run_uncompress_style_harness(cc: str, source: str, sig: str, tmp: Path, tag:
     if not m:
         return [f"{tag}: cannot parse signature {sig!r}"]
     fn_name = m.group(1)
-    plist = [p.strip() for p in m.group(2).split(",") if p.strip() and p.strip() != "void"]
+    plist = [_param_type_only(p) for p in m.group(2).split(",") if p.strip() and p.strip() != "void"]
     call_args = ", ".join(f"({t})0x1234" for t in plist)
 
     def _body(ret_ty: str, _name: str, _ps: list[str]) -> str:
@@ -822,7 +838,7 @@ def run_disjoint_spill_harness(cc: str, source: str, sig: str, tmp: Path, tag: s
     if not m:
         return [f"{tag}: cannot parse signature {sig!r}"]
     fn_name = m.group(1)
-    plist = [p.strip() for p in m.group(2).split(",") if p.strip() and p.strip() != "void"]
+    plist = [_param_type_only(p) for p in m.group(2).split(",") if p.strip() and p.strip() != "void"]
     if not plist:
         return [f"{tag}: expected at least 1 parameter in {sig!r}"]
 
@@ -866,7 +882,7 @@ def run_store_imm64_neg_harness(cc: str, source: str, sig: str, tmp: Path, tag: 
     if not m:
         return [f"{tag}: cannot parse signature {sig!r}"]
     fn_name = m.group(1)
-    plist = [p.strip() for p in m.group(2).split(",") if p.strip() and p.strip() != "void"]
+    plist = [_param_type_only(p) for p in m.group(2).split(",") if p.strip() and p.strip() != "void"]
     if not plist:
         return [f"{tag}: expected at least 1 parameter in {sig!r}"]
     extra_zeros = "".join(f", ({t})0" for t in plist[1:])
@@ -1453,8 +1469,8 @@ def eval_g8_cli_partial_memory_batch_parity(cli: Path, fdir: Path, ref: dict[str
         errors.append(da_err or "g8.decompile_all missing")
     else:
         entries = da_doc.get("entries") or []
-        by_va = {e.get("va"): e for e in entries if isinstance(e, dict)}
-        di_entry = by_va.get(di["va"])
+        by_va = {str(e.get("va")).lower(): e for e in entries if isinstance(e, dict) and e.get("va") is not None}
+        di_entry = by_va.get(di["va_hex"].lower()) or by_va.get(str(di["va"]))
         if di_entry is None:
             errors.append(f"g8.decompile_all: missing entry for {di['va_hex']}")
         else:

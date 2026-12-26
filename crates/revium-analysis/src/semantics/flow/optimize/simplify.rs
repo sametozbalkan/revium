@@ -74,6 +74,9 @@ pub(crate) fn is_pure(op: Op<Use>) -> bool {
             | Op::StackBinOp32 { .. }
             | Op::ZeroFillField16 { .. }
             | Op::ZeroFillStack16 { .. }
+            | Op::StackAddr { .. }
+            | Op::StoreImm64 { .. }
+            | Op::StackLoadBarrier { .. }
     )
 }
 

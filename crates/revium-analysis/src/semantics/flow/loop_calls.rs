@@ -318,6 +318,9 @@ pub(crate) fn analyze_program(
                     escapes = true;
                 }
             });
+            if matches!(ins.expr, Op::StackAddr { .. }) {
+                escapes = true;
+            }
             escapes || ins.output.slot == super::Slot(4)
         })
     });
@@ -360,6 +363,9 @@ pub(crate) fn analyze_program(
                 }
                 op if op.is_memory_write() => {
                     eff.mem_write = true;
+                    if program_stack_escaped && super::super::stack::stack_access_of(op).is_none() {
+                        eff.stack_escape = true;
+                    }
                 }
                 _ => {}
             }

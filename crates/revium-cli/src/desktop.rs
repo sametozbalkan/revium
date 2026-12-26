@@ -216,6 +216,7 @@ struct Workbench {
     frame: revium_analysis::semantics::FrameAnalysis,
     memory_rows: Vec<revium_analysis::semantics::MemoryAccess>,
     base_flow: BTreeMap<u64, revium_analysis::semantics::BaseFlow>,
+    stack_memory: Option<revium_analysis::semantics::StackMemoryReport>,
     type_report: revium_analysis::semantics::TypeReport,
     type_target: String,
     type_spec: String,
@@ -275,6 +276,7 @@ impl Workbench {
             flow,
             diagnostics,
             partial_pseudocode,
+            stack_memory,
             ..
         } = report;
         let selected = log
@@ -286,6 +288,7 @@ impl Workbench {
             frame,
             memory_rows,
             base_flow,
+            stack_memory,
             type_report,
             type_target: String::new(),
             type_spec: String::new(),

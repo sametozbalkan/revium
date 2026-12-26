@@ -50,6 +50,7 @@ pub(super) fn stack_access_of<T: Copy>(op: Op<T>) -> Option<SlotAccess> {
             ty_kind: SlotTypeKind::Word32,
         }),
         Op::Store64 { offset, .. }
+        | Op::StoreImm64 { offset, .. }
         | Op::StackRmw64 { offset, .. }
         | Op::StackBinOp64 { offset, .. } => Some(SlotAccess {
             offset,
@@ -66,7 +67,9 @@ pub(super) fn stack_access_of<T: Copy>(op: Op<T>) -> Option<SlotAccess> {
                 SlotTypeKind::Float32
             },
         }),
-        Op::Reload { offset, width, .. } | Op::StackInput { offset, width } => Some(SlotAccess {
+        Op::Reload { offset, width, .. }
+        | Op::StackInput { offset, width }
+        | Op::StackLoadBarrier { offset, width, .. } => Some(SlotAccess {
             offset,
             width: width.size(),
             ty_kind: if width == Width::Qword {
@@ -97,16 +100,19 @@ fn overlaps(a: SlotAccess, b: SlotAccess) -> bool {
 /// Compute the set of strictly promotable stack slots (`mem2reg`) for a region.
 ///
 /// A slot is promotable ONLY when:
-/// - `!stack_escaped`
+/// - `!escaped_all`
+/// - if `escaped_min_offset` is `Some(min_off)`, then `offset + width <= min_off`
+///   (disjoint non-escaped slot strictly below the lowest escaped stack address)
 /// - `offset` maps to `Slot(17..=141)` and `offset + width <= 0` and `width <= 8`
-/// - No `StackRmw64` (implicit read) or `ZeroFillStack16` touches its bytes
+/// - No `StackRmw64` (implicit read), `ZeroFillStack16`, or `FloatStoreStack` touches its bytes
 /// - Every access overlapping its byte range has the exact same `(offset, width, ty_kind)`.
 pub(super) fn promotable_slots<T: Copy>(
     ops: impl IntoIterator<Item = Op<T>>,
-    stack_escaped: bool,
+    escaped_all: bool,
+    escaped_min_offset: Option<i32>,
 ) -> std::collections::BTreeMap<u8, SlotAccess> {
     let mut out = std::collections::BTreeMap::new();
-    if stack_escaped {
+    if escaped_all {
         return out;
     }
     let mut accesses = Vec::new();
@@ -115,7 +121,10 @@ pub(super) fn promotable_slots<T: Copy>(
         if let Some(acc) = stack_access_of(op) {
             if matches!(
                 op,
-                Op::StackRmw64 { .. } | Op::ZeroFillStack16 { .. } | Op::FloatStoreStack { .. }
+                Op::StackRmw64 { .. }
+                    | Op::ZeroFillStack16 { .. }
+                    | Op::FloatStoreStack { .. }
+                    | Op::StackLoadBarrier { .. }
             ) {
                 banned.insert((acc.offset, acc.width));
             }
@@ -131,6 +140,9 @@ pub(super) fn promotable_slots<T: Copy>(
             || a.width < 4
             || banned.contains(&(a.offset, a.width))
             || i64::from(a.offset) + i64::from(a.width) > 0
+            || escaped_min_offset.is_some_and(|min_off| {
+                i64::from(a.offset) + i64::from(a.width) > i64::from(min_off)
+            })
         {
             continue;
         }
@@ -156,12 +168,13 @@ pub(super) fn promotable_slots<T: Copy>(
 pub(super) fn is_promotable_slot_in<T: Copy>(
     s: Slot,
     ops: &[Op<T>],
-    stack_escaped: bool,
+    escaped_all: bool,
+    escaped_min_offset: Option<i32>,
 ) -> Option<SlotAccess> {
-    if stack_escaped || !is_stack_slot(s) {
+    if escaped_all || !is_stack_slot(s) {
         return None;
     }
-    promotable_slots(ops.iter().copied(), stack_escaped)
+    promotable_slots(ops.iter().copied(), escaped_all, escaped_min_offset)
         .get(&s.0)
         .copied()
 }
@@ -202,6 +215,7 @@ pub(super) struct Slots {
     moved: bool,
     file: bool,
     wrote: bool,
+    last_barrier_def: Option<usize>,
 }
 impl Slots {
     // A load needs the same definition along every path. A possible barrier
@@ -216,6 +230,9 @@ impl Slots {
             shared.file |= other.file;
             shared.wrote |= other.wrote;
             shared.entries.retain(|entry| other.entries.contains(entry));
+            if shared.last_barrier_def != other.last_barrier_def {
+                shared.last_barrier_def = None;
+            }
         }
         shared
     }
@@ -267,6 +284,18 @@ impl Slots {
     pub(super) fn invalidate_below(&mut self, limit: i64) {
         self.entries
             .retain(|&(start, _, _)| i64::from(start) >= limit);
+    }
+    /// Invalidate every tracked slot whose byte interval overlaps `[min_offset, 0)`
+    /// (i.e. `start + width > min_offset`), preserving disjoint lower slots.
+    pub(super) fn invalidate_from(&mut self, min_offset: i32) {
+        self.entries
+            .retain(|&(start, sz, _)| i64::from(start) + i64::from(sz) <= i64::from(min_offset));
+    }
+    pub(super) fn set_barrier_def(&mut self, def_id: usize) {
+        self.last_barrier_def = Some(def_id);
+    }
+    pub(super) fn last_barrier_def(&self) -> Option<usize> {
+        self.last_barrier_def
     }
     pub(super) fn invalidate_range(&mut self, offset: i32, width: i32) {
         let end = i64::from(offset) + i64::from(width);
@@ -370,6 +399,7 @@ impl Slots {
             Op::Store32 { .. }
                 | Op::Store64 { .. }
                 | Op::StoreImm32 { .. }
+                | Op::StoreImm64 { .. }
                 | Op::StackRmw32 { .. }
                 | Op::StackRmwImm32 { .. }
                 | Op::StackRmw64 { .. }
@@ -402,6 +432,11 @@ impl Slots {
             }
         } else if matches!(op, Op::AbiCall { .. } | Op::StackInput { .. }) {
             if !dest.is_some_and(|d| d.0 < 16 || is_xmm(d)) {
+                return false;
+            }
+        } else if matches!(op, Op::StackAddr { .. } | Op::StackLoadBarrier { .. }) {
+            // M3: StackAddr and StackLoadBarrier target GPRs only (never RSP or XMM).
+            if !dest.is_some_and(|d| d.0 < 16 && d.0 != 4) {
                 return false;
             }
         } else if dest.is_some_and(is_xmm) {
@@ -511,7 +546,7 @@ impl Slots {
                 }
                 self.store_sized(offset, 16, i);
             }
-            Op::Store64 { offset, .. } => {
+            Op::Store64 { offset, .. } | Op::StoreImm64 { offset, .. } => {
                 if self.moved
                     || self.file
                     || offset > -8
@@ -521,6 +556,12 @@ impl Slots {
                     return false;
                 }
                 self.store_sized(offset, 8, i);
+            }
+            Op::StackAddr { offset } => {
+                return !self.moved && !self.file && (-65_472..=-1).contains(&offset);
+            }
+            Op::StackLoadBarrier { offset, width, .. } => {
+                return !self.moved && !self.file && offset >= -128 && offset <= -width.size();
             }
             Op::FloatStoreStack {
                 offset,

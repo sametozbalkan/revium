@@ -178,8 +178,20 @@ pub(super) fn lift(
         }
     }
 
-    // 2. 32-bit and 64-bit stack spills, RMW, and compares on normalized RSP offsets `[-128, -4]`.
+    // 2. 32-bit and 64-bit stack spills, RMW, compares, and `lea` stack addresses on normalized RSP offsets.
     if i.memory_base() == Register::RSP && i.memory_index() == Register::None {
+        if i.code() == Code::Lea_r64_m
+            && i.op0_kind() == OpKind::Register
+            && i.op0_register().is_gpr64()
+            && i.op0_register() != Register::RSP
+            && (!pe || allow_stack64)
+        {
+            let offset = i32::try_from(i.memory_displacement64() as i64).ok()?;
+            if (-65_472..=-1).contains(&offset) {
+                return Some((Some(slot(i.op0_register())), Op::StackAddr { offset }));
+            }
+            return None;
+        }
         if let Some(res) = lift_stack32(i, slots, external_stack) {
             return Some(res);
         }
@@ -525,6 +537,13 @@ fn lift_stack64(
                 },
             ))
         }
+        Code::Mov_rm64_imm32 if i.op0_kind() == OpKind::Memory => Some((
+            Some(out_slot),
+            Op::StoreImm64 {
+                offset,
+                value: i.immediate32to64(),
+            },
+        )),
         Code::Mov_r64_rm64 if i.op0_register().is_gpr64() && i.op0_register() != Register::RSP => {
             let dst = slot(i.op0_register());
             if let Some((base, _)) = slots.load(offset, Width::Qword)

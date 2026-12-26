@@ -873,6 +873,17 @@ pub(super) fn expression_with<T: Copy>(
         SubStackCanary(v) => format!("sub_stack_canary({}, fs:[0x28])", read(v)),
         XorStackCanary(v) => format!("xor_stack_canary({}, fs:[0x28])", read(v)),
         StoreImm32 { offset, value } => format!("store_le32(rsp{offset:+}, {value}u32)"),
+        StoreImm64 { offset, value } => format!("store_le64(rsp{offset:+}, {value:#x}ull)"),
+        StackAddr { offset } => format!("stack_addr(rsp{offset:+})"),
+        StackLoadBarrier {
+            offset,
+            width,
+            barrier,
+        } => format!(
+            "stack_load_after_call(rsp{offset:+}, {}b, barrier={})",
+            width.size() * 8,
+            read(barrier)
+        ),
         StackRmw32 {
             op, offset, rhs, ..
         } => format!(
@@ -1022,6 +1033,7 @@ impl Step {
                     self.raw,
                     Op::Store32 { .. }
                         | Op::StoreImm32 { .. }
+                        | Op::StoreImm64 { .. }
                         | Op::StackRmw32 { .. }
                         | Op::StackRmwImm32 { .. }
                         | Op::ZeroFillField16 { .. }

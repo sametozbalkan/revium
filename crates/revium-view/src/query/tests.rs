@@ -205,6 +205,7 @@ fn synthetic_partial_report(
         flow: Flow::Partial("budget stop".into()),
         diagnostics,
         data_refs: Vec::new(),
+        stack_memory: None,
         partial_pseudocode: Some(PartialPseudocode {
             entry: pp_entry,
             total_blocks: 1,
@@ -809,6 +810,7 @@ fn c_valid_and_calls_views_project_r41814_qualification_records() {
         diagnostics: None,
         partial_pseudocode: None,
         data_refs: Vec::new(),
+        stack_memory: None,
     };
     let view = View::project_c_valid_with_overlay(
         &report,
@@ -853,4 +855,226 @@ fn c_valid_and_calls_views_project_r41814_qualification_records() {
             .iter()
             .any(|r| r.kind == "call_assumption" && r.producer == "native")
     );
+}
+
+#[test]
+fn stack_memory_records_project_with_caps_and_topological_parents() {
+    use revium_analysis::semantics::{
+        MemoryBarrier, MemoryBarrierKind, MemorySsaVersion, MemoryVersionKind, StackMemoryReport,
+        StackObject, StackObjectStatus,
+    };
+
+    let root = 0x42_0000u64;
+    let mut objects = Vec::new();
+    for i in 0..150u32 {
+        let is_escaped = i == 140;
+        let off = -((i as i32 + 1) * 8);
+        objects.push(StackObject {
+            id: format!("obj_{i}"),
+            start: off,
+            end: off + 8,
+            width_bits: 64,
+            status: if is_escaped {
+                StackObjectStatus::Escaped
+            } else {
+                StackObjectStatus::LocalPromoted
+            },
+            provenance: if is_escaped {
+                "lea_escape".into()
+            } else {
+                "disjoint_below_escaped_object".into()
+            },
+            def_sites: vec![root],
+            read_sites: vec![],
+            escape_sites: if is_escaped { vec![root + 1] } else { vec![] },
+            barrier_ids: if is_escaped { vec![0] } else { vec![] },
+            survives_barriers: !is_escaped,
+        });
+    }
+    let mut versions = Vec::new();
+    for i in 0..160u32 {
+        let is_phi = i == 150;
+        versions.push(MemorySsaVersion {
+            id: i,
+            object_id: if is_phi {
+                "obj_140".into()
+            } else {
+                "obj_0".into()
+            },
+            block_va: root,
+            site: Some(root + 1),
+            kind: if is_phi {
+                MemoryVersionKind::Phi
+            } else {
+                MemoryVersionKind::Store
+            },
+            width_bits: 64,
+            prev_version: None,
+            incoming: vec![],
+            has_clobber_incoming: is_phi,
+            barrier_id: is_phi.then_some(0),
+        });
+    }
+    let mut barriers = Vec::new();
+    for i in 0..140u32 {
+        barriers.push(MemoryBarrier {
+            id: i,
+            site: root + 1,
+            block_va: root,
+            kind: if i == 0 {
+                MemoryBarrierKind::EscapeLea
+            } else {
+                MemoryBarrierKind::UnknownCall
+            },
+            detail: format!("barrier_{i}"),
+            invalidated_objects: vec!["obj_140".into()],
+            surviving_objects: vec!["obj_0".into()],
+        });
+    }
+    let mut report = synthetic_partial_report(root, 4, 0, root, false, None, vec![]);
+    report.stack_memory = Some(StackMemoryReport {
+        root,
+        abi: "System V AMD64".into(),
+        frame_balanced: true,
+        escaped_all: false,
+        escaped_min_offset: Some(-(141 * 8)),
+        objects,
+        versions,
+        uses: vec![],
+        barriers,
+        truncated: false,
+    });
+    let view = View::project(&report, "c".repeat(64), 1);
+    let encoded = view.encode().unwrap();
+    let decoded = View::decode(&encoded).unwrap();
+    let stack_objs: Vec<_> = decoded
+        .records
+        .iter()
+        .filter(|r| r.kind == "stack_object")
+        .collect();
+    let mem_ssa: Vec<_> = decoded
+        .records
+        .iter()
+        .filter(|r| r.kind == "memory_ssa")
+        .collect();
+    let mem_barriers: Vec<_> = decoded
+        .records
+        .iter()
+        .filter(|r| r.kind == "memory_barrier")
+        .collect();
+    assert_eq!(stack_objs.len(), MAX_VIEW_STACK_OBJECTS);
+    assert_eq!(mem_ssa.len(), MAX_VIEW_MEMORY_SSA);
+    assert_eq!(mem_barriers.len(), MAX_VIEW_MEMORY_BARRIERS);
+    // Prioritization kept the escaped object and phi version inside the 128-record cap.
+    assert!(stack_objs.iter().any(
+        |r| r.id == format!("stack_obj:{root:x}:obj_140") && r.text.contains("status=escaped")
+    ));
+    assert!(
+        mem_ssa
+            .iter()
+            .any(|r| r.id == format!("mem_ssa:{root:x}:v150") && r.text.contains("kind=phi"))
+    );
+    // Topological ordering and parent existence already validated by View::decode, check explicitly.
+    for r in stack_objs.iter().chain(&mem_ssa).chain(&mem_barriers) {
+        assert_eq!(r.producer, "native");
+        assert!(!r.parents.is_empty());
+    }
+    assert!(
+        mem_barriers[0]
+            .parents
+            .contains(&format!("stack_obj:{root:x}:obj_140"))
+    );
+    assert!(mem_barriers[0].text.contains("surviving=[obj_0]"));
+}
+
+#[test]
+fn validate_rejects_malformed_or_excess_stack_memory_records() {
+    let base_view = |extra: Vec<Value>| {
+        let mut records = vec![json!({
+            "id": "insn:401000",
+            "kind": "instruction",
+            "text": "nop",
+            "va": "0x401000",
+            "producer": "native",
+            "parents": []
+        })];
+        records.extend(extra);
+        serde_json::to_vec(&json!({
+            "schema": "revium.view/1",
+            "snapshot": "a".repeat(64),
+            "revision": "1",
+            "root": "0x401000",
+            "coverage": "1 / 1 modeled, 0 gaps, closed region",
+            "records": records,
+            "providers": []
+        }))
+        .unwrap()
+    };
+
+    // (a) 129 stack_object records must be rejected.
+    let too_many: Vec<Value> = (0..=MAX_VIEW_STACK_OBJECTS)
+        .map(|i| {
+            json!({
+                "id": format!("stack_obj:401000:o{i}"),
+                "kind": "stack_object",
+                "text": format!("obj=o{i} offset=[-8,0) width=64 status=local_promoted provenance=local survives=true"),
+                "va": "0x401000",
+                "producer": "native",
+                "parents": ["insn:401000"]
+            })
+        })
+        .collect();
+    assert!(View::decode(&base_view(too_many)).is_err());
+
+    // (b) Empty parents on stack_object or memory_barrier must be rejected.
+    assert!(
+        View::decode(&base_view(vec![json!({
+            "id": "stack_obj:401000:o0",
+            "kind": "stack_object",
+            "text": "obj=o0 offset=[-8,0)",
+            "va": "0x401000",
+            "producer": "native",
+            "parents": []
+        })]))
+        .is_err()
+    );
+    assert!(
+        View::decode(&base_view(vec![json!({
+            "id": "mem_barrier:401000:0",
+            "kind": "memory_barrier",
+            "text": "kind=escape_lea site=0x401000",
+            "va": "0x401000",
+            "producer": "native",
+            "parents": []
+        })]))
+        .is_err()
+    );
+
+    // (c) Empty va on memory_ssa must be rejected.
+    assert!(
+        View::decode(&base_view(vec![json!({
+            "id": "mem_ssa:401000:v0",
+            "kind": "memory_ssa",
+            "text": "obj=o0 v0 kind=store",
+            "va": "",
+            "producer": "native",
+            "parents": ["insn:401000"]
+        })]))
+        .is_err()
+    );
+
+    // (d) Wrong ID or text prefixes must be rejected for all three kinds.
+    for bad in [
+        json!({"id": "bad:401000:o0", "kind": "stack_object", "text": "obj=o0", "va": "0x401000", "producer": "native", "parents": ["insn:401000"]}),
+        json!({"id": "stack_obj:401000:o0", "kind": "stack_object", "text": "bad=o0", "va": "0x401000", "producer": "native", "parents": ["insn:401000"]}),
+        json!({"id": "bad:401000:v0", "kind": "memory_ssa", "text": "obj=o0", "va": "0x401000", "producer": "native", "parents": ["insn:401000"]}),
+        json!({"id": "mem_ssa:401000:v0", "kind": "memory_ssa", "text": "bad=o0", "va": "0x401000", "producer": "native", "parents": ["insn:401000"]}),
+        json!({"id": "bad:401000:0", "kind": "memory_barrier", "text": "kind=escape_lea", "va": "0x401000", "producer": "native", "parents": ["insn:401000"]}),
+        json!({"id": "mem_barrier:401000:0", "kind": "memory_barrier", "text": "bad=escape_lea", "va": "0x401000", "producer": "native", "parents": ["insn:401000"]}),
+    ] {
+        assert!(
+            View::decode(&base_view(vec![bad.clone()])).is_err(),
+            "{bad}"
+        );
+    }
 }

@@ -4,7 +4,9 @@ pub mod functions;
 mod pe;
 pub mod semantics;
 pub use semantics::{
-    DataBacking, DataRef, GlobalProposal, ImportedCallSignature, ImportedParamSig, ObservedCallArg,
+    DataBacking, DataRef, GlobalProposal, ImportedCallSignature, ImportedParamSig, MemoryBarrier,
+    MemoryBarrierKind, MemoryPhiIncoming, MemorySsaUse, MemorySsaVersion, MemoryUseStatus,
+    MemoryVersionKind, ObservedCallArg, StackMemoryReport, StackObject, StackObjectStatus,
     StringProposal, SummaryPropagationStats,
 };
 pub mod source;

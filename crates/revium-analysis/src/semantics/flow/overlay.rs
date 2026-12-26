@@ -261,8 +261,15 @@ fn sanitize_c_type(raw: &str) -> Option<String> {
     None
 }
 
+pub(crate) fn is_stack_backing_name(name: &str) -> bool {
+    name == "entry_rsp"
+        || name == "revium_stack"
+        || name.starts_with("stack_obj_")
+        || name.starts_with("mem_phi_")
+}
+
 pub(crate) fn is_reserved_ssa_name(name: &str) -> bool {
-    if name == "entry_rsp" || name.starts_with("in_") {
+    if is_stack_backing_name(name) || name.starts_with("in_") {
         return true;
     }
     for prefix in [
@@ -332,14 +339,17 @@ pub(crate) fn sanitize_c99_ident(raw: &str, fallback: &str) -> String {
     if is_c99_reserved_prefix(&out) {
         out = format!("r_{out}");
     }
-    // Guard C99 keywords, standard type/macro names, helper names, and `main`.
-    if is_c99_keyword_or_reserved(&out) {
+    // Guard C99 keywords, standard type/macro names, helper names, stack backing names, and `main`.
+    if is_c99_keyword_or_reserved(&out) || is_stack_backing_name(&out) {
         out = format!("{out}_ov");
     }
     // Keep within 64 chars without creating a trailing empty name or keyword.
     if out.len() > 64 {
         out.truncate(64);
-        if is_c99_reserved_prefix(&out) || is_c99_keyword_or_reserved(&out) {
+        if is_c99_reserved_prefix(&out)
+            || is_c99_keyword_or_reserved(&out)
+            || is_stack_backing_name(&out)
+        {
             out.truncate(60);
             out.push_str("_ov");
         }

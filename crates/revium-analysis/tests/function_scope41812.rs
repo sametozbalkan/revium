@@ -123,8 +123,8 @@ fn synthetic_opaque_step(va: u64, len: u8) -> Step {
 }
 
 #[test]
-fn analysis_version_is_22() {
-    assert_eq!(ANALYSIS_VERSION, 22);
+fn analysis_version_is_23() {
+    assert_eq!(ANALYSIS_VERSION, 23);
 }
 
 #[test]

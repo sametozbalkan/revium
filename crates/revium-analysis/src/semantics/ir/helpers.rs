@@ -8,6 +8,8 @@ impl<T: Copy> Op<T> {
                 && matches!(
                     self,
                     Self::StackInput { .. }
+                        | Self::StackAddr { .. }
+                        | Self::StackLoadBarrier { .. }
                         | Self::DirectCall(_)
                         | Self::Field64 { .. }
                         | Self::WriteField64 { .. }
@@ -107,6 +109,8 @@ impl<T: Copy> Op<T> {
                 | Self::WriteRip64 { .. }
                 | Self::WriteFieldSignedOff { bits: 64, .. }
                 | Self::Store64 { .. }
+                | Self::StoreImm64 { .. }
+                | Self::StackAddr { .. }
                 | Self::StackRmw64 { .. }
                 | Self::StackBinOp64 { .. }
                 | Self::SetByte { .. }
@@ -176,6 +180,7 @@ impl<T: Copy> Op<T> {
                 | Self::ZeroFillField16 { .. }
                 | Self::ZeroFillStack16 { .. }
                 | Self::StoreImm32 { .. }
+                | Self::StoreImm64 { .. }
                 | Self::StackRmw32 { .. }
                 | Self::StackRmwImm32 { .. }
                 | Self::PushArg { .. }

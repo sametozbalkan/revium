@@ -283,6 +283,9 @@ fn can_rewrite_operands(op: Op<Use>) -> bool {
             | Op::StackRmw32 { .. }
             | Op::StackRmwImm32 { .. }
             | Op::StackBinOp32 { .. }
+            | Op::StackAddr { .. }
+            | Op::StoreImm64 { .. }
+            | Op::StackLoadBarrier { .. }
             | Op::SubStackCanary(..)
             | Op::XorStackCanary(..)
             | Op::SetByte { .. }

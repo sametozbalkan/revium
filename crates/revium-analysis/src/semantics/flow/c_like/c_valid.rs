@@ -503,6 +503,7 @@ struct Emitter<'a> {
     callee_name_by_va: Map<u64, String>,
     self_recursive_va: Option<u64>,
     has_stack_ops: bool,
+    has_stack_escape_or_barrier: bool,
     stack_min_off: i64,
     stack_max_off: i64,
     label_targets: Set<u64>,
@@ -838,6 +839,18 @@ fn stack_op_range(op: Op<Use>) -> Option<(i64, i64)> {
             let o = i64::from(offset);
             Some((o, o + 16))
         }
+        Op::StackAddr { offset } => {
+            let o = i64::from(offset);
+            Some((o, o))
+        }
+        Op::StoreImm64 { offset, .. } => {
+            let o = i64::from(offset);
+            Some((o, o + 8))
+        }
+        Op::StackLoadBarrier { offset, width, .. } => {
+            let o = i64::from(offset);
+            Some((o, o + i64::from(width.size())))
+        }
         _ => None,
     }
 }
@@ -910,6 +923,7 @@ impl<'a> Emitter<'a> {
         let mut used_defs = Set::<usize>::new();
         let mut read_defs = Set::<usize>::new();
         let mut has_stack_ops = false;
+        let mut has_stack_escape_or_barrier = false;
         let mut stack_min_off = 0i64;
         let mut stack_max_off = 0i64;
 
@@ -944,6 +958,9 @@ impl<'a> Emitter<'a> {
                     stack_min_off = stack_min_off.min(lo);
                     stack_max_off = stack_max_off.max(hi);
                 }
+                if matches!(op, Op::StackAddr { .. } | Op::StackLoadBarrier { .. }) {
+                    has_stack_escape_or_barrier = true;
+                }
                 op.map(|v| {
                     note_input(v);
                     if let Use::Def(dep) = v {
@@ -957,6 +974,7 @@ impl<'a> Emitter<'a> {
                             Op::StackRmw32 { prev, .. } | Op::StackRmwImm32 { prev, .. } => {
                                 prev == Use::Def(dep)
                             }
+                            Op::StackLoadBarrier { barrier, .. } => barrier == Use::Def(dep),
                             _ => false,
                         };
                         if !ignored {
@@ -1089,6 +1107,8 @@ impl<'a> Emitter<'a> {
         // Reserve global/function identifier namespace FIRST so locals and params
         // never collide with globals, strings, tables, root function name, or callees.
         let mut used_names = Set::new();
+        used_names.insert("revium_stack".to_owned());
+        used_names.insert("entry_rsp".to_owned());
         for &va in globals.keys() {
             used_names.insert(format!("g_{va:x}"));
         }
@@ -1513,6 +1533,7 @@ impl<'a> Emitter<'a> {
             callee_name_by_va,
             self_recursive_va,
             has_stack_ops,
+            has_stack_escape_or_barrier,
             stack_min_off,
             stack_max_off,
             label_targets: Set::new(),
@@ -2691,6 +2712,28 @@ impl<'a> Emitter<'a> {
                 let a = fmt_offset("entry_rsp", i64::from(offset));
                 format!("{h}({a})")
             }
+            StackAddr { offset } => {
+                let a = fmt_offset("entry_rsp", i64::from(offset));
+                format!("(uintptr_t)({a})")
+            }
+            StoreImm64 { offset, value } => {
+                let s = self.store_le_helper(64);
+                let a = fmt_offset("entry_rsp", i64::from(offset));
+                format!("{s}({a}, {:#x}ull)", value as u64)
+            }
+            StackLoadBarrier { offset, width, .. } => {
+                use crate::semantics::Width;
+                let h = self.use_helper(match width {
+                    Width::U8 => Helper::StackReloadU8,
+                    Width::I8 => Helper::StackReloadI8,
+                    Width::U16 => Helper::StackReloadU16,
+                    Width::I16 => Helper::StackReloadI16,
+                    Width::Word => Helper::StackReloadU32,
+                    Width::Qword => Helper::StackReloadU64,
+                });
+                let a = fmt_offset("entry_rsp", i64::from(offset));
+                format!("{h}({a})")
+            }
             ReadStackCanary => {
                 let h = self.use_helper(Helper::ReadStackCanary);
                 format!("{h}()")
@@ -3005,7 +3048,16 @@ impl<'a> Emitter<'a> {
                     || call_note.clone(),
                     |c| format!(" /* overlay: {c} */{call_note}"),
                 );
-                self.push_row(depth, sites, format!("{var} = {cast_rhs};{comment}"));
+                let barrier_note = if matches!(op, Op::StackLoadBarrier { .. }) {
+                    " /* post-barrier stack reload */"
+                } else {
+                    ""
+                };
+                self.push_row(
+                    depth,
+                    sites,
+                    format!("{var} = {cast_rhs};{comment}{barrier_note}"),
+                );
             } else {
                 // Side-effecting or unused expression (e.g., Store32/ReadStackCanary whose binding is never read).
                 self.push_row(depth, sites, format!("(void)({rhs});{call_note}"));
@@ -3778,7 +3830,15 @@ impl<'a> Emitter<'a> {
             }
         }
 
+        if self.has_stack_escape_or_barrier {
+            assumptions.push(
+                "stack memory: address-taken objects or post-barrier reloads present; disjoint non-escaped objects assume C object separation"
+                    .to_owned(),
+            );
+        }
+
         let is_reconstruction = forwarded_tail_call
+            || self.has_stack_escape_or_barrier
             || !synthetic_decls.is_empty()
             || !assumptions.is_empty()
             || matches!(

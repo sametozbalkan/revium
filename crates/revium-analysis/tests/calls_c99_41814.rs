@@ -69,8 +69,8 @@ fn ready_program(code: &[u8]) -> Program {
 }
 
 #[test]
-fn analysis_version_is_22() {
-    assert_eq!(ANALYSIS_VERSION, 22);
+fn analysis_version_is_23() {
+    assert_eq!(ANALYSIS_VERSION, 23);
 }
 
 #[test]

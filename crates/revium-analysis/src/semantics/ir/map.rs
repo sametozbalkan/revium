@@ -963,6 +963,17 @@ impl<T: Copy> Op<T> {
                 span,
                 bits,
             },
+            Self::StackAddr { offset } => Op::StackAddr { offset },
+            Self::StoreImm64 { offset, value } => Op::StoreImm64 { offset, value },
+            Self::StackLoadBarrier {
+                offset,
+                width,
+                barrier,
+            } => Op::StackLoadBarrier {
+                offset,
+                width,
+                barrier: read(barrier),
+            },
         }
     }
 }

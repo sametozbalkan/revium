@@ -583,6 +583,19 @@ pub(super) fn render(
             format!("zero_init({}, 16)", fmt_addr(&raw(base), offset))
         }
         ZeroFillStack16 { offset } => format!("zero_init(stack[{offset:+}], 16)"),
+        StackAddr { offset } => format!("(rsp{offset:+})"),
+        StoreImm64 { offset, value } => {
+            format!("store_le64(rsp{offset:+}, {:#x}ull)", value as u64)
+        }
+        StackLoadBarrier {
+            offset,
+            width,
+            barrier,
+        } => format!(
+            "stack_reload_post_barrier(rsp{offset:+}, {}, after={})",
+            width.size() * 8,
+            raw(barrier)
+        ),
         SelectPred32 { pred, yes, no } => {
             format!("({} ? {} : {})", raw(pred), word(yes), word(no))
         }

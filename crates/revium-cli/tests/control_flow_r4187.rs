@@ -150,7 +150,7 @@ fn parse_linked_rows(text: &str) -> Vec<String> {
 #[test]
 fn sqlite_v5_cache_version_17_stale_16_miss_and_no_cache_parity() {
     assert_eq!(SCHEMA, 5);
-    assert_eq!(ANALYSIS_VERSION, 22);
+    assert_eq!(ANALYSIS_VERSION, 23);
 
     let dir = tempfile::tempdir().unwrap();
     let code = [0x89, 0xf8, 0xc3]; // mov eax, edi; ret
@@ -635,6 +635,7 @@ fn large_partial_view_reserves_partial_pseudocode_under_20k_cap() {
             abi: None,
         }),
         data_refs: Vec::new(),
+        stack_memory: None,
         partial_pseudocode: Some(PartialPseudocode {
             entry: base,
             total_blocks: 1,
