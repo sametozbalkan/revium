@@ -34,6 +34,7 @@ target/
 *.dmp
 *.core
 *.bin
+!evaluation/r41813/corpus/*.bin
 
 # Per-machine credentials, drafts, editors and OS metadata
 /.local/

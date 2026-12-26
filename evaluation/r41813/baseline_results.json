@@ -1,0 +1,86 @@
+{
+  "suite": "r4.18.13",
+  "cli": "target\\r41812-baseline-revium.exe",
+  "passed": 5,
+  "total": 10,
+  "groups": {
+    "g1_sandbox_self_test": {
+      "passed": false,
+      "errors": [
+        "g1.sandbox-check: command failed (rc=2): error: unexpected argument '--json' found\n\n  tip: to pass '--json' as a value, use '-- --json'\n\nUsage: r41812-baseline-revium.exe <FILE>\n\nFor more information, try '--help'."
+      ]
+    },
+    "g2_worker_mode_parity": {
+      "passed": false,
+      "errors": [
+        "g2.elf_plain.info: stderr missing 'sandbox=enforced' (got: 'worker pid=23052 input=17160/67108864 reply=373/12582912 elapsed_ms=70')",
+        "g2.elf_plain.explain: stderr missing 'sandbox=enforced' (got: 'worker pid=13188 input=17160/67108864 reply=1515/12582912 elapsed_ms=80')",
+        "g2.pe_plain.info: stderr missing 'sandbox=enforced' (got: 'worker pid=19264 input=2048/67108864 reply=381/12582912 elapsed_ms=76')",
+        "g2.pe_plain.explain: stderr missing 'sandbox=enforced' (got: 'worker pid=29216 input=2048/67108864 reply=1600/12582912 elapsed_ms=76')",
+        "g2.debug_xrefs: corrupt PDB was unexpectedly accepted",
+        "g2.ranged.info: stderr missing 'sandbox=enforced' (got: 'worker pid=14096 mode=ranged input=67112960/536870912 transferred=10036/67108864 requests=10 reply=376/12582912 elapsed_ms=109')",
+        "g2.ranged.explain: stderr missing 'sandbox=enforced' (got: 'worker pid=21996 mode=ranged input=67112960/536870912 transferred=10036/67108864 requests=10 reply=1515/12582912 elapsed_ms=104')",
+        "g2.batch: stderr missing 'sandbox=enforced' (got: 'worker pid=14580 input=17160/67108864 reply=1524/134217728 elapsed_ms=77')",
+        "g2.project.import: stderr missing 'sandbox=enforced' (got: 'worker pid=7636 input=17160/67108864 reply=381/12582912 elapsed_ms=77')",
+        "g2.project.replay: stderr missing 'sandbox=enforced' (got: 'worker pid=24916 input=17160/67108864 reply=381/12582912 elapsed_ms=77')",
+        "g2.project.inspect: stderr missing 'sandbox=enforced' (got: 'cache=miss query=info scope=all\\nworker pid=30272 input=17160/67108864 reply=373/12582912 elapsed_ms=74')"
+      ]
+    },
+    "g3_plugin_and_prepare_isolation": {
+      "passed": false,
+      "errors": [
+        "g3.prepare_types: stderr missing 'sandbox=enforced' (got: 'worker pid=2256 input=17160/67108864 reply=3958/12582912 elapsed_ms=77')",
+        "g3.prepare_calls: stderr missing 'sandbox=enforced' (got: 'worker pid=26344 input=17160/67108864 reply=3958/12582912 elapsed_ms=76')",
+        "g3.valid_provider: stderr missing 'sandbox=enforced' (got: 'worker pid=24784 input=17160/67108864 reply=3958/12582912 elapsed_ms=76')"
+      ]
+    },
+    "g4_project_recovery_after_failure": {
+      "passed": true,
+      "errors": []
+    },
+    "g5_malformed_elf_corpus": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "files": 6,
+        "invocations": 24
+      }
+    },
+    "g6_malformed_pe_pdb_corpus": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "pe_files": 4,
+        "invocations": 12,
+        "pe_import_amplification.bin.info_ms": 268.269,
+        "pe_import_amplification.bin.symbols_ms": 268.032,
+        "pe_import_amplification.bin.xrefs_ms": 264.741
+      }
+    },
+    "g7_malformed_view_and_control_escaping": {
+      "passed": true,
+      "errors": []
+    },
+    "g8_fail_closed_and_dev_profile": {
+      "passed": false,
+      "errors": [
+        "g8.default: stderr missing 'sandbox=enforced' (got: 'worker pid=12804 input=17160/67108864 reply=1515/12582912 elapsed_ms=80')",
+        "g8.dev_flag: command failed (rc=2): error: unexpected argument '--allow-unsandboxed-dev' found\n\n  tip: to pass '--allow-unsandboxed-dev' as a value, use '-- --allow-unsandboxed-dev'\n\nUsage: r41812-baseline-revium.exe [OPTIONS] <FILE> [COMMAND]\n\nFor more in"
+      ]
+    },
+    "g9_llil_trace_and_movsd_controls": {
+      "passed": true,
+      "errors": []
+    },
+    "g10_live_mcp_sandboxed_parity": {
+      "passed": false,
+      "errors": [
+        "g10.prepare_functions: stderr missing 'sandbox=enforced' (got: 'worker pid=14756 input=17160/67108864 reply=588/12582912 elapsed_ms=73')",
+        "g10.prepare_symbols: stderr missing 'sandbox=enforced' (got: 'worker pid=11088 input=17160/67108864 reply=2093/12582912 elapsed_ms=73')",
+        "g10.prepare_types: stderr missing 'sandbox=enforced' (got: 'worker pid=13980 input=17160/67108864 reply=3958/12582912 elapsed_ms=73')",
+        "g10.prepare_calls: stderr missing 'sandbox=enforced' (got: 'worker pid=9572 input=17160/67108864 reply=3958/12582912 elapsed_ms=77')",
+        "g10.get_record: empty result for 'insn:402000'"
+      ]
+    }
+  }
+}

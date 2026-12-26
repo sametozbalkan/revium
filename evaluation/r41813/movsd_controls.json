@@ -1,0 +1,3029 @@
+{
+  "schema": "revium.movsd_controls/1",
+  "milestone": "R4.18.14 A (frozen in R4.18.13)",
+  "purpose": "Independent concrete semantic validation matrix for scalar double SSE2 movsd before widening LLIL or downstream passes.",
+  "upper64_canary": "0xdeadbeefcafebabe",
+  "evaluator_requirements": {
+    "eval_state_path": "crates/revium-analysis/src/semantics/llil/eval.rs",
+    "required_addition": "128-bit XMM register bank (xmm0..xmm15) in EvalState; preserve upper 64 on reg-reg movsd, zero upper 64 on mem-load movsd.",
+    "r4156_gap": "evaluation/r4156/controls.json contains 0/40 floating-point / SSE cases."
+  },
+  "ieee754_vectors": [
+    {
+      "id": "pos_zero",
+      "label": "+0.0",
+      "bits_hex": "0x0000000000000000",
+      "bytes_le": "0000000000000000",
+      "is_nan": false
+    },
+    {
+      "id": "neg_zero",
+      "label": "-0.0",
+      "bits_hex": "0x8000000000000000",
+      "bytes_le": "0000000000000080",
+      "is_nan": false
+    },
+    {
+      "id": "pos_inf",
+      "label": "+Inf",
+      "bits_hex": "0x7ff0000000000000",
+      "bytes_le": "000000000000f07f",
+      "is_nan": false
+    },
+    {
+      "id": "neg_inf",
+      "label": "-Inf",
+      "bits_hex": "0xfff0000000000000",
+      "bytes_le": "000000000000f0ff",
+      "is_nan": false
+    },
+    {
+      "id": "qnan",
+      "label": "qNaN",
+      "bits_hex": "0x7ff8000000000001",
+      "bytes_le": "010000000000f87f",
+      "is_nan": true
+    },
+    {
+      "id": "snan",
+      "label": "sNaN",
+      "bits_hex": "0x7ff0000000000001",
+      "bytes_le": "010000000000f07f",
+      "is_nan": true
+    },
+    {
+      "id": "subnormal",
+      "label": "2^-1074",
+      "bits_hex": "0x0000000000000001",
+      "bytes_le": "0100000000000000",
+      "is_nan": false
+    },
+    {
+      "id": "neg_1_5",
+      "label": "-1.5",
+      "bits_hex": "0xbff8000000000000",
+      "bytes_le": "000000000000f8bf",
+      "is_nan": false
+    }
+  ],
+  "positive_stores": [
+    {
+      "id": "pos_lua_pushnumber_rax_neg10",
+      "kind": "positive_store",
+      "abi": "sysv_elf64",
+      "va": "0x404220",
+      "bytes": "f20f1140f0",
+      "expected_disasm": "movsd  QWORD PTR [rax-0x10],xmm0",
+      "frame_closed": true,
+      "pre": {
+        "regs": {
+          "rax": "0x0000000000500020",
+          "rcx": "0x0000000000500100",
+          "rdx": "0x0000000000000042",
+          "rbx": "0x0000000000000000",
+          "rsp": "0x0000000000700040",
+          "rbp": "0x0000000000700080",
+          "rsi": "0x0000000000000003",
+          "rdi": "0x0000000000500200",
+          "r8": "0x0000000000500400",
+          "r9": "0x0",
+          "r10": "0x0",
+          "r11": "0x0",
+          "r12": "0x0",
+          "r13": "0x0",
+          "r14": "0x0",
+          "r15": "0x0"
+        },
+        "flags": {
+          "cf": false,
+          "pf": false,
+          "zf": true,
+          "sf": false,
+          "of": false
+        },
+        "xmm": {
+          "xmm0": {
+            "low64": "0xbff8000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm1": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm2": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm3": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm4": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm5": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm6": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm7": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm8": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm9": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm10": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm11": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm12": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm13": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm14": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm15": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          }
+        },
+        "mem_init": [
+          {
+            "addr": "0x500010",
+            "len": 16,
+            "fill": "0xaa"
+          }
+        ],
+        "mem_perms": "rw"
+      },
+      "test_vectors": [
+        "pos_zero",
+        "neg_zero",
+        "pos_inf",
+        "neg_inf",
+        "qnan",
+        "snan",
+        "subnormal",
+        "neg_1_5"
+      ],
+      "expected_post": {
+        "accepted": true,
+        "mem_writes": [
+          {
+            "addr": "0x500010",
+            "width_bytes": 8,
+            "value_from": "xmm0.low64",
+            "bit_exact": true
+          }
+        ],
+        "mem_untouched_bytes_at_plus_8": "0xaaaaaaaaaaaaaaaa",
+        "flags_unchanged": true,
+        "xmm_unchanged": true,
+        "upper64_canary_preserved": true,
+        "rsp_unchanged": true
+      },
+      "note": "lua_pushnumber@0x404220 exact bytes"
+    },
+    {
+      "id": "pos_store_rdi",
+      "kind": "positive_store",
+      "abi": "sysv_elf64",
+      "va": "0x1000",
+      "bytes": "f20f1107",
+      "expected_disasm": "movsd  QWORD PTR [rdi],xmm0",
+      "frame_closed": true,
+      "pre": {
+        "regs": {
+          "rax": "0x0000000000500020",
+          "rcx": "0x0000000000500100",
+          "rdx": "0x0000000000000042",
+          "rbx": "0x0000000000000000",
+          "rsp": "0x0000000000700040",
+          "rbp": "0x0000000000700080",
+          "rsi": "0x0000000000000003",
+          "rdi": "0x0000000000500200",
+          "r8": "0x0000000000500400",
+          "r9": "0x0",
+          "r10": "0x0",
+          "r11": "0x0",
+          "r12": "0x0",
+          "r13": "0x0",
+          "r14": "0x0",
+          "r15": "0x0"
+        },
+        "flags": {
+          "cf": false,
+          "pf": false,
+          "zf": true,
+          "sf": false,
+          "of": false
+        },
+        "xmm": {
+          "xmm0": {
+            "low64": "0xbff8000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm1": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm2": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm3": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm4": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm5": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm6": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm7": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm8": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm9": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm10": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm11": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm12": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm13": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm14": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm15": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          }
+        },
+        "mem_init": [
+          {
+            "addr": "0x500200",
+            "len": 16,
+            "fill": "0xaa"
+          }
+        ],
+        "mem_perms": "rw"
+      },
+      "test_vectors": [
+        "pos_zero",
+        "neg_zero",
+        "pos_inf",
+        "neg_inf",
+        "qnan",
+        "snan",
+        "subnormal",
+        "neg_1_5"
+      ],
+      "expected_post": {
+        "accepted": true,
+        "mem_writes": [
+          {
+            "addr": "0x500200",
+            "width_bytes": 8,
+            "value_from": "xmm0.low64",
+            "bit_exact": true
+          }
+        ],
+        "mem_untouched_bytes_at_plus_8": "0xaaaaaaaaaaaaaaaa",
+        "flags_unchanged": true,
+        "xmm_unchanged": true,
+        "upper64_canary_preserved": true,
+        "rsp_unchanged": true
+      },
+      "note": "direct [rdi] store"
+    },
+    {
+      "id": "pos_store_rcx_win64",
+      "kind": "positive_store",
+      "abi": "win64_pe32p",
+      "va": "0x1000",
+      "bytes": "f20f1101",
+      "expected_disasm": "movsd  QWORD PTR [rcx],xmm0",
+      "frame_closed": true,
+      "pre": {
+        "regs": {
+          "rax": "0x0000000000500020",
+          "rcx": "0x0000000000500100",
+          "rdx": "0x0000000000000042",
+          "rbx": "0x0000000000000000",
+          "rsp": "0x0000000000700040",
+          "rbp": "0x0000000000700080",
+          "rsi": "0x0000000000000003",
+          "rdi": "0x0000000000500200",
+          "r8": "0x0000000000500400",
+          "r9": "0x0",
+          "r10": "0x0",
+          "r11": "0x0",
+          "r12": "0x0",
+          "r13": "0x0",
+          "r14": "0x0",
+          "r15": "0x0"
+        },
+        "flags": {
+          "cf": false,
+          "pf": false,
+          "zf": true,
+          "sf": false,
+          "of": false
+        },
+        "xmm": {
+          "xmm0": {
+            "low64": "0xbff8000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm1": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm2": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm3": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm4": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm5": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm6": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm7": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm8": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm9": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm10": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm11": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm12": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm13": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm14": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm15": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          }
+        },
+        "mem_init": [
+          {
+            "addr": "0x500100",
+            "len": 16,
+            "fill": "0xaa"
+          }
+        ],
+        "mem_perms": "rw"
+      },
+      "test_vectors": [
+        "pos_zero",
+        "neg_zero",
+        "pos_inf",
+        "neg_inf",
+        "qnan",
+        "snan",
+        "subnormal",
+        "neg_1_5"
+      ],
+      "expected_post": {
+        "accepted": true,
+        "mem_writes": [
+          {
+            "addr": "0x500100",
+            "width_bytes": 8,
+            "value_from": "xmm0.low64",
+            "bit_exact": true
+          }
+        ],
+        "mem_untouched_bytes_at_plus_8": "0xaaaaaaaaaaaaaaaa",
+        "flags_unchanged": true,
+        "xmm_unchanged": true,
+        "upper64_canary_preserved": true,
+        "rsp_unchanged": true
+      },
+      "note": "Win64 direct [rcx] store"
+    },
+    {
+      "id": "pos_store_rdi_disp18",
+      "kind": "positive_store",
+      "abi": "sysv_elf64",
+      "va": "0x1000",
+      "bytes": "f20f114718",
+      "expected_disasm": "movsd  QWORD PTR [rdi+0x18],xmm0",
+      "frame_closed": true,
+      "pre": {
+        "regs": {
+          "rax": "0x0000000000500020",
+          "rcx": "0x0000000000500100",
+          "rdx": "0x0000000000000042",
+          "rbx": "0x0000000000000000",
+          "rsp": "0x0000000000700040",
+          "rbp": "0x0000000000700080",
+          "rsi": "0x0000000000000003",
+          "rdi": "0x0000000000500200",
+          "r8": "0x0000000000500400",
+          "r9": "0x0",
+          "r10": "0x0",
+          "r11": "0x0",
+          "r12": "0x0",
+          "r13": "0x0",
+          "r14": "0x0",
+          "r15": "0x0"
+        },
+        "flags": {
+          "cf": false,
+          "pf": false,
+          "zf": true,
+          "sf": false,
+          "of": false
+        },
+        "xmm": {
+          "xmm0": {
+            "low64": "0xbff8000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm1": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm2": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm3": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm4": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm5": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm6": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm7": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm8": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm9": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm10": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm11": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm12": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm13": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm14": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm15": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          }
+        },
+        "mem_init": [
+          {
+            "addr": "0x500218",
+            "len": 16,
+            "fill": "0xaa"
+          }
+        ],
+        "mem_perms": "rw"
+      },
+      "test_vectors": [
+        "pos_zero",
+        "neg_zero",
+        "pos_inf",
+        "neg_inf",
+        "qnan",
+        "snan",
+        "subnormal",
+        "neg_1_5"
+      ],
+      "expected_post": {
+        "accepted": true,
+        "mem_writes": [
+          {
+            "addr": "0x500218",
+            "width_bytes": 8,
+            "value_from": "xmm0.low64",
+            "bit_exact": true
+          }
+        ],
+        "mem_untouched_bytes_at_plus_8": "0xaaaaaaaaaaaaaaaa",
+        "flags_unchanged": true,
+        "xmm_unchanged": true,
+        "upper64_canary_preserved": true,
+        "rsp_unchanged": true
+      },
+      "note": "positive disp8 struct field store"
+    },
+    {
+      "id": "pos_store_r8_disp100",
+      "kind": "positive_store",
+      "abi": "sysv_elf64",
+      "va": "0x1000",
+      "bytes": "f2410f118000010000",
+      "expected_disasm": "movsd  QWORD PTR [r8+0x100],xmm0",
+      "frame_closed": true,
+      "pre": {
+        "regs": {
+          "rax": "0x0000000000500020",
+          "rcx": "0x0000000000500100",
+          "rdx": "0x0000000000000042",
+          "rbx": "0x0000000000000000",
+          "rsp": "0x0000000000700040",
+          "rbp": "0x0000000000700080",
+          "rsi": "0x0000000000000003",
+          "rdi": "0x0000000000500200",
+          "r8": "0x0000000000500400",
+          "r9": "0x0",
+          "r10": "0x0",
+          "r11": "0x0",
+          "r12": "0x0",
+          "r13": "0x0",
+          "r14": "0x0",
+          "r15": "0x0"
+        },
+        "flags": {
+          "cf": false,
+          "pf": false,
+          "zf": true,
+          "sf": false,
+          "of": false
+        },
+        "xmm": {
+          "xmm0": {
+            "low64": "0xbff8000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm1": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm2": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm3": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm4": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm5": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm6": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm7": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm8": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm9": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm10": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm11": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm12": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm13": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm14": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm15": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          }
+        },
+        "mem_init": [
+          {
+            "addr": "0x500500",
+            "len": 16,
+            "fill": "0xaa"
+          }
+        ],
+        "mem_perms": "rw"
+      },
+      "test_vectors": [
+        "pos_zero",
+        "neg_zero",
+        "pos_inf",
+        "neg_inf",
+        "qnan",
+        "snan",
+        "subnormal",
+        "neg_1_5"
+      ],
+      "expected_post": {
+        "accepted": true,
+        "mem_writes": [
+          {
+            "addr": "0x500500",
+            "width_bytes": 8,
+            "value_from": "xmm0.low64",
+            "bit_exact": true
+          }
+        ],
+        "mem_untouched_bytes_at_plus_8": "0xaaaaaaaaaaaaaaaa",
+        "flags_unchanged": true,
+        "xmm_unchanged": true,
+        "upper64_canary_preserved": true,
+        "rsp_unchanged": true
+      },
+      "note": "REX.B r8 + disp32 store"
+    },
+    {
+      "id": "pos_store_rsp_disp08",
+      "kind": "positive_store",
+      "abi": "sysv_elf64",
+      "va": "0x1000",
+      "bytes": "f20f11442408",
+      "expected_disasm": "movsd  QWORD PTR [rsp+0x8],xmm0",
+      "frame_closed": true,
+      "pre": {
+        "regs": {
+          "rax": "0x0000000000500020",
+          "rcx": "0x0000000000500100",
+          "rdx": "0x0000000000000042",
+          "rbx": "0x0000000000000000",
+          "rsp": "0x0000000000700040",
+          "rbp": "0x0000000000700080",
+          "rsi": "0x0000000000000003",
+          "rdi": "0x0000000000500200",
+          "r8": "0x0000000000500400",
+          "r9": "0x0",
+          "r10": "0x0",
+          "r11": "0x0",
+          "r12": "0x0",
+          "r13": "0x0",
+          "r14": "0x0",
+          "r15": "0x0"
+        },
+        "flags": {
+          "cf": false,
+          "pf": false,
+          "zf": true,
+          "sf": false,
+          "of": false
+        },
+        "xmm": {
+          "xmm0": {
+            "low64": "0xbff8000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm1": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm2": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm3": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm4": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm5": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm6": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm7": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm8": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm9": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm10": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm11": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm12": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm13": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm14": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm15": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          }
+        },
+        "mem_init": [
+          {
+            "addr": "0x700048",
+            "len": 16,
+            "fill": "0xaa"
+          }
+        ],
+        "mem_perms": "rw"
+      },
+      "test_vectors": [
+        "pos_zero",
+        "neg_zero",
+        "pos_inf",
+        "neg_inf",
+        "qnan",
+        "snan",
+        "subnormal",
+        "neg_1_5"
+      ],
+      "expected_post": {
+        "accepted": true,
+        "mem_writes": [
+          {
+            "addr": "0x700048",
+            "width_bytes": 8,
+            "value_from": "xmm0.low64",
+            "bit_exact": true
+          }
+        ],
+        "mem_untouched_bytes_at_plus_8": "0xaaaaaaaaaaaaaaaa",
+        "flags_unchanged": true,
+        "xmm_unchanged": true,
+        "upper64_canary_preserved": true,
+        "rsp_unchanged": true
+      },
+      "note": "closed-frame [rsp+0x08] spill store"
+    },
+    {
+      "id": "pos_store_rsp_neg10",
+      "kind": "positive_store",
+      "abi": "sysv_elf64",
+      "va": "0x1000",
+      "bytes": "f20f114424f0",
+      "expected_disasm": "movsd  QWORD PTR [rsp-0x10],xmm0",
+      "frame_closed": true,
+      "pre": {
+        "regs": {
+          "rax": "0x0000000000500020",
+          "rcx": "0x0000000000500100",
+          "rdx": "0x0000000000000042",
+          "rbx": "0x0000000000000000",
+          "rsp": "0x0000000000700040",
+          "rbp": "0x0000000000700080",
+          "rsi": "0x0000000000000003",
+          "rdi": "0x0000000000500200",
+          "r8": "0x0000000000500400",
+          "r9": "0x0",
+          "r10": "0x0",
+          "r11": "0x0",
+          "r12": "0x0",
+          "r13": "0x0",
+          "r14": "0x0",
+          "r15": "0x0"
+        },
+        "flags": {
+          "cf": false,
+          "pf": false,
+          "zf": true,
+          "sf": false,
+          "of": false
+        },
+        "xmm": {
+          "xmm0": {
+            "low64": "0xbff8000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm1": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm2": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm3": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm4": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm5": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm6": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm7": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm8": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm9": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm10": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm11": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm12": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm13": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm14": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm15": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          }
+        },
+        "mem_init": [
+          {
+            "addr": "0x700030",
+            "len": 16,
+            "fill": "0xaa"
+          }
+        ],
+        "mem_perms": "rw"
+      },
+      "test_vectors": [
+        "pos_zero",
+        "neg_zero",
+        "pos_inf",
+        "neg_inf",
+        "qnan",
+        "snan",
+        "subnormal",
+        "neg_1_5"
+      ],
+      "expected_post": {
+        "accepted": true,
+        "mem_writes": [
+          {
+            "addr": "0x700030",
+            "width_bytes": 8,
+            "value_from": "xmm0.low64",
+            "bit_exact": true
+          }
+        ],
+        "mem_untouched_bytes_at_plus_8": "0xaaaaaaaaaaaaaaaa",
+        "flags_unchanged": true,
+        "xmm_unchanged": true,
+        "upper64_canary_preserved": true,
+        "rsp_unchanged": true
+      },
+      "note": "closed-frame [rsp-0x10] red-zone store"
+    },
+    {
+      "id": "pos_store_rbp_neg10",
+      "kind": "positive_store",
+      "abi": "sysv_elf64",
+      "va": "0x1000",
+      "bytes": "f20f1145f0",
+      "expected_disasm": "movsd  QWORD PTR [rbp-0x10],xmm0",
+      "frame_closed": true,
+      "pre": {
+        "regs": {
+          "rax": "0x0000000000500020",
+          "rcx": "0x0000000000500100",
+          "rdx": "0x0000000000000042",
+          "rbx": "0x0000000000000000",
+          "rsp": "0x0000000000700040",
+          "rbp": "0x0000000000700080",
+          "rsi": "0x0000000000000003",
+          "rdi": "0x0000000000500200",
+          "r8": "0x0000000000500400",
+          "r9": "0x0",
+          "r10": "0x0",
+          "r11": "0x0",
+          "r12": "0x0",
+          "r13": "0x0",
+          "r14": "0x0",
+          "r15": "0x0"
+        },
+        "flags": {
+          "cf": false,
+          "pf": false,
+          "zf": true,
+          "sf": false,
+          "of": false
+        },
+        "xmm": {
+          "xmm0": {
+            "low64": "0xbff8000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm1": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm2": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm3": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm4": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm5": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm6": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm7": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm8": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm9": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm10": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm11": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm12": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm13": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm14": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm15": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          }
+        },
+        "mem_init": [
+          {
+            "addr": "0x700070",
+            "len": 16,
+            "fill": "0xaa"
+          }
+        ],
+        "mem_perms": "rw"
+      },
+      "test_vectors": [
+        "pos_zero",
+        "neg_zero",
+        "pos_inf",
+        "neg_inf",
+        "qnan",
+        "snan",
+        "subnormal",
+        "neg_1_5"
+      ],
+      "expected_post": {
+        "accepted": true,
+        "mem_writes": [
+          {
+            "addr": "0x700070",
+            "width_bytes": 8,
+            "value_from": "xmm0.low64",
+            "bit_exact": true
+          }
+        ],
+        "mem_untouched_bytes_at_plus_8": "0xaaaaaaaaaaaaaaaa",
+        "flags_unchanged": true,
+        "xmm_unchanged": true,
+        "upper64_canary_preserved": true,
+        "rsp_unchanged": true
+      },
+      "note": "canonical frame-pointer [rbp-0x10] store"
+    },
+    {
+      "id": "pos_store_win64_xmm15_rcx",
+      "kind": "positive_store",
+      "abi": "win64_pe32p",
+      "va": "0x1000",
+      "bytes": "f2440f1139",
+      "expected_disasm": "movsd  QWORD PTR [rcx],xmm15",
+      "frame_closed": true,
+      "pre": {
+        "regs": {
+          "rax": "0x0000000000500020",
+          "rcx": "0x0000000000500100",
+          "rdx": "0x0000000000000042",
+          "rbx": "0x0000000000000000",
+          "rsp": "0x0000000000700040",
+          "rbp": "0x0000000000700080",
+          "rsi": "0x0000000000000003",
+          "rdi": "0x0000000000500200",
+          "r8": "0x0000000000500400",
+          "r9": "0x0",
+          "r10": "0x0",
+          "r11": "0x0",
+          "r12": "0x0",
+          "r13": "0x0",
+          "r14": "0x0",
+          "r15": "0x0"
+        },
+        "flags": {
+          "cf": false,
+          "pf": false,
+          "zf": true,
+          "sf": false,
+          "of": false
+        },
+        "xmm": {
+          "xmm0": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm1": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm2": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm3": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm4": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm5": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm6": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm7": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm8": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm9": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm10": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm11": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm12": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm13": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm14": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm15": {
+            "low64": "0xbff8000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          }
+        },
+        "mem_init": [
+          {
+            "addr": "0x500100",
+            "len": 16,
+            "fill": "0xaa"
+          }
+        ],
+        "mem_perms": "rw"
+      },
+      "test_vectors": [
+        "pos_zero",
+        "neg_zero",
+        "pos_inf",
+        "neg_inf",
+        "qnan",
+        "snan",
+        "subnormal",
+        "neg_1_5"
+      ],
+      "expected_post": {
+        "accepted": true,
+        "mem_writes": [
+          {
+            "addr": "0x500100",
+            "width_bytes": 8,
+            "value_from": "xmm15.low64",
+            "bit_exact": true
+          }
+        ],
+        "mem_untouched_bytes_at_plus_8": "0xaaaaaaaaaaaaaaaa",
+        "flags_unchanged": true,
+        "xmm_unchanged": true,
+        "upper64_canary_preserved": true,
+        "rsp_unchanged": true
+      },
+      "note": "Win64 nonvolatile xmm6..15 read (xmm15)"
+    }
+  ],
+  "sibling_boundary_controls": [
+    {
+      "id": "sib_load_rdi_zeroes_upper",
+      "bytes": "f20f1007",
+      "abi": "sysv_elf64",
+      "expected_post": {
+        "accepted": true,
+        "mem_reads": [
+          {
+            "addr": "0x500200",
+            "width_bytes": 8
+          }
+        ],
+        "mem_writes": [],
+        "xmm_write": {
+          "reg": "xmm0",
+          "low64_from_mem": "0x500200",
+          "high64": "0x0000000000000000"
+        },
+        "flags_unchanged": true,
+        "note": "SSE2 movsd xmm, m64 MUST zero bits 127:64 (clearing 0xdeadbeefcafebabe canary)."
+      },
+      "note": "Exact tostringbuff@0x41a89f bytes",
+      "kind": "sibling_boundary",
+      "va": "0x1000",
+      "expected_disasm": "movsd  xmm0,QWORD PTR [rdi]",
+      "pre": {
+        "regs": {
+          "rax": "0x0000000000500020",
+          "rcx": "0x0000000000500100",
+          "rdx": "0x0000000000000042",
+          "rbx": "0x0000000000000000",
+          "rsp": "0x0000000000700040",
+          "rbp": "0x0000000000700080",
+          "rsi": "0x0000000000000003",
+          "rdi": "0x0000000000500200",
+          "r8": "0x0000000000500400",
+          "r9": "0x0",
+          "r10": "0x0",
+          "r11": "0x0",
+          "r12": "0x0",
+          "r13": "0x0",
+          "r14": "0x0",
+          "r15": "0x0"
+        },
+        "flags": {
+          "cf": false,
+          "pf": false,
+          "zf": true,
+          "sf": false,
+          "of": false
+        },
+        "xmm": {
+          "xmm0": {
+            "low64": "0xbff8000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm1": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm2": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm3": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm4": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm5": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm6": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm7": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm8": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm9": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm10": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm11": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm12": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm13": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm14": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm15": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          }
+        },
+        "mem_init": [
+          {
+            "addr": "0x500200",
+            "bytes_le": "000000000000f8bf",
+            "vector": "neg_1_5"
+          }
+        ],
+        "mem_perms": "rw"
+      }
+    },
+    {
+      "id": "sib_load_rip_rodata_zeroes_upper",
+      "bytes": "f20f100500100000",
+      "abi": "sysv_elf64",
+      "va": "0x1000",
+      "expected_post": {
+        "accepted": true,
+        "mem_reads": [
+          {
+            "addr": "0x2008",
+            "width_bytes": 8
+          }
+        ],
+        "mem_writes": [],
+        "xmm_write": {
+          "reg": "xmm0",
+          "low64": "0x8000000000000000",
+          "high64": "0x0000000000000000"
+        },
+        "flags_unchanged": true,
+        "note": "RIP-relative .rodata load at next_ip(0x1008)+0x1000=0x2008 zeroes bits 127:64."
+      },
+      "note": "Matches 10 FloatConst64 sites in Ready roots",
+      "kind": "sibling_boundary",
+      "expected_disasm": "movsd  xmm0,QWORD PTR [rip+0x1000]        # 0x1008",
+      "pre": {
+        "regs": {
+          "rax": "0x0000000000500020",
+          "rcx": "0x0000000000500100",
+          "rdx": "0x0000000000000042",
+          "rbx": "0x0000000000000000",
+          "rsp": "0x0000000000700040",
+          "rbp": "0x0000000000700080",
+          "rsi": "0x0000000000000003",
+          "rdi": "0x0000000000500200",
+          "r8": "0x0000000000500400",
+          "r9": "0x0",
+          "r10": "0x0",
+          "r11": "0x0",
+          "r12": "0x0",
+          "r13": "0x0",
+          "r14": "0x0",
+          "r15": "0x0"
+        },
+        "flags": {
+          "cf": false,
+          "pf": false,
+          "zf": true,
+          "sf": false,
+          "of": false
+        },
+        "xmm": {
+          "xmm0": {
+            "low64": "0xbff8000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm1": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm2": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm3": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm4": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm5": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm6": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm7": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm8": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm9": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm10": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm11": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm12": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm13": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm14": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm15": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          }
+        },
+        "mem_init": [
+          {
+            "addr": "0x2008",
+            "bytes_le": "0000000000000080",
+            "vector": "neg_zero"
+          }
+        ],
+        "mem_perms": "ro"
+      }
+    },
+    {
+      "id": "sib_reg_reg_preserves_upper",
+      "bytes": "f20f10c1",
+      "abi": "sysv_elf64",
+      "expected_post": {
+        "accepted": true,
+        "mem_reads": [],
+        "mem_writes": [],
+        "xmm_write": {
+          "reg": "xmm0",
+          "low64_from_reg": "xmm1.low64",
+          "high64_preserved": "0xdeadbeefcafebabe"
+        },
+        "flags_unchanged": true,
+        "note": "SSE2 movsd xmm, xmm MUST preserve bits 127:64 of destination (0xdeadbeefcafebabe)."
+      },
+      "note": "Boundary control: reg-reg vs mem-load upper-lane rule",
+      "kind": "sibling_boundary",
+      "va": "0x1000",
+      "expected_disasm": "movsd  xmm0,xmm1",
+      "pre": {
+        "regs": {
+          "rax": "0x0000000000500020",
+          "rcx": "0x0000000000500100",
+          "rdx": "0x0000000000000042",
+          "rbx": "0x0000000000000000",
+          "rsp": "0x0000000000700040",
+          "rbp": "0x0000000000700080",
+          "rsi": "0x0000000000000003",
+          "rdi": "0x0000000000500200",
+          "r8": "0x0000000000500400",
+          "r9": "0x0",
+          "r10": "0x0",
+          "r11": "0x0",
+          "r12": "0x0",
+          "r13": "0x0",
+          "r14": "0x0",
+          "r15": "0x0"
+        },
+        "flags": {
+          "cf": false,
+          "pf": false,
+          "zf": true,
+          "sf": false,
+          "of": false
+        },
+        "xmm": {
+          "xmm0": {
+            "low64": "0xbff8000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm1": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm2": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm3": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm4": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm5": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm6": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm7": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm8": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm9": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm10": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm11": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm12": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm13": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm14": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm15": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          }
+        },
+        "mem_init": [],
+        "mem_perms": "rw"
+      }
+    },
+    {
+      "id": "sib_movss_store_4b",
+      "bytes": "f30f1107",
+      "abi": "sysv_elf64",
+      "expected_post": {
+        "accepted": true,
+        "mem_writes": [
+          {
+            "addr": "0x500200",
+            "width_bytes": 4,
+            "value_from": "xmm0.low32"
+          }
+        ],
+        "mem_untouched_bytes_at_plus_4": "0xaaaaaaaa",
+        "flags_unchanged": true,
+        "upper64_canary_preserved": true,
+        "note": "Scalar single-precision store writes 4 bytes, NOT 8."
+      },
+      "note": "Width-boundary sibling control",
+      "kind": "sibling_boundary",
+      "va": "0x1000",
+      "expected_disasm": "movss  DWORD PTR [rdi],xmm0",
+      "pre": {
+        "regs": {
+          "rax": "0x0000000000500020",
+          "rcx": "0x0000000000500100",
+          "rdx": "0x0000000000000042",
+          "rbx": "0x0000000000000000",
+          "rsp": "0x0000000000700040",
+          "rbp": "0x0000000000700080",
+          "rsi": "0x0000000000000003",
+          "rdi": "0x0000000000500200",
+          "r8": "0x0000000000500400",
+          "r9": "0x0",
+          "r10": "0x0",
+          "r11": "0x0",
+          "r12": "0x0",
+          "r13": "0x0",
+          "r14": "0x0",
+          "r15": "0x0"
+        },
+        "flags": {
+          "cf": false,
+          "pf": false,
+          "zf": true,
+          "sf": false,
+          "of": false
+        },
+        "xmm": {
+          "xmm0": {
+            "low64": "0xbff8000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm1": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm2": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm3": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm4": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm5": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm6": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm7": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm8": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm9": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm10": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm11": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm12": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm13": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm14": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm15": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          }
+        },
+        "mem_init": [
+          {
+            "addr": "0x500200",
+            "len": 8,
+            "fill": "0xaa"
+          }
+        ],
+        "mem_perms": "rw"
+      }
+    },
+    {
+      "id": "sib_movapd_store_16b",
+      "bytes": "660f2907",
+      "abi": "sysv_elf64",
+      "expected_post": {
+        "accepted": true,
+        "mem_writes": [
+          {
+            "addr": "0x500200",
+            "width_bytes": 16,
+            "value_from": "xmm0.full128",
+            "includes_canary": "0xdeadbeefcafebabe"
+          }
+        ],
+        "alignment_required_bytes": 16,
+        "flags_unchanged": true,
+        "upper64_canary_preserved": true,
+        "note": "16-byte aligned store writes full 128-bit xmm0 including upper-64 canary."
+      },
+      "note": "Width/alignment boundary sibling control",
+      "kind": "sibling_boundary",
+      "va": "0x1000",
+      "expected_disasm": "movapd XMMWORD PTR [rdi],xmm0",
+      "pre": {
+        "regs": {
+          "rax": "0x0000000000500020",
+          "rcx": "0x0000000000500100",
+          "rdx": "0x0000000000000042",
+          "rbx": "0x0000000000000000",
+          "rsp": "0x0000000000700040",
+          "rbp": "0x0000000000700080",
+          "rsi": "0x0000000000000003",
+          "rdi": "0x0000000000500200",
+          "r8": "0x0000000000500400",
+          "r9": "0x0",
+          "r10": "0x0",
+          "r11": "0x0",
+          "r12": "0x0",
+          "r13": "0x0",
+          "r14": "0x0",
+          "r15": "0x0"
+        },
+        "flags": {
+          "cf": false,
+          "pf": false,
+          "zf": true,
+          "sf": false,
+          "of": false
+        },
+        "xmm": {
+          "xmm0": {
+            "low64": "0xbff8000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm1": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm2": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm3": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm4": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm5": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm6": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm7": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm8": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm9": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm10": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm11": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm12": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm13": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm14": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm15": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          }
+        },
+        "mem_init": [
+          {
+            "addr": "0x500200",
+            "len": 16,
+            "fill": "0xaa"
+          }
+        ],
+        "mem_perms": "rw"
+      }
+    },
+    {
+      "id": "sib_movupd_store_16b",
+      "bytes": "660f1107",
+      "abi": "sysv_elf64",
+      "expected_post": {
+        "accepted": true,
+        "mem_writes": [
+          {
+            "addr": "0x500200",
+            "width_bytes": 16,
+            "value_from": "xmm0.full128",
+            "includes_canary": "0xdeadbeefcafebabe"
+          }
+        ],
+        "alignment_required_bytes": 1,
+        "flags_unchanged": true,
+        "upper64_canary_preserved": true,
+        "note": "16-byte unaligned store writes full 128-bit xmm0 including upper-64 canary."
+      },
+      "note": "Width boundary sibling control",
+      "kind": "sibling_boundary",
+      "va": "0x1000",
+      "expected_disasm": "movupd XMMWORD PTR [rdi],xmm0",
+      "pre": {
+        "regs": {
+          "rax": "0x0000000000500020",
+          "rcx": "0x0000000000500100",
+          "rdx": "0x0000000000000042",
+          "rbx": "0x0000000000000000",
+          "rsp": "0x0000000000700040",
+          "rbp": "0x0000000000700080",
+          "rsi": "0x0000000000000003",
+          "rdi": "0x0000000000500200",
+          "r8": "0x0000000000500400",
+          "r9": "0x0",
+          "r10": "0x0",
+          "r11": "0x0",
+          "r12": "0x0",
+          "r13": "0x0",
+          "r14": "0x0",
+          "r15": "0x0"
+        },
+        "flags": {
+          "cf": false,
+          "pf": false,
+          "zf": true,
+          "sf": false,
+          "of": false
+        },
+        "xmm": {
+          "xmm0": {
+            "low64": "0xbff8000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm1": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm2": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm3": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm4": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm5": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm6": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm7": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm8": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm9": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm10": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm11": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm12": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm13": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm14": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm15": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          }
+        },
+        "mem_init": [
+          {
+            "addr": "0x500200",
+            "len": 16,
+            "fill": "0xaa"
+          }
+        ],
+        "mem_perms": "rw"
+      }
+    }
+  ],
+  "negative_controls": [
+    {
+      "id": "neg_dynamic_index_store",
+      "kind": "negative_control",
+      "va": "0x1000",
+      "bytes": "f20f1104f7",
+      "disasm_probe": "movsd  QWORD PTR [rdi+rsi*8],xmm0",
+      "frame_closed": true,
+      "pre": {
+        "regs": {
+          "rax": "0x0000000000500020",
+          "rcx": "0x0000000000500100",
+          "rdx": "0x0000000000000042",
+          "rbx": "0x0000000000000000",
+          "rsp": "0x0000000000700040",
+          "rbp": "0x0000000000700080",
+          "rsi": "0x0000000000000003",
+          "rdi": "0x0000000000500200",
+          "r8": "0x0000000000500400",
+          "r9": "0x0",
+          "r10": "0x0",
+          "r11": "0x0",
+          "r12": "0x0",
+          "r13": "0x0",
+          "r14": "0x0",
+          "r15": "0x0"
+        },
+        "flags": {
+          "cf": false,
+          "pf": false,
+          "zf": true,
+          "sf": false,
+          "of": false
+        },
+        "xmm": {
+          "xmm0": {
+            "low64": "0xbff8000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm1": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm2": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm3": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm4": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm5": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm6": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm7": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm8": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm9": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm10": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm11": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm12": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm13": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm14": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm15": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          }
+        },
+        "mem_perms": "rw"
+      },
+      "expected_post": {
+        "accepted": false,
+        "expected_outcome": "reject_or_opaque",
+        "must_not_emit_concrete_store": true
+      },
+      "reason": "Dynamic scaled index [rdi+rsi*8] outside fixed-offset field store"
+    },
+    {
+      "id": "neg_rodata_write",
+      "kind": "negative_control",
+      "va": "0x1000",
+      "bytes": "f20f110500100000",
+      "disasm_probe": "movsd  QWORD PTR [rip+0x1000],xmm0        # 0x1008",
+      "frame_closed": true,
+      "pre": {
+        "regs": {
+          "rax": "0x0000000000500020",
+          "rcx": "0x0000000000500100",
+          "rdx": "0x0000000000000042",
+          "rbx": "0x0000000000000000",
+          "rsp": "0x0000000000700040",
+          "rbp": "0x0000000000700080",
+          "rsi": "0x0000000000000003",
+          "rdi": "0x0000000000500200",
+          "r8": "0x0000000000500400",
+          "r9": "0x0",
+          "r10": "0x0",
+          "r11": "0x0",
+          "r12": "0x0",
+          "r13": "0x0",
+          "r14": "0x0",
+          "r15": "0x0"
+        },
+        "flags": {
+          "cf": false,
+          "pf": false,
+          "zf": true,
+          "sf": false,
+          "of": false
+        },
+        "xmm": {
+          "xmm0": {
+            "low64": "0xbff8000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm1": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm2": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm3": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm4": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm5": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm6": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm7": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm8": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm9": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm10": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm11": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm12": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm13": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm14": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm15": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          }
+        },
+        "mem_perms": "ro"
+      },
+      "expected_post": {
+        "accepted": false,
+        "expected_outcome": "reject_write_ro",
+        "must_not_emit_concrete_store": true
+      },
+      "reason": "Store targeting read-only .rodata must fail closed"
+    },
+    {
+      "id": "neg_partial_int_alias_overlap",
+      "kind": "negative_control",
+      "va": "0x1000",
+      "bytes": "f20f1107",
+      "disasm_probe": "movsd  QWORD PTR [rdi],xmm0",
+      "frame_closed": true,
+      "pre": {
+        "regs": {
+          "rax": "0x0000000000500020",
+          "rcx": "0x0000000000500100",
+          "rdx": "0x0000000000000042",
+          "rbx": "0x0000000000000000",
+          "rsp": "0x0000000000700040",
+          "rbp": "0x0000000000700080",
+          "rsi": "0x0000000000000003",
+          "rdi": "0x0000000000500200",
+          "r8": "0x0000000000500400",
+          "r9": "0x0",
+          "r10": "0x0",
+          "r11": "0x0",
+          "r12": "0x0",
+          "r13": "0x0",
+          "r14": "0x0",
+          "r15": "0x0"
+        },
+        "flags": {
+          "cf": false,
+          "pf": false,
+          "zf": true,
+          "sf": false,
+          "of": false
+        },
+        "xmm": {
+          "xmm0": {
+            "low64": "0xbff8000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm1": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm2": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm3": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm4": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm5": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm6": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm7": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm8": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm9": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm10": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm11": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm12": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm13": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm14": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm15": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          }
+        },
+        "mem_perms": "rw",
+        "prior_write": {
+          "addr": "0x500204",
+          "width_bytes": 4,
+          "value_hex": "0x12345678"
+        }
+      },
+      "expected_post": {
+        "accepted": false,
+        "expected_outcome": "reject_or_alias_barrier",
+        "must_not_emit_concrete_store": true
+      },
+      "reason": "Overlapping 4-byte integer write at [rdi+4] precedes movsd [rdi], xmm0; must not drop alias"
+    },
+    {
+      "id": "neg_unclosed_frame_rsp_plus_8",
+      "kind": "negative_control",
+      "va": "0x1000",
+      "bytes": "f20f11442408",
+      "disasm_probe": "movsd  QWORD PTR [rsp+0x8],xmm0",
+      "frame_closed": false,
+      "pre": {
+        "regs": {
+          "rax": "0x0000000000500020",
+          "rcx": "0x0000000000500100",
+          "rdx": "0x0000000000000042",
+          "rbx": "0x0000000000000000",
+          "rsp": "0x0000000000700040",
+          "rbp": "0x0000000000700080",
+          "rsi": "0x0000000000000003",
+          "rdi": "0x0000000000500200",
+          "r8": "0x0000000000500400",
+          "r9": "0x0",
+          "r10": "0x0",
+          "r11": "0x0",
+          "r12": "0x0",
+          "r13": "0x0",
+          "r14": "0x0",
+          "r15": "0x0"
+        },
+        "flags": {
+          "cf": false,
+          "pf": false,
+          "zf": true,
+          "sf": false,
+          "of": false
+        },
+        "xmm": {
+          "xmm0": {
+            "low64": "0xbff8000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm1": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm2": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm3": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm4": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm5": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm6": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm7": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm8": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm9": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm10": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm11": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm12": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm13": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm14": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm15": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          }
+        },
+        "mem_perms": "rw"
+      },
+      "expected_post": {
+        "accepted": false,
+        "expected_outcome": "opaque_unknown_stack",
+        "must_not_emit_concrete_store": true
+      },
+      "reason": "Unclosed-frame [rsp+0x08] store must stop conservatively (matching Trace UnknownStack)"
+    },
+    {
+      "id": "neg_truncated_opcode",
+      "kind": "negative_control",
+      "va": "0x1000",
+      "bytes": "f20f11",
+      "disasm_probe": "repnz",
+      "frame_closed": true,
+      "pre": {
+        "regs": {
+          "rax": "0x0000000000500020",
+          "rcx": "0x0000000000500100",
+          "rdx": "0x0000000000000042",
+          "rbx": "0x0000000000000000",
+          "rsp": "0x0000000000700040",
+          "rbp": "0x0000000000700080",
+          "rsi": "0x0000000000000003",
+          "rdi": "0x0000000000500200",
+          "r8": "0x0000000000500400",
+          "r9": "0x0",
+          "r10": "0x0",
+          "r11": "0x0",
+          "r12": "0x0",
+          "r13": "0x0",
+          "r14": "0x0",
+          "r15": "0x0"
+        },
+        "flags": {
+          "cf": false,
+          "pf": false,
+          "zf": true,
+          "sf": false,
+          "of": false
+        },
+        "xmm": {
+          "xmm0": {
+            "low64": "0xbff8000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm1": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm2": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm3": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm4": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm5": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm6": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm7": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm8": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm9": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm10": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm11": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm12": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm13": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm14": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm15": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          }
+        },
+        "mem_perms": "rw"
+      },
+      "expected_post": {
+        "accepted": false,
+        "expected_outcome": "decode_error",
+        "must_not_emit_concrete_store": true
+      },
+      "reason": "Truncated encoding missing ModRM byte"
+    },
+    {
+      "id": "neg_truncated_disp8",
+      "kind": "negative_control",
+      "va": "0x1000",
+      "bytes": "f20f1140",
+      "disasm_probe": "repnz",
+      "frame_closed": true,
+      "pre": {
+        "regs": {
+          "rax": "0x0000000000500020",
+          "rcx": "0x0000000000500100",
+          "rdx": "0x0000000000000042",
+          "rbx": "0x0000000000000000",
+          "rsp": "0x0000000000700040",
+          "rbp": "0x0000000000700080",
+          "rsi": "0x0000000000000003",
+          "rdi": "0x0000000000500200",
+          "r8": "0x0000000000500400",
+          "r9": "0x0",
+          "r10": "0x0",
+          "r11": "0x0",
+          "r12": "0x0",
+          "r13": "0x0",
+          "r14": "0x0",
+          "r15": "0x0"
+        },
+        "flags": {
+          "cf": false,
+          "pf": false,
+          "zf": true,
+          "sf": false,
+          "of": false
+        },
+        "xmm": {
+          "xmm0": {
+            "low64": "0xbff8000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm1": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm2": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm3": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm4": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm5": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm6": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm7": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm8": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm9": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm10": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm11": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm12": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm13": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm14": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm15": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          }
+        },
+        "mem_perms": "rw"
+      },
+      "expected_post": {
+        "accepted": false,
+        "expected_outcome": "decode_error",
+        "must_not_emit_concrete_store": true
+      },
+      "reason": "Truncated encoding missing disp8 byte"
+    },
+    {
+      "id": "neg_disallowed_lock_prefix",
+      "kind": "negative_control",
+      "va": "0x1000",
+      "bytes": "f0f20f1107",
+      "disasm_probe": "lock movsd QWORD PTR [rdi],xmm0",
+      "frame_closed": true,
+      "pre": {
+        "regs": {
+          "rax": "0x0000000000500020",
+          "rcx": "0x0000000000500100",
+          "rdx": "0x0000000000000042",
+          "rbx": "0x0000000000000000",
+          "rsp": "0x0000000000700040",
+          "rbp": "0x0000000000700080",
+          "rsi": "0x0000000000000003",
+          "rdi": "0x0000000000500200",
+          "r8": "0x0000000000500400",
+          "r9": "0x0",
+          "r10": "0x0",
+          "r11": "0x0",
+          "r12": "0x0",
+          "r13": "0x0",
+          "r14": "0x0",
+          "r15": "0x0"
+        },
+        "flags": {
+          "cf": false,
+          "pf": false,
+          "zf": true,
+          "sf": false,
+          "of": false
+        },
+        "xmm": {
+          "xmm0": {
+            "low64": "0xbff8000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm1": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm2": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm3": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm4": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm5": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm6": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm7": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm8": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm9": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm10": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm11": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm12": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm13": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm14": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm15": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          }
+        },
+        "mem_perms": "rw"
+      },
+      "expected_post": {
+        "accepted": false,
+        "expected_outcome": "decode_error",
+        "must_not_emit_concrete_store": true
+      },
+      "reason": "LOCK prefix invalid (#UD) on movsd"
+    },
+    {
+      "id": "neg_disallowed_fs_segment",
+      "kind": "negative_control",
+      "va": "0x1000",
+      "bytes": "64f20f1107",
+      "disasm_probe": "movsd  QWORD PTR fs:[rdi],xmm0",
+      "frame_closed": true,
+      "pre": {
+        "regs": {
+          "rax": "0x0000000000500020",
+          "rcx": "0x0000000000500100",
+          "rdx": "0x0000000000000042",
+          "rbx": "0x0000000000000000",
+          "rsp": "0x0000000000700040",
+          "rbp": "0x0000000000700080",
+          "rsi": "0x0000000000000003",
+          "rdi": "0x0000000000500200",
+          "r8": "0x0000000000500400",
+          "r9": "0x0",
+          "r10": "0x0",
+          "r11": "0x0",
+          "r12": "0x0",
+          "r13": "0x0",
+          "r14": "0x0",
+          "r15": "0x0"
+        },
+        "flags": {
+          "cf": false,
+          "pf": false,
+          "zf": true,
+          "sf": false,
+          "of": false
+        },
+        "xmm": {
+          "xmm0": {
+            "low64": "0xbff8000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm1": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm2": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm3": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm4": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm5": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm6": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm7": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm8": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm9": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm10": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm11": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm12": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm13": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm14": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm15": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          }
+        },
+        "mem_perms": "rw"
+      },
+      "expected_post": {
+        "accepted": false,
+        "expected_outcome": "reject_or_opaque",
+        "must_not_emit_concrete_store": true
+      },
+      "reason": "fs: segment override disallowed by scalar field-store rule"
+    },
+    {
+      "id": "neg_disallowed_vex_vmovsd",
+      "kind": "negative_control",
+      "va": "0x1000",
+      "bytes": "c5fb1107",
+      "disasm_probe": "vmovsd QWORD PTR [rdi],xmm0",
+      "frame_closed": true,
+      "pre": {
+        "regs": {
+          "rax": "0x0000000000500020",
+          "rcx": "0x0000000000500100",
+          "rdx": "0x0000000000000042",
+          "rbx": "0x0000000000000000",
+          "rsp": "0x0000000000700040",
+          "rbp": "0x0000000000700080",
+          "rsi": "0x0000000000000003",
+          "rdi": "0x0000000000500200",
+          "r8": "0x0000000000500400",
+          "r9": "0x0",
+          "r10": "0x0",
+          "r11": "0x0",
+          "r12": "0x0",
+          "r13": "0x0",
+          "r14": "0x0",
+          "r15": "0x0"
+        },
+        "flags": {
+          "cf": false,
+          "pf": false,
+          "zf": true,
+          "sf": false,
+          "of": false
+        },
+        "xmm": {
+          "xmm0": {
+            "low64": "0xbff8000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm1": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm2": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm3": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm4": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm5": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm6": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm7": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm8": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm9": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm10": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm11": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm12": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm13": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm14": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          },
+          "xmm15": {
+            "low64": "0x3ff0000000000000",
+            "high64": "0xdeadbeefcafebabe"
+          }
+        },
+        "mem_perms": "rw"
+      },
+      "expected_post": {
+        "accepted": false,
+        "expected_outcome": "reject_or_opaque",
+        "must_not_emit_concrete_store": true
+      },
+      "reason": "VEX-encoded vmovsd outside SSE2 movsd scope"
+    }
+  ]
+}

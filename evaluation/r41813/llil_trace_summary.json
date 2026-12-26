@@ -1,0 +1,557 @@
+{
+  "schema": "revium.llil_trace_summary/1",
+  "milestone": "R4.18.13",
+  "roadmap_anchors": [
+    "ROADMAP.md#llil-and-trace",
+    "ROADMAP.md#independent-semantic-validation"
+  ],
+  "pinned_binaries": {
+    "r41812_baseline_cli": {
+      "path": "target/r41812-baseline-revium.exe",
+      "sha256": "193698315d93cc7ca80fb665f8ef54ab62265189894e360b0ecdf77df2284936"
+    },
+    "r41811_baseline_cli": {
+      "path": "target/r41811-baseline-revium.exe",
+      "sha256": "bc1cdc8036989053e1e76864aeac3b7fbf79501ccb66a90aa1ea90c4c79b79c1"
+    },
+    "lua": {
+      "path": "target/r410/lua",
+      "sha256": "890b4bdd0f2b5606b63a38cf25b518fc0786a0f8fea9b7f243c83361de195851"
+    },
+    "minigzip": {
+      "path": "target/r410/minigzip",
+      "sha256": "0563abb018a16142f86d976bc5d5196a0d5bb52a06b266c556594609f7053973"
+    }
+  },
+  "r41811_vs_r41812_diffs": 0,
+  "counts": {
+    "roots_total": 406,
+    "roots_flow_ready": 406,
+    "matched_both": 11170,
+    "matched_both_roots": 406,
+    "both_concrete": 10627,
+    "both_opaque": 7,
+    "trace_concrete_llil_opaque": 142,
+    "trace_concrete_llil_opaque_roots": 68,
+    "trace_opaque_llil_concrete": 394,
+    "trace_opaque_llil_concrete_roots": 167,
+    "overlap_tc_lo_and_to_lc_roots": 26,
+    "llil_only": 1239,
+    "llil_only_roots": 165,
+    "trace_only": 0,
+    "trace_only_roots": 0,
+    "trace_non_owned_filtered": 0,
+    "llil_non_owned_filtered": 0,
+    "movsd_total_in_ready_roots": 12
+  },
+  "trace_concrete_llil_opaque": {
+    "total_spans": 142,
+    "distinct_roots": 68,
+    "int_mem_spans": 100,
+    "sse_fp_spans": 42,
+    "group_count": 21,
+    "groups": [
+      {
+        "mnemonic": "add",
+        "shape": "r64, [r64+disp]",
+        "trace_op": "FieldBinOpReg",
+        "llil_op": "OpaqueEffect(Unsupported)",
+        "family": "int_mem",
+        "count": 24,
+        "distinct_roots": 22,
+        "example": "lua:index2value@0x402caf",
+        "example_text": "add rax,[rdi+10h]",
+        "example_bytes": "48034710"
+      },
+      {
+        "mnemonic": "cdqe",
+        "shape": "",
+        "trace_op": "SignExtend32To64",
+        "llil_op": "OpaqueEffect(Unsupported)",
+        "family": "int_mem",
+        "count": 23,
+        "distinct_roots": 22,
+        "example": "lua:index2value@0x402c9a",
+        "example_text": "cdqe",
+        "example_bytes": "4898"
+      },
+      {
+        "mnemonic": "add",
+        "shape": "r64, [r64]",
+        "trace_op": "FieldBinOpReg",
+        "llil_op": "OpaqueEffect(Unsupported)",
+        "family": "int_mem",
+        "count": 22,
+        "distinct_roots": 21,
+        "example": "lua:index2value@0x402c4f",
+        "example_text": "add rax,[rdx]",
+        "example_bytes": "480302"
+      },
+      {
+        "mnemonic": "test",
+        "shape": "byte [r64+disp], imm",
+        "trace_op": "TestFieldImm",
+        "llil_op": "OpaqueEffect(Unsupported)",
+        "family": "int_mem",
+        "count": 20,
+        "distinct_roots": 14,
+        "example": "lua:auxsetstr@0x402d74",
+        "example_text": "test byte ptr [rax+9],18h",
+        "example_bytes": "f6400918"
+      },
+      {
+        "mnemonic": "movsd",
+        "shape": "xmm, [disp]",
+        "trace_op": "FloatConst64",
+        "llil_op": "OpaqueEffect(Unsupported)",
+        "family": "sse_fp",
+        "count": 10,
+        "distinct_roots": 10,
+        "example": "lua:lua_version@0x402f14",
+        "example_text": "movsd xmm0,[432648h]",
+        "example_bytes": "f20f10052cf70200"
+      },
+      {
+        "mnemonic": "movups",
+        "shape": "[r64+disp], xmm",
+        "trace_op": "ZeroFillField16",
+        "llil_op": "OpaqueEffect(Unsupported)",
+        "family": "sse_fp",
+        "count": 10,
+        "distinct_roots": 4,
+        "example": "lua:luaF_newproto@0x41238d",
+        "example_text": "movups [rax+10h],xmm0",
+        "example_bytes": "0f114010"
+      },
+      {
+        "mnemonic": "pxor",
+        "shape": "xmm, xmm",
+        "trace_op": "FloatZero64",
+        "llil_op": "OpaqueEffect(Unsupported)",
+        "family": "sse_fp",
+        "count": 8,
+        "distinct_roots": 5,
+        "example": "lua:luaB_collectgarbage@0x40972f",
+        "example_text": "pxor xmm0,xmm0",
+        "example_bytes": "660fefc0"
+      },
+      {
+        "mnemonic": "mulsd",
+        "shape": "xmm, [disp]",
+        "trace_op": "FloatBinConst64",
+        "llil_op": "OpaqueEffect(Unsupported)",
+        "family": "sse_fp",
+        "count": 3,
+        "distinct_roots": 3,
+        "example": "lua:luaB_collectgarbage@0x40973e",
+        "example_text": "mulsd xmm0,[432650h]",
+        "example_bytes": "f20f59050a8f0200"
+      },
+      {
+        "mnemonic": "sub",
+        "shape": "r64, [r64+disp]",
+        "trace_op": "FieldBinOpReg",
+        "llil_op": "OpaqueEffect(Unsupported)",
+        "family": "int_mem",
+        "count": 3,
+        "distinct_roots": 3,
+        "example": "lua:rethook@0x41039b",
+        "example_text": "sub rdx,[rcx+40h]",
+        "example_bytes": "482b5140"
+      },
+      {
+        "mnemonic": "add",
+        "shape": "r32, [r64+disp]",
+        "trace_op": "FieldBinOpReg",
+        "llil_op": "OpaqueEffect(Unsupported)",
+        "family": "int_mem",
+        "count": 2,
+        "distinct_roots": 2,
+        "example": "lua:rethook@0x4103ce",
+        "example_text": "add r10d,[r9+2Ch]",
+        "example_bytes": "4503512c"
+      },
+      {
+        "mnemonic": "comisd",
+        "shape": "xmm, [disp]",
+        "trace_op": "FloatCmpConst64",
+        "llil_op": "OpaqueEffect(Unsupported)",
+        "family": "sse_fp",
+        "count": 2,
+        "distinct_roots": 2,
+        "example": "lua:math_ceil@0x418fba",
+        "example_text": "comisd xmm0,[432690h]",
+        "example_bytes": "660f2f05ce960100"
+      },
+      {
+        "mnemonic": "comisd",
+        "shape": "xmm, xmm",
+        "trace_op": "FloatCmp64",
+        "llil_op": "OpaqueEffect(Unsupported)",
+        "family": "sse_fp",
+        "count": 2,
+        "distinct_roots": 2,
+        "example": "lua:math_ceil@0x418fcc",
+        "example_text": "comisd xmm1,xmm0",
+        "example_bytes": "660f2fc8"
+      },
+      {
+        "mnemonic": "cvtsi2sd",
+        "shape": "xmm, r32",
+        "trace_op": "FloatFromInt",
+        "llil_op": "OpaqueEffect(Unsupported)",
+        "family": "sse_fp",
+        "count": 2,
+        "distinct_roots": 1,
+        "example": "lua:luaB_collectgarbage@0x40973a",
+        "example_text": "cvtsi2sd xmm0,eax",
+        "example_bytes": "f20f2ac0"
+      },
+      {
+        "mnemonic": "cvttsd2si",
+        "shape": "r64, xmm",
+        "trace_op": "FloatTruncToInt",
+        "llil_op": "OpaqueEffect(Unsupported)",
+        "family": "sse_fp",
+        "count": 2,
+        "distinct_roots": 2,
+        "example": "lua:math_ceil@0x418fe8",
+        "example_text": "cvttsd2si rsi,xmm0",
+        "example_bytes": "f2480f2cf0"
+      },
+      {
+        "mnemonic": "mul",
+        "shape": "r64",
+        "trace_op": "Mul64",
+        "llil_op": "OpaqueEffect(Unsupported)",
+        "family": "int_mem",
+        "count": 2,
+        "distinct_roots": 2,
+        "example": "minigzip:gzfread@0x407ba4",
+        "example_text": "mul r8",
+        "example_bytes": "49f7e0"
+      },
+      {
+        "mnemonic": "sub",
+        "shape": "r64, [r64]",
+        "trace_op": "FieldBinOpReg",
+        "llil_op": "OpaqueEffect(Unsupported)",
+        "family": "int_mem",
+        "count": 2,
+        "distinct_roots": 2,
+        "example": "lua:lua_absindex@0x402f3c",
+        "example_text": "sub rdx,[rcx]",
+        "example_bytes": "482b11"
+      },
+      {
+        "mnemonic": "addsd",
+        "shape": "xmm, xmm",
+        "trace_op": "FloatBin64",
+        "llil_op": "OpaqueEffect(Unsupported)",
+        "family": "sse_fp",
+        "count": 1,
+        "distinct_roots": 1,
+        "example": "lua:luaB_collectgarbage@0x40974b",
+        "example_text": "addsd xmm0,xmm1",
+        "example_bytes": "f20f58c1"
+      },
+      {
+        "mnemonic": "movsd",
+        "shape": "[r64-disp], xmm",
+        "trace_op": "FloatFieldStore",
+        "llil_op": "OpaqueEffect(Unsupported)",
+        "family": "sse_fp",
+        "count": 1,
+        "distinct_roots": 1,
+        "example": "lua:lua_pushnumber@0x404220",
+        "example_text": "movsd [rax-10h],xmm0",
+        "example_bytes": "f20f1140f0"
+      },
+      {
+        "mnemonic": "movsd",
+        "shape": "xmm, [r64]",
+        "trace_op": "FloatFieldLoad",
+        "llil_op": "OpaqueEffect(Unsupported)",
+        "family": "sse_fp",
+        "count": 1,
+        "distinct_roots": 1,
+        "example": "lua:tostringbuff@0x41a89f",
+        "example_text": "movsd xmm0,[rdi]",
+        "example_bytes": "f20f1007"
+      },
+      {
+        "mnemonic": "shr",
+        "shape": "word [r64+disp], imm",
+        "trace_op": "FieldRmw",
+        "llil_op": "OpaqueEffect(Unsupported)",
+        "family": "int_mem",
+        "count": 1,
+        "distinct_roots": 1,
+        "example": "minigzip:_tr_flush_bits@0x40f3c5",
+        "example_text": "shr word ptr [rdi+1730h],8",
+        "example_bytes": "66c1af3017000008"
+      },
+      {
+        "mnemonic": "sub",
+        "shape": "r32, [r64+disp]",
+        "trace_op": "FieldBinOpReg",
+        "llil_op": "OpaqueEffect(Unsupported)",
+        "family": "int_mem",
+        "count": 1,
+        "distinct_roots": 1,
+        "example": "minigzip:inflateMark@0x40d6a1",
+        "example_text": "sub esi,[rdx+5Ch]",
+        "example_bytes": "2b725c"
+      }
+    ]
+  },
+  "trace_opaque_llil_concrete": {
+    "total_spans": 394,
+    "distinct_roots": 167,
+    "by_trace_stop": {
+      "Opaque(UnknownStack)": 253,
+      "Opaque(Unsupported)": 139,
+      "Opaque(UnknownFlags)": 2
+    },
+    "buckets": {
+      "a_missing_nop_and_push_imm": {
+        "count": 6,
+        "nop_xchg_count": 4,
+        "push_imm_count": 2,
+        "sites": [
+          "lua:lua_xmove@0x402e9d xchg ax,ax",
+          "lua:luaK_finish@0x40c6fe xchg ax,ax",
+          "lua:gctm@0x419e3f nop",
+          "minigzip:pqdownheap@0x40dd1e xchg ax,ax",
+          "lua:finishbinexpneg@0x40bd09 push 2Fh",
+          "lua:newlabelentry@0x41cab7 push 431D58h"
+        ]
+      },
+      "b_block_entry_flag_context": {
+        "count": 5,
+        "sites": [
+          "lua:luaL_tolstring@0x4079af jg 0000000000407A50h (Opaque(Unsupported))",
+          "lua:funcnamefromcall@0x40e705 ja short 000000000040E728h (Opaque(Unsupported))",
+          "minigzip:inflatePrime@0x40acf2 js short 000000000040AD38h (Opaque(Unsupported))",
+          "minigzip:pqdownheap@0x40dd55 je short 000000000040DD90h (Opaque(UnknownFlags))",
+          "minigzip:pqdownheap@0x40dd5f je short 000000000040DDB0h (Opaque(UnknownFlags))"
+        ]
+      },
+      "c_deliberate_frame_stack_stops": {
+        "count": 383,
+        "o2_non_fp_rbp_count": 69
+      }
+    }
+  },
+  "llil_only": {
+    "total_spans": 1239,
+    "distinct_roots": 165,
+    "blocks": 382,
+    "llil_concrete": 1228,
+    "llil_opaque": 11,
+    "all_post_trace_opaque_terminator": true,
+    "by_terminator": {
+      "after_trace_terminator:Opaque(UnknownStack)": {
+        "spans": 738,
+        "roots": 112,
+        "blocks": 249
+      },
+      "after_trace_terminator:Opaque(Unsupported)": {
+        "spans": 501,
+        "roots": 96,
+        "blocks": 133
+      }
+    }
+  },
+  "both_opaque": {
+    "total_spans": 7,
+    "sites": [
+      {
+        "site": "lua:luaB_collectgarbage@0x409589",
+        "text": "notrack jmp qword ptr [rax*8+433580h]",
+        "bytes": "3eff24c580354300",
+        "trace_op": "Opaque(Prefix)",
+        "llil_op": "OpaqueEffect(Prefix)"
+      },
+      {
+        "site": "lua:luaK_storevar@0x40b30f",
+        "text": "notrack jmp qword ptr [rax*8+433A50h]",
+        "bytes": "3eff24c5503a4300",
+        "trace_op": "Opaque(Prefix)",
+        "llil_op": "OpaqueEffect(Prefix)"
+      },
+      {
+        "site": "lua:funcnamefromcall@0x40e629",
+        "text": "notrack jmp qword ptr [rcx*8+434030h]",
+        "bytes": "3eff24cd30404300",
+        "trace_op": "Opaque(Prefix)",
+        "llil_op": "OpaqueEffect(Prefix)"
+      },
+      {
+        "site": "lua:new_localvar@0x41cc74",
+        "text": "sub eax,[rbp+38h]",
+        "bytes": "2b4538",
+        "trace_op": "Opaque(UnknownStack)",
+        "llil_op": "OpaqueEffect(Unsupported)"
+      },
+      {
+        "site": "lua:new_localvar@0x41ccb8",
+        "text": "sub eax,[rbp+38h]",
+        "bytes": "2b4538",
+        "trace_op": "Opaque(UnknownStack)",
+        "llil_op": "OpaqueEffect(Unsupported)"
+      },
+      {
+        "site": "lua:checktab.part.0@0x4275c6",
+        "text": "sub edx,[rsp+0Ch]",
+        "bytes": "2b54240c",
+        "trace_op": "Opaque(UnknownStack)",
+        "llil_op": "OpaqueEffect(Unsupported)"
+      },
+      {
+        "site": "minigzip:gzvprintf@0x408aa7",
+        "text": "sub ebp,[rsp]",
+        "bytes": "2b2c24",
+        "trace_op": "Opaque(UnknownStack)",
+        "llil_op": "OpaqueEffect(Unsupported)"
+      }
+    ]
+  },
+  "both_concrete_audit": {
+    "total_spans": 10627,
+    "frame_vs_llil_raw": 1207,
+    "llil_sets_flags_trace_drops_flags": 846,
+    "xor_self_32_pair": 325,
+    "shift_rotate_both_concrete": 165,
+    "lea_as_add_imm": 39,
+    "table_vs_load": 4,
+    "width_mismatch_load": 2,
+    "display_bug_observation": {
+      "location": "crates/revium-analysis/src/semantics/display.rs:351-368",
+      "producer": "crates/revium-analysis/src/semantics/mem_ops.rs:1013",
+      "issue": "Code::Movsxd_r64_rm32 emits Op::IndexedLoad { bits: 64, signed: true }, rendered as sign_extend_read_le64(...) instead of a 4-byte read sign-extended to 64 bits.",
+      "sites": [
+        "minigzip:pqdownheap@0x40dd23",
+        "minigzip:pqdownheap@0x40dd40"
+      ],
+      "changed_in_r41813": false
+    }
+  },
+  "movsd_inventory": {
+    "ready_roots_total": 12,
+    "ready_roots_by_op": {
+      "FloatConst64": 10,
+      "FloatFieldLoad": 1,
+      "FloatFieldStore": 1
+    },
+    "lua_full_binary": {
+      "total": 293,
+      "stores": 91,
+      "stores_rsp_disp": 54,
+      "stores_rsp_bare": 10,
+      "stores_other": 27,
+      "loads": 202,
+      "loads_rsp_disp": 55,
+      "loads_rsp_bare": 12,
+      "loads_rip_disp": 53,
+      "loads_other": 82,
+      "reg_reg": 0
+    },
+    "minigzip_full_binary": {
+      "total": 0
+    },
+    "ready_root_sites": [
+      {
+        "site": "lua:lua_version@0x402f14",
+        "bytes": "f20f10052cf70200",
+        "text": "movsd xmm0,[432648h]",
+        "trace_op": "FloatConst64",
+        "llil_op": "OpaqueEffect(Unsupported)"
+      },
+      {
+        "site": "lua:lua_pushnumber@0x404220",
+        "bytes": "f20f1140f0",
+        "text": "movsd [rax-10h],xmm0",
+        "trace_op": "FloatFieldStore",
+        "llil_op": "OpaqueEffect(Unsupported)"
+      },
+      {
+        "site": "lua:luaopen_coroutine@0x40cdc5",
+        "bytes": "f20f10057b580200",
+        "text": "movsd xmm0,[432648h]",
+        "trace_op": "FloatConst64",
+        "llil_op": "OpaqueEffect(Unsupported)"
+      },
+      {
+        "site": "lua:luaopen_debug@0x40e0e5",
+        "bytes": "f20f10055b450200",
+        "text": "movsd xmm0,[432648h]",
+        "trace_op": "FloatConst64",
+        "llil_op": "OpaqueEffect(Unsupported)"
+      },
+      {
+        "site": "lua:luaopen_io@0x416b26",
+        "bytes": "f20f10051abb0100",
+        "text": "movsd xmm0,[432648h]",
+        "trace_op": "FloatConst64",
+        "llil_op": "OpaqueEffect(Unsupported)"
+      },
+      {
+        "site": "lua:math_ceil@0x418fc4",
+        "bytes": "f20f100dcc960100",
+        "text": "movsd xmm1,[432698h]",
+        "trace_op": "FloatConst64",
+        "llil_op": "OpaqueEffect(Unsupported)"
+      },
+      {
+        "site": "lua:math_floor@0x419044",
+        "bytes": "f20f100d4c960100",
+        "text": "movsd xmm1,[432698h]",
+        "trace_op": "FloatConst64",
+        "llil_op": "OpaqueEffect(Unsupported)"
+      },
+      {
+        "site": "lua:tostringbuff@0x41a89f",
+        "bytes": "f20f1007",
+        "text": "movsd xmm0,[rdi]",
+        "trace_op": "FloatFieldLoad",
+        "llil_op": "OpaqueEffect(Unsupported)"
+      },
+      {
+        "site": "lua:luaopen_os@0x41ca45",
+        "bytes": "f20f1005fb5b0100",
+        "text": "movsd xmm0,[432648h]",
+        "trace_op": "FloatConst64",
+        "llil_op": "OpaqueEffect(Unsupported)"
+      },
+      {
+        "site": "lua:luaopen_string@0x425d05",
+        "bytes": "f20f10053bc90000",
+        "text": "movsd xmm0,[432648h]",
+        "trace_op": "FloatConst64",
+        "llil_op": "OpaqueEffect(Unsupported)"
+      },
+      {
+        "site": "lua:luaopen_table@0x428055",
+        "bytes": "f20f1005eba50000",
+        "text": "movsd xmm0,[432648h]",
+        "trace_op": "FloatConst64",
+        "llil_op": "OpaqueEffect(Unsupported)"
+      },
+      {
+        "site": "lua:luaopen_utf8@0x42b0d5",
+        "bytes": "f20f10056b750000",
+        "text": "movsd xmm0,[432648h]",
+        "trace_op": "FloatConst64",
+        "llil_op": "OpaqueEffect(Unsupported)"
+      }
+    ]
+  },
+  "r41814a_readiness": {
+    "r4156_fp_cases": 0,
+    "r4156_total_cases": 40,
+    "eval_state_has_xmm": false,
+    "eval_state_path": "crates/revium-analysis/src/semantics/llil/eval.rs",
+    "controls_file": "evaluation/r41813/movsd_controls.json"
+  }
+}

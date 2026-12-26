@@ -1,0 +1,8 @@
+{
+  "id": "../escape",
+  "version": "9.9.9",
+  "world": "revium:wrong/world@0.0.1",
+  "capability": "arbitrary_fs",
+  "sha256": "not-a-sha256",
+  "max_rows": 99999999
+}

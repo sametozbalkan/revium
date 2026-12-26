@@ -1,0 +1,206 @@
+{
+  "suite": "r4.18.13",
+  "frozen_contract": {
+    "sandbox_check_schema": "revium.sandbox_check/1",
+    "required_checks": [
+      "fs_read_denied",
+      "fs_write_denied",
+      "net_tcp_denied",
+      "net_udp_denied",
+      "spawn_denied",
+      "env_cleared",
+      "cwd_isolated",
+      "memory_limit_enforced",
+      "timeout_cleanup_enforced"
+    ],
+    "untested_hosts_required": [
+      "macos-arm64"
+    ],
+    "stats_enforced_token": "sandbox=enforced",
+    "stats_dev_token": "sandbox=unsandboxed_dev",
+    "dev_flag": "--allow-unsandboxed-dev",
+    "dev_env": "REVIUM_ALLOW_UNSANDBOXED_DEV=1"
+  },
+  "fixtures": {
+    "elf_plain": {
+      "file": "elf_plain.bin",
+      "sha256": "eb7932c07269a7779131662bf7d782124b5298bae8d463210c177b2999975697",
+      "format": "ELF64",
+      "entry_va_hex": "0x402020",
+      "rodata_va_hex": "0x401000",
+      "functions": {
+        "add_fn": {
+          "va": 4202496,
+          "va_hex": "0x402000",
+          "size": 7
+        },
+        "mul_fn": {
+          "va": 4202512,
+          "va_hex": "0x402010",
+          "size": 6
+        },
+        "caller_fn": {
+          "va": 4202528,
+          "va_hex": "0x402020",
+          "size": 17
+        }
+      },
+      "size_bytes": 17160
+    },
+    "pe_plain": {
+      "file": "pe_plain.bin",
+      "sha256": "e1ab932675fcd5e3135e7ded2449cb5d1fa34918df3c88c275e7a8730ff32cf9",
+      "format": "PE32+",
+      "entry_va_hex": "0x140001000",
+      "functions": {
+        "add_fn": {
+          "va": 5368713216,
+          "va_hex": "0x140001000",
+          "size": 7
+        },
+        "mul_fn": {
+          "va": 5368713232,
+          "va_hex": "0x140001010",
+          "size": 6
+        }
+      },
+      "size_bytes": 2048
+    },
+    "elf_control_sym": {
+      "file": "elf_control_sym.bin",
+      "sha256": "fdb088595c2b9f97e4ebb75f02885cb9036afadd22776f0aa7d2e673d79aae79",
+      "format": "ELF64",
+      "entry_va_hex": "0x402020",
+      "rodata_va_hex": "0x401000",
+      "functions": {
+        "sym_\u001b[31mINJECT\u001b[0m": {
+          "va": 4202496,
+          "va_hex": "0x402000",
+          "size": 7
+        },
+        "ctrl_\u0007bell": {
+          "va": 4202512,
+          "va_hex": "0x402010",
+          "size": 6
+        },
+        "caller_fn": {
+          "va": 4202528,
+          "va_hex": "0x402020",
+          "size": 17
+        }
+      },
+      "size_bytes": 17176
+    },
+    "elf_sparse_65m": {
+      "file": "elf_sparse_65m.bin",
+      "sha256": "d2e978f5c98932089a5aa9e187ec8b1a6c20c7a473cdeea71fe070f60cf1d07a",
+      "format": "ELF64",
+      "entry_va_hex": "0x402020",
+      "rodata_va_hex": "0x401000",
+      "functions": {
+        "add_fn": {
+          "va": 4202496,
+          "va_hex": "0x402000",
+          "size": 7
+        },
+        "mul_fn": {
+          "va": 4202512,
+          "va_hex": "0x402010",
+          "size": 6
+        },
+        "caller_fn": {
+          "va": 4202528,
+          "va_hex": "0x402020",
+          "size": 17
+        }
+      },
+      "size_bytes": 67112960
+    },
+    "bad_exchange": {
+      "file": "bad_exchange.json"
+    }
+  },
+  "providers": {
+    "valid_manifest": "provider_valid/origins.json",
+    "invalid_import_manifest": "provider_invalid_import/bad_import.json",
+    "tampered_digest_manifest": "provider_tampered_digest/tampered.json",
+    "valid_wat_sha256": "d5778f58fb7347a76b8e4f424116b3f77a1907ae4e0fd7b4c15a98192529bc88"
+  },
+  "corpus": {
+    "elf_truncated_ehdr.bin": {
+      "size_bytes": 32,
+      "sha256": "27788eb4db15805492d6dc070216547f1a669c571b829f6e76312ce02f235832"
+    },
+    "elf_huge_phnum.bin": {
+      "size_bytes": 128,
+      "sha256": "dc0aa0b78947edcb16190fc752b9205504b41faef95932fbf665c033c1165cec"
+    },
+    "elf_overlapping_pt_load.bin": {
+      "size_bytes": 432,
+      "sha256": "02d6216633819b5295bdc2180c8e270d23c4264ba38833826476f541469d202a"
+    },
+    "elf_rela_overflow.bin": {
+      "size_bytes": 512,
+      "sha256": "31a43e1ae646cac72deb01c390bff3f619dbedf7b242de7ea676c84b0cd5c498"
+    },
+    "elf_eh_frame_leb_bomb.bin": {
+      "size_bytes": 640,
+      "sha256": "2415a8433661bd796ffcec09346ad3a906d55c83224df5f4d9120b5ea03fb881"
+    },
+    "elf_dwarf_corrupt.bin": {
+      "size_bytes": 768,
+      "sha256": "acfd8c1e1943241121c7a8e8e9b49dfbfbebf446d7fe78f9d1393c1876bcbec0"
+    },
+    "pe_truncated_dos.bin": {
+      "size_bytes": 22,
+      "sha256": "7b88ac0fdf4fe370f1db29eb09e750f03b2522f84294debce7b4a35c46299713"
+    },
+    "pe_too_many_sections.bin": {
+      "size_bytes": 1536,
+      "sha256": "88194ef5cb2d0cd2266b3230ecb2b24b641a40a0704557ea118188a4608e27fe"
+    },
+    "pe_import_amplification.bin": {
+      "size_bytes": 2560,
+      "sha256": "8c3ca9aa418ca26d9a0d9de393405ec43ab57e7b1c12ae4ae60c980f0fd7182a"
+    },
+    "pe_corrupt_rsds.bin": {
+      "size_bytes": 1536,
+      "sha256": "54047147bf13ad2f672c01eb96653a672675fd91d1519940743dad9237e0cd13"
+    },
+    "pdb_corrupt_msf7.bin": {
+      "size_bytes": 512,
+      "sha256": "21c205654408f3745cfd3805b5c8bb7fea2d2f191237d6d3d1bd8dcc896603c9"
+    },
+    "json_bad_manifest.json": {
+      "size_bytes": 168,
+      "sha256": "a9e3fa13df82e255f3c06dae626fcf0f2a0f99fc16dc891cedc2bb01e44aaf27"
+    },
+    "json_bad_view.json": {
+      "size_bytes": 211,
+      "sha256": "e6975f282cad92da0981715028e86b6ccf33950460895b0b3dc8440709bd7185"
+    },
+    "json_control_chars.json": {
+      "size_bytes": 116,
+      "sha256": "0d7fe21a09ccc0caa8eb6f4d389fb26f025f6d7944dd1adc91adcda156494c30"
+    }
+  },
+  "expected_llil_trace_summary": {
+    "schema": "revium.llil_trace_summary/1",
+    "matched_both": 11170,
+    "both_concrete": 10627,
+    "both_opaque": 7,
+    "trace_concrete_llil_opaque": 142,
+    "trace_opaque_llil_concrete": 394,
+    "llil_only": 1239,
+    "trace_only": 0,
+    "r41811_vs_r41812_diffs": 0
+  },
+  "expected_movsd_controls": {
+    "schema": "revium.movsd_controls/1",
+    "upper64_canary": "0xdeadbeefcafebabe",
+    "min_vectors": 8,
+    "min_positive_stores": 9,
+    "min_sibling_controls": 6,
+    "min_negative_controls": 9
+  }
+}

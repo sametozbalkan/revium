@@ -1,0 +1,14 @@
+{
+  "schema": "revium.wrong/99",
+  "snapshot": "deadbeef",
+  "records": [
+    {
+      "id": "x:0",
+      "kind": "partial_pseudocode",
+      "parents": [
+        "insn:bad"
+      ],
+      "text": "x"
+    }
+  ]
+}
