@@ -1,0 +1,2893 @@
+{
+  "schema": "revium.r41817.reference/1",
+  "expected_min_analysis_version": 24,
+  "expected_schema_version": 5,
+  "fixtures": {
+    "g1_int_mem_alu.elf": {
+      "abi": "sysv_amd64",
+      "format": "elf64",
+      "base_va": 4194304,
+      "entry_va": "0x402000",
+      "rodata_va": "0x401000",
+      "data_va": "0x404000",
+      "functions": {
+        "fn_test_mem_imm": {
+          "va": 4202496,
+          "va_hex": "0x402000",
+          "file_offset": 8192,
+          "size": 19,
+          "end_va": 4202515,
+          "end_va_hex": "0x402013",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202496,
+              "va_hex": "0x402000",
+              "file": 8192,
+              "len": 4,
+              "bytes_hex": "f6470804"
+            }
+          ]
+        },
+        "fn_alu_mem_ops": {
+          "va": 4202528,
+          "va_hex": "0x402020",
+          "file_offset": 8224,
+          "size": 18,
+          "end_va": 4202546,
+          "end_va_hex": "0x402032",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202531,
+              "va_hex": "0x402023",
+              "file": 8227,
+              "len": 3,
+              "bytes_hex": "480307"
+            },
+            {
+              "va": 4202534,
+              "va_hex": "0x402026",
+              "file": 8230,
+              "len": 4,
+              "bytes_hex": "482b4708"
+            },
+            {
+              "va": 4202538,
+              "va_hex": "0x40202a",
+              "file": 8234,
+              "len": 4,
+              "bytes_hex": "48334710"
+            },
+            {
+              "va": 4202542,
+              "va_hex": "0x40202e",
+              "file": 8238,
+              "len": 3,
+              "bytes_hex": "034718"
+            }
+          ]
+        },
+        "fn_cdqe_and_mul": {
+          "va": 4202560,
+          "va_hex": "0x402040",
+          "file_offset": 8256,
+          "size": 8,
+          "end_va": 4202568,
+          "end_va_hex": "0x402048",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202562,
+              "va_hex": "0x402042",
+              "file": 8258,
+              "len": 2,
+              "bytes_hex": "4898"
+            },
+            {
+              "va": 4202564,
+              "va_hex": "0x402044",
+              "file": 8260,
+              "len": 3,
+              "bytes_hex": "48f7e7"
+            }
+          ]
+        },
+        "fn_shr_word_mem": {
+          "va": 4202576,
+          "va_hex": "0x402050",
+          "file_offset": 8272,
+          "size": 10,
+          "end_va": 4202586,
+          "end_va_hex": "0x40205a",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202576,
+              "va_hex": "0x402050",
+              "file": 8272,
+              "len": 5,
+              "bytes_hex": "66c16f0403"
+            }
+          ]
+        },
+        "neg_lock_add": {
+          "va": 4202592,
+          "va_hex": "0x402060",
+          "file_offset": 8288,
+          "size": 5,
+          "end_va": 4202597,
+          "end_va_hex": "0x402065",
+          "kind": "negative",
+          "negative_reason": "lock_prefix",
+          "negative_spans": [
+            {
+              "va": 4202592,
+              "va_hex": "0x402060",
+              "file": 8288,
+              "len": 4,
+              "bytes_hex": "f0480107"
+            }
+          ]
+        },
+        "neg_fs_add": {
+          "va": 4202608,
+          "va_hex": "0x402070",
+          "file_offset": 8304,
+          "size": 5,
+          "end_va": 4202613,
+          "end_va_hex": "0x402075",
+          "kind": "negative",
+          "negative_reason": "fs_segment_override",
+          "negative_spans": [
+            {
+              "va": 4202608,
+              "va_hex": "0x402070",
+              "file": 8304,
+              "len": 4,
+              "bytes_hex": "64480307"
+            }
+          ]
+        },
+        "neg_rodata_write": {
+          "va": 4202624,
+          "va_hex": "0x402080",
+          "file_offset": 8320,
+          "size": 15,
+          "end_va": 4202639,
+          "end_va_hex": "0x40208f",
+          "kind": "negative",
+          "negative_reason": "rodata_write",
+          "negative_spans": [
+            {
+              "va": 4202631,
+              "va_hex": "0x402087",
+              "file": 8327,
+              "len": 7,
+              "bytes_hex": "48c70001000000"
+            }
+          ]
+        }
+      },
+      "plt_thunks": {},
+      "file": "g1_int_mem_alu.elf",
+      "sha256": "05a13e430c757af60e4fb44fb042a15a7e49c94101f21bdb418a0d95d8300c34",
+      "size": 17400
+    },
+    "g1_int_mem_alu.pe": {
+      "abi": "win64",
+      "format": "pe32+",
+      "base_va": 5368709120,
+      "entry_va": "0x140001000",
+      "rodata_va": "0x140003000",
+      "data_va": "0x140004000",
+      "functions": {
+        "fn_test_mem_imm": {
+          "va": 5368713216,
+          "va_hex": "0x140001000",
+          "file_offset": 1024,
+          "size": 19,
+          "end_va": 5368713235,
+          "end_va_hex": "0x140001013",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713216,
+              "va_hex": "0x140001000",
+              "file": 1024,
+              "len": 4,
+              "bytes_hex": "f6410804"
+            }
+          ]
+        },
+        "fn_alu_mem_ops": {
+          "va": 5368713248,
+          "va_hex": "0x140001020",
+          "file_offset": 1056,
+          "size": 18,
+          "end_va": 5368713266,
+          "end_va_hex": "0x140001032",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713251,
+              "va_hex": "0x140001023",
+              "file": 1059,
+              "len": 3,
+              "bytes_hex": "480301"
+            },
+            {
+              "va": 5368713254,
+              "va_hex": "0x140001026",
+              "file": 1062,
+              "len": 4,
+              "bytes_hex": "482b4108"
+            },
+            {
+              "va": 5368713258,
+              "va_hex": "0x14000102a",
+              "file": 1066,
+              "len": 4,
+              "bytes_hex": "48334110"
+            },
+            {
+              "va": 5368713262,
+              "va_hex": "0x14000102e",
+              "file": 1070,
+              "len": 3,
+              "bytes_hex": "034118"
+            }
+          ]
+        },
+        "fn_cdqe_and_mul": {
+          "va": 5368713280,
+          "va_hex": "0x140001040",
+          "file_offset": 1088,
+          "size": 8,
+          "end_va": 5368713288,
+          "end_va_hex": "0x140001048",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713282,
+              "va_hex": "0x140001042",
+              "file": 1090,
+              "len": 2,
+              "bytes_hex": "4898"
+            },
+            {
+              "va": 5368713284,
+              "va_hex": "0x140001044",
+              "file": 1092,
+              "len": 3,
+              "bytes_hex": "48f7e1"
+            }
+          ]
+        },
+        "fn_shr_word_mem": {
+          "va": 5368713296,
+          "va_hex": "0x140001050",
+          "file_offset": 1104,
+          "size": 10,
+          "end_va": 5368713306,
+          "end_va_hex": "0x14000105a",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713296,
+              "va_hex": "0x140001050",
+              "file": 1104,
+              "len": 5,
+              "bytes_hex": "66c1690403"
+            }
+          ]
+        },
+        "neg_lock_add": {
+          "va": 5368713312,
+          "va_hex": "0x140001060",
+          "file_offset": 1120,
+          "size": 5,
+          "end_va": 5368713317,
+          "end_va_hex": "0x140001065",
+          "kind": "negative",
+          "negative_reason": "lock_prefix",
+          "negative_spans": [
+            {
+              "va": 5368713312,
+              "va_hex": "0x140001060",
+              "file": 1120,
+              "len": 4,
+              "bytes_hex": "f0480101"
+            }
+          ]
+        },
+        "neg_fs_add": {
+          "va": 5368713328,
+          "va_hex": "0x140001070",
+          "file_offset": 1136,
+          "size": 5,
+          "end_va": 5368713333,
+          "end_va_hex": "0x140001075",
+          "kind": "negative",
+          "negative_reason": "fs_segment_override",
+          "negative_spans": [
+            {
+              "va": 5368713328,
+              "va_hex": "0x140001070",
+              "file": 1136,
+              "len": 4,
+              "bytes_hex": "64480301"
+            }
+          ]
+        },
+        "neg_rodata_write": {
+          "va": 5368713344,
+          "va_hex": "0x140001080",
+          "file_offset": 1152,
+          "size": 15,
+          "end_va": 5368713359,
+          "end_va_hex": "0x14000108f",
+          "kind": "negative",
+          "negative_reason": "rodata_write",
+          "negative_spans": [
+            {
+              "va": 5368713351,
+              "va_hex": "0x140001087",
+              "file": 1159,
+              "len": 7,
+              "bytes_hex": "48c70001000000"
+            }
+          ]
+        }
+      },
+      "imports": [],
+      "file": "g1_int_mem_alu.pe",
+      "sha256": "16db3c50bf5c35a0d6e125b33c77780905c57bfd4112df3d1a69c7095cd5ecaf",
+      "size": 2560
+    },
+    "g2_shifts_rotates.elf": {
+      "abi": "sysv_amd64",
+      "format": "elf64",
+      "base_va": 4194304,
+      "entry_va": "0x402000",
+      "rodata_va": "0x401000",
+      "data_va": "0x404000",
+      "functions": {
+        "fn_shr32_by_1": {
+          "va": 4202496,
+          "va_hex": "0x402000",
+          "file_offset": 8192,
+          "size": 5,
+          "end_va": 4202501,
+          "end_va_hex": "0x402005",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202498,
+              "va_hex": "0x402002",
+              "file": 8194,
+              "len": 2,
+              "bytes_hex": "d1e8"
+            }
+          ]
+        },
+        "fn_shl64_by_1": {
+          "va": 4202512,
+          "va_hex": "0x402010",
+          "file_offset": 8208,
+          "size": 7,
+          "end_va": 4202519,
+          "end_va_hex": "0x402017",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202515,
+              "va_hex": "0x402013",
+              "file": 8211,
+              "len": 3,
+              "bytes_hex": "48d1e0"
+            }
+          ]
+        },
+        "fn_sar64_by_cl": {
+          "va": 4202528,
+          "va_hex": "0x402020",
+          "file_offset": 8224,
+          "size": 9,
+          "end_va": 4202537,
+          "end_va_hex": "0x402029",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202533,
+              "va_hex": "0x402025",
+              "file": 8229,
+              "len": 3,
+              "bytes_hex": "48d3f8"
+            }
+          ]
+        },
+        "fn_shr32_by_cl": {
+          "va": 4202544,
+          "va_hex": "0x402030",
+          "file_offset": 8240,
+          "size": 7,
+          "end_va": 4202551,
+          "end_va_hex": "0x402037",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202548,
+              "va_hex": "0x402034",
+              "file": 8244,
+              "len": 2,
+              "bytes_hex": "d3e8"
+            }
+          ]
+        },
+        "fn_ror64_imm": {
+          "va": 4202560,
+          "va_hex": "0x402040",
+          "file_offset": 8256,
+          "size": 8,
+          "end_va": 4202568,
+          "end_va_hex": "0x402048",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202563,
+              "va_hex": "0x402043",
+              "file": 8259,
+              "len": 4,
+              "bytes_hex": "48c1c80d"
+            }
+          ]
+        },
+        "fn_rol32_imm": {
+          "va": 4202576,
+          "va_hex": "0x402050",
+          "file_offset": 8272,
+          "size": 6,
+          "end_va": 4202582,
+          "end_va_hex": "0x402056",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202578,
+              "va_hex": "0x402052",
+              "file": 8274,
+              "len": 3,
+              "bytes_hex": "c1c005"
+            }
+          ]
+        },
+        "fn_shift_zero_count": {
+          "va": 4202592,
+          "va_hex": "0x402060",
+          "file_offset": 8288,
+          "size": 12,
+          "end_va": 4202604,
+          "end_va_hex": "0x40206c",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202595,
+              "va_hex": "0x402063",
+              "file": 8291,
+              "len": 4,
+              "bytes_hex": "48c1e000"
+            },
+            {
+              "va": 4202599,
+              "va_hex": "0x402067",
+              "file": 8295,
+              "len": 4,
+              "bytes_hex": "48c1f800"
+            }
+          ]
+        },
+        "neg_shr_gt1_jo": {
+          "va": 4202608,
+          "va_hex": "0x402070",
+          "file_offset": 8304,
+          "size": 20,
+          "end_va": 4202628,
+          "end_va_hex": "0x402084",
+          "kind": "negative",
+          "negative_reason": "undef_of_after_shr_gt1",
+          "negative_spans": [
+            {
+              "va": 4202613,
+              "va_hex": "0x402075",
+              "file": 8309,
+              "len": 6,
+              "bytes_hex": "0f8003000000"
+            }
+          ]
+        },
+        "neg_rol_je": {
+          "va": 4202640,
+          "va_hex": "0x402090",
+          "file_offset": 8336,
+          "size": 22,
+          "end_va": 4202662,
+          "end_va_hex": "0x4020a6",
+          "kind": "negative",
+          "negative_reason": "undef_zf_after_rol",
+          "negative_spans": [
+            {
+              "va": 4202647,
+              "va_hex": "0x402097",
+              "file": 8343,
+              "len": 6,
+              "bytes_hex": "0f8403000000"
+            }
+          ]
+        },
+        "neg_ror_js": {
+          "va": 4202672,
+          "va_hex": "0x4020b0",
+          "file_offset": 8368,
+          "size": 22,
+          "end_va": 4202694,
+          "end_va_hex": "0x4020c6",
+          "kind": "negative",
+          "negative_reason": "undef_sf_after_ror",
+          "negative_spans": [
+            {
+              "va": 4202679,
+              "va_hex": "0x4020b7",
+              "file": 8375,
+              "len": 6,
+              "bytes_hex": "0f8803000000"
+            }
+          ]
+        }
+      },
+      "plt_thunks": {},
+      "file": "g2_shifts_rotates.elf",
+      "sha256": "82c172d4487585ac2ca737dd6121433a26af944c875c9170770d0458bb09f945",
+      "size": 17512
+    },
+    "g2_shifts_rotates.pe": {
+      "abi": "win64",
+      "format": "pe32+",
+      "base_va": 5368709120,
+      "entry_va": "0x140001000",
+      "rodata_va": "0x140003000",
+      "data_va": "0x140004000",
+      "functions": {
+        "fn_shr32_by_1": {
+          "va": 5368713216,
+          "va_hex": "0x140001000",
+          "file_offset": 1024,
+          "size": 5,
+          "end_va": 5368713221,
+          "end_va_hex": "0x140001005",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713218,
+              "va_hex": "0x140001002",
+              "file": 1026,
+              "len": 2,
+              "bytes_hex": "d1e8"
+            }
+          ]
+        },
+        "fn_shl64_by_1": {
+          "va": 5368713232,
+          "va_hex": "0x140001010",
+          "file_offset": 1040,
+          "size": 7,
+          "end_va": 5368713239,
+          "end_va_hex": "0x140001017",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713235,
+              "va_hex": "0x140001013",
+              "file": 1043,
+              "len": 3,
+              "bytes_hex": "48d1e0"
+            }
+          ]
+        },
+        "fn_sar64_by_cl": {
+          "va": 5368713248,
+          "va_hex": "0x140001020",
+          "file_offset": 1056,
+          "size": 9,
+          "end_va": 5368713257,
+          "end_va_hex": "0x140001029",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713253,
+              "va_hex": "0x140001025",
+              "file": 1061,
+              "len": 3,
+              "bytes_hex": "48d3f8"
+            }
+          ]
+        },
+        "fn_shr32_by_cl": {
+          "va": 5368713264,
+          "va_hex": "0x140001030",
+          "file_offset": 1072,
+          "size": 7,
+          "end_va": 5368713271,
+          "end_va_hex": "0x140001037",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713268,
+              "va_hex": "0x140001034",
+              "file": 1076,
+              "len": 2,
+              "bytes_hex": "d3e8"
+            }
+          ]
+        },
+        "fn_ror64_imm": {
+          "va": 5368713280,
+          "va_hex": "0x140001040",
+          "file_offset": 1088,
+          "size": 8,
+          "end_va": 5368713288,
+          "end_va_hex": "0x140001048",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713283,
+              "va_hex": "0x140001043",
+              "file": 1091,
+              "len": 4,
+              "bytes_hex": "48c1c80d"
+            }
+          ]
+        },
+        "fn_rol32_imm": {
+          "va": 5368713296,
+          "va_hex": "0x140001050",
+          "file_offset": 1104,
+          "size": 6,
+          "end_va": 5368713302,
+          "end_va_hex": "0x140001056",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713298,
+              "va_hex": "0x140001052",
+              "file": 1106,
+              "len": 3,
+              "bytes_hex": "c1c005"
+            }
+          ]
+        },
+        "fn_shift_zero_count": {
+          "va": 5368713312,
+          "va_hex": "0x140001060",
+          "file_offset": 1120,
+          "size": 12,
+          "end_va": 5368713324,
+          "end_va_hex": "0x14000106c",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713315,
+              "va_hex": "0x140001063",
+              "file": 1123,
+              "len": 4,
+              "bytes_hex": "48c1e000"
+            },
+            {
+              "va": 5368713319,
+              "va_hex": "0x140001067",
+              "file": 1127,
+              "len": 4,
+              "bytes_hex": "48c1f800"
+            }
+          ]
+        },
+        "neg_shr_gt1_jo": {
+          "va": 5368713328,
+          "va_hex": "0x140001070",
+          "file_offset": 1136,
+          "size": 20,
+          "end_va": 5368713348,
+          "end_va_hex": "0x140001084",
+          "kind": "negative",
+          "negative_reason": "undef_of_after_shr_gt1",
+          "negative_spans": [
+            {
+              "va": 5368713333,
+              "va_hex": "0x140001075",
+              "file": 1141,
+              "len": 6,
+              "bytes_hex": "0f8003000000"
+            }
+          ]
+        },
+        "neg_rol_je": {
+          "va": 5368713360,
+          "va_hex": "0x140001090",
+          "file_offset": 1168,
+          "size": 22,
+          "end_va": 5368713382,
+          "end_va_hex": "0x1400010a6",
+          "kind": "negative",
+          "negative_reason": "undef_zf_after_rol",
+          "negative_spans": [
+            {
+              "va": 5368713367,
+              "va_hex": "0x140001097",
+              "file": 1175,
+              "len": 6,
+              "bytes_hex": "0f8403000000"
+            }
+          ]
+        },
+        "neg_ror_js": {
+          "va": 5368713392,
+          "va_hex": "0x1400010b0",
+          "file_offset": 1200,
+          "size": 22,
+          "end_va": 5368713414,
+          "end_va_hex": "0x1400010c6",
+          "kind": "negative",
+          "negative_reason": "undef_sf_after_ror",
+          "negative_spans": [
+            {
+              "va": 5368713399,
+              "va_hex": "0x1400010b7",
+              "file": 1207,
+              "len": 6,
+              "bytes_hex": "0f8803000000"
+            }
+          ]
+        }
+      },
+      "imports": [],
+      "file": "g2_shifts_rotates.pe",
+      "sha256": "876dae4d5b4c891aee50e6fa7e977e4141bb4415ab3f6924d7477bd1ade1d4e6",
+      "size": 2560
+    },
+    "g3_knownbits_width.elf": {
+      "abi": "sysv_amd64",
+      "format": "elf64",
+      "base_va": 4194304,
+      "entry_va": "0x402000",
+      "rodata_va": "0x401000",
+      "data_va": "0x404000",
+      "functions": {
+        "fn_redundant_mask32": {
+          "va": 4202496,
+          "va_hex": "0x402000",
+          "file_offset": 8192,
+          "size": 11,
+          "end_va": 4202507,
+          "end_va_hex": "0x40200b",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202503,
+              "va_hex": "0x402007",
+              "file": 8199,
+              "len": 3,
+              "bytes_hex": "4821c8"
+            }
+          ]
+        },
+        "fn_knownbits_and_or": {
+          "va": 4202512,
+          "va_hex": "0x402010",
+          "file_offset": 8208,
+          "size": 13,
+          "end_va": 4202525,
+          "end_va_hex": "0x40201d",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202514,
+              "va_hex": "0x402012",
+              "file": 8210,
+              "len": 5,
+              "bytes_hex": "25ff00ff00"
+            },
+            {
+              "va": 4202519,
+              "va_hex": "0x402017",
+              "file": 8215,
+              "len": 5,
+              "bytes_hex": "0d00010000"
+            }
+          ]
+        },
+        "fn_wrapping_add32": {
+          "va": 4202528,
+          "va_hex": "0x402020",
+          "file_offset": 8224,
+          "size": 6,
+          "end_va": 4202534,
+          "end_va_hex": "0x402026",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202530,
+              "va_hex": "0x402022",
+              "file": 8226,
+              "len": 3,
+              "bytes_hex": "83c001"
+            }
+          ]
+        },
+        "fn_narrow_write_al": {
+          "va": 4202544,
+          "va_hex": "0x402030",
+          "file_offset": 8240,
+          "size": 7,
+          "end_va": 4202551,
+          "end_va_hex": "0x402037",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202547,
+              "va_hex": "0x402033",
+              "file": 8243,
+              "len": 3,
+              "bytes_hex": "4088f0"
+            }
+          ]
+        },
+        "fn_narrow_write_ax": {
+          "va": 4202560,
+          "va_hex": "0x402040",
+          "file_offset": 8256,
+          "size": 7,
+          "end_va": 4202567,
+          "end_va_hex": "0x402047",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202563,
+              "va_hex": "0x402043",
+              "file": 8259,
+              "len": 3,
+              "bytes_hex": "6689f0"
+            }
+          ]
+        },
+        "fn_narrow_write_ah": {
+          "va": 4202576,
+          "va_hex": "0x402050",
+          "file_offset": 8272,
+          "size": 9,
+          "end_va": 4202585,
+          "end_va_hex": "0x402059",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202582,
+              "va_hex": "0x402056",
+              "file": 8278,
+              "len": 2,
+              "bytes_hex": "88d4"
+            }
+          ]
+        },
+        "fn_or_100_movzx_al": {
+          "va": 4202592,
+          "va_hex": "0x402060",
+          "file_offset": 8288,
+          "size": 11,
+          "end_va": 4202603,
+          "end_va_hex": "0x40206b",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202594,
+              "va_hex": "0x402062",
+              "file": 8290,
+              "len": 5,
+              "bytes_hex": "0d00010000"
+            },
+            {
+              "va": 4202599,
+              "va_hex": "0x402067",
+              "file": 8295,
+              "len": 3,
+              "bytes_hex": "0fb6c0"
+            }
+          ]
+        }
+      },
+      "plt_thunks": {},
+      "file": "g3_knownbits_width.elf",
+      "sha256": "30c49ec3cc8ab5564c36a8755675cfe0a1e93a57a175192d4748d7e60bd1e7da",
+      "size": 17432
+    },
+    "g3_knownbits_width.pe": {
+      "abi": "win64",
+      "format": "pe32+",
+      "base_va": 5368709120,
+      "entry_va": "0x140001000",
+      "rodata_va": "0x140003000",
+      "data_va": "0x140004000",
+      "functions": {
+        "fn_redundant_mask32": {
+          "va": 5368713216,
+          "va_hex": "0x140001000",
+          "file_offset": 1024,
+          "size": 11,
+          "end_va": 5368713227,
+          "end_va_hex": "0x14000100b",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713223,
+              "va_hex": "0x140001007",
+              "file": 1031,
+              "len": 3,
+              "bytes_hex": "4821c8"
+            }
+          ]
+        },
+        "fn_knownbits_and_or": {
+          "va": 5368713232,
+          "va_hex": "0x140001010",
+          "file_offset": 1040,
+          "size": 13,
+          "end_va": 5368713245,
+          "end_va_hex": "0x14000101d",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713234,
+              "va_hex": "0x140001012",
+              "file": 1042,
+              "len": 5,
+              "bytes_hex": "25ff00ff00"
+            },
+            {
+              "va": 5368713239,
+              "va_hex": "0x140001017",
+              "file": 1047,
+              "len": 5,
+              "bytes_hex": "0d00010000"
+            }
+          ]
+        },
+        "fn_wrapping_add32": {
+          "va": 5368713248,
+          "va_hex": "0x140001020",
+          "file_offset": 1056,
+          "size": 6,
+          "end_va": 5368713254,
+          "end_va_hex": "0x140001026",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713250,
+              "va_hex": "0x140001022",
+              "file": 1058,
+              "len": 3,
+              "bytes_hex": "83c001"
+            }
+          ]
+        },
+        "fn_narrow_write_al": {
+          "va": 5368713264,
+          "va_hex": "0x140001030",
+          "file_offset": 1072,
+          "size": 6,
+          "end_va": 5368713270,
+          "end_va_hex": "0x140001036",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713267,
+              "va_hex": "0x140001033",
+              "file": 1075,
+              "len": 2,
+              "bytes_hex": "88d0"
+            }
+          ]
+        },
+        "fn_narrow_write_ax": {
+          "va": 5368713280,
+          "va_hex": "0x140001040",
+          "file_offset": 1088,
+          "size": 7,
+          "end_va": 5368713287,
+          "end_va_hex": "0x140001047",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713283,
+              "va_hex": "0x140001043",
+              "file": 1091,
+              "len": 3,
+              "bytes_hex": "6689d0"
+            }
+          ]
+        },
+        "fn_narrow_write_ah": {
+          "va": 5368713296,
+          "va_hex": "0x140001050",
+          "file_offset": 1104,
+          "size": 6,
+          "end_va": 5368713302,
+          "end_va_hex": "0x140001056",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713299,
+              "va_hex": "0x140001053",
+              "file": 1107,
+              "len": 2,
+              "bytes_hex": "88d4"
+            }
+          ]
+        },
+        "fn_or_100_movzx_al": {
+          "va": 5368713312,
+          "va_hex": "0x140001060",
+          "file_offset": 1120,
+          "size": 11,
+          "end_va": 5368713323,
+          "end_va_hex": "0x14000106b",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713314,
+              "va_hex": "0x140001062",
+              "file": 1122,
+              "len": 5,
+              "bytes_hex": "0d00010000"
+            },
+            {
+              "va": 5368713319,
+              "va_hex": "0x140001067",
+              "file": 1127,
+              "len": 3,
+              "bytes_hex": "0fb6c0"
+            }
+          ]
+        }
+      },
+      "imports": [],
+      "file": "g3_knownbits_width.pe",
+      "sha256": "9e7c2d074a00f4b3077ff3909591b692cec6e3c1389e2ed8601b185be4ef1975",
+      "size": 2560
+    },
+    "g4_sse_scalar.elf": {
+      "abi": "sysv_amd64",
+      "format": "elf64",
+      "base_va": 4194304,
+      "entry_va": "0x402000",
+      "rodata_va": "0x401000",
+      "data_va": "0x404000",
+      "functions": {
+        "fn_movsd_load_mem": {
+          "va": 4202496,
+          "va_hex": "0x402000",
+          "file_offset": 8192,
+          "size": 5,
+          "end_va": 4202501,
+          "end_va_hex": "0x402005",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202496,
+              "va_hex": "0x402000",
+              "file": 8192,
+              "len": 4,
+              "bytes_hex": "f20f1007"
+            }
+          ]
+        },
+        "fn_movsd_load_rodata": {
+          "va": 4202512,
+          "va_hex": "0x402010",
+          "file_offset": 8208,
+          "size": 9,
+          "end_va": 4202521,
+          "end_va_hex": "0x402019",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202512,
+              "va_hex": "0x402010",
+              "file": 8208,
+              "len": 8,
+              "bytes_hex": "f20f1005e8efffff"
+            }
+          ]
+        },
+        "fn_movsd_reg_reg": {
+          "va": 4202528,
+          "va_hex": "0x402020",
+          "file_offset": 8224,
+          "size": 5,
+          "end_va": 4202533,
+          "end_va_hex": "0x402025",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202528,
+              "va_hex": "0x402020",
+              "file": 8224,
+              "len": 4,
+              "bytes_hex": "f20f10c1"
+            }
+          ]
+        },
+        "fn_movsd_store_mem": {
+          "va": 4202544,
+          "va_hex": "0x402030",
+          "file_offset": 8240,
+          "size": 5,
+          "end_va": 4202549,
+          "end_va_hex": "0x402035",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202544,
+              "va_hex": "0x402030",
+              "file": 8240,
+              "len": 4,
+              "bytes_hex": "f20f1107"
+            }
+          ]
+        },
+        "fn_pxor_movups_zero16": {
+          "va": 4202560,
+          "va_hex": "0x402040",
+          "file_offset": 8256,
+          "size": 8,
+          "end_va": 4202568,
+          "end_va_hex": "0x402048",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202560,
+              "va_hex": "0x402040",
+              "file": 8256,
+              "len": 4,
+              "bytes_hex": "660fefc0"
+            },
+            {
+              "va": 4202564,
+              "va_hex": "0x402044",
+              "file": 8260,
+              "len": 3,
+              "bytes_hex": "0f1107"
+            }
+          ]
+        },
+        "fn_sse_arith_const": {
+          "va": 4202576,
+          "va_hex": "0x402050",
+          "file_offset": 8272,
+          "size": 34,
+          "end_va": 4202610,
+          "end_va_hex": "0x402072",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202576,
+              "va_hex": "0x402050",
+              "file": 8272,
+              "len": 4,
+              "bytes_hex": "f20f1007"
+            },
+            {
+              "va": 4202580,
+              "va_hex": "0x402054",
+              "file": 8276,
+              "len": 8,
+              "bytes_hex": "f20f5805b4efffff"
+            },
+            {
+              "va": 4202588,
+              "va_hex": "0x40205c",
+              "file": 8284,
+              "len": 5,
+              "bytes_hex": "f20f5c4708"
+            },
+            {
+              "va": 4202593,
+              "va_hex": "0x402061",
+              "file": 8289,
+              "len": 8,
+              "bytes_hex": "f20f590597efffff"
+            },
+            {
+              "va": 4202601,
+              "va_hex": "0x402069",
+              "file": 8297,
+              "len": 8,
+              "bytes_hex": "f20f5e059fefffff"
+            }
+          ]
+        },
+        "fn_sse_cvt": {
+          "va": 4202624,
+          "va_hex": "0x402080",
+          "file_offset": 8320,
+          "size": 18,
+          "end_va": 4202642,
+          "end_va_hex": "0x402092",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202624,
+              "va_hex": "0x402080",
+              "file": 8320,
+              "len": 4,
+              "bytes_hex": "f20f2ac7"
+            },
+            {
+              "va": 4202628,
+              "va_hex": "0x402084",
+              "file": 8324,
+              "len": 8,
+              "bytes_hex": "f20f580574efffff"
+            },
+            {
+              "va": 4202636,
+              "va_hex": "0x40208c",
+              "file": 8332,
+              "len": 5,
+              "bytes_hex": "f2480f2cc0"
+            }
+          ]
+        },
+        "fn_comisd_branch": {
+          "va": 4202656,
+          "va_hex": "0x4020a0",
+          "file_offset": 8352,
+          "size": 23,
+          "end_va": 4202679,
+          "end_va_hex": "0x4020b7",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202656,
+              "va_hex": "0x4020a0",
+              "file": 8352,
+              "len": 8,
+              "bytes_hex": "660f2f0558efffff"
+            }
+          ]
+        },
+        "fn_ucomisd_reg": {
+          "va": 4202688,
+          "va_hex": "0x4020c0",
+          "file_offset": 8384,
+          "size": 11,
+          "end_va": 4202699,
+          "end_va_hex": "0x4020cb",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202688,
+              "va_hex": "0x4020c0",
+              "file": 8384,
+              "len": 4,
+              "bytes_hex": "660f2ec1"
+            }
+          ]
+        },
+        "neg_vmovsd": {
+          "va": 4202704,
+          "va_hex": "0x4020d0",
+          "file_offset": 8400,
+          "size": 5,
+          "end_va": 4202709,
+          "end_va_hex": "0x4020d5",
+          "kind": "negative",
+          "negative_reason": "vex_vmovsd",
+          "negative_spans": [
+            {
+              "va": 4202704,
+              "va_hex": "0x4020d0",
+              "file": 8400,
+              "len": 4,
+              "bytes_hex": "c5fb1007"
+            }
+          ]
+        },
+        "neg_movups_nonzero": {
+          "va": 4202720,
+          "va_hex": "0x4020e0",
+          "file_offset": 8416,
+          "size": 4,
+          "end_va": 4202724,
+          "end_va_hex": "0x4020e4",
+          "kind": "negative",
+          "negative_reason": "movups_unknown_xmm",
+          "negative_spans": [
+            {
+              "va": 4202720,
+              "va_hex": "0x4020e0",
+              "file": 8416,
+              "len": 3,
+              "bytes_hex": "0f1107"
+            }
+          ]
+        },
+        "neg_movsd_rodata_write": {
+          "va": 4202736,
+          "va_hex": "0x4020f0",
+          "file_offset": 8432,
+          "size": 12,
+          "end_va": 4202748,
+          "end_va_hex": "0x4020fc",
+          "kind": "negative",
+          "negative_reason": "rodata_movsd_write",
+          "negative_spans": [
+            {
+              "va": 4202743,
+              "va_hex": "0x4020f7",
+              "file": 8439,
+              "len": 4,
+              "bytes_hex": "f20f1100"
+            }
+          ]
+        },
+        "neg_movsd_unclosed_rsp": {
+          "va": 4202752,
+          "va_hex": "0x402100",
+          "file_offset": 8448,
+          "size": 13,
+          "end_va": 4202765,
+          "end_va_hex": "0x40210d",
+          "kind": "negative",
+          "negative_reason": "unclosed_rsp_movsd",
+          "negative_spans": [
+            {
+              "va": 4202752,
+              "va_hex": "0x402100",
+              "file": 8448,
+              "len": 6,
+              "bytes_hex": "f20f10442410"
+            }
+          ]
+        }
+      },
+      "plt_thunks": {},
+      "file": "g4_sse_scalar.elf",
+      "sha256": "ef45be295062d8ee1f4f86b629fdf954497920cc14afdab5cd8a91b1b2fdb220",
+      "size": 17672
+    },
+    "g4_sse_scalar.pe": {
+      "abi": "win64",
+      "format": "pe32+",
+      "base_va": 5368709120,
+      "entry_va": "0x140001000",
+      "rodata_va": "0x140003000",
+      "data_va": "0x140004000",
+      "functions": {
+        "fn_movsd_load_mem": {
+          "va": 5368713216,
+          "va_hex": "0x140001000",
+          "file_offset": 1024,
+          "size": 5,
+          "end_va": 5368713221,
+          "end_va_hex": "0x140001005",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713216,
+              "va_hex": "0x140001000",
+              "file": 1024,
+              "len": 4,
+              "bytes_hex": "f20f1001"
+            }
+          ]
+        },
+        "fn_movsd_load_rodata": {
+          "va": 5368713232,
+          "va_hex": "0x140001010",
+          "file_offset": 1040,
+          "size": 9,
+          "end_va": 5368713241,
+          "end_va_hex": "0x140001019",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713232,
+              "va_hex": "0x140001010",
+              "file": 1040,
+              "len": 8,
+              "bytes_hex": "f20f1005e81f0000"
+            }
+          ]
+        },
+        "fn_movsd_reg_reg": {
+          "va": 5368713248,
+          "va_hex": "0x140001020",
+          "file_offset": 1056,
+          "size": 5,
+          "end_va": 5368713253,
+          "end_va_hex": "0x140001025",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713248,
+              "va_hex": "0x140001020",
+              "file": 1056,
+              "len": 4,
+              "bytes_hex": "f20f10c1"
+            }
+          ]
+        },
+        "fn_movsd_store_mem": {
+          "va": 5368713264,
+          "va_hex": "0x140001030",
+          "file_offset": 1072,
+          "size": 5,
+          "end_va": 5368713269,
+          "end_va_hex": "0x140001035",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713264,
+              "va_hex": "0x140001030",
+              "file": 1072,
+              "len": 4,
+              "bytes_hex": "f20f1109"
+            }
+          ]
+        },
+        "fn_pxor_movups_zero16": {
+          "va": 5368713280,
+          "va_hex": "0x140001040",
+          "file_offset": 1088,
+          "size": 8,
+          "end_va": 5368713288,
+          "end_va_hex": "0x140001048",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713280,
+              "va_hex": "0x140001040",
+              "file": 1088,
+              "len": 4,
+              "bytes_hex": "660fefc0"
+            },
+            {
+              "va": 5368713284,
+              "va_hex": "0x140001044",
+              "file": 1092,
+              "len": 3,
+              "bytes_hex": "0f1101"
+            }
+          ]
+        },
+        "fn_sse_arith_const": {
+          "va": 5368713296,
+          "va_hex": "0x140001050",
+          "file_offset": 1104,
+          "size": 34,
+          "end_va": 5368713330,
+          "end_va_hex": "0x140001072",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713296,
+              "va_hex": "0x140001050",
+              "file": 1104,
+              "len": 4,
+              "bytes_hex": "f20f1001"
+            },
+            {
+              "va": 5368713300,
+              "va_hex": "0x140001054",
+              "file": 1108,
+              "len": 8,
+              "bytes_hex": "f20f5805b41f0000"
+            },
+            {
+              "va": 5368713308,
+              "va_hex": "0x14000105c",
+              "file": 1116,
+              "len": 5,
+              "bytes_hex": "f20f5c4108"
+            },
+            {
+              "va": 5368713313,
+              "va_hex": "0x140001061",
+              "file": 1121,
+              "len": 8,
+              "bytes_hex": "f20f5905971f0000"
+            },
+            {
+              "va": 5368713321,
+              "va_hex": "0x140001069",
+              "file": 1129,
+              "len": 8,
+              "bytes_hex": "f20f5e059f1f0000"
+            }
+          ]
+        },
+        "fn_sse_cvt": {
+          "va": 5368713344,
+          "va_hex": "0x140001080",
+          "file_offset": 1152,
+          "size": 18,
+          "end_va": 5368713362,
+          "end_va_hex": "0x140001092",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713344,
+              "va_hex": "0x140001080",
+              "file": 1152,
+              "len": 4,
+              "bytes_hex": "f20f2ac1"
+            },
+            {
+              "va": 5368713348,
+              "va_hex": "0x140001084",
+              "file": 1156,
+              "len": 8,
+              "bytes_hex": "f20f5805741f0000"
+            },
+            {
+              "va": 5368713356,
+              "va_hex": "0x14000108c",
+              "file": 1164,
+              "len": 5,
+              "bytes_hex": "f2480f2cc0"
+            }
+          ]
+        },
+        "fn_comisd_branch": {
+          "va": 5368713376,
+          "va_hex": "0x1400010a0",
+          "file_offset": 1184,
+          "size": 23,
+          "end_va": 5368713399,
+          "end_va_hex": "0x1400010b7",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713376,
+              "va_hex": "0x1400010a0",
+              "file": 1184,
+              "len": 8,
+              "bytes_hex": "660f2f05581f0000"
+            }
+          ]
+        },
+        "fn_ucomisd_reg": {
+          "va": 5368713408,
+          "va_hex": "0x1400010c0",
+          "file_offset": 1216,
+          "size": 11,
+          "end_va": 5368713419,
+          "end_va_hex": "0x1400010cb",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713408,
+              "va_hex": "0x1400010c0",
+              "file": 1216,
+              "len": 4,
+              "bytes_hex": "660f2ec1"
+            }
+          ]
+        },
+        "neg_vmovsd": {
+          "va": 5368713424,
+          "va_hex": "0x1400010d0",
+          "file_offset": 1232,
+          "size": 5,
+          "end_va": 5368713429,
+          "end_va_hex": "0x1400010d5",
+          "kind": "negative",
+          "negative_reason": "vex_vmovsd",
+          "negative_spans": [
+            {
+              "va": 5368713424,
+              "va_hex": "0x1400010d0",
+              "file": 1232,
+              "len": 4,
+              "bytes_hex": "c5fb1001"
+            }
+          ]
+        },
+        "neg_movups_nonzero": {
+          "va": 5368713440,
+          "va_hex": "0x1400010e0",
+          "file_offset": 1248,
+          "size": 4,
+          "end_va": 5368713444,
+          "end_va_hex": "0x1400010e4",
+          "kind": "negative",
+          "negative_reason": "movups_unknown_xmm",
+          "negative_spans": [
+            {
+              "va": 5368713440,
+              "va_hex": "0x1400010e0",
+              "file": 1248,
+              "len": 3,
+              "bytes_hex": "0f1101"
+            }
+          ]
+        },
+        "neg_movsd_rodata_write": {
+          "va": 5368713456,
+          "va_hex": "0x1400010f0",
+          "file_offset": 1264,
+          "size": 12,
+          "end_va": 5368713468,
+          "end_va_hex": "0x1400010fc",
+          "kind": "negative",
+          "negative_reason": "rodata_movsd_write",
+          "negative_spans": [
+            {
+              "va": 5368713463,
+              "va_hex": "0x1400010f7",
+              "file": 1271,
+              "len": 4,
+              "bytes_hex": "f20f1100"
+            }
+          ]
+        },
+        "neg_movsd_unclosed_rsp": {
+          "va": 5368713472,
+          "va_hex": "0x140001100",
+          "file_offset": 1280,
+          "size": 13,
+          "end_va": 5368713485,
+          "end_va_hex": "0x14000110d",
+          "kind": "negative",
+          "negative_reason": "unclosed_rsp_movsd",
+          "negative_spans": [
+            {
+              "va": 5368713472,
+              "va_hex": "0x140001100",
+              "file": 1280,
+              "len": 6,
+              "bytes_hex": "f20f10442410"
+            }
+          ]
+        }
+      },
+      "imports": [],
+      "file": "g4_sse_scalar.pe",
+      "sha256": "855d156f8d4f188e282fad0618e1bf7202dd554f3057154f1f1dc765d7c25a74",
+      "size": 2560
+    },
+    "g5_movsxd_mixed_mem.elf": {
+      "abi": "sysv_amd64",
+      "format": "elf64",
+      "base_va": 4194304,
+      "entry_va": "0x402000",
+      "rodata_va": "0x401000",
+      "data_va": "0x404000",
+      "functions": {
+        "fn_movsxd_pqdownheap_shape": {
+          "va": 4202496,
+          "va_hex": "0x402000",
+          "file_offset": 8192,
+          "size": 6,
+          "end_va": 4202502,
+          "end_va_hex": "0x402006",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202496,
+              "va_hex": "0x402000",
+              "file": 8192,
+              "len": 5,
+              "bytes_hex": "486344b710"
+            }
+          ]
+        },
+        "fn_movzx_byte_word": {
+          "va": 4202512,
+          "va_hex": "0x402010",
+          "file_offset": 8208,
+          "size": 11,
+          "end_va": 4202523,
+          "end_va_hex": "0x40201b",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202512,
+              "va_hex": "0x402010",
+              "file": 8208,
+              "len": 4,
+              "bytes_hex": "0fb64702"
+            },
+            {
+              "va": 4202516,
+              "va_hex": "0x402014",
+              "file": 8212,
+              "len": 4,
+              "bytes_hex": "0fb74f04"
+            }
+          ]
+        },
+        "fn_static_ro_table_load": {
+          "va": 4202528,
+          "va_hex": "0x402020",
+          "file_offset": 8224,
+          "size": 12,
+          "end_va": 4202540,
+          "end_va_hex": "0x40202c",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202531,
+              "va_hex": "0x402023",
+              "file": 8227,
+              "len": 8,
+              "bytes_hex": "488b04f500104000"
+            }
+          ]
+        },
+        "fn_imul_and_lea_scale": {
+          "va": 4202544,
+          "va_hex": "0x402030",
+          "file_offset": 8240,
+          "size": 13,
+          "end_va": 4202557,
+          "end_va_hex": "0x40203d",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202544,
+              "va_hex": "0x402030",
+              "file": 8240,
+              "len": 8,
+              "bytes_hex": "488d04f510000000"
+            },
+            {
+              "va": 4202552,
+              "va_hex": "0x402038",
+              "file": 8248,
+              "len": 4,
+              "bytes_hex": "480fafc7"
+            }
+          ]
+        },
+        "neg_rw_data_table_load": {
+          "va": 4202560,
+          "va_hex": "0x402040",
+          "file_offset": 8256,
+          "size": 12,
+          "end_va": 4202572,
+          "end_va_hex": "0x40204c",
+          "kind": "negative",
+          "negative_reason": "rw_data_table_load",
+          "negative_spans": [
+            {
+              "va": 4202563,
+              "va_hex": "0x402043",
+              "file": 8259,
+              "len": 8,
+              "bytes_hex": "488b04f500404000"
+            }
+          ]
+        },
+        "neg_overlapping_alias": {
+          "va": 4202576,
+          "va_hex": "0x402050",
+          "file_offset": 8272,
+          "size": 8,
+          "end_va": 4202584,
+          "end_va_hex": "0x402058",
+          "kind": "negative",
+          "negative_reason": "partial_overlapping_alias",
+          "negative_spans": [
+            {
+              "va": 4202579,
+              "va_hex": "0x402053",
+              "file": 8275,
+              "len": 4,
+              "bytes_hex": "0fb64703"
+            }
+          ]
+        }
+      },
+      "plt_thunks": {},
+      "file": "g5_movsxd_mixed_mem.elf",
+      "sha256": "d529230cf190f2ccff3b50181b8b0b999c9932b290d658dc86c5e04f3072d86c",
+      "size": 17416
+    },
+    "g5_movsxd_mixed_mem.pe": {
+      "abi": "win64",
+      "format": "pe32+",
+      "base_va": 5368709120,
+      "entry_va": "0x140001000",
+      "rodata_va": "0x140003000",
+      "data_va": "0x140004000",
+      "functions": {
+        "fn_movsxd_pqdownheap_shape": {
+          "va": 5368713216,
+          "va_hex": "0x140001000",
+          "file_offset": 1024,
+          "size": 6,
+          "end_va": 5368713222,
+          "end_va_hex": "0x140001006",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713216,
+              "va_hex": "0x140001000",
+              "file": 1024,
+              "len": 5,
+              "bytes_hex": "4863449110"
+            }
+          ]
+        },
+        "fn_movzx_byte_word": {
+          "va": 5368713232,
+          "va_hex": "0x140001010",
+          "file_offset": 1040,
+          "size": 11,
+          "end_va": 5368713243,
+          "end_va_hex": "0x14000101b",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713232,
+              "va_hex": "0x140001010",
+              "file": 1040,
+              "len": 4,
+              "bytes_hex": "0fb64102"
+            },
+            {
+              "va": 5368713236,
+              "va_hex": "0x140001014",
+              "file": 1044,
+              "len": 4,
+              "bytes_hex": "0fb74904"
+            }
+          ]
+        },
+        "fn_static_ro_table_load": {
+          "va": 5368713248,
+          "va_hex": "0x140001020",
+          "file_offset": 1056,
+          "size": 15,
+          "end_va": 5368713263,
+          "end_va_hex": "0x14000102f",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713258,
+              "va_hex": "0x14000102a",
+              "file": 1066,
+              "len": 4,
+              "bytes_hex": "498b04d0"
+            }
+          ]
+        },
+        "fn_imul_and_lea_scale": {
+          "va": 5368713264,
+          "va_hex": "0x140001030",
+          "file_offset": 1072,
+          "size": 13,
+          "end_va": 5368713277,
+          "end_va_hex": "0x14000103d",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713264,
+              "va_hex": "0x140001030",
+              "file": 1072,
+              "len": 8,
+              "bytes_hex": "488d04d510000000"
+            },
+            {
+              "va": 5368713272,
+              "va_hex": "0x140001038",
+              "file": 1080,
+              "len": 4,
+              "bytes_hex": "480fafc1"
+            }
+          ]
+        },
+        "neg_rw_data_table_load": {
+          "va": 5368713280,
+          "va_hex": "0x140001040",
+          "file_offset": 1088,
+          "size": 15,
+          "end_va": 5368713295,
+          "end_va_hex": "0x14000104f",
+          "kind": "negative",
+          "negative_reason": "rw_data_table_load",
+          "negative_spans": [
+            {
+              "va": 5368713290,
+              "va_hex": "0x14000104a",
+              "file": 1098,
+              "len": 4,
+              "bytes_hex": "498b04d0"
+            }
+          ]
+        },
+        "neg_overlapping_alias": {
+          "va": 5368713296,
+          "va_hex": "0x140001050",
+          "file_offset": 1104,
+          "size": 8,
+          "end_va": 5368713304,
+          "end_va_hex": "0x140001058",
+          "kind": "negative",
+          "negative_reason": "partial_overlapping_alias",
+          "negative_spans": [
+            {
+              "va": 5368713299,
+              "va_hex": "0x140001053",
+              "file": 1107,
+              "len": 4,
+              "bytes_hex": "0fb64103"
+            }
+          ]
+        }
+      },
+      "imports": [],
+      "file": "g5_movsxd_mixed_mem.pe",
+      "sha256": "89fc8dcd4a08714c92403d75f32df056b65dbc8ee2c16342dcca2d67488ba3be",
+      "size": 2560
+    },
+    "g6_flags_cmov_setcc.elf": {
+      "abi": "sysv_amd64",
+      "format": "elf64",
+      "base_va": 4194304,
+      "entry_va": "0x402000",
+      "rodata_va": "0x401000",
+      "data_va": "0x404000",
+      "functions": {
+        "fn_sete": {
+          "va": 4202496,
+          "va_hex": "0x402000",
+          "file_offset": 8192,
+          "size": 9,
+          "end_va": 4202505,
+          "end_va_hex": "0x402009",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202498,
+              "va_hex": "0x402002",
+              "file": 8194,
+              "len": 3,
+              "bytes_hex": "0f94c0"
+            }
+          ]
+        },
+        "fn_setne": {
+          "va": 4202512,
+          "va_hex": "0x402010",
+          "file_offset": 8208,
+          "size": 9,
+          "end_va": 4202521,
+          "end_va_hex": "0x402019",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202514,
+              "va_hex": "0x402012",
+              "file": 8210,
+              "len": 3,
+              "bytes_hex": "0f95c0"
+            }
+          ]
+        },
+        "fn_setg": {
+          "va": 4202528,
+          "va_hex": "0x402020",
+          "file_offset": 8224,
+          "size": 9,
+          "end_va": 4202537,
+          "end_va_hex": "0x402029",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202530,
+              "va_hex": "0x402022",
+              "file": 8226,
+              "len": 3,
+              "bytes_hex": "0f9fc0"
+            }
+          ]
+        },
+        "fn_seta": {
+          "va": 4202544,
+          "va_hex": "0x402030",
+          "file_offset": 8240,
+          "size": 9,
+          "end_va": 4202553,
+          "end_va_hex": "0x402039",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202546,
+              "va_hex": "0x402032",
+              "file": 8242,
+              "len": 3,
+              "bytes_hex": "0f97c0"
+            }
+          ]
+        },
+        "fn_setbe": {
+          "va": 4202560,
+          "va_hex": "0x402040",
+          "file_offset": 8256,
+          "size": 9,
+          "end_va": 4202569,
+          "end_va_hex": "0x402049",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202562,
+              "va_hex": "0x402042",
+              "file": 8258,
+              "len": 3,
+              "bytes_hex": "0f96c0"
+            }
+          ]
+        },
+        "fn_cmovne32_zext": {
+          "va": 4202576,
+          "va_hex": "0x402050",
+          "file_offset": 8272,
+          "size": 9,
+          "end_va": 4202585,
+          "end_va_hex": "0x402059",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202581,
+              "va_hex": "0x402055",
+              "file": 8277,
+              "len": 3,
+              "bytes_hex": "0f45c2"
+            }
+          ]
+        },
+        "fn_cmovns_cmove": {
+          "va": 4202592,
+          "va_hex": "0x402060",
+          "file_offset": 8288,
+          "size": 14,
+          "end_va": 4202606,
+          "end_va_hex": "0x40206e",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202597,
+              "va_hex": "0x402065",
+              "file": 8293,
+              "len": 4,
+              "bytes_hex": "480f49c2"
+            },
+            {
+              "va": 4202601,
+              "va_hex": "0x402069",
+              "file": 8297,
+              "len": 4,
+              "bytes_hex": "480f44c2"
+            }
+          ]
+        },
+        "fn_cmova_cmovs": {
+          "va": 4202608,
+          "va_hex": "0x402070",
+          "file_offset": 8304,
+          "size": 14,
+          "end_va": 4202622,
+          "end_va_hex": "0x40207e",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202613,
+              "va_hex": "0x402075",
+              "file": 8309,
+              "len": 4,
+              "bytes_hex": "480f47c6"
+            },
+            {
+              "va": 4202617,
+              "va_hex": "0x402079",
+              "file": 8313,
+              "len": 4,
+              "bytes_hex": "480f48c2"
+            }
+          ]
+        },
+        "fn_narrow_cmp_mem": {
+          "va": 4202624,
+          "va_hex": "0x402080",
+          "file_offset": 8320,
+          "size": 25,
+          "end_va": 4202649,
+          "end_va_hex": "0x402099",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202624,
+              "va_hex": "0x402080",
+              "file": 8320,
+              "len": 4,
+              "bytes_hex": "403a7704"
+            },
+            {
+              "va": 4202635,
+              "va_hex": "0x40208b",
+              "file": 8331,
+              "len": 4,
+              "bytes_hex": "40387705"
+            }
+          ]
+        },
+        "fn_test_ah_imm": {
+          "va": 4202656,
+          "va_hex": "0x4020a0",
+          "file_offset": 8352,
+          "size": 12,
+          "end_va": 4202668,
+          "end_va_hex": "0x4020ac",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202658,
+              "va_hex": "0x4020a2",
+              "file": 8354,
+              "len": 3,
+              "bytes_hex": "f6c408"
+            }
+          ]
+        },
+        "neg_cmov_after_opaque": {
+          "va": 4202672,
+          "va_hex": "0x4020b0",
+          "file_offset": 8368,
+          "size": 7,
+          "end_va": 4202679,
+          "end_va_hex": "0x4020b7",
+          "kind": "negative",
+          "negative_reason": "cmov_unknown_flags",
+          "negative_spans": [
+            {
+              "va": 4202674,
+              "va_hex": "0x4020b2",
+              "file": 8370,
+              "len": 4,
+              "bytes_hex": "480f45c7"
+            }
+          ]
+        },
+        "neg_setcc_after_opaque": {
+          "va": 4202688,
+          "va_hex": "0x4020c0",
+          "file_offset": 8384,
+          "size": 9,
+          "end_va": 4202697,
+          "end_va_hex": "0x4020c9",
+          "kind": "negative",
+          "negative_reason": "setcc_unknown_flags",
+          "negative_spans": [
+            {
+              "va": 4202690,
+              "va_hex": "0x4020c2",
+              "file": 8386,
+              "len": 3,
+              "bytes_hex": "0f95c0"
+            }
+          ]
+        },
+        "neg_jcc_unknown_flags": {
+          "va": 4202704,
+          "va_hex": "0x4020d0",
+          "file_offset": 8400,
+          "size": 17,
+          "end_va": 4202721,
+          "end_va_hex": "0x4020e1",
+          "kind": "negative",
+          "negative_reason": "jcc_unknown_flags",
+          "negative_spans": [
+            {
+              "va": 4202706,
+              "va_hex": "0x4020d2",
+              "file": 8402,
+              "len": 6,
+              "bytes_hex": "0f8406000000"
+            }
+          ]
+        }
+      },
+      "plt_thunks": {},
+      "file": "g6_flags_cmov_setcc.elf",
+      "sha256": "d1f20864e4bc22abf150e3f70f7e79defad4200404acef6d971af310d0aadc7d",
+      "size": 17624
+    },
+    "g6_flags_cmov_setcc.pe": {
+      "abi": "win64",
+      "format": "pe32+",
+      "base_va": 5368709120,
+      "entry_va": "0x140001000",
+      "rodata_va": "0x140003000",
+      "data_va": "0x140004000",
+      "functions": {
+        "fn_sete": {
+          "va": 5368713216,
+          "va_hex": "0x140001000",
+          "file_offset": 1024,
+          "size": 9,
+          "end_va": 5368713225,
+          "end_va_hex": "0x140001009",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713218,
+              "va_hex": "0x140001002",
+              "file": 1026,
+              "len": 3,
+              "bytes_hex": "0f94c0"
+            }
+          ]
+        },
+        "fn_setne": {
+          "va": 5368713232,
+          "va_hex": "0x140001010",
+          "file_offset": 1040,
+          "size": 9,
+          "end_va": 5368713241,
+          "end_va_hex": "0x140001019",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713234,
+              "va_hex": "0x140001012",
+              "file": 1042,
+              "len": 3,
+              "bytes_hex": "0f95c0"
+            }
+          ]
+        },
+        "fn_setg": {
+          "va": 5368713248,
+          "va_hex": "0x140001020",
+          "file_offset": 1056,
+          "size": 9,
+          "end_va": 5368713257,
+          "end_va_hex": "0x140001029",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713250,
+              "va_hex": "0x140001022",
+              "file": 1058,
+              "len": 3,
+              "bytes_hex": "0f9fc0"
+            }
+          ]
+        },
+        "fn_seta": {
+          "va": 5368713264,
+          "va_hex": "0x140001030",
+          "file_offset": 1072,
+          "size": 9,
+          "end_va": 5368713273,
+          "end_va_hex": "0x140001039",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713266,
+              "va_hex": "0x140001032",
+              "file": 1074,
+              "len": 3,
+              "bytes_hex": "0f97c0"
+            }
+          ]
+        },
+        "fn_setbe": {
+          "va": 5368713280,
+          "va_hex": "0x140001040",
+          "file_offset": 1088,
+          "size": 9,
+          "end_va": 5368713289,
+          "end_va_hex": "0x140001049",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713282,
+              "va_hex": "0x140001042",
+              "file": 1090,
+              "len": 3,
+              "bytes_hex": "0f96c0"
+            }
+          ]
+        },
+        "fn_cmovne32_zext": {
+          "va": 5368713296,
+          "va_hex": "0x140001050",
+          "file_offset": 1104,
+          "size": 10,
+          "end_va": 5368713306,
+          "end_va_hex": "0x14000105a",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713301,
+              "va_hex": "0x140001055",
+              "file": 1109,
+              "len": 4,
+              "bytes_hex": "410f45c0"
+            }
+          ]
+        },
+        "fn_cmovns_cmove": {
+          "va": 5368713312,
+          "va_hex": "0x140001060",
+          "file_offset": 1120,
+          "size": 14,
+          "end_va": 5368713326,
+          "end_va_hex": "0x14000106e",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713317,
+              "va_hex": "0x140001065",
+              "file": 1125,
+              "len": 4,
+              "bytes_hex": "490f49c0"
+            },
+            {
+              "va": 5368713321,
+              "va_hex": "0x140001069",
+              "file": 1129,
+              "len": 4,
+              "bytes_hex": "490f44c0"
+            }
+          ]
+        },
+        "fn_cmova_cmovs": {
+          "va": 5368713328,
+          "va_hex": "0x140001070",
+          "file_offset": 1136,
+          "size": 15,
+          "end_va": 5368713343,
+          "end_va_hex": "0x14000107f",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713334,
+              "va_hex": "0x140001076",
+              "file": 1142,
+              "len": 4,
+              "bytes_hex": "480f47c2"
+            },
+            {
+              "va": 5368713338,
+              "va_hex": "0x14000107a",
+              "file": 1146,
+              "len": 4,
+              "bytes_hex": "490f48c0"
+            }
+          ]
+        },
+        "fn_narrow_cmp_mem": {
+          "va": 5368713344,
+          "va_hex": "0x140001080",
+          "file_offset": 1152,
+          "size": 23,
+          "end_va": 5368713367,
+          "end_va_hex": "0x140001097",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713344,
+              "va_hex": "0x140001080",
+              "file": 1152,
+              "len": 3,
+              "bytes_hex": "3a5104"
+            },
+            {
+              "va": 5368713354,
+              "va_hex": "0x14000108a",
+              "file": 1162,
+              "len": 3,
+              "bytes_hex": "385105"
+            }
+          ]
+        },
+        "fn_test_ah_imm": {
+          "va": 5368713376,
+          "va_hex": "0x1400010a0",
+          "file_offset": 1184,
+          "size": 12,
+          "end_va": 5368713388,
+          "end_va_hex": "0x1400010ac",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713378,
+              "va_hex": "0x1400010a2",
+              "file": 1186,
+              "len": 3,
+              "bytes_hex": "f6c408"
+            }
+          ]
+        },
+        "neg_cmov_after_opaque": {
+          "va": 5368713392,
+          "va_hex": "0x1400010b0",
+          "file_offset": 1200,
+          "size": 7,
+          "end_va": 5368713399,
+          "end_va_hex": "0x1400010b7",
+          "kind": "negative",
+          "negative_reason": "cmov_unknown_flags",
+          "negative_spans": [
+            {
+              "va": 5368713394,
+              "va_hex": "0x1400010b2",
+              "file": 1202,
+              "len": 4,
+              "bytes_hex": "480f45c1"
+            }
+          ]
+        },
+        "neg_setcc_after_opaque": {
+          "va": 5368713408,
+          "va_hex": "0x1400010c0",
+          "file_offset": 1216,
+          "size": 9,
+          "end_va": 5368713417,
+          "end_va_hex": "0x1400010c9",
+          "kind": "negative",
+          "negative_reason": "setcc_unknown_flags",
+          "negative_spans": [
+            {
+              "va": 5368713410,
+              "va_hex": "0x1400010c2",
+              "file": 1218,
+              "len": 3,
+              "bytes_hex": "0f95c0"
+            }
+          ]
+        },
+        "neg_jcc_unknown_flags": {
+          "va": 5368713424,
+          "va_hex": "0x1400010d0",
+          "file_offset": 1232,
+          "size": 17,
+          "end_va": 5368713441,
+          "end_va_hex": "0x1400010e1",
+          "kind": "negative",
+          "negative_reason": "jcc_unknown_flags",
+          "negative_spans": [
+            {
+              "va": 5368713426,
+              "va_hex": "0x1400010d2",
+              "file": 1234,
+              "len": 6,
+              "bytes_hex": "0f8406000000"
+            }
+          ]
+        }
+      },
+      "imports": [],
+      "file": "g6_flags_cmov_setcc.pe",
+      "sha256": "c16ee8c4b39994b0f69a06de7d4c56287f0884d6b398ebfaf3ec19c6df982445",
+      "size": 2560
+    },
+    "g7_nop_stack_stops.elf": {
+      "abi": "sysv_amd64",
+      "format": "elf64",
+      "base_va": 4194304,
+      "entry_va": "0x402100",
+      "rodata_va": "0x401000",
+      "data_va": "0x404000",
+      "functions": {
+        "fn_nop_idioms": {
+          "va": 4202752,
+          "va_hex": "0x402100",
+          "file_offset": 8448,
+          "size": 20,
+          "end_va": 4202772,
+          "end_va_hex": "0x402114",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 4202756,
+              "va_hex": "0x402104",
+              "file": 8452,
+              "len": 4,
+              "bytes_hex": "0f1f4000"
+            },
+            {
+              "va": 4202760,
+              "va_hex": "0x402108",
+              "file": 8456,
+              "len": 2,
+              "bytes_hex": "6690"
+            }
+          ]
+        },
+        "neg_unclosed_rsp_no_leak": {
+          "va": 4202784,
+          "va_hex": "0x402120",
+          "file_offset": 8480,
+          "size": 12,
+          "end_va": 4202796,
+          "end_va_hex": "0x40212c",
+          "kind": "negative",
+          "negative_reason": "unclosed_rsp_stop_no_leak",
+          "negative_spans": [
+            {
+              "va": 4202784,
+              "va_hex": "0x402120",
+              "file": 8480,
+              "len": 5,
+              "bytes_hex": "488b442418"
+            },
+            {
+              "va": 4202789,
+              "va_hex": "0x402125",
+              "file": 8485,
+              "len": 3,
+              "bytes_hex": "83c001"
+            },
+            {
+              "va": 4202792,
+              "va_hex": "0x402128",
+              "file": 8488,
+              "len": 3,
+              "bytes_hex": "83f005"
+            }
+          ]
+        },
+        "neg_rbp_non_fp_reuse": {
+          "va": 4202800,
+          "va_hex": "0x402130",
+          "file_offset": 8496,
+          "size": 10,
+          "end_va": 4202810,
+          "end_va_hex": "0x40213a",
+          "kind": "negative",
+          "negative_reason": "non_fp_rbp_reuse",
+          "negative_spans": [
+            {
+              "va": 4202804,
+              "va_hex": "0x402134",
+              "file": 8500,
+              "len": 4,
+              "bytes_hex": "488b4508"
+            }
+          ]
+        },
+        "neg_unverified_call_barrier": {
+          "va": 4202816,
+          "va_hex": "0x402140",
+          "file_offset": 8512,
+          "size": 29,
+          "end_va": 4202845,
+          "end_va_hex": "0x40215d",
+          "kind": "negative",
+          "negative_reason": "unverified_call_barrier",
+          "negative_spans": [
+            {
+              "va": 4202829,
+              "va_hex": "0x40214d",
+              "file": 8525,
+              "len": 5,
+              "bytes_hex": "e8aefeffff"
+            },
+            {
+              "va": 4202834,
+              "va_hex": "0x402152",
+              "file": 8530,
+              "len": 3,
+              "bytes_hex": "0f1107"
+            }
+          ]
+        }
+      },
+      "plt_thunks": {
+        "ext_barrier": "0x402000"
+      },
+      "file": "g7_nop_stack_stops.elf",
+      "sha256": "109a570d1456dfbacd995e370276ce1a5c7295178305b51d99f824e8ed5dc60d",
+      "size": 18048
+    },
+    "g7_nop_stack_stops.pe": {
+      "abi": "win64",
+      "format": "pe32+",
+      "base_va": 5368709120,
+      "entry_va": "0x140001000",
+      "rodata_va": "0x140003000",
+      "data_va": "0x140004000",
+      "functions": {
+        "fn_nop_idioms": {
+          "va": 5368713216,
+          "va_hex": "0x140001000",
+          "file_offset": 1024,
+          "size": 20,
+          "end_va": 5368713236,
+          "end_va_hex": "0x140001014",
+          "kind": "positive",
+          "expected_flow": "Ready",
+          "key_spans": [
+            {
+              "va": 5368713220,
+              "va_hex": "0x140001004",
+              "file": 1028,
+              "len": 4,
+              "bytes_hex": "0f1f4000"
+            },
+            {
+              "va": 5368713224,
+              "va_hex": "0x140001008",
+              "file": 1032,
+              "len": 2,
+              "bytes_hex": "6690"
+            }
+          ]
+        },
+        "neg_unclosed_rsp_no_leak": {
+          "va": 5368713248,
+          "va_hex": "0x140001020",
+          "file_offset": 1056,
+          "size": 12,
+          "end_va": 5368713260,
+          "end_va_hex": "0x14000102c",
+          "kind": "negative",
+          "negative_reason": "unclosed_rsp_stop_no_leak",
+          "negative_spans": [
+            {
+              "va": 5368713248,
+              "va_hex": "0x140001020",
+              "file": 1056,
+              "len": 5,
+              "bytes_hex": "488b442418"
+            },
+            {
+              "va": 5368713253,
+              "va_hex": "0x140001025",
+              "file": 1061,
+              "len": 3,
+              "bytes_hex": "83c001"
+            },
+            {
+              "va": 5368713256,
+              "va_hex": "0x140001028",
+              "file": 1064,
+              "len": 3,
+              "bytes_hex": "83f005"
+            }
+          ]
+        },
+        "neg_rbp_non_fp_reuse": {
+          "va": 5368713264,
+          "va_hex": "0x140001030",
+          "file_offset": 1072,
+          "size": 10,
+          "end_va": 5368713274,
+          "end_va_hex": "0x14000103a",
+          "kind": "negative",
+          "negative_reason": "non_fp_rbp_reuse",
+          "negative_spans": [
+            {
+              "va": 5368713268,
+              "va_hex": "0x140001034",
+              "file": 1076,
+              "len": 4,
+              "bytes_hex": "488b4508"
+            }
+          ]
+        },
+        "neg_unverified_call_barrier": {
+          "va": 5368713280,
+          "va_hex": "0x140001040",
+          "file_offset": 1088,
+          "size": 30,
+          "end_va": 5368713310,
+          "end_va_hex": "0x14000105e",
+          "kind": "negative",
+          "negative_reason": "unverified_call_barrier",
+          "negative_spans": [
+            {
+              "va": 5368713293,
+              "va_hex": "0x14000104d",
+              "file": 1101,
+              "len": 6,
+              "bytes_hex": "ff15ed2f0000"
+            },
+            {
+              "va": 5368713299,
+              "va_hex": "0x140001053",
+              "file": 1107,
+              "len": 3,
+              "bytes_hex": "0f1101"
+            }
+          ]
+        }
+      },
+      "imports": [
+        {
+          "library": "TESTDLL.dll",
+          "name": "ext_barrier",
+          "slot": "0x140004040"
+        }
+      ],
+      "file": "g7_nop_stack_stops.pe",
+      "sha256": "28ba528a5c1551a4783b6c6fd47aab56d6273cc25d8ab9a895584031d382f37f",
+      "size": 2560
+    }
+  },
+  "full_corpus": {
+    "lua_path": "target/r410/lua",
+    "minigzip_path": "target/r410/minigzip",
+    "scope_tsv": "evaluation/reviews/r41811-function-scope.tsv",
+    "baseline_ready_count": 421,
+    "baseline_total_functions": 822,
+    "baseline_ready_tc_lo": 141,
+    "baseline_total_tc_lo": 632,
+    "max_ready_tc_lo": 25,
+    "max_total_tc_lo": 120,
+    "pqdownheap_va": "0x40dcf0",
+    "pqdownheap_movsxd_vas": [
+      "0x40dd23",
+      "0x40dd40"
+    ]
+  },
+  "truth_vectors": {
+    "g1_test_mem_imm": [
+      {
+        "byte_val": 4,
+        "expected": 1
+      },
+      {
+        "byte_val": 0,
+        "expected": 0
+      },
+      {
+        "byte_val": 5,
+        "expected": 1
+      },
+      {
+        "byte_val": 251,
+        "expected": 0
+      }
+    ],
+    "g2_sar64_counts": [
+      0,
+      1,
+      4,
+      63,
+      64,
+      65
+    ],
+    "g2_shr32_counts": [
+      0,
+      1,
+      31,
+      32,
+      33
+    ],
+    "g3_high_bit_canary": "0x1122334455667788",
+    "g3_wrapping_add32": [
+      {
+        "x": 2147483647,
+        "expected": 2147483648
+      },
+      {
+        "x": 4294967295,
+        "expected": 0
+      },
+      {
+        "x": 0,
+        "expected": 1
+      }
+    ],
+    "g4_ieee_bits": {
+      "pos_zero": "0x0000000000000000",
+      "neg_zero": "0x8000000000000000",
+      "qnan": "0x7ff8000000000000",
+      "subnormal": "0x0000000000000001",
+      "one_point_five": "0x3ff8000000000000"
+    },
+    "g5_ro_u64_table": [
+      "0x1111111122222222",
+      "0x3333333344444444",
+      "0x5555555566666666",
+      "0x7777777788888888"
+    ],
+    "g5_movsxd_guard_bytes": "0xdeadbeef"
+  }
+}
