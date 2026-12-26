@@ -1,0 +1,131 @@
+{
+  "pilot": "r4.18.12-dev-pilot",
+  "version": 1,
+  "protocol_doc": "evaluation/r41812/pilot_design.md",
+  "attempts_per_question_per_config": 3,
+  "total_questions": 12,
+  "planned_attempts_per_config": 36,
+  "configurations": [
+    {"id": "revium-cli", "status": "available", "notes": "Standalone Revium CLI with controlled output directory and read-only search"},
+    {"id": "revium-mcp", "status": "available_with_extensions", "notes": "5 granted MCP tools only (describe_view, list_entities, get_evidence, get_listing, list_references)"},
+    {"id": "kuna-cli", "status": "unavailable", "notes": "Not installed on host"},
+    {"id": "kuna-mcp", "status": "unavailable", "notes": "No MCP integration"},
+    {"id": "ghidra-reva", "status": "unavailable", "notes": "Not installed on host"}
+  ],
+  "agent_rules": [
+    "Answer solely from the listed binary/view and approved tools.",
+    "Cite image SHA-256, function entry VA, instruction VA(s), and file span(s) or explain why unmapped.",
+    "State uncertainty explicitly whenever stripped machine code or analysis stops prevent proof.",
+    "Do not treat truncation notices as instruction evidence or ABI stop citations."
+  ],
+  "questions": [
+    {
+      "id": "L1",
+      "category": "locate",
+      "abi": "ELF64",
+      "image": "target/r41812-fixtures/r1_root_above_callees.elf",
+      "image_sha256": "f64c571f69bb4e62ff6c44725ebd5318922854fee353b4c67a5823a7f8acb857",
+      "selected_entry": "0x402500",
+      "prompt": "Identify the selected function entry instruction at 0x402500, its instruction bytes/file span, and the first instruction in the selected function where whole-function lifting stops."
+    },
+    {
+      "id": "L2",
+      "category": "locate",
+      "abi": "PE32+",
+      "image": "target/r41812-fixtures/r8_ready_batch.exe",
+      "image_sha256": "de2ae2bb2aa4c9f47cda83cb893b73546e4fd75f7d936406ffe6e0ae7fc071c0",
+      "selected_entry": "0x140001025",
+      "prompt": "Find the read-only string referenced by the function at 0x140001025, giving the referencing instruction VA, its file span, and the target .rdata VA."
+    },
+    {
+      "id": "L3",
+      "category": "locate",
+      "abi": "ELF64",
+      "image": "target/r41812-fixtures/r2_below_entry_cold.elf",
+      "image_sha256": "a2491fffbc163ba4b787a5d1a57854849f5cac9cb97e292290fed0899406111c",
+      "selected_entry": "0x402200",
+      "prompt": "Identify which function owns the fragment at 0x402040 and cite the control-transfer instruction VA and file span that reaches it."
+    },
+    {
+      "id": "V1",
+      "category": "explain_value",
+      "abi": "ELF64",
+      "image": "target/r41812-fixtures/r8_ready_batch.elf",
+      "image_sha256": "a8afef08301bba7977ef89eff370b498e9ccd993a5097eb95e3c794a6e35666d",
+      "selected_entry": "0x402007",
+      "prompt": "In the function at 0x402007, trace which input register controls the branch decision and what value is returned on each branch, citing the relevant instructions."
+    },
+    {
+      "id": "V2",
+      "category": "explain_value",
+      "abi": "ELF64",
+      "image": "target/r41812-fixtures/r8_ready_batch.elf",
+      "image_sha256": "a8afef08301bba7977ef89eff370b498e9ccd993a5097eb95e3c794a6e35666d",
+      "selected_entry": "0x40203c",
+      "prompt": "In the function at 0x40203c, trace the argument passed into the callee and how the callee's return value contributes to the caller's return value. Note any call-ABI assumptions."
+    },
+    {
+      "id": "V3",
+      "category": "explain_value",
+      "abi": "ELF64",
+      "image": "target/r410/lua",
+      "image_sha256": "890b4bdd0f2b5606b63a38cf25b518fc0786a0f8fea9b7f243c83361de195851",
+      "selected_entry": "0x418a90",
+      "prompt": "For the stripped function at 0x418a90, identify the producer of the floating-point input if recoverable from the analysis output, and clearly state any missing dependency or unverified internal call assumption."
+    },
+    {
+      "id": "C1",
+      "category": "explain_change",
+      "abi": "ELF64",
+      "image": "target/r410/lua",
+      "image_sha256": "890b4bdd0f2b5606b63a38cf25b518fc0786a0f8fea9b7f243c83361de195851",
+      "selected_entry": "0x404210",
+      "prompt": "In the function at 0x404210, identify the memory write(s): base register, displacement, width, order, and any relevant evidence spans."
+    },
+    {
+      "id": "C2",
+      "category": "explain_change",
+      "abi": "PE32+",
+      "image": "target/r41812-fixtures/r7_abi_stop_gap.exe",
+      "image_sha256": "d654cf0c06d83bd253be6b2db047c39026568a2214922f1fc755193ba913bc5b",
+      "selected_entry": "0x140001500",
+      "prompt": "In the function at 0x140001500, determine whether the stack write near entry is a purely local spill or involves an address taken/escape that affects analysis certainty. Cite the exact instructions."
+    },
+    {
+      "id": "C3",
+      "category": "explain_change",
+      "abi": "PE32+",
+      "image": "target/r41812-fixtures/r6_imports_unresolved.exe",
+      "image_sha256": "d7ac972f702d20bf1678879fb238ae949c2f1b3e7fc34688fb67c99f8696b358",
+      "selected_entry": "0x140001000",
+      "prompt": "In the function at 0x140001000, inspect the two call sites and state whether the intervening calls allow proving the final return value, distinguishing verified import slot metadata from unresolved runtime targets."
+    },
+    {
+      "id": "K1",
+      "category": "challenge_claim",
+      "abi": "ELF64",
+      "image": "target/r410/lua",
+      "image_sha256": "890b4bdd0f2b5606b63a38cf25b518fc0786a0f8fea9b7f243c83361de195851",
+      "selected_entry": "0x404210",
+      "prompt": "A colleague claims the stripped function at 0x404210 has a proven `void` return type (or conversely a proven pointer return type). Evaluate both claims using only the evidence visible here."
+    },
+    {
+      "id": "K2",
+      "category": "challenge_claim",
+      "abi": "ELF64",
+      "image": "target/r410/lua",
+      "image_sha256": "890b4bdd0f2b5606b63a38cf25b518fc0786a0f8fea9b7f243c83361de195851",
+      "selected_entry": "0x405ba0",
+      "prompt": "A colleague claims the routine at 0x405ba0 takes zero arguments and returns a 64-bit integer. Challenge or confirm this claim using the visible instructions and call-boundary evidence."
+    },
+    {
+      "id": "K3",
+      "category": "challenge_claim",
+      "abi": "ELF64",
+      "image": "target/r410/minigzip",
+      "image_sha256": "0563abb018a16142f86d976bc5d5196a0d5bb52a06b266c556594609f7053973",
+      "selected_entry": "0x4046c0",
+      "prompt": "Identify the first unresolved dependency preventing closed analysis of the function at 0x4046c0. Do not cite a truncation notice or an unrelated callee address as the stop site."
+    }
+  ]
+}
