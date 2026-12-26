@@ -8,7 +8,7 @@
 | Dimension | Status |
 |---|---|
 | **Published (`origin/prod`)** | **R4.18.12 — Selected function first** ([docs/54-r41812.md](docs/54-r41812.md), impl `a86d997`) + updated [README.md](README.md); `ANALYSIS_VERSION = 21`, SQLite schema `v5`, [Apache-2.0](LICENSE), `unsafe_code = "forbid"`, zero new Cargo dependencies since R4.15.6. |
-| **Active local branch** | `prod` matches `origin/prod` (with `r4.18.12` merged & pushed). Running the frozen 12-question development agent pilot ([evaluation/r41812/pilot_design.md](evaluation/r41812/pilot_design.md)); **R4.18.13 — Worker isolation** + `LLIL`/`Trace` audit is next. |
+| **Active local branch** | `prod` (`0123aec` published to `origin/prod` + local pilot report commit). First 12-question development agent pilot ([docs/55-r41812-pilot.md](docs/55-r41812-pilot.md), 144 blind attempts) completed with `0` isolation leaks and `0` confident errors (`r41811→r41812`: CLI `34/36→35/36`, MCP `30/36→33/36`, `L1` MCP `0/3→3/3`). **R4.18.13 — Worker isolation** + `LLIL`/`Trace` audit is next. |
 | **Operating model** | Streamlined 25 December 2026 in [CODEX.md#agent-collaboration](CODEX.md#agent-collaboration): Architect / Integrator + **4 subagents** (`3 × Gemini Helium (High)` reusing Phase 1 auditors as Phase 3 coders + `1 × Gemini Neon (High)` independent adversarial review). |
 | **Deferred / unstarted** | First local [DecBench baseline](ROADMAP.md#decbench-baseline) deferred until after R4 completes (before R5). External SDK author trial pending. **R5 has not started.** |
 
@@ -19,6 +19,16 @@
 - **Interpretation limits.** Three Lua C99 examples passed syntax checking despite signature or call-data discrepancies against source. The [development evidence](docs/53-architecture-review.md#development-measurements) supersedes any inference of behavioral correctness from compilation alone. The CLI/MCP agent pilot, full build matrix, GUI acceptance, matched competitor rerun and sealed evaluations were outside this review.
 - **Decision.** Start R4.18.12 with function scope across all projections. Keep worker isolation at R4.18.13 and use its research slot to classify [LLIL and Trace differences](ROADMAP.md#llil-and-trace). In R4.18.14, decide whether to adopt a shared LLIL rule for scalar double stores before checking calls and C99. Pilot stack Memory SSA at R4.18.15. Finish graph performance and study regional decompilation separately at R4.18.16. Preserve R4.19, the local-only post-R4 DecBench run, R5 preview gates and the separate R5.5 comparison. Revisit selective feedback in R6.
 - **[Rust engine plan](ROADMAP.md#native-rust-engine).** The Windows replay of 406 Ready roots matched 11,170 instruction spans. Trace alone exposed a concrete effect on 142 of those spans and LLIL alone on 394. These differences motivate independent controls. No instruction migration or semantic validation of the candidate rule has run.
+
+## Development agent pilot — 26 December 2026 (`r4.18.11` vs. `r4.18.12`)
+
+- **Scope & audit ([docs/55-r41812-pilot.md](docs/55-r41812-pilot.md), [evaluation/r41812/pilot_results.json](evaluation/r41812/pilot_results.json)):** 4 available configurations × 12 frozen questions × 3 repetitions = **144 blind attempts** (`flash` model, randomized order, 120 s timeout/attempt, Windows x86-64); `kuna-cli`, `kuna-mcp`, and `ghidra-reva` explicitly recorded as `unavailable`. Transcript audit across all 132 completed runs: **`0`** forbidden path touches and **`0`** disallowed tool uses.
+- **Measured outcomes (all 36 scheduled attempts in denominator):**
+  - `r41811-cli`: **34/36 (`94.4%`)**, `2` timeouts (`K3`), `0` confident errors, `11.5` calls/success.
+  - `r41812-cli`: **35/36 (`97.2%`)**, `1` timeout (`K3`), `0` confident errors, **`9.8` calls/success** (`-14.8%`).
+  - `r41811-mcp`: **30/36 (`83.3%`)**, `6` timeouts (`L1` 3/3 + `K3` 3/3), `0` confident errors, `21.8` calls/success.
+  - `r41812-mcp`: **33/36 (`91.7%`, +8.4 pp)**, `3` timeouts (`K3` 3/3), `0` confident errors, **`15.4` calls/success** (`-29.4%`); **`L1` MCP jumped `0/3 → 3/3`**.
+- **Post-pilot decision gate:** All `K3` (`deflateSetDictionary` `0x4046c0`) MCP timeouts occurred **despite** `diag:abi` (`0x404760`) being retrieved on calls #4–6 (~1 s) — agents burned 57–65 calls paginating 25–27 KB mixed root+callee pages because `list_entities(prefix=...)` filters `text` (not `id`/`va`) and `describe_view` lacks a compact function summary. Also noted PE32+ DLL module name (`TESTDLL.dll`) omitted from MCP records on `C3`. Keep writable agent interfaces off; test a compact read-only function summary + VA/ID filtering in R4.18.16.
 
 ## Latest published milestone — R4.18.12 (`origin/prod`, impl `a86d997`)
 
@@ -170,6 +180,5 @@ Full handoff narratives, measurements, and evidence live in `docs/` and Git hist
 
 ## Smallest useful next task
 
-1. When authorized by the user, merge `r4.18.12` into `prod` (updating the published badge in [README.md](README.md)) and push.
-2. Run the frozen 12-question development agent pilot ([evaluation/r41812/pilot_design.md](evaluation/r41812/pilot_design.md), separate answer key in `pilot_answer_key.json`) across CLI and 5-tool MCP tracks against `target/r41811-baseline-revium.exe` vs. `target/r41812-baseline-revium.exe`, recording unavailable configurations explicitly.
-3. Begin **R4.18.13 — Worker isolation** (host sandbox/resource enforcement and malformed-input fuzzing) plus its companion research slot classifying [LLIL and Trace differences](ROADMAP.md#llil-and-trace). Keep the R4.19 and R5.5 programs sealed.
+1. Optionally push the local pilot results commit (`docs/55-r41812-pilot.md`, `evaluation/r41812/pilot_results.json`, `STATE.md`) to `origin/prod` when authorized.
+2. Begin **R4.18.13 — Worker isolation** (host OS sandbox / resource enforcement and continuous malformed-input fuzzing) plus its companion research slot classifying [LLIL and Trace differences](ROADMAP.md#llil-and-trace). Keep the R4.19 and R5.5 programs sealed.
