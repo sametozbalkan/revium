@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 const NT_GNU_BUILD_ID: u32 = 3;
 const MAX_NEEDED: usize = 256;
+const MAX_RELA_SECTIONS: usize = 64;
 const MAX_PLT_BYTES: usize = 4 * 1024 * 1024;
 
 impl Image<'_> {
@@ -292,7 +293,7 @@ pub(super) fn read_elf_table_symbols(
         }
         if out.len() >= MAX_SYMBOLS {
             truncated = true;
-            continue;
+            break;
         }
         let (name, truncated_name) = escape_symbol_name(raw);
         let size = sym.st_size(Le);
@@ -356,27 +357,28 @@ fn read_elf_relocations(
     let mut all = Vec::new();
     let mut truncated = false;
     let mut diagnostics = Vec::new();
+    let mut rela_sections = 0usize;
 
     for section in sections.iter() {
         if section.sh_type(Le) != elf::SHT_RELA {
             continue;
         }
+        if rela_sections >= MAX_RELA_SECTIONS || all.len() >= MAX_RELOCATIONS {
+            truncated = true;
+            break;
+        }
+        rela_sections += 1;
+        let remaining = MAX_RELOCATIONS - all.len();
         let sec_name = sections
             .section_name(Le, section)
             .ok()
             .map(|raw| escape_symbol_name(raw).0)
             .unwrap_or_else(|| ".rela".into());
         // Collect per section before merging: a malformed relocation section donates 0 rows.
-        match parse_rela_section(&sections, section, &sec_name, bytes) {
+        match parse_rela_section(&sections, section, &sec_name, bytes, remaining) {
             Ok((rows, trunc)) => {
                 truncated |= trunc;
-                for row in rows {
-                    if all.len() >= MAX_RELOCATIONS {
-                        truncated = true;
-                        break;
-                    }
-                    all.push(row);
-                }
+                all.extend(rows);
             }
             Err(e) => diagnostics.push(format!("ELF relocations in {sec_name} rejected: {e}")),
         }
@@ -389,6 +391,7 @@ fn parse_rela_section<'a>(
     section: &elf::SectionHeader64<Le>,
     sec_name: &str,
     bytes: BackingRef<'a>,
+    limit: usize,
 ) -> Result<(Vec<RelocationEntry>, bool)> {
     ensure!(
         section.sh_entsize(Le) == 24 && section.sh_size(Le).is_multiple_of(24),
@@ -396,7 +399,7 @@ fn parse_rela_section<'a>(
     );
     let data = section.data(Le, bytes)?;
     let count = data.len() / 24;
-    let truncated = count > MAX_RELOCATIONS;
+    let truncated = count > limit;
     let sym_idx = object::SectionIndex(section.sh_link(Le) as usize);
     let sym_sec = sections.section(sym_idx)?;
     ensure!(
@@ -410,8 +413,8 @@ fn parse_rela_section<'a>(
     let str_sec = sections.section(object::SectionIndex(sym_sec.sh_link(Le) as usize))?;
     let strings = str_sec.data(Le, bytes)?;
 
-    let mut out = Vec::with_capacity(count.min(MAX_RELOCATIONS));
-    for chunk in data.as_chunks::<24>().0 {
+    let mut out = Vec::with_capacity(count.min(limit));
+    for chunk in data.as_chunks::<24>().0.iter().take(limit) {
         let (rela, _) = object::pod::from_bytes::<elf::Rela64<Le>>(chunk)
             .map_err(|_| anyhow::anyhow!("invalid Rela64 entry"))?;
         let r_sym = rela.r_sym(Le, false) as usize;

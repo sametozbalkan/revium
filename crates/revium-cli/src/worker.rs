@@ -1,11 +1,14 @@
 //! One request per process. The child receives bytes and a typed query,
-//! never a project handle or path. This is crash containment, not a sandbox.
-use crate::render::{self, Query};
+//! never a project handle or path, and runs inside the OS sandbox configured
+//! by `crate::sandbox` (fail closed by default).
+use crate::{
+    render::{self, Query},
+    sandbox::{self, SandboxProfile, SandboxedChild, WorkerExit},
+};
 use anyhow::{Context, Result, bail, ensure};
 use revium_analysis::MAX_BYTES;
 use std::{
     io::{self, Read, Write},
-    process::{Child, Command, ExitStatus, Stdio},
     sync::atomic::{AtomicBool, Ordering},
     thread,
     time::{Duration, Instant},
@@ -124,6 +127,16 @@ impl revium_core::ByteSource for PipeByteSource {
     }
 }
 
+fn profile_for_flag(flag: &str) -> SandboxProfile {
+    match flag {
+        CHILD_DEBUG => SandboxProfile::Debug,
+        CHILD_RANGED => SandboxProfile::Ranged,
+        CHILD_BATCH | CHILD_RANGED_BATCH => SandboxProfile::Batch,
+        "--revium-component-v1" => SandboxProfile::Component,
+        _ => SandboxProfile::Analysis,
+    }
+}
+
 pub fn child() -> Result<bool> {
     let arg1 = std::env::args_os().nth(1);
     let is_plain = arg1.as_deref() == Some(std::ffi::OsStr::new(CHILD));
@@ -134,6 +147,16 @@ pub fn child() -> Result<bool> {
     if !is_plain && !is_debug && !is_ranged && !is_batch && !is_ranged_batch {
         return Ok(false);
     }
+    let profile = if is_batch || is_ranged_batch {
+        SandboxProfile::Batch
+    } else if is_debug {
+        SandboxProfile::Debug
+    } else if is_ranged {
+        SandboxProfile::Ranged
+    } else {
+        SandboxProfile::Analysis
+    };
+    sandbox::apply_child_sandbox_if_required(profile)?;
     if is_ranged || is_ranged_batch {
         let query_cap = if is_ranged_batch {
             MAX_BATCH_QUERY
@@ -228,15 +251,15 @@ pub fn child() -> Result<bool> {
     Ok(true)
 }
 
-fn wait_for_worker(
-    child: &mut Child,
+fn wait_for_sandboxed(
+    child: &mut SandboxedChild,
     start: Instant,
     deadline: Duration,
     cancel: Option<&AtomicBool>,
-) -> Result<ExitStatus> {
+) -> Result<WorkerExit> {
     loop {
         if cancel.is_some_and(|flag| flag.load(Ordering::Acquire)) {
-            let _ = child.kill();
+            let _ = child.kill_tree();
             child.wait().context("reaping cancelled worker")?;
             bail!("analysis cancelled");
         }
@@ -244,7 +267,7 @@ fn wait_for_worker(
             Ok(Some(status)) => return Ok(status),
             Ok(None) if start.elapsed() < deadline => thread::sleep(Duration::from_millis(3)),
             other => {
-                let _ = child.kill();
+                let _ = child.kill_tree();
                 child.wait().context("reaping failed worker")?;
                 other?;
                 bail!("worker timeout. No result was published");
@@ -368,20 +391,13 @@ fn invoke_ranged(
     use std::sync::{Arc, Condvar, Mutex};
 
     let start = Instant::now();
-    let mut child = Command::new(std::env::current_exe()?)
-        .arg(flag)
-        .env_clear()
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
+    let mut child = sandbox::spawn_worker(flag, profile_for_flag(flag))?;
     let child_pid = child.id();
-    let mut stdin = child.stdin.take().context("missing input pipe")?;
-    let mut stdout = child.stdout.take().context("missing reply pipe")?;
-    let stderr = child.stderr.take().context("missing diagnostic pipe")?;
+    let sandbox_tag = child.mode_tag();
+    let (mut stdin, mut stdout, stderr) = child.take_stdio()?;
 
     struct WatchdogState {
-        child: Option<Child>,
+        child: Option<SandboxedChild>,
         done: bool,
         killed: bool,
     }
@@ -411,7 +427,7 @@ fn invoke_ranged(
                 }
                 let Some(remaining) = deadline.checked_sub(start.elapsed()) else {
                     if let Some(ref mut ch) = guard.child {
-                        let _ = ch.kill();
+                        let _ = ch.kill_tree();
                         guard.killed = true;
                     }
                     return;
@@ -586,10 +602,10 @@ fn invoke_ranged(
             drop(guard);
 
             let st = if loop_err.is_some() || was_killed_by_wd {
-                let _ = ch.kill();
+                let _ = ch.kill_tree();
                 ch.wait().context("reaping ranged worker")?
             } else {
-                wait_for_worker(&mut ch, start, deadline, None)?
+                wait_for_sandboxed(&mut ch, start, deadline, None)?
             };
             (st, was_killed_by_wd)
         };
@@ -600,8 +616,9 @@ fn invoke_ranged(
 
         if stats {
             eprintln!(
-                "worker pid={} mode=ranged input={}/{} transferred={}/{} requests={} reply={}/{} elapsed_ms={}",
+                "worker pid={} mode=ranged sandbox={} input={}/{} transferred={}/{} requests={} reply={}/{} elapsed_ms={}",
                 child_pid,
+                sandbox_tag,
                 source.len(),
                 revium_core::MAX_LARGE_FILE,
                 transferred,
@@ -619,7 +636,7 @@ fn invoke_ranged(
             return Err(e);
         }
         ensure!(
-            status.success(),
+            status.success,
             "analysis worker stopped ({status}): {}",
             String::from_utf8_lossy(&error).trim().escape_debug()
         );
@@ -693,16 +710,10 @@ fn invoke_cancellable(
     cancel: Option<&AtomicBool>,
 ) -> Result<Vec<u8>> {
     let start = Instant::now();
-    let mut child = Command::new(std::env::current_exe()?)
-        .arg(flag)
-        .env_clear()
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
-    let mut stdin = child.stdin.take().context("missing input pipe")?;
-    let stdout = child.stdout.take().context("missing reply pipe")?;
-    let stderr = child.stderr.take().context("missing diagnostic pipe")?;
+    let mut child = sandbox::spawn_worker(flag, profile_for_flag(flag))?;
+    let child_pid = child.id();
+    let sandbox_tag = child.mode_tag();
+    let (mut stdin, stdout, stderr) = child.take_stdio()?;
     thread::scope(|scope| -> Result<_> {
         let sender = scope.spawn(move || -> io::Result<()> {
             stdin.write_all(&(args.len() as u32).to_le_bytes())?;
@@ -711,7 +722,7 @@ fn invoke_cancellable(
         });
         let reader = scope.spawn(move || read_capped(stdout, cap));
         let diagnostics = scope.spawn(move || read_capped(stderr, 8192));
-        let status = wait_for_worker(&mut child, start, deadline, cancel)?;
+        let status = wait_for_sandboxed(&mut child, start, deadline, cancel)?;
         let error = diagnostics
             .join()
             .map_err(|_| anyhow::anyhow!("diagnostic reader failed"))??;
@@ -723,8 +734,9 @@ fn invoke_cancellable(
             .map_err(|_| anyhow::anyhow!("request writer failed"))?;
         if stats {
             eprintln!(
-                "worker pid={} input={}/{} reply={}/{} elapsed_ms={}",
-                child.id(),
+                "worker pid={} sandbox={} input={}/{} reply={}/{} elapsed_ms={}",
+                child_pid,
+                sandbox_tag,
                 bytes.len(),
                 MAX_BYTES,
                 result.len(),
@@ -733,7 +745,7 @@ fn invoke_cancellable(
             );
         }
         ensure!(
-            status.success(),
+            status.success,
             "analysis worker stopped ({status}): {}",
             String::from_utf8_lossy(&error).trim().escape_debug()
         );
@@ -745,6 +757,32 @@ fn invoke_cancellable(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::process::{Child, Command, ExitStatus, Stdio};
+
+    fn wait_for_test_child(
+        child: &mut Child,
+        start: Instant,
+        deadline: Duration,
+        cancel: Option<&AtomicBool>,
+    ) -> Result<ExitStatus> {
+        loop {
+            if cancel.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+                let _ = child.kill();
+                child.wait().context("reaping cancelled worker")?;
+                bail!("analysis cancelled");
+            }
+            match child.try_wait() {
+                Ok(Some(status)) => return Ok(status),
+                Ok(None) if start.elapsed() < deadline => thread::sleep(Duration::from_millis(3)),
+                other => {
+                    let _ = child.kill();
+                    child.wait().context("reaping failed worker")?;
+                    other?;
+                    bail!("worker timeout. No result was published");
+                }
+            }
+        }
+    }
 
     #[test]
     fn capped_channels_never_return_an_incomplete_result() {
@@ -768,8 +806,9 @@ mod tests {
             .stdout(Stdio::null())
             .spawn()
             .unwrap();
-        let error = wait_for_worker(&mut child, Instant::now(), Duration::from_millis(100), None)
-            .unwrap_err();
+        let error =
+            wait_for_test_child(&mut child, Instant::now(), Duration::from_millis(100), None)
+                .unwrap_err();
         assert!(error.to_string().contains("timeout"));
         assert!(!child.try_wait().unwrap().unwrap().success());
     }
@@ -797,7 +836,7 @@ mod tests {
                 thread::sleep(Duration::from_millis(15));
                 cancel.store(true, Ordering::Release);
             });
-            let error = wait_for_worker(
+            let error = wait_for_test_child(
                 &mut child,
                 Instant::now(),
                 Duration::from_secs(5),

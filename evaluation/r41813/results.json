@@ -1,0 +1,70 @@
+{
+  "suite": "r4.18.13",
+  "cli": "target\\r41813-baseline-revium.exe",
+  "passed": 10,
+  "total": 10,
+  "groups": {
+    "g1_sandbox_self_test": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "host_os": "windows",
+        "status": "enforced",
+        "mechanisms": [
+          "windows_appcontainer",
+          "windows_job_object",
+          "windows_handle_list",
+          "env_clear",
+          "neutral_cwd"
+        ]
+      }
+    },
+    "g2_worker_mode_parity": {
+      "passed": true,
+      "errors": []
+    },
+    "g3_plugin_and_prepare_isolation": {
+      "passed": true,
+      "errors": []
+    },
+    "g4_project_recovery_after_failure": {
+      "passed": true,
+      "errors": []
+    },
+    "g5_malformed_elf_corpus": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "files": 6,
+        "invocations": 24
+      }
+    },
+    "g6_malformed_pe_pdb_corpus": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "pe_files": 4,
+        "invocations": 12,
+        "pe_import_amplification.bin.info_ms": 299.406,
+        "pe_import_amplification.bin.symbols_ms": 283.016,
+        "pe_import_amplification.bin.xrefs_ms": 282.329
+      }
+    },
+    "g7_malformed_view_and_control_escaping": {
+      "passed": true,
+      "errors": []
+    },
+    "g8_fail_closed_and_dev_profile": {
+      "passed": true,
+      "errors": []
+    },
+    "g9_llil_trace_and_movsd_controls": {
+      "passed": true,
+      "errors": []
+    },
+    "g10_live_mcp_sandboxed_parity": {
+      "passed": true,
+      "errors": []
+    }
+  }
+}

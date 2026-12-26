@@ -444,12 +444,22 @@ def eval_g2_worker_mode_parity(cli: Path, fdir: Path, ref: dict[str, Any]) -> di
                 errors.append(f"g2.{tag}.explain: expected Flow::Ready, got {doc.get('flow')!r}")
             errors.extend(validate_stats_line(r_exp["stderr"], expect_token="sandbox=enforced", forbid_token="sandbox=unsandboxed_dev", label=f"g2.{tag}.explain"))
 
-    # Debug mode (xrefs --debug --json against corrupt PDB cleanly fails closed under sandbox)
+    # Debug mode (xrefs --debug --json against corrupt PDB cleanly fails closed in-band under sandbox)
     corrupt_pdb = DEFAULT_CORPUS_DIR / "pdb_corrupt_msf7.bin"
     r_dbg = run_cmd(cli, ["--stats", str(pe_bin), "xrefs", "--debug", str(corrupt_pdb), "--json"])
     errors.extend(validate_non_panic_result(r_dbg, label="g2.debug_xrefs", require_nonzero_stderr=False))
     if r_dbg["ok"]:
-        errors.append("g2.debug_xrefs: corrupt PDB was unexpectedly accepted")
+        dbg_doc, dbg_err = load_json_stdout(r_dbg, "g2.debug_xrefs")
+        if dbg_err or dbg_doc is None:
+            errors.append(dbg_err or "g2.debug_xrefs missing JSON")
+        else:
+            syms = dbg_doc.get("symbols") or {}
+            status = syms.get("debug_status")
+            if status not in ("rejected_invalid", "rejected_mismatch"):
+                errors.append(f"g2.debug_xrefs: expected rejected debug_status, got {status!r}")
+            if any((s or {}).get("provenance") == "pdb_public" for s in (syms.get("symbols") or [])):
+                errors.append("g2.debug_xrefs: corrupt PDB unexpectedly merged pdb_public symbols")
+            errors.extend(validate_stats_line(r_dbg["stderr"], expect_token="sandbox=enforced", forbid_token="sandbox=unsandboxed_dev", label="g2.debug_xrefs"))
 
     # Ranged (>64 MiB) sparse ELF64
     if sparse_bin.exists():
@@ -807,12 +817,12 @@ def eval_g10_live_mcp_sandboxed_parity(cli: Path, fdir: Path, ref: dict[str, Any
                     errors.append("g10.get_listing: zero instruction records returned")
                 else:
                     rid = recs[0].get("id")
-                    got = mcp.call_tool("get_record", {"view": view_id, "snapshot": snap, "id": rid}).get("structuredContent") or {}
-                    if not got:
-                        errors.append(f"g10.get_record: empty result for {rid!r}")
-                    parents = mcp.call_tool("get_parents", {"view": view_id, "snapshot": snap, "id": rid}).get("structuredContent") or {}
-                    if parents is None:
-                        errors.append(f"g10.get_parents: null result for {rid!r}")
+                    got = mcp.call_tool("get_evidence", {"view": view_id, "snapshot": snap, "fact": rid}).get("structuredContent") or {}
+                    if not got or not got.get("records"):
+                        errors.append(f"g10.get_evidence: empty result for {rid!r}")
+                    refs = mcp.call_tool("list_references", {"view": view_id, "snapshot": snap, "entity": rid, "direction": "out"}).get("structuredContent") or {}
+                    if not isinstance(refs.get("records"), list):
+                        errors.append(f"g10.list_references: missing records list for {rid!r}")
                 ents = mcp.call_tool("list_entities", {**base, "kind": "function"}).get("structuredContent") or {}
                 if not isinstance(ents.get("records"), list):
                     errors.append("g10.list_entities: missing records list")

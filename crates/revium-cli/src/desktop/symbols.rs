@@ -1,9 +1,8 @@
 //! Symbols, imports, relocations, debug identity, conflicts, and bidirectional xrefs panel.
 use super::*;
-use revium_analysis::{
-    Image,
-    symbols::{ReferencesBundle, SymbolsReport, XrefEdge, XrefReport},
-};
+#[cfg(test)]
+use revium_analysis::Image;
+use revium_analysis::symbols::{ReferencesBundle, SymbolsReport, XrefEdge, XrefReport};
 use std::{cell::RefCell, collections::BTreeSet};
 
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,7 +58,26 @@ impl Workbench {
                 return;
             }
         }
-        let next = match Image::parse(&self.view.bytes).and_then(|img| {
+        #[cfg(not(test))]
+        let fetched = crate::worker::run(
+            &self.view.bytes,
+            Some(crate::Query::Xrefs {
+                start: Some(self.graph.root),
+                local: self.graph.local_only,
+                va: None,
+                debug: None,
+                json: true,
+            }),
+            false,
+        )
+        .and_then(|raw| {
+            let mut bundle: ReferencesBundle = serde_json::from_slice(&raw)?;
+            bundle.apply_analyst_labels(&self.log.labels);
+            Ok(bundle)
+        });
+        #[cfg(test)]
+        let fetched = Image::parse(&self.view.bytes).and_then(|img| {
+            // Unit-test binaries run the libtest harness instead of `revium::main`.
             let mut symbols = img.symbols_report()?;
             symbols.apply_analyst_labels(&self.log.labels);
             let xrefs = img.xrefs_for_structure(&self.graph, &symbols, None);
@@ -69,7 +87,8 @@ impl Workbench {
                 symbols,
                 xrefs,
             })
-        }) {
+        });
+        let next = match fetched {
             Ok(bundle) => CachedSymbols {
                 root: self.graph.root,
                 revision: self.log.revision,

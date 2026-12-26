@@ -257,9 +257,18 @@ impl Workbench {
         let frame = report.frame_analysis(pe);
         let memory_rows = report.memory_accesses();
         let base_flow = report.base_flow(&memory_rows);
-        let type_report = revium_analysis::Image::parse(&view.bytes)
-            .map(|image| report.type_recovery_with_context(&image, None))
-            .unwrap_or_else(|_| report.type_recovery_from(pe, &memory_rows, &base_flow));
+        let type_report = worker::run(
+            &view.bytes,
+            Some(Query::Types {
+                start: Some(report.graph.root),
+                local: report.graph.local_only,
+                json: true,
+            }),
+            false,
+        )
+        .ok()
+        .and_then(|raw| serde_json::from_slice(&raw).ok())
+        .unwrap_or_else(|| report.type_recovery_from(pe, &memory_rows, &base_flow));
         let Report {
             graph,
             traces,

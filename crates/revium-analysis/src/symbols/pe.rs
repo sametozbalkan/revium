@@ -11,6 +11,7 @@ use object::{
 };
 
 const MAX_IMPORT_DLLS: usize = 256;
+const MAX_TOTAL_IMPORT_THUNKS: usize = 32_768;
 const MAX_IMPORT_NAME_BYTES: usize = 4096;
 const MAX_DEBUG_DIRS: usize = 64;
 const MAX_RELOC_BLOCKS: usize = 4096;
@@ -224,8 +225,9 @@ impl Image<'_> {
         let mut dlls = Vec::new();
         let mut imports = Vec::new();
         let mut truncated = false;
+        let mut total_thunks = 0usize;
 
-        for (desc_idx, chunk) in desc_bytes.as_chunks::<20>().0.iter().enumerate() {
+        'dlls: for (desc_idx, chunk) in desc_bytes.as_chunks::<20>().0.iter().enumerate() {
             ensure!(desc_idx < MAX_IMPORT_DLLS, "import DLL count exceeded");
             let (desc, _) = object::pod::from_bytes::<pe::ImageImportDescriptor>(chunk)
                 .map_err(|_| anyhow::anyhow!("invalid import descriptor"))?;
@@ -258,6 +260,11 @@ impl Image<'_> {
                 if thunk == 0 {
                     break;
                 }
+                if total_thunks >= MAX_TOTAL_IMPORT_THUNKS {
+                    truncated = true;
+                    break 'dlls;
+                }
+                total_thunks += 1;
                 let slot_va = address(slot_rva)?;
                 // Verify IAT slot itself is mapped inside image bounds.
                 ensure!(
@@ -321,7 +328,7 @@ impl Image<'_> {
         let mut truncated = false;
         let mut pos = 0usize;
         let mut blocks = 0usize;
-        while pos < data.len() {
+        'blocks: while pos < data.len() {
             blocks += 1;
             ensure!(
                 blocks <= MAX_RELOC_BLOCKS,
@@ -365,6 +372,7 @@ impl Image<'_> {
                     });
                 } else {
                     truncated = true;
+                    break 'blocks;
                 }
             }
             pos += block_size;

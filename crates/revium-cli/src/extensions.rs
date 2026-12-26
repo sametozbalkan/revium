@@ -161,8 +161,17 @@ pub fn run(path: &Path, command: Command, stats: bool, out: &mut impl Write) -> 
                 report.verify_sources(&snapshot.bytes)?;
                 let pe = snapshot.bytes.starts_with(b"MZ");
                 if types {
-                    let image = revium_analysis::Image::parse(&snapshot.bytes)?;
-                    let types_report = report.type_recovery_with_context(&image, None);
+                    let types_raw = worker::run(
+                        &snapshot.bytes,
+                        Some(Query::Types {
+                            start: Some(report.graph.root),
+                            local: false,
+                            json: true,
+                        }),
+                        stats,
+                    )?;
+                    let types_report: revium_analysis::semantics::TypeReport =
+                        serde_json::from_slice(&types_raw)?;
                     let decisions = journal.decisions_for_root(report.graph.root);
                     View::project_type_report(
                         &report,
@@ -172,11 +181,18 @@ pub fn run(path: &Path, command: Command, stats: bool, out: &mut impl Write) -> 
                         &decisions,
                     )
                 } else if calls {
-                    let ip = revium_analysis::Image::parse(&snapshot.bytes)?
-                        .analyze_interprocedural(
-                            Some(revium_core::Va(report.graph.root)),
-                            revium_analysis::semantics::SummaryBudget::default(),
-                        )?;
+                    let ip_raw = worker::run(
+                        &snapshot.bytes,
+                        Some(Query::Calls {
+                            start: Some(report.graph.root),
+                            local: false,
+                            summaries: true,
+                            json: true,
+                        }),
+                        stats,
+                    )?;
+                    let ip: revium_analysis::semantics::InterproceduralReport =
+                        serde_json::from_slice(&ip_raw)?;
                     View::project_calls(&report, &ip, snapshot.id, revision)
                 } else if c_valid {
                     let overlay =
@@ -215,7 +231,7 @@ pub fn run(path: &Path, command: Command, stats: bool, out: &mut impl Write) -> 
                 }
             };
             for manifest in provider {
-                plugin::Provider::load(&manifest)?.apply(&mut view)?;
+                plugin::Provider::load(&manifest)?.apply(&mut view, stats)?;
             }
             let data = view.encode()?;
             crate::atomic::write_atomic_noclobber(&destination, &data)?;
@@ -230,7 +246,7 @@ pub fn run(path: &Path, command: Command, stats: bool, out: &mut impl Write) -> 
             writeln!(
                 out,
                 "{}",
-                json!(plugin::Provider::load(path)?.evaluate(&input)?)
+                json!(plugin::Provider::load(path)?.evaluate(&input, stats)?)
             )?;
         }
         Command::Preview {

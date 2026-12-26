@@ -9,6 +9,7 @@ mod extensions;
 mod file_source;
 mod input;
 mod render;
+mod sandbox;
 mod worker;
 
 use anyhow::{Result, ensure};
@@ -31,6 +32,9 @@ struct Cli {
     /// Report worker I/O budgets and elapsed time on stderr
     #[arg(long, global = true)]
     stats: bool,
+    /// Allow unsandboxed worker execution for trusted local development fixtures only
+    #[arg(long, global = true)]
+    allow_unsandboxed_dev: bool,
     #[command(subcommand)]
     command: Option<Action>,
 }
@@ -416,7 +420,30 @@ fn main() -> Result<()> {
     if worker::child()? {
         return Ok(());
     }
+    if sandbox::child_probe()? {
+        return Ok(());
+    }
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("sandbox-check"))
+        && !std::path::Path::new("sandbox-check").is_file()
+    {
+        let mut json = false;
+        for arg in std::env::args_os().skip(2) {
+            if arg == "--json" {
+                json = true;
+            } else {
+                anyhow::bail!(
+                    "unexpected argument to sandbox-check: {}",
+                    arg.to_string_lossy()
+                );
+            }
+        }
+        let mut out = io::stdout();
+        sandbox::run_sandbox_check(json, &mut out)?;
+        out.flush()?;
+        return Ok(());
+    }
     let cli = Cli::parse();
+    sandbox::configure_from_cli(cli.allow_unsandboxed_dev);
     let mut out = io::stdout();
     run(cli, &mut out)?;
     out.flush()?;

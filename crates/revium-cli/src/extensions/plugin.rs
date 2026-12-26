@@ -72,7 +72,7 @@ impl Provider {
             ("origins", 1 | 2) | ("fields", 3 | 4)
         )
     }
-    pub fn evaluate(&self, classes: &[u32]) -> Result<Vec<u32>> {
+    pub fn evaluate(&self, classes: &[u32], stats: bool) -> Result<Vec<u32>> {
         ensure!(
             classes.len() <= self.spec.max_rows && classes.iter().all(|&c| self.accepts(c)),
             "batch outside capability"
@@ -81,7 +81,7 @@ impl Provider {
             FLAG,
             &serde_json::to_vec(classes)?,
             &self.code,
-            false,
+            stats,
             Duration::from_secs(5),
             16384,
         )?;
@@ -97,7 +97,7 @@ impl Provider {
         );
         Ok(tags)
     }
-    pub fn apply(&self, v: &mut View) -> Result<()> {
+    pub fn apply(&self, v: &mut View, stats: bool) -> Result<()> {
         let producer = format!(
             "{}@{}#{}",
             self.spec.id, self.spec.version, self.spec.sha256
@@ -123,7 +123,7 @@ impl Provider {
                 sources.push(i)
             }
         }
-        let tags = self.evaluate(&classes)?;
+        let tags = self.evaluate(&classes, stats)?;
         for (i, t) in sources.into_iter().zip(tags) {
             let label = match t {
                 11 => "Symbol-backed candidate",
@@ -152,6 +152,7 @@ pub fn child() -> Result<bool> {
     if std::env::args_os().nth(1).as_deref() != Some(std::ffi::OsStr::new(FLAG)) {
         return Ok(false);
     }
+    crate::sandbox::apply_child_sandbox_if_required(crate::sandbox::SandboxProfile::Component)?;
     let mut stream = io::stdin().lock();
     let mut size = [0; 4];
     stream.read_exact(&mut size)?;
@@ -167,7 +168,13 @@ pub fn child() -> Result<bool> {
         .read_to_end(&mut code)?;
     ensure!(code.len() <= MAX_COMPONENT, "component limit");
     let mut config = Config::new();
-    config.consume_fuel(true).wasm_component_model(true);
+    config
+        .consume_fuel(true)
+        .wasm_component_model(true)
+        .memory_reservation(0)
+        .memory_reservation_for_growth(0)
+        .memory_guard_size(0)
+        .max_wasm_stack(128 * 1024);
     let engine = Engine::new(&config)?;
     let component = Component::new(&engine, &code)?;
     ensure!(

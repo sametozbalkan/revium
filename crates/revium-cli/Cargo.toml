@@ -23,6 +23,14 @@ revium-view = { path = "../revium-view", optional = true }
 
 eframe = { version = "0.33.3", optional = true, default-features = false, features = ["glow", "default_fonts", "x11", "wayland"] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+landlock = "0.4.8"
+seccompiler = "0.5.0"
+rustix = { version = "1.1", features = ["process", "thread"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+win-custody = "0.1.7"
+
 [features]
 extensions = ["dep:rmcp","dep:tokio","dep:wasmtime","dep:revium-view"]
 desktop = ["dep:eframe"]

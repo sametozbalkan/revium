@@ -1,10 +1,9 @@
 //! Dedicated call-site view. Keeps unknown targets explicit and reanalysis opt-in.
 use super::*;
-use revium_analysis::Image;
 use revium_analysis::semantics::{
-    CallSite, CallSummary, InterproceduralReport, SummarizedCall, SummaryBudget, SummaryStatus,
-    call_sites,
+    CallSite, CallSummary, InterproceduralReport, SummarizedCall, SummaryStatus, call_sites,
 };
+#[cfg(test)]
 use revium_core::Va;
 
 const ROW_H: f32 = 24.;
@@ -396,10 +395,34 @@ impl Workbench {
         let ip_report = self
             .interprocedural_report
             .get_or_init(|| {
-                Image::parse(&self.view.bytes).ok().and_then(|img| {
-                    img.analyze_interprocedural(Some(Va(self.graph.root)), SummaryBudget::default())
+                #[cfg(not(test))]
+                {
+                    crate::worker::run(
+                        &self.view.bytes,
+                        Some(crate::Query::Calls {
+                            start: Some(self.graph.root),
+                            local: false,
+                            summaries: true,
+                            json: true,
+                        }),
+                        false,
+                    )
+                    .ok()
+                    .and_then(|raw| serde_json::from_slice(&raw).ok())
+                }
+                #[cfg(test)]
+                {
+                    // Unit-test binaries run the libtest harness instead of `revium::main`.
+                    revium_analysis::Image::parse(&self.view.bytes)
                         .ok()
-                })
+                        .and_then(|img| {
+                            img.analyze_interprocedural(
+                                Some(revium_core::Va(self.graph.root)),
+                                revium_analysis::semantics::SummaryBudget::default(),
+                            )
+                            .ok()
+                        })
+                }
             })
             .as_ref();
         let (direct, unknown) = target_counts(sites);
