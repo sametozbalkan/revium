@@ -1,0 +1,823 @@
+image	va	name	size	status	strategy	unverified_internal_abi	ready_flow_equal	abi_reason	abi_site	abi_equal	opaque_opcode	opaque_rsp	opaque_detail	default_insns	default_owned_insns	default_rows	default_truncated	default_entry_row	default_owned_step	default_abi_row	default_owned_stops	local_insns	local_owned_insns	local_rows	local_truncated	local_entry_row	local_owned_step	local_abi_row	local_owned_stops	root_addresses_equal
+lua	0x402a50	main	234	partial				use of call-clobbered register	0x402adf	1				69	69	103	0	1	1	67	1	69	69	103	0	1	1	67	1	1
+lua	0x402c40	index2value	129	ready	direct	0	1							37	37							37	37							1
+lua	0x402cd0	auxsetstr	197	ready	abi_calls	1	1							59	59							59	59							1
+lua	0x402da0	f_call	15	ready	abi_calls	1	1							4	4							4	4							1
+lua	0x402db0	lua_checkstack	143	ready	abi_calls	1	1							36	36							36	36							1
+lua	0x402e40	lua_xmove	164	ready	abi_calls	0	1							41	41							41	41							1
+lua	0x402ef0	lua_atpanic	26	ready	direct	0	1							6	6							6	6							1
+lua	0x402f10	lua_version	13	ready	direct	0	1							3	3							3	3							1
+lua	0x402f20	lua_absindex	38	ready	direct	0	1							11	11							11	11							1
+lua	0x402f50	lua_gettop	27	ready	direct	0	1							8	8							8	8							1
+lua	0x402f70	lua_settop	217	partial				opaque effect at VA	0x402fe5	1	cmove	0	Unsupported	58	58	71	0	1	1	44	3	58	58	71	0	1	1	44	3	1
+lua	0x403050	lua_closeslot	62	ready	abi_calls	1	1							17	17							17	17							1
+lua	0x403090	lua_rotate	289	partial				opaque effect at VA	0x4030d7	1	cmovns	0	Unsupported	77	77	105	0	1	1	30	1	77	77	105	0	1	1	30	1	1
+lua	0x4031c0	lua_copy	432	ready	abi_calls	1	1							109	109							109	109							1
+lua	0x403370	lua_pushvalue	162	ready	direct	0	1							45	45							45	45							1
+lua	0x403420	lua_type	170	ready	direct	0	1							49	49							49	49							1
+lua	0x4034d0	lua_typename	19	partial				opaque effect at VA	0x4034da	1	mov	0	Unsupported	5	5	5	0	1	1	5	1	5	5	5	0	1	1	5	1	1
+lua	0x4034f0	lua_iscfunction	154	ready	direct	0	1							45	45							45	45							1
+lua	0x403590	lua_isinteger	146	ready	direct	0	1							44	44							44	44							1
+lua	0x403630	lua_isnumber	210	partial				no common stack definition	0x403674	1				372	53	254	1	25	1	52	2	53	53	84	0	1	1	27	2	1
+lua	0x403710	lua_isstring	154	ready	direct	0	1							44	44							44	44							1
+lua	0x4037b0	lua_isuserdata	154	ready	direct	0	1							45	45							45	45							1
+lua	0x403850	lua_rawequal	95	partial				use of call-clobbered register	0x403869	1				64	27	109	0	62	1	75	1	27	27	46	0	1	1	13	1	1
+lua	0x4038b0	lua_arith	69	ready	abi_calls	1	1							291	21							21	21							1
+lua	0x403900	lua_compare	159	partial				use of call-clobbered register	0x40391c	1				80	43	139	0	62	1	76	1	43	43	76	0	1	1	14	1	1
+lua	0x4039a0	lua_stringtonumber	32	ready	abi_calls	1	1							284	11							11	11							1
+lua	0x4039c0	lua_tonumberx	274	partial				opaque effect at VA	0x4039dd	1	mov	1	no_match	382	63	254	1	25	1	0	5	63	63	98	0	1	1	0	5	1
+lua	0x403ae0	lua_tointegerx	274	partial				opaque effect at VA	0x403b00	1	mov	1	no_match	426	66	254	1	29	1	0	5	66	66	99	0	1	1	0	5	1
+lua	0x403c00	lua_toboolean	154	partial				opaque effect at VA	0x403c2c	1	setne	0	Unsupported	46	46	78	0	1	1	26	1	46	46	78	0	1	1	26	1	1
+lua	0x403ca0	lua_tolstring	301	partial				opaque effect at VA	0x403cfb	1	jle	0	no_match	79	79	135	0	1	1	37	4	79	79	135	0	1	1	37	4	1
+lua	0x403dd0	lua_rawlen	221	ready	abi_calls	1	1							61	61							61	61							1
+lua	0x403eb0	lua_tocfunction	189	ready	direct	0	1							53	53							53	53							1
+lua	0x403f70	lua_touserdata	205	ready	direct	0	1							58	58							58	58							1
+lua	0x404040	lua_tothread	154	ready	direct	0	1							43	43							43	43							1
+lua	0x4040e0	lua_topointer	269	ready	direct	0	1							76	76							76	76							1
+lua	0x4041f0	lua_pushnil	21	ready	direct	0	1							6	6							6	6							1
+lua	0x404210	lua_pushnumber	26	ready	direct	0	1							7	7							7	7							1
+lua	0x404230	lua_pushinteger	24	ready	direct	0	1							7	7							7	7							1
+lua	0x404250	lua_pushlstring	103	partial				opaque effect at VA	0x40428d	1	jle	0	Unsupported	28	28	41	0	1	1	24	4	28	28	41	0	1	1	24	4	1
+lua	0x4042c0	lua_pushstring	108	partial				opaque effect at VA	0x404302	1	jle	0	Unsupported	27	27	35	0	1	1	19	6	27	27	35	0	1	1	19	6	1
+lua	0x404330	lua_pushvfstring	52	partial				opaque effect at VA	0x40434a	1	jle	0	Unsupported	15	15	24	0	1	1	11	3	15	15	24	0	1	1	11	3	1
+lua	0x404370	lua_pushfstring	230	partial				opaque effect at VA	0x40437f	1	mov	1	UnknownStack	46	46	40	0	1	1	6	7	46	46	40	0	1	1	6	7	1
+lua	0x404460	lua_pushcclosure	201	partial				opaque effect at VA	0x4044aa	1	movsxd	1	no_match	53	53	45	0	1	1	0	5	53	53	45	0	1	1	0	5	1
+lua	0x404530	lua_pushboolean	31	partial				opaque effect at VA	0x40453b	1	sbb	0	Unsupported	10	10	5	0	1	1	5	1	10	10	5	0	1	1	5	1	1
+lua	0x404550	lua_pushlightuserdata	24	ready	direct	0	1							7	7							7	7							1
+lua	0x404570	lua_pushthread	41	ready	direct	0	1							11	11							11	11							1
+lua	0x4045a0	lua_getglobal	180	ready	abi_calls	1	1							53	53							53	53							1
+lua	0x404660	lua_gettable	143	partial				use of call-clobbered register	0x4046b0	1				41	41	46	0	1	1	31	3	41	41	46	0	1	1	31	3	1
+lua	0x4046f0	lua_getfield	180	partial				use of call-clobbered register	0x404705	1				54	54	53	0	1	1	10	5	54	54	53	0	1	1	10	5	1
+lua	0x4047b0	lua_geti	207	partial				opaque effect at VA	0x404837	1	lea	1	UnknownStack	56	56	68	0	1	1	52	7	56	56	68	0	1	1	52	7	1
+lua	0x404880	lua_rawget	88	partial				use of call-clobbered register	0x40488d	1				228	27	254	1	70	1	77	2	27	27	34	0	1	1	7	2	1
+lua	0x4048e0	lua_rawgeti	83	partial				use of call-clobbered register	0x4048f0	1				115	27	172	0	62	1	70	2	27	27	34	0	1	1	8	2	1
+lua	0x404940	lua_rawgetp	128	partial				opaque effect at VA	0x404968	1	mov	1	UnknownStack	235	34	254	1	70	1	82	4	34	34	42	0	1	1	12	4	1
+lua	0x4049c0	lua_createtable	103	partial				opaque effect at VA	0x4049fd	1	jg	0	Unsupported	35	35	46	0	1	1	30	3	35	35	46	0	1	1	30	3	1
+lua	0x404a30	lua_getmetatable	237	ready	direct	0	1							66	66							66	66							1
+lua	0x404b20	lua_getiuservalue	238	ready	direct	0	1							61	61							61	61							1
+lua	0x404c10	lua_setglobal	28	ready	abi_calls	1	1							7	7							7	7							1
+lua	0x404c30	lua_settable	171	partial				use of call-clobbered register	0x404c80	1				47	47	68	0	1	1	30	3	47	47	68	0	1	1	30	3	1
+lua	0x404ce0	lua_setfield	138	ready	abi_calls	1	1							38	38							38	38							1
+lua	0x404d70	lua_seti	259	partial				opaque effect at VA	0x404e17	1	lea	1	UnknownStack	66	66	90	0	1	1	68	7	66	66	90	0	1	1	68	7	1
+lua	0x404e80	lua_rawset	113	partial				use of call-clobbered register	0x404e99	1				292	32	254	1	72	1	84	3	32	32	43	0	1	1	12	3	1
+lua	0x404f00	lua_rawsetp	152	partial				opaque effect at VA	0x404f1f	1	mov	1	no_match	300	40	254	1	72	1	0	5	40	40	49	0	1	1	0	5	1
+lua	0x404fa0	lua_rawseti	105	partial				use of call-clobbered register	0x404fb5	1				32	32	46	0	1	1	10	2	32	32	46	0	1	1	10	2	1
+lua	0x405010	lua_setmetatable	242	partial				use of call-clobbered register	0x405024	1				444	65	254	1	65	1	75	3	65	65	105	0	1	1	10	3	1
+lua	0x405110	lua_setiuservalue	303	ready	abi_calls	1	1							101	77							77	77							1
+lua	0x405240	lua_callk	131	partial				opaque effect at VA	0x405273	1	jbe	0	Unsupported	38	38	52	0	1	1	19	3	38	38	52	0	1	1	19	3	1
+lua	0x4052d0	lua_pcallk	302	partial				opaque effect at VA	0x405341	1	jbe	0	Unsupported	80	80	88	0	1	1	41	8	80	80	88	0	1	1	41	8	1
+lua	0x405400	lua_load	209	partial				opaque effect at VA	0x405432	1	lea	1	no_match	59	59	56	0	1	1	0	8	59	59	56	0	1	1	0	8	1
+lua	0x4054e0	lua_dump	49	ready	abi_calls	1	1							13	13							13	13							1
+lua	0x405520	lua_status	9	ready	direct	0	1							3	3							3	3							1
+lua	0x405530	lua_gc	935	partial				opaque effect at VA	0x40556f	1	lea	1	UnknownStack	225	225	254	1	1	1	10	33	225	225	254	1	1	1	10	33	1
+lua	0x4058e0	lua_error	52	ready	abi_calls	1	1							14	14							14	14							1
+lua	0x405920	lua_next	189	ready	abi_calls	1	1							54	54							54	54							1
+lua	0x4059e0	lua_toclose	86	partial				opaque effect at VA	0x405a12	1	jl	0	Unsupported	27	27	39	0	1	1	25	2	27	27	39	0	1	1	25	2	1
+lua	0x405a40	lua_concat	110	partial				opaque effect at VA	0x405a5e	1	jg	0	Unsupported	29	29	31	0	1	1	16	5	29	29	31	0	1	1	16	5	1
+lua	0x405ab0	lua_len	154	ready	abi_calls	1	1							46	46							46	46							1
+lua	0x405b50	lua_getallocf	28	ready	direct	0	1							9	9							9	9							1
+lua	0x405b70	lua_setallocf	16	ready	direct	0	1							5	5							5	5							1
+lua	0x405b80	lua_setwarnf	23	ready	direct	0	1							5	5							5	5							1
+lua	0x405ba0	lua_warning	9	ready	abi_calls	1	1							2	2							2	2							1
+lua	0x405bb0	lua_newuserdatauv	101	partial				opaque effect at VA	0x405bdd	1	jle	0	Unsupported	28	28	34	0	1	1	16	4	28	28	34	0	1	1	16	4	1
+lua	0x405c20	lua_getupvalue	333	ready	direct	0	1							87	87							87	87							1
+lua	0x405d70	lua_setupvalue	212	partial				use of call-clobbered register	0x405d98	1				182	60	254	1	65	1	88	3	60	60	92	0	1	1	23	3	1
+lua	0x405e50	lua_upvalueid	269	partial				use of call-clobbered register	0x405ef9	1				111	74	185	0	62	1	147	1	74	74	123	0	1	1	85	1	1
+lua	0x405f60	lua_upvaluejoin	140	partial				use of call-clobbered register	0x405f78	1				75	38	127	0	62	1	73	2	38	38	64	0	1	1	11	2	1
+lua	0x405ff0	getS	35	ready	direct	0	1							10	10							10	10							1
+lua	0x406020	findfield	255	partial				direct recursive call at VA	0x4060bd	1				67	67	121	0	1	1	80	1	67	67	121	0	1	1	80	1	1
+lua	0x406120	resizebox	156	partial				opaque effect at VA	0x406166	1	call	0	unresolved_indirect_call	45	45	49	0	1	1	20	5	45	45	49	0	1	1	20	5	1
+lua	0x4061c0	boxgc	27	ready	abi_calls	1	1							8	8							8	8							1
+lua	0x4061e0	getF	116	ready	abi_calls	0	1							35	31							31	31							1
+lua	0x406260	panic	92	ready	abi_calls	1	1							24	24							24	24							1
+lua	0x4062c0	l_alloc	40	ready	abi_calls	0	1							13	11							11	11							1
+lua	0x4062f0	skipcomment	156	ready	abi_calls	0	1							45	43							43	43							1
+lua	0x406390	warnfcont	123	ready	abi_calls	1	1							38	32							32	32							1
+lua	0x406410	warnfon	216	ready	abi_calls	1	1							64	58							58	58							1
+lua	0x4064f0	luaL_getmetafield.part.0	105	ready	abi_calls	1	1							28	28							28	28							1
+lua	0x406560	errfile.isra.0	148	ready	abi_calls	1	1							45	45							45	45							1
+lua	0x406600	warnfoff	142	ready	abi_calls	1	1							42	40							40	40							1
+lua	0x406690	luaL_where	139	partial				opaque effect at VA	0x406700	1	lea	1	UnknownStack	34	34	44	0	1	1	37	4	34	34	44	0	1	1	37	4	1
+lua	0x406720	luaL_error	231	partial				opaque effect at VA	0x406733	1	mov	1	UnknownStack	41	41	31	0	1	1	8	3	41	41	31	0	1	1	8	3	1
+lua	0x406810	pushglobalfuncname	279	ready	abi_calls	1	1							78	78							78	78							1
+lua	0x406930	luaL_argerror	265	partial				opaque effect at VA	0x406976	1	mov	1	UnknownStack	59	59	83	0	1	1	24	4	59	59	83	0	1	1	24	4	1
+lua	0x406a40	luaL_typeerror	150	ready	abi_calls	1	1							47	47							47	47							1
+lua	0x406ae0	luaL_fileresult	162	ready	abi_calls	1	1							47	47							47	47							1
+lua	0x406b90	luaL_execresult	140	ready	abi_calls	1	1							42	42							42	42							1
+lua	0x406c20	luaL_newmetatable	146	ready	abi_calls	1	1							42	42							42	42							1
+lua	0x406cc0	luaL_setmetatable	45	ready	abi_calls	1	1							10	10							10	10							1
+lua	0x406cf0	luaL_testudata	142	ready	abi_calls	1	1							44	44							44	44							1
+lua	0x406d80	luaL_checkudata	83	ready	abi_calls	1	1							23	23							23	23							1
+lua	0x406de0	luaL_checkoption	192	partial				pointer memory access inside loop with unverified ABI call	0x406e1c	1				63	63	83	0	1	1	36	2	63	63	83	0	1	1	36	2	1
+lua	0x406ea0	luaL_checkstack	94	ready	abi_calls	1	1							29	29							29	29							1
+lua	0x406f00	luaL_checktype	60	ready	abi_calls	1	1							78	24							24	24							1
+lua	0x406f40	luaL_checkany	53	ready	abi_calls	1	1							69	20							20	20							1
+lua	0x406f80	luaL_checklstring	94	ready	abi_calls	1	1							23	23							23	23							1
+lua	0x406fe0	luaL_optlstring	131	ready	abi_calls	1	1							42	42							42	42							1
+lua	0x407070	luaL_checknumber	125	partial				opaque effect at VA	0x40708d	1	lea	1	no_match	29	29	34	0	1	1	0	4	29	29	34	0	1	1	0	4	1
+lua	0x4070f0	luaL_optnumber	148	partial				opaque effect at VA	0x407140	1	lea	1	UnknownStack	37	37	41	0	1	1	23	6	37	37	41	0	1	1	23	6	1
+lua	0x407190	luaL_checkinteger	166	partial				opaque effect at VA	0x4071ad	1	lea	1	no_match	40	40	51	0	1	1	0	4	40	40	51	0	1	1	0	4	1
+lua	0x407240	luaL_optinteger	54	ready	abi_calls	1	1							70	21							21	21							1
+lua	0x407280	luaL_pushresult	91	ready	abi_calls	1	1							26	26							26	26							1
+lua	0x4072e0	luaL_pushresultsize	10	ready	abi_calls	1	1							3	3							3	3							1
+lua	0x4072f0	luaL_buffinit	32	partial				opaque effect at VA	0x4072f8	1	movdqa	0	Unsupported	7	7	4	0	1	1	4	1	7	7	4	0	1	1	4	1	1
+lua	0x407310	luaL_ref	269	ready	abi_calls	1	1							75	75							75	75							1
+lua	0x407420	luaL_unref	111	ready	abi_calls	1	1							32	32							32	32							1
+lua	0x407490	luaL_loadfilex	697	partial				opaque effect at VA	0x4074a3	1	or	1	UnknownStack	158	158	196	0	1	1	9	20	158	158	196	0	1	1	9	20	1
+lua	0x407750	luaL_loadbufferx	72	partial				no common stack definition	0x40777e	1				16	16	15	0	1	1	7	2	16	16	15	0	1	1	7	2	1
+lua	0x4077a0	luaL_loadstring	97	partial				no common stack definition	0x4077e5	1				26	26	28	0	1	1	18	3	26	26	28	0	1	1	18	3	1
+lua	0x407810	luaL_getmetafield	58	ready	abi_calls	1	1							86	20							20	20							1
+lua	0x407850	luaL_callmeta	106	ready	abi_calls	1	1							37	37							37	37							1
+lua	0x4078c0	luaL_len	126	partial				opaque effect at VA	0x4078e0	1	lea	1	UnknownStack	32	32	38	0	1	1	9	4	32	32	38	0	1	1	9	4	1
+lua	0x407940	luaL_tolstring	582	ready	abi_calls	1	1							153	153							153	153							1
+lua	0x407b90	luaL_setfuncs	211	partial				pointer memory access inside loop with unverified ABI call	0x407bd0	1				63	63	87	0	1	1	30	1	63	63	87	0	1	1	30	1	1
+lua	0x407c70	prepbuffsize	375	partial				opaque effect at VA	0x407ca6	1	jb	0	Unsupported	97	97	119	0	1	1	23	10	97	97	119	0	1	1	23	10	1
+lua	0x407df0	luaL_prepbuffsize	14	ready	abi_calls	1	1							3	3							3	3							1
+lua	0x407e00	luaL_addstring	75	ready	abi_calls	1	1							28	28							28	28							1
+lua	0x407e50	luaL_addvalue	135	partial				no common stack definition	0x407e81	1				36	36	28	0	1	1	12	6	36	36	28	0	1	1	12	6	1
+lua	0x407ee0	luaL_traceback	969	partial				opaque effect at VA	0x407f06	1	mov	1	UnknownStack	212	212	254	1	1	1	14	29	212	212	254	1	1	1	14	29	1
+lua	0x4082b0	luaL_buffinitsize	66	partial				opaque effect at VA	0x4082c8	1	movdqa	0	Unsupported	26	19	22	0	9	1	18	2	19	19	13	0	1	1	10	2	1
+lua	0x408300	luaL_addlstring	78	ready	abi_calls	1	1							23	23							23	23							1
+lua	0x408350	luaL_getsubtable	113	ready	abi_calls	1	1							38	38							38	38							1
+lua	0x4083d0	luaL_requiref	258	ready	abi_calls	1	1							72	72							72	72							1
+lua	0x4084e0	luaL_addgsub	217	partial				pointer memory access inside loop with unverified ABI call	0x408562	1				66	66	90	0	1	1	62	3	66	66	90	0	1	1	62	3	1
+lua	0x4085c0	luaL_gsub	234	partial				opaque effect at VA	0x4085d5	1	movdqa	0	Unsupported	54	54	54	0	1	1	9	5	54	54	54	0	1	1	9	5	1
+lua	0x4086b0	luaL_newstate	59	ready	abi_calls	1	1							18	18							18	18							1
+lua	0x4086f0	luaL_checkversion_	118	partial				opaque effect at VA	0x408714	1	ucomisd	1	UnknownStack	36	33	42	0	5	1	20	4	33	33	37	0	1	1	15	4	1
+lua	0x408770	pairscont	10	ready	direct	0	1							3	3							3	3							1
+lua	0x408780	dofilecont	21	ready	abi_calls	0	1							14	6							6	6							1
+lua	0x4087a0	luaB_type	92	ready	abi_calls	1	1							24	24							24	24							1
+lua	0x408800	luaB_tostring	50	ready	abi_calls	1	1							12	12							12	12							1
+lua	0x408840	luaB_select	174	ready	abi_calls	1	1							49	49							49	49							1
+lua	0x4088f0	luaB_setmetatable	157	ready	abi_calls	1	1							44	44							44	44							1
+lua	0x408990	luaB_rawset	82	ready	abi_calls	1	1							21	21							21	21							1
+lua	0x4089f0	luaB_rawget	69	ready	abi_calls	1	1							18	18							18	18							1
+lua	0x408a40	luaB_rawlen	84	ready	abi_calls	1	1							21	21							21	21							1
+lua	0x408aa0	luaB_rawequal	66	ready	abi_calls	1	1							161	18							18	18							1
+lua	0x408af0	luaB_warn	149	ready	abi_calls	1	1							48	48							48	48							1
+lua	0x408b90	luaB_print	233	partial				pointer memory access inside loop with unverified ABI call	0x408bef	1				59	59	73	0	1	1	37	4	59	59	73	0	1	1	37	4	1
+lua	0x408c80	luaB_ipairs	63	ready	abi_calls	1	1							18	18							18	18							1
+lua	0x408cc0	luaB_next	79	ready	abi_calls	1	1							22	22							22	22							1
+lua	0x408d10	generic_reader	207	ready	abi_calls	1	1							54	54							54	54							1
+lua	0x408de0	ipairsaux	72	partial				opaque effect at VA	0x408e1e	1	sbb	0	Unsupported	22	22	25	0	1	1	25	1	22	22	25	0	1	1	25	1	1
+lua	0x408e30	luaB_error	128	ready	abi_calls	1	1							38	38							38	38							1
+lua	0x408eb0	luaB_dofile	118	ready	abi_calls	1	1							37	37							37	37							1
+lua	0x408f30	finishpcall	70	ready	abi_calls	1	1							84	21							21	21							1
+lua	0x408f80	luaB_pairs	134	ready	abi_calls	1	1							35	35							35	35							1
+lua	0x409010	load_aux	136	ready	abi_calls	1	1							30	30							30	30							1
+lua	0x4090a0	luaB_load	266	partial				no common stack definition	0x409116	1				73	73	95	0	1	1	42	3	73	73	95	0	1	1	42	3	1
+lua	0x4091b0	luaB_loadfile	116	ready	abi_calls	1	1							38	38							38	38							1
+lua	0x409230	luaB_getmetatable	79	ready	abi_calls	1	1							183	22							22	22							1
+lua	0x409280	luaB_assert	111	ready	abi_calls	1	1							29	29							29	29							1
+lua	0x4092f0	luaB_tonumber	606	partial				opaque effect at VA	0x409351	1	lea	1	UnknownStack	145	145	167	0	1	1	28	20	145	145	167	0	1	1	28	20	1
+lua	0x409550	luaB_collectgarbage	574	ready	abi_calls	1	1							151	151							151	151							1
+lua	0x409790	luaB_pcall	134	ready	abi_calls	1	1							35	35							35	35							1
+lua	0x409820	luaB_xpcall	179	ready	abi_calls	1	1							48	48							48	48							1
+lua	0x4098e0	luaopen_base	107	ready	abi_calls	1	1							27	27							27	27							1
+lua	0x409980	savelineinfo	218	partial				opaque effect at VA	0x40999d	1	cmovs	0	Unsupported	68	68	51	0	1	1	15	5	68	68	51	0	1	1	15	5	1
+lua	0x409a60	addk	442	partial				opaque effect at VA	0x409abb	1	lea	1	no_match	122	122	129	0	1	1	0	12	122	122	129	0	1	1	0	12	1
+lua	0x409c20	luaK_numberK	167	partial				opaque effect at VA	0x409c38	1	lea	1	no_match	37	37	39	0	1	1	0	6	37	37	39	0	1	1	0	6	1
+lua	0x409cd0	luaK_exp2K	373	partial				unresolved caller edge	0x409d1a	1				21	19	31	0	5	1	28	4	19	19	26	0	1	1	24	4	1
+lua	0x409e50	isSCnumber	184	partial				opaque effect at VA	0x409e97	1	lea	1	UnknownStack	84	44	115	0	9	1	34	7	44	44	57	0	1	1	26	7	1
+lua	0x409f10	need_value	99	partial				opaque effect at VA	0x409f50	1	test	0	Unsupported	29	29	48	0	1	1	34	1	29	29	48	0	1	1	34	1	1
+lua	0x409f80	removevalues	113	partial				opaque effect at VA	0x409fa8	1	test	0	Unsupported	36	36	57	0	1	1	24	2	36	36	57	0	1	1	24	2	1
+lua	0x40a000	freeexps	144	ready	abi_calls	1	1							68	47							47	47							1
+lua	0x40a090	constfolding	618	partial				opaque effect at VA	0x40a0f3	1	mov	1	UnknownStack	379	140	254	1	9	1	43	20	140	140	182	0	1	1	35	20	1
+lua	0x40a300	patchlistaux	341	partial				opaque effect at VA	0x40a39c	1	test	0	Unsupported	95	95	140	0	1	1	66	2	95	95	140	0	1	1	66	2	1
+lua	0x40a460	luaK_semerror	22	ready	abi_calls	1	1							6	6							6	6							1
+lua	0x40a480	luaK_exp2const	220	partial				unsupported divergent XMM register merge	0x40a4dc	1				52	52	93	0	1	1	49	1	52	52	93	0	1	1	49	1	1
+lua	0x40a560	luaK_concat	122	ready	abi_calls	1	1							36	36							36	36							1
+lua	0x40a5e0	luaK_getlabel	11	ready	direct	0	1							4	4							4	4							1
+lua	0x40a5f0	luaK_patchlist	17	ready	abi_calls	1	1							4	4							4	4							1
+lua	0x40a610	luaK_patchtohere	23	ready	abi_calls	1	1							6	6							6	6							1
+lua	0x40a630	luaK_code	114	ready	abi_calls	1	1							36	36							36	36							1
+lua	0x40a6b0	luaK_jump	14	ready	abi_calls	1	1							3	3							3	3							1
+lua	0x40a6c0	luaK_nil	165	ready	abi_calls	1	1							50	50							50	50							1
+lua	0x40a770	luaK_ret	45	ready	abi_calls	1	1							15	15							15	15							1
+lua	0x40a7a0	luaK_codek.isra.0	79	ready	abi_calls	1	1							24	24							24	24							1
+lua	0x40a7f0	luaK_codeABCk	37	ready	abi_calls	1	1							11	11							11	11							1
+lua	0x40a820	luaK_codeABx	21	ready	abi_calls	1	1							7	7							7	7							1
+lua	0x40a840	luaK_checkstack	47	ready	abi_calls	1	1							15	15							15	15							1
+lua	0x40a870	luaK_reserveregs	57	ready	abi_calls	1	1							18	18							18	18							1
+lua	0x40a8b0	luaK_int	159	partial				opaque effect at VA	0x40a90d	1	lea	1	no_match	34	34	31	0	1	1	0	5	34	34	31	0	1	1	0	5	1
+lua	0x40a950	luaK_setreturns	130	ready	abi_calls	1	1							38	38							38	38							1
+lua	0x40a9e0	luaK_setoneret	80	ready	direct	0	1							22	22							22	22							1
+lua	0x40aa30	luaK_dischargevars	654	partial				opaque effect at VA	0x40ab2b	1	ja	0	Unsupported	162	162	220	0	1	1	83	20	162	162	220	0	1	1	83	20	1
+lua	0x40acc0	discharge2reg	478	partial				unresolved caller edge	0x40aceb	1				23	23	30	0	1	1	18	4	23	23	30	0	1	1	18	4	1
+lua	0x40aea0	exp2reg	326	partial				use of call-clobbered register	0x40afc8	1				91	91	97	0	1	1	84	6	91	91	97	0	1	1	84	6	1
+lua	0x40aff0	jumponcond	313	ready	abi_calls	1	1							90	90							90	90							1
+lua	0x40b130	luaK_exp2nextreg	141	ready	abi_calls	1	1							42	42							42	42							1
+lua	0x40b1c0	luaK_exp2anyreg	99	ready	abi_calls	1	1							33	33							33	33							1
+lua	0x40b230	codeABRK	103	ready	abi_calls	1	1							36	36							36	36							1
+lua	0x40b2a0	luaK_exp2anyregup	33	ready	abi_calls	1	1							8	8							8	8							1
+lua	0x40b2d0	luaK_exp2val	29	ready	abi_calls	1	1							6	6							6	6							1
+lua	0x40b2f0	luaK_storevar	333	ready	abi_calls	1	1							87	87							87	87							1
+lua	0x40b440	luaK_self	218	ready	abi_calls	1	1							65	65							65	65							1
+lua	0x40b520	luaK_goiftrue	176	partial				opaque effect at VA	0x40b55f	1	test	0	Unsupported	51	51	66	0	1	1	29	4	51	51	66	0	1	1	29	4	1
+lua	0x40b5d0	luaK_goiffalse	127	ready	abi_calls	1	1							39	39							39	39							1
+lua	0x40b650	luaK_indexed	440	partial				opaque effect at VA	0x40b6d4	1	lea	1	UnknownStack	107	107	156	0	1	1	52	7	107	107	156	0	1	1	52	7	1
+lua	0x40b810	luaK_infix	360	partial				unresolved caller edge	0x40b83f	1				24	24	31	0	1	1	18	3	24	24	31	0	1	1	18	3	1
+lua	0x40b980	luaK_fixline	65	ready	abi_calls	1	1							19	19							19	19							1
+lua	0x40b9d0	luaK_prefix	534	partial				opaque effect at VA	0x40bada	1	movq	0	Unsupported	139	139	186	0	1	1	117	14	139	139	186	0	1	1	117	14	1
+lua	0x40bbf0	finishbinexpval	194	partial				opaque effect at VA	0x40bc07	1	mov	1	UnknownStack	58	58	32	0	1	1	12	6	58	58	32	0	1	1	12	6	1
+lua	0x40bcc0	finishbinexpneg	155	ready	abi_calls	1	1							40	40							40	40							1
+lua	0x40bd60	codearith	206	partial				unbalanced caller frame: release crosses callee-saved slot	0x40bdd9	1				68	68	63	0	1	1	54	6	68	68	63	0	1	1	54	6	1
+lua	0x40be30	luaK_posfix	1926	partial				unbalanced caller frame at merge	0x40c181	1				457	457	254	1	1	1	237	40	457	457	254	1	1	1	237	40	1
+lua	0x40c5c0	luaK_settablesize	136	ready	abi_calls	0	1							55	41							41	41							1
+lua	0x40c650	luaK_setlist	132	ready	abi_calls	1	1							42	42							42	42							1
+lua	0x40c6e0	luaK_finish	256	ready	abi_calls	1	1							67	67							67	67							1
+lua	0x40c7e0	luaB_yield	38	ready	abi_calls	1	1							18	10							10	10							1
+lua	0x40c810	auxresume	232	partial				opaque effect at VA	0x40c84b	1	lea	1	UnknownStack	63	63	90	0	1	1	24	6	63	63	90	0	1	1	24	6	1
+lua	0x40c900	luaB_auxwrap	198	ready	abi_calls	1	1							55	55							55	55							1
+lua	0x40c9d0	luaB_corunning	40	ready	abi_calls	1	1							31	10							10	10							1
+lua	0x40ca00	luaB_cocreate	80	ready	abi_calls	1	1							23	23							23	23							1
+lua	0x40ca50	luaB_yieldable	115	ready	abi_calls	1	1							29	29							29	29							1
+lua	0x40cad0	auxstatus	144	partial				opaque effect at VA	0x40cb56	1	sbb	0	Unsupported	73	36	118	0	18	1	69	4	36	36	52	0	1	1	49	4	1
+lua	0x40cb60	luaB_costatus	110	partial				opaque effect at VA	0x40cb8e	1	mov	0	Unsupported	25	25	34	0	1	1	23	2	25	25	34	0	1	1	23	2	1
+lua	0x40cbd0	luaB_coresume	168	ready	abi_calls	1	1							48	48							48	48							1
+lua	0x40cc80	luaB_close	199	partial				opaque effect at VA	0x40ccc0	1	mov	0	Unsupported	54	54	74	0	1	1	31	1	54	54	74	0	1	1	31	1	1
+lua	0x40cd50	luaB_cowrap	98	ready	abi_calls	1	1							27	27							27	27							1
+lua	0x40cdc0	luaopen_coroutine	63	ready	abi_calls	1	1							17	17							17	17							1
+lua	0x40ce00	db_setcstacklimit	46	ready	abi_calls	1	1							14	14							14	14							1
+lua	0x40ce30	db_getregistry	28	ready	abi_calls	1	1							52	7							7	7							1
+lua	0x40ce50	auxupvalue	122	ready	abi_calls	1	1							37	37							37	37							1
+lua	0x40ced0	db_setupvalue	39	ready	abi_calls	1	1							78	9							9	9							1
+lua	0x40cf00	db_getupvalue	14	ready	abi_calls	1	1							3	3							3	3							1
+lua	0x40cf10	db_setmetatable	84	ready	abi_calls	1	1							22	22							22	22							1
+lua	0x40cf70	db_setuservalue	132	ready	abi_calls	1	1							37	37							37	37							1
+lua	0x40d000	db_getmetatable	63	ready	abi_calls	1	1							159	18							18	18							1
+lua	0x40d040	db_getuservalue	121	ready	abi_calls	1	1							179	32							32	32							1
+lua	0x40d0c0	db_debug	286	partial				opaque effect at VA	0x40d1a2	1	cmp	1	UnknownStack	66	66	102	0	1	1	84	4	66	66	102	0	1	1	84	4	1
+lua	0x40d1e0	hookf	151	partial				opaque effect at VA	0x40d22e	1	mov	0	Unsupported	40	40	61	0	1	1	34	1	40	40	61	0	1	1	34	1	1
+lua	0x40d280	db_upvalueid	116	ready	abi_calls	1	1							33	33							33	33							1
+lua	0x40d300	db_upvaluejoin	295	ready	abi_calls	1	1							73	73							73	73							1
+lua	0x40d430	db_traceback	192	partial				opaque effect at VA	0x40d47d	1	sete	0	no_match	61	61	87	0	1	1	0	1	61	61	87	0	1	1	0	1	1
+lua	0x40d4f0	db_setlocal	451	partial				opaque effect at VA	0x40d537	1	lea	1	UnknownStack	106	106	153	0	1	1	23	7	106	106	153	0	1	1	23	7	1
+lua	0x40d6c0	db_gethook	439	partial				opaque effect at VA	0x40d730	1	lea	1	UnknownStack	104	104	170	0	1	1	47	5	104	104	170	0	1	1	47	5	1
+lua	0x40d880	db_getlocal	418	partial				no common stack definition	0x40d967	1				97	97	158	0	1	1	100	2	97	97	158	0	1	1	100	2	1
+lua	0x40da30	db_sethook	498	partial				opaque effect at VA	0x40db08	1	cmovg	0	no_match	134	134	187	0	1	1	74	4	134	134	187	0	1	1	74	4	1
+lua	0x40dc30	db_getinfo	1199	partial				opaque effect at VA	0x40dd09	1	mov	1	UnknownStack	281	281	254	1	1	1	87	19	281	281	254	1	1	1	87	19	1
+lua	0x40e0e0	luaopen_debug	63	ready	abi_calls	1	1							17	17							17	17							1
+lua	0x40e120	basicgetobjname	604	partial				opaque effect at VA	0x40e167	1	cmp	0	no_match	175	153	254	1	1	1	0	7	153	153	232	0	1	1	0	7	1
+lua	0x40e380	getobjname	597	partial				opaque effect at VA	0x40e38d	1	lea	1	no_match	321	142	254	1	231	1	0	17	142	142	186	0	1	1	0	17	1
+lua	0x40e5e0	funcnamefromcall	362	ready	abi_calls	1	1							91	91							91	91							1
+lua	0x40e750	varinfo	327	partial				opaque effect at VA	0x40e768	1	mov	1	no_match	393	72	254	1	0	0	0	6	72	72	98	0	1	1	0	6	1
+lua	0x40e8a0	luaG_getfuncline	397	partial				opaque effect at VA	0x40e920	1	movdqu	0	Unsupported	103	103	120	0	1	1	58	4	103	103	120	0	1	1	58	4	1
+lua	0x40ea30	lua_sethook	145	partial				opaque effect at VA	0x40ea34	1	movd	0	Unsupported	29	29	43	0	1	1	3	3	29	29	43	0	1	1	3	3	1
+lua	0x40ead0	lua_gethook	12	ready	direct	0	1							3	3							3	3							1
+lua	0x40eae0	lua_gethookmask	11	ready	direct	0	1							3	3							3	3							1
+lua	0x40eaf0	lua_gethookcount	11	ready	direct	0	1							3	3							3	3							1
+lua	0x40eb00	lua_getstack	78	ready	direct	0	1							24	24							24	24							1
+lua	0x40eb50	luaG_findlocal	282	partial				opaque effect at VA	0x40ebad	1	movsxd	1	UnknownStack	96	74	145	0	1	1	27	3	74	74	103	0	1	1	26	3	1
+lua	0x40ec70	lua_getlocal	181	partial				opaque effect at VA	0x40ec97	1	lea	1	UnknownStack	140	42	189	0	101	1	111	6	42	42	45	0	1	1	11	6	1
+lua	0x40ed30	lua_setlocal	118	partial				opaque effect at VA	0x40ed54	1	mov	1	no_match	127	29	169	0	101	1	0	4	29	29	26	0	1	1	0	4	1
+lua	0x40edb0	lua_getinfo	1109	partial				opaque effect at VA	0x40ee1a	1	movhps	0	no_match	254	254	254	1	1	1	0	17	254	254	254	1	1	1	0	17	1
+lua	0x40f210	luaG_addinfo	166	partial				opaque effect at VA	0x40f23b	1	lea	1	UnknownStack	41	41	48	0	1	1	17	5	41	41	48	0	1	1	17	5	1
+lua	0x40f2c0	luaG_errormsg	102	ready	abi_calls	1	1							27	27							27	27							1
+lua	0x40f330	luaG_runerror	294	partial				opaque effect at VA	0x40f340	1	mov	1	UnknownStack	65	65	55	0	1	1	7	8	65	65	55	0	1	1	7	8	1
+lua	0x40f460	luaG_typeerror	66	ready	abi_calls	1	1							21	21							21	21							1
+lua	0x40f4b0	luaG_concaterror	37	ready	abi_calls	1	1							11	11							11	11							1
+lua	0x40f4e0	luaG_opinterror	34	ready	abi_calls	1	1							11	11							11	11							1
+lua	0x40f510	luaG_forerror	42	ready	abi_calls	1	1							13	13							13	13							1
+lua	0x40f540	luaG_tointerror	83	ready	abi_calls	1	1							24	24							24	24							1
+lua	0x40f5a0	luaG_ordererror	88	ready	abi_calls	1	1							27	27							27	27							1
+lua	0x40f600	luaG_callerror	135	partial				opaque effect at VA	0x40f627	1	mov	1	no_match	37	37	43	0	1	1	0	2	37	37	43	0	1	1	0	2	1
+lua	0x40f690	luaG_tracecall	81	ready	abi_calls	1	1							22	22							22	22							1
+lua	0x40f6f0	luaG_traceexec	694	partial				opaque effect at VA	0x40f74f	1	test	0	Unsupported	161	161	222	0	1	1	41	13	161	161	222	0	1	1	41	13	1
+lua	0x40f9c0	correctstack	94	ready	direct	0	1							24	24							24	24							1
+lua	0x40fa20	closepaux	17	ready	abi_calls	1	1							5	5							5	5							1
+lua	0x40fa40	luaD_seterrorobj	181	ready	abi_calls	1	1							45	45							45	45							1
+lua	0x40fb00	luaD_throw	131	partial				tail-call target is also reachable inside caller	0x402a00	1				35	35	49	0	3	1	1	3	35	35	49	0	3	1	1	3	1
+lua	0x40fb90	f_parser	265	ready	abi_calls	1	1							74	74							74	74							1
+lua	0x40fca0	luaD_rawrunprotected	177	partial				opaque effect at VA	0x40fcab	1	mov	1	UnknownStack	39	35	32	0	9	1	12	5	35	35	22	0	1	1	4	5	1
+lua	0x40fd60	luaD_reallocstack	358	partial				use of call-clobbered register	0x40fe52	1				103	103	121	0	1	1	75	6	103	103	121	0	1	1	75	6	1
+lua	0x40fed0	luaD_growstack	170	ready	abi_calls	1	1							45	45							45	45							1
+lua	0x40ff80	tryfuncTM	219	partial				opaque effect at VA	0x41002d	1	jle	0	Unsupported	56	56	73	0	1	1	55	5	56	56	73	0	1	1	55	5	1
+lua	0x410060	luaD_shrinkstack	197	ready	abi_calls	1	1							49	49							49	49							1
+lua	0x410130	luaD_inctop	78	ready	abi_calls	1	1							20	20							20	20							1
+lua	0x410180	luaD_hook	399	partial				opaque effect at VA	0x4101eb	1	mov	1	UnknownStack	88	88	88	0	1	1	26	9	88	88	88	0	1	1	26	9	1
+lua	0x410310	rethook	216	ready	abi_calls	1	1							55	55							55	55							1
+lua	0x4103f0	luaD_hookcall	104	ready	abi_calls	1	1							24	24							24	24							1
+lua	0x410460	luaD_poscall	629	partial				use of call-clobbered register	0x410560	1				156	156	212	0	1	1	81	8	156	156	212	0	1	1	81	8	1
+lua	0x4106e0	unroll	289	partial				opaque effect at VA	0x410708	1	test	0	Unsupported	84	84	107	0	1	1	19	11	84	84	107	0	1	1	19	11	1
+lua	0x410810	luaD_pretailcall	856	partial				opaque effect at VA	0x4109df	1	call	0	unresolved_indirect_call	210	210	229	0	1	1	152	21	210	210	229	0	1	1	152	21	1
+lua	0x410b70	luaD_precall	848	partial				opaque effect at VA	0x410cf3	1	call	0	unresolved_indirect_call	208	208	232	0	1	1	151	21	208	208	232	0	1	1	151	21	1
+lua	0x410ec0	resume	294	partial				opaque effect at VA	0x410f0b	1	call	0	unresolved_indirect_call	80	80	101	0	1	1	32	11	80	80	101	0	1	1	32	11	1
+lua	0x410ff0	luaD_call	181	partial				opaque effect at VA	0x411012	1	ja	0	Unsupported	47	47	53	0	1	1	11	6	47	47	53	0	1	1	11	6	1
+lua	0x4110b0	luaD_callnoyield	189	partial				opaque effect at VA	0x4110d4	1	ja	0	Unsupported	47	47	53	0	1	1	11	6	47	47	53	0	1	1	11	6	1
+lua	0x411170	lua_resume	473	partial				opaque effect at VA	0x4111e9	1	lea	1	no_match	123	123	145	0	1	1	0	15	123	123	145	0	1	1	0	15	1
+lua	0x411350	lua_isyieldable	18	partial				opaque effect at VA	0x41135e	1	setbe	0	Unsupported	5	5	5	0	1	1	5	1	5	5	5	0	1	1	5	1	1
+lua	0x411370	lua_yieldk	115	partial				opaque effect at VA	0x411382	1	ja	0	Unsupported	27	27	44	0	1	1	5	2	27	27	44	0	1	1	5	2	1
+lua	0x4113f0	luaD_closeprotected	127	partial				pointer memory access inside loop with unverified ABI call	0x41141d	1				76	37	71	0	32	1	46	4	37	37	38	0	1	1	15	4	1
+lua	0x411470	luaD_pcall	205	partial				opaque effect at VA	0x411500	1	lea	1	no_match	53	53	52	0	1	1	0	6	53	53	52	0	1	1	0	6	1
+lua	0x411540	luaD_protectedparser	298	partial				opaque effect at VA	0x411545	1	movq	0	Unsupported	61	61	26	0	1	1	4	7	61	61	26	0	1	1	4	7	1
+lua	0x411680	dumpSize	131	partial				opaque effect at VA	0x4116a8	1	mov	1	UnknownStack	34	32	38	0	5	1	15	8	32	32	33	0	1	1	11	8	1
+lua	0x411710	dumpString	101	partial				opaque effect at VA	0x41175e	1	call	0	unresolved_indirect_call	67	33	90	0	39	1	83	3	33	33	50	0	1	1	44	3	1
+lua	0x411780	dumpFunction	1243	partial				opaque effect at VA	0x4117ea	1	mov	1	no_match	403	336	254	1	80	1	0	48	336	336	254	1	1	1	0	48	1
+lua	0x411c60	luaU_dump	482	partial				opaque effect at VA	0x411c65	1	movd	0	Unsupported	513	110	254	1	0	0	0	33	110	110	85	0	1	1	4	33	1
+lua	0x411e80	luaF_newCclosure	31	ready	abi_calls	1	1							11	11							11	11							1
+lua	0x411ea0	luaF_newLclosure	93	partial				opaque effect at VA	0x411eaa	1	lea	0	Unsupported	27	27	23	0	1	1	6	3	27	27	23	0	1	1	6	3	1
+lua	0x411f00	luaF_initupvals	129	partial				pointer memory access inside loop with unverified ABI call	0x411f20	1				39	39	52	0	1	1	16	4	39	39	52	0	1	1	16	4	1
+lua	0x411f90	luaF_findupval	174	partial				opaque effect at VA	0x411fdf	1	movq	0	Unsupported	47	47	59	0	1	1	39	5	47	47	59	0	1	1	39	5	1
+lua	0x412040	luaF_newtbcupval	239	partial				opaque effect at VA	0x4120e3	1	mov	0	Unsupported	56	56	66	0	1	1	53	6	56	56	66	0	1	1	53	6	1
+lua	0x412130	luaF_unlinkupval	29	ready	direct	0	1							9	9							9	9							1
+lua	0x412150	luaF_closeupval	178	partial				opaque effect at VA	0x4121d9	1	je	0	UnknownFlags	136	51	211	0	4	1	65	4	51	51	81	0	1	1	62	4	1
+lua	0x412210	luaF_close	344	partial				pointer memory access inside loop with unverified ABI call	0x412250	1				93	93	126	0	1	1	27	3	93	93	126	0	1	1	27	3	1
+lua	0x412370	luaF_newproto	77	ready	abi_calls	1	1							19	19							19	19							1
+lua	0x4123c0	luaF_freeproto	171	ready	abi_calls	1	1							60	46							46	46							1
+lua	0x412470	luaF_getlocalname	72	ready	direct	0	1							22	22							22	22							1
+lua	0x4124c0	separatetobefnz	196	partial				opaque effect at VA	0x412539	1	je	0	UnknownFlags	39	39	67	0	1	1	38	2	39	39	67	0	1	1	38	2	1
+lua	0x412590	enterinc	172	ready	direct	0	1							43	43							43	43							1
+lua	0x412640	freeobj	337	partial				opaque effect at VA	0x412649	1	ja	0	Unsupported	95	64	129	0	16	1	20	7	64	64	85	0	1	1	5	7	1
+lua	0x4127a0	sweep2old	162	partial				pointer memory access inside loop with unverified ABI call	0x4127c0	1				143	48	187	0	88	1	103	4	48	48	72	0	1	1	16	4	1
+lua	0x412850	GCTM	371	partial				opaque effect at VA	0x41289d	1	ja	0	no_match	91	91	60	0	1	1	8	7	91	91	60	0	1	1	8	7	1
+lua	0x4129d0	dothecall	19	ready	abi_calls	1	1							5	5							5	5							1
+lua	0x4129f0	sweepstep.constprop.0	220	partial				opaque effect at VA	0x412a88	1	sub	1	UnknownStack	165	70	203	0	88	1	153	4	70	70	88	0	1	1	65	4	1
+lua	0x412ad0	sweepgen.isra.0	183	partial				opaque effect at VA	0x412b30	1	or	0	Unsupported	157	62	198	0	88	1	136	2	62	62	83	0	1	1	49	2	1
+lua	0x412b90	entersweep	139	partial				pointer memory access inside loop with unverified ABI call	0x412bcb	1				142	47	176	0	88	1	113	4	47	47	61	0	1	1	26	4	1
+lua	0x412c20	correctgraylist	268	partial				opaque effect at VA	0x402a05	1	mov	0	Unsupported	74	74	140	0	3	1	1	6	74	74	140	0	3	1	1	6	1
+lua	0x412d30	finishgencycle	255	partial				opaque effect at VA	0x412db8	1	cmovns	0	Unsupported	67	67	89	0	1	1	45	6	67	67	89	0	1	1	45	6	1
+lua	0x412e30	atomic2gen	197	partial				opaque effect at VA	0x412e5d	1	movq	0	Unsupported	185	42	208	0	155	1	170	3	42	42	24	0	1	1	15	3	1
+lua	0x412f00	genlink	117	partial				unresolved caller edge	0x412f3a	1				20	20	32	0	3	1	32	4	20	20	32	0	3	1	32	4	1
+lua	0x412f80	reallymarkobject	261	partial				unresolved caller edge	0x412fdf	1				58	58	89	0	4	1	54	8	58	58	89	0	4	1	54	8	1
+lua	0x413090	clearbykeys	169	partial				pointer memory access inside loop with unverified ABI call	0x4130a0	1				107	49	190	0	90	1	100	1	49	49	100	0	1	1	11	1	1
+lua	0x413140	clearbyvalues	329	partial				pointer memory access inside loop with unverified ABI call	0x413160	1				181	98	254	1	90	1	106	1	98	98	180	0	1	1	17	1	1
+lua	0x413290	traverseephemeron	559	partial				pointer memory access inside loop with unverified ABI call	0x4132e9	1				255	152	254	1	122	1	158	12	152	152	227	0	1	1	36	12	1
+lua	0x4134c0	propagatemark	2304	partial				unresolved caller edge	0x413aaa	1				555	555	254	1	3	1	0	39	555	555	254	1	3	1	0	39	1
+lua	0x413dc0	convergeephemerons	132	partial				pointer memory access inside loop with unverified ABI call	0x413dd0	1				42	42	62	0	1	1	11	3	42	42	62	0	1	1	11	3	1
+lua	0x413e50	atomic	794	partial				pointer memory access inside loop with unverified ABI call	0x413ea9	1				186	186	254	1	1	1	37	1	186	186	254	1	1	1	37	1	1
+lua	0x414170	singlestep	706	partial				unresolved caller edge	0x41418b	1				13	13	18	0	1	1	12	3	13	13	18	0	1	1	12	3	1
+lua	0x414440	entergen	178	partial				opaque effect at VA	0x4144a4	1	movdqu	0	Unsupported	48	48	53	0	1	1	48	7	48	48	53	0	1	1	48	7	1
+lua	0x414500	luaC_barrier_	101	partial				opaque effect at VA	0x41450c	1	jbe	0	Unsupported	85	27	132	0	90	1	94	2	27	27	42	0	1	1	5	2	1
+lua	0x414570	luaC_barrierback_	150	partial				unresolved caller edge	0x4145a0	1				24	24	32	0	3	1	23	4	24	24	32	0	3	1	23	4	1
+lua	0x414610	luaC_fix	46	ready	direct	0	1							12	12							12	12							1
+lua	0x414640	luaC_newobjdt	63	ready	abi_calls	1	1							23	23							23	23							1
+lua	0x414680	luaC_newobj	61	ready	abi_calls	1	1							21	21							21	21							1
+lua	0x4146c0	luaC_checkfinalizer	486	partial				opaque effect at VA	0x41472e	1	ja	0	no_match	257	116	254	1	88	1	126	8	116	116	168	0	1	1	38	8	1
+lua	0x4148b0	luaC_changemode	66	ready	abi_calls	1	1							18	18							18	18							1
+lua	0x414900	luaC_freeallobjects	190	partial				pointer memory access inside loop with unverified ABI call	0x414958	1				53	53	84	0	1	1	36	3	53	53	84	0	1	1	36	3	1
+lua	0x4149c0	luaC_runtilstate	54	partial				pointer memory access inside loop with unverified ABI call	0x4149e8	1				33	20	38	0	14	1	33	3	20	20	24	0	1	1	19	3	1
+lua	0x414a00	luaC_step	1665	partial				opaque effect at VA	0x414a5f	1	lea	0	Unsupported	385	385	254	1	1	1	31	26	385	385	254	1	1	1	31	26	1
+lua	0x415090	luaC_fullgc	362	partial				opaque effect at VA	0x4150bb	1	jbe	0	Unsupported	93	93	119	0	1	1	17	13	93	93	119	0	1	1	17	13	1
+lua	0x415200	luaL_openlibs	81	partial				pointer memory access inside loop with unverified ABI call	0x415220	1				23	23	34	0	1	1	11	1	23	23	34	0	1	1	11	1	1
+lua	0x415260	g_write	365	partial				opaque effect at VA	0x415314	1	setg	0	Unsupported	97	97	120	0	1	1	80	8	97	97	120	0	1	1	80	8	1
+lua	0x4153d0	io_type	111	ready	abi_calls	1	1							30	30							30	30							1
+lua	0x415440	io_noclose	59	ready	abi_calls	1	1							15	15							15	15							1
+lua	0x415480	io_fclose	75	ready	abi_calls	1	1							22	22							22	22							1
+lua	0x4154d0	read_chars	129	partial				opaque effect at VA	0x415519	1	add	1	UnknownStack	32	32	38	0	1	1	23	3	32	32	38	0	1	1	23	3	1
+lua	0x415560	read_all	136	partial				opaque effect at VA	0x4155b2	1	add	1	UnknownStack	29	29	39	0	1	1	22	4	29	29	39	0	1	1	22	4	1
+lua	0x4155f0	read_line	289	partial				opaque effect at VA	0x41566e	1	add	1	UnknownStack	72	72	97	0	1	1	47	10	72	72	97	0	1	1	47	10	1
+lua	0x415720	io_pclose	58	ready	abi_calls	1	1							12	12							12	12							1
+lua	0x415760	aux_lines	140	ready	abi_calls	1	1							38	38							38	38							1
+lua	0x4157f0	io_flush	126	ready	abi_calls	1	1							33	33							33	33							1
+lua	0x415870	f_tostring	92	ready	abi_calls	1	1							21	21							21	21							1
+lua	0x4158d0	readdigits	129	partial				opaque effect at VA	0x4158f0	1	test	0	Unsupported	50	46	64	0	9	1	25	4	46	46	54	0	1	1	16	4	1
+lua	0x415960	io_tmpfile	115	ready	abi_calls	1	1							33	33							33	33							1
+lua	0x4159e0	opencheck	147	ready	abi_calls	1	1							44	44							44	44							1
+lua	0x415a80	g_iofile.isra.0	161	ready	abi_calls	1	1							46	46							46	46							1
+lua	0x415b30	io_input	33	ready	abi_calls	1	1							8	8							8	8							1
+lua	0x415b60	io_output	33	ready	abi_calls	1	1							8	8							8	8							1
+lua	0x415b90	io_write	112	ready	abi_calls	1	1							25	25							25	25							1
+lua	0x415c00	io_popen	204	ready	abi_calls	1	1							43	43							43	43							1
+lua	0x415cd0	io_open	282	partial				opaque effect at VA	0x415d6e	1	cmovne	0	Unsupported	78	78	85	0	1	1	54	6	78	78	85	0	1	1	54	6	1
+lua	0x415df0	g_read	1427	partial				opaque effect at VA	0x416020	1	mov	1	UnknownStack	337	337	254	1	1	1	230	52	337	337	254	1	1	1	230	52	1
+lua	0x416390	io_read	112	ready	abi_calls	1	1							25	25							25	25							1
+lua	0x416400	io_readline	363	partial				opaque effect at VA	0x416546	1	call	0	unresolved_indirect_call	108	108	152	0	1	1	138	3	108	108	152	0	1	1	138	3	1
+lua	0x416570	f_gc	93	partial				opaque effect at VA	0x4165c3	1	call	0	unresolved_indirect_call	25	25	33	0	1	1	31	3	25	25	33	0	1	1	31	3	1
+lua	0x4165d0	f_read	91	ready	abi_calls	1	1							21	21							21	21							1
+lua	0x416630	f_lines	65	ready	abi_calls	1	1							18	18							18	18							1
+lua	0x416680	f_write	97	ready	abi_calls	1	1							26	26							26	26							1
+lua	0x4166f0	f_flush	105	ready	abi_calls	1	1							29	29							29	29							1
+lua	0x416760	f_close	105	partial				unresolved caller edge	0x4167b2	1				25	25	30	0	1	1	0	2	25	25	30	0	1	1	0	2	1
+lua	0x4167d0	f_setvbuf	169	ready	abi_calls	1	1							47	47							47	47							1
+lua	0x416880	io_close	153	partial				unresolved caller edge	0x4168e4	1				35	35	49	0	1	1	0	2	35	35	49	0	1	1	0	2	1
+lua	0x416920	f_seek	206	ready	abi_calls	1	1							58	58							58	58							1
+lua	0x4169f0	io_lines	292	ready	abi_calls	1	1							70	70							70	70							1
+lua	0x416b20	luaopen_io	448	ready	abi_calls	1	1							105	105							105	105							1
+lua	0x416d00	luaX_init	96	partial				opaque effect at VA	0x416d30	1	mov	0	Unsupported	28	28	34	0	1	1	20	3	28	28	34	0	1	1	20	3	1
+lua	0x416d60	luaX_token2str	115	partial				opaque effect at VA	0x416d77	1	test	0	Unsupported	26	26	36	0	1	1	12	2	26	26	36	0	1	1	12	2	1
+lua	0x416de0	lexerror	129	ready	abi_calls	1	1							39	39							39	39							1
+lua	0x416e70	save	147	ready	abi_calls	1	1							36	36							36	36							1
+lua	0x416f10	skip_sep	186	partial				opaque effect at VA	0x416fa8	1	sete	0	no_match	57	57	79	0	1	1	0	1	57	57	79	0	1	1	0	1	1
+lua	0x416fd0	check_next2	131	ready	abi_calls	1	1							35	35							35	35							1
+lua	0x417060	inclinenumber	208	partial				opaque effect at VA	0x41709b	1	or	0	Unsupported	56	56	76	0	1	1	25	6	56	56	76	0	1	1	25	6	1
+lua	0x417130	esccheck.part.0	97	ready	abi_calls	1	1							28	28							28	28							1
+lua	0x4171a0	gethexa	94	partial				opaque effect at VA	0x4171d4	1	test	0	Unsupported	27	27	41	0	1	1	26	2	27	27	41	0	1	1	26	2	1
+lua	0x417200	read_numeral	554	partial				opaque effect at VA	0x417281	1	movzx	0	Unsupported	144	144	222	0	1	1	51	8	144	144	222	0	1	1	51	8	1
+lua	0x417430	luaX_syntaxerror	18	ready	abi_calls	1	1							6	6							6	6							1
+lua	0x417450	luaX_newstring	151	partial				opaque effect at VA	0x4174c5	1	jg	0	no_match	45	45	48	0	1	1	34	5	45	45	48	0	1	1	34	5	1
+lua	0x4174f0	read_long_string	693	partial				irreducible cycle	0x417555	1				178	178	254	1	1	1	48	8	178	178	254	1	1	1	48	8	1
+lua	0x4177b0	llex	3360	partial				unresolved caller edge	0x4177ef	1				123	123	182	0	1	1	23	11	123	123	182	0	1	1	23	11	1
+lua	0x4184d0	luaX_setinput	149	partial				opaque effect at VA	0x4184d5	1	movq	0	Unsupported	36	36	14	0	1	1	4	3	36	36	14	0	1	1	4	3	1
+lua	0x418570	luaX_next	71	partial				opaque effect at VA	0x418583	1	movdqu	0	Unsupported	17	17	15	0	1	1	9	3	17	17	15	0	1	1	9	3	1
+lua	0x4185c0	luaX_lookahead	22	ready	abi_calls	1	1							8	8							8	8							1
+lua	0x418600	math_rad	51	ready	abi_calls	1	1							11	11							11	11							1
+lua	0x418640	math_deg	51	ready	abi_calls	1	1							11	11							11	11							1
+lua	0x418680	math_tan	48	ready	abi_calls	1	1							11	11							11	11							1
+lua	0x4186b0	math_sqrt	74	partial				opaque effect at VA	0x4186d6	1	sqrtsd	0	Unsupported	18	18	27	0	1	1	12	5	18	18	27	0	1	1	12	5	1
+lua	0x418700	math_sin	48	ready	abi_calls	1	1							11	11							11	11							1
+lua	0x418730	math_min	137	ready	abi_calls	1	1							42	42							42	42							1
+lua	0x4187c0	math_max	137	ready	abi_calls	1	1							42	42							42	42							1
+lua	0x418850	math_log	204	partial				opaque effect at VA	0x418870	1	movq	0	Unsupported	48	48	76	0	1	1	13	10	48	48	76	0	1	1	13	10	1
+lua	0x418920	math_ult	68	ready	abi_calls	1	1							21	21							21	21							1
+lua	0x418970	math_fmod	283	partial				opaque effect at VA	0x4189bb	1	fld	1	UnknownStack	74	74	101	0	1	1	34	9	74	74	101	0	1	1	34	9	1
+lua	0x418a90	math_exp	48	ready	abi_calls	1	1							11	11							11	11							1
+lua	0x418ac0	math_cos	48	ready	abi_calls	1	1							11	11							11	11							1
+lua	0x418af0	math_atan	85	partial				opaque effect at VA	0x418b10	1	movq	0	Unsupported	22	22	27	0	1	1	13	2	22	22	27	0	1	1	13	2	1
+lua	0x418b50	math_asin	48	ready	abi_calls	1	1							11	11							11	11							1
+lua	0x418b80	math_acos	48	ready	abi_calls	1	1							11	11							11	11							1
+lua	0x418bb0	math_type	92	ready	abi_calls	1	1							25	25							25	25							1
+lua	0x418c10	math_modf	284	partial				opaque effect at VA	0x418c55	1	movapd	0	Unsupported	67	67	106	0	1	1	32	13	67	67	106	0	1	1	32	13	1
+lua	0x418d30	math_toint	124	partial				opaque effect at VA	0x418d4f	1	lea	1	no_match	537	29	254	1	240	1	0	3	29	29	40	0	1	1	0	3	1
+lua	0x418db0	math_abs	108	partial				opaque effect at VA	0x418e05	1	andpd	0	Unsupported	30	30	43	0	1	1	37	1	30	30	43	0	1	1	37	1	1
+lua	0x418e20	math_randomseed	342	partial				opaque effect at VA	0x418eb3	1	ror	0	Unsupported	95	95	96	0	1	1	51	7	95	95	96	0	1	1	51	7	1
+lua	0x418f80	math_ceil	124	ready	abi_calls	1	1							31	31							31	31							1
+lua	0x419000	math_floor	124	ready	abi_calls	1	1							31	31							31	31							1
+lua	0x419080	math_random	633	partial				opaque effect at VA	0x41909c	1	movdqu	0	Unsupported	153	153	151	0	1	1	13	9	153	153	151	0	1	1	13	9	1
+lua	0x419300	luaopen_math	369	partial				opaque effect at VA	0x419413	1	ror	0	Unsupported	90	90	117	0	1	1	94	3	90	90	117	0	1	1	94	3	1
+lua	0x419480	tryagain	91	partial				unresolved caller edge	0x4194cf	1				24	24	23	0	1	1	0	3	24	24	23	0	1	1	0	3	1
+lua	0x4194e0	luaM_toobig	22	ready	abi_calls	1	1							7	7							7	7							1
+lua	0x419500	luaM_free_	36	partial				opaque effect at VA	0x419517	1	call	0	unresolved_indirect_call	14	14	14	0	1	1	10	2	14	14	14	0	1	1	10	2	1
+lua	0x419530	luaM_realloc_	88	partial				opaque effect at VA	0x419550	1	call	0	unresolved_indirect_call	33	33	45	0	1	1	14	4	33	33	45	0	1	1	14	4	1
+lua	0x419590	luaM_shrinkvector_	93	partial				opaque effect at VA	0x4195ad	1	imul	0	Unsupported	30	30	31	0	1	1	13	2	30	30	31	0	1	1	13	2	1
+lua	0x4195f0	luaM_growaux_	173	partial				opaque effect at VA	0x419639	1	imul	0	Unsupported	53	53	63	0	1	1	36	3	53	53	63	0	1	1	36	3	1
+lua	0x4196a0	luaM_saferealloc_	61	ready	abi_calls	1	1							18	18							18	18							1
+lua	0x4196e0	luaM_malloc_	114	partial				opaque effect at VA	0x41970c	1	call	0	unresolved_indirect_call	38	38	49	0	1	1	21	2	38	38	49	0	1	1	21	2	1
+lua	0x419760	findloader	369	partial				opaque effect at VA	0x419844	1	sub	1	UnknownStack	86	86	132	0	1	1	91	4	86	86	132	0	1	1	91	4	1
+lua	0x4198e0	ll_require	361	ready	abi_calls	1	1							92	92							92	92							1
+lua	0x419a50	searchpath	470	partial				opaque effect at VA	0x419a82	1	mov	1	UnknownStack	108	108	139	0	1	1	16	17	108	108	139	0	1	1	16	17	1
+lua	0x419c30	ll_searchpath	186	ready	abi_calls	1	1							55	55							55	55							1
+lua	0x419cf0	lookforfunc	156	ready	abi_calls	1	1							45	45							45	45							1
+lua	0x419d90	ll_loadlib	143	ready	abi_calls	1	1							42	42							42	42							1
+lua	0x419e20	gctm	89	ready	abi_calls	1	1							28	28							28	28							1
+lua	0x419e80	loadfunc	175	ready	abi_calls	1	1							55	55							55	55							1
+lua	0x419f30	searcher_preload	121	ready	abi_calls	1	1							36	36							36	36							1
+lua	0x419fb0	setpath	521	partial				opaque effect at VA	0x41a0dd	1	mov	1	UnknownStack	124	124	173	0	1	1	103	10	124	124	173	0	1	1	103	10	1
+lua	0x41a1c0	findfile.constprop.0	118	ready	abi_calls	1	1							32	32							32	32							1
+lua	0x41a240	searcher_C	173	ready	abi_calls	1	1							54	54							54	54							1
+lua	0x41a2f0	searcher_Croot	258	ready	abi_calls	1	1							78	78							78	78							1
+lua	0x41a400	searcher_Lua	179	ready	abi_calls	1	1							53	53							53	53							1
+lua	0x41a4c0	luaopen_package	465	partial				opaque effect at VA	0x41a595	1	mov	0	Unsupported	112	112	164	0	1	1	79	1	112	112	164	0	1	1	79	1	1
+lua	0x41a6a0	intarith	183	partial				opaque effect at VA	0x41a703	1	imul	0	Unsupported	42	42	72	0	1	1	50	2	42	42	72	0	1	1	50	2	1
+lua	0x41a760	numarith	125	partial				opaque effect at VA	0x41a778	1	xorpd	0	Unsupported	25	25	53	0	1	1	21	3	25	25	53	0	1	1	21	3	1
+lua	0x41a7e0	l_str2dloc	169	partial				opaque effect at VA	0x41a806	1	movsd	0	no_match	45	41	55	0	9	1	0	6	41	41	45	0	1	1	0	6	1
+lua	0x41a890	tostringbuff	178	ready	abi_calls	0	1							57	51							51	51							1
+lua	0x41a950	luaO_ceillog2	56	partial				opaque effect at VA	0x41a97e	1	movzx	0	Unsupported	14	14	21	0	1	1	20	1	14	14	21	0	1	1	20	1	1
+lua	0x41a990	luaO_rawarith	508	partial				opaque effect at VA	0x41a9df	1	cvtsi2sd	0	Unsupported	239	122	254	1	135	1	169	16	122	122	184	0	1	1	35	16	1
+lua	0x41ab90	luaO_arith	77	ready	abi_calls	1	1							270	31							31	31							1
+lua	0x41abe0	luaO_hexavalue	30	partial				opaque effect at VA	0x41abf3	1	test	0	Unsupported	9	9	8	0	1	1	8	1	9	9	8	0	1	1	8	1	1
+lua	0x41ac00	luaO_str2num	911	partial				opaque effect at VA	0x41ac28	1	test	0	no_match	273	220	254	1	67	1	0	26	220	220	254	1	1	1	0	26	1
+lua	0x41af90	luaO_utf8esc	106	ready	abi_calls	0	1							31	31							31	31							1
+lua	0x41b000	luaO_tostring	96	partial				no common stack definition	0x41b044	1				27	27	27	0	1	1	21	3	27	27	27	0	1	1	21	3	1
+lua	0x41b060	luaO_pushvfstring	3334	partial				opaque effect at VA	0x41b07b	1	mov	1	UnknownStack	713	713	254	1	1	1	12	96	713	713	254	1	1	1	12	96	1
+lua	0x41bd70	luaO_pushfstring	181	partial				opaque effect at VA	0x41bd7b	1	mov	1	UnknownStack	33	33	22	0	1	1	4	4	33	33	22	0	1	1	4	4	1
+lua	0x41be30	luaO_chunkid	494	partial				opaque effect at VA	0x41bea8	1	ja	0	no_match	121	117	150	0	9	1	37	7	117	117	139	0	1	1	27	7	1
+lua	0x41c020	getfield	284	partial				opaque effect at VA	0x41c052	1	lea	1	UnknownStack	71	71	96	0	1	1	15	4	71	71	96	0	1	1	15	4	1
+lua	0x41c140	os_setlocale	93	ready	abi_calls	1	1							27	27							27	27							1
+lua	0x41c1a0	os_rename	88	partial				opaque effect at VA	0x41c1ed	1	sete	0	no_match	28	28	31	0	1	1	0	1	28	28	31	0	1	1	0	1	1
+lua	0x41c200	os_remove	72	ready	abi_calls	1	1							22	22							22	22							1
+lua	0x41c250	os_getenv	46	ready	abi_calls	1	1							14	14							14	14							1
+lua	0x41c280	os_exit	130	ready	abi_calls	1	1							160	38							38	38							1
+lua	0x41c310	os_execute	97	ready	abi_calls	1	1							28	28							28	28							1
+lua	0x41c380	os_difftime	70	ready	abi_calls	1	1							21	21							21	21							1
+lua	0x41c3d0	os_clock	55	ready	abi_calls	1	1							21	12							12	12							1
+lua	0x41c410	os_tmpname	100	partial				no common stack definition	0x41c447	1				24	24	32	0	1	1	20	2	24	24	32	0	1	1	20	2	1
+lua	0x41c480	setallfields	319	ready	abi_calls	1	1							135	80							80	80							1
+lua	0x41c5c0	os_time	423	partial				no common stack definition	0x41c6fc	1				105	105	149	0	1	1	112	10	105	105	149	0	1	1	112	10	1
+lua	0x41c770	os_date	715	partial				opaque effect at VA	0x41c792	1	mov	1	UnknownStack	162	162	201	0	1	1	13	24	162	162	201	0	1	1	13	24	1
+lua	0x41ca40	luaopen_os	63	ready	abi_calls	1	1							17	17							17	17							1
+lua	0x41ca80	newlabelentry	130	ready	abi_calls	1	1							43	43							43	43							1
+lua	0x41cb10	errorlimit	98	ready	abi_calls	1	1							29	29							29	29							1
+lua	0x41cb80	allocupvalue	221	partial				use of call-clobbered register	0x41cc33	1				60	60	67	0	1	1	53	3	60	60	67	0	1	1	53	3	1
+lua	0x41cc60	new_localvar	130	ready	abi_calls	1	1							40	40							40	40							1
+lua	0x41ccf0	check_readonly	179	ready	abi_calls	1	1							48	48							48	48							1
+lua	0x41cdb0	error_expected	39	ready	abi_calls	1	1							11	11							11	11							1
+lua	0x41cde0	check_match	101	ready	abi_calls	1	1							30	30							30	30							1
+lua	0x41ce50	adjust_assign.isra.0	153	ready	abi_calls	1	1							46	46							46	46							1
+lua	0x41cef0	singlevaraux.part.0	596	partial				opaque effect at VA	0x41cf7c	1	jne	0	UnknownFlags	140	140	189	0	1	1	46	8	140	140	189	0	1	1	46	8	1
+lua	0x41d150	fieldsel	151	partial				opaque effect at VA	0x41d1a0	1	mov	1	UnknownStack	39	39	48	0	1	1	30	3	39	39	48	0	1	1	30	3	1
+lua	0x41d1f0	singlevar	239	partial				no common stack definition	0x41d24a	1				60	60	74	0	1	1	34	6	60	60	74	0	1	1	34	6	1
+lua	0x41d2e0	adjustlocalvars	500	partial				opaque effect at VA	0x41d3f5	1	jge	0	no_match	123	123	136	0	1	1	54	5	123	123	136	0	1	1	54	5	1
+lua	0x41d4e0	createlabel	653	partial				opaque effect at VA	0x41d5fd	1	cmp	0	no_match	164	164	154	0	1	1	0	13	164	164	154	0	1	1	0	13	1
+lua	0x41d770	leaveblock	808	partial				opaque effect at VA	0x41d817	1	je	0	UnknownFlags	204	204	254	1	1	1	64	14	204	204	254	1	1	1	64	14	1
+lua	0x41daa0	close_func	394	partial				opaque effect at VA	0x41dbf5	1	jg	0	no_match	100	100	122	0	1	1	112	3	100	100	122	0	1	1	112	3	1
+lua	0x41dc30	statement	4708	partial				opaque effect at VA	0x402a40	1	mov	0	Unsupported	1095	1095	254	1	4	1	3	78	1095	1095	254	1	4	1	3	78	1
+lua	0x41eea0	body	1200	partial				opaque effect at VA	0x41eea2	1	movd	0	Unsupported	271	271	254	1	1	1	3	24	271	271	254	1	1	1	3	24	1
+lua	0x41f350	subexpr	1121	partial				direct recursive call at VA	0x41f3b7	1				237	237	254	1	1	1	45	11	237	237	254	1	1	1	45	11	1
+lua	0x41f7c0	recfield	317	partial				opaque effect at VA	0x41f7fb	1	lea	1	UnknownStack	72	72	76	0	1	1	18	10	72	72	76	0	1	1	18	10	1
+lua	0x41f900	constructor	624	partial				opaque effect at VA	0x41f97b	1	mov	1	no_match	148	148	175	0	1	1	0	20	148	148	175	0	1	1	0	20	1
+lua	0x41fb70	funcargs	423	partial				pointer memory access inside loop with unverified ABI call	0x41fc98	1				101	101	137	0	1	1	88	8	101	101	137	0	1	1	88	8	1
+lua	0x41fd20	suffixedexp	493	partial				pointer memory access inside loop with unverified ABI call	0x41fd6a	1				121	121	200	0	1	1	27	5	121	121	200	0	1	1	27	5	1
+lua	0x41ff10	restassign	685	partial				opaque effect at VA	0x41ff67	1	lea	1	UnknownStack	172	172	238	0	1	1	33	24	172	172	238	0	1	1	33	24	1
+lua	0x4201c0	block	228	partial				opaque effect at VA	0x4201dc	1	mov	1	no_match	52	52	55	0	1	1	0	8	52	52	55	0	1	1	0	8	1
+lua	0x4202b0	forbody	646	partial				opaque effect at VA	0x4202c1	1	mov	1	UnknownStack	163	163	157	0	1	1	10	17	163	163	157	0	1	1	10	17	1
+lua	0x420540	test_then_block	633	partial				opaque effect at VA	0x420569	1	lea	1	UnknownStack	151	151	193	0	1	1	14	11	151	151	193	0	1	1	14	11	1
+lua	0x4207c0	luaY_nvarstack	123	ready	abi_calls	0	1							21	21							21	21							1
+lua	0x420840	luaY_parser	966	partial				opaque effect at VA	0x420861	1	mov	1	UnknownStack	201	201	186	0	1	1	14	18	201	201	186	0	1	1	14	18	1
+lua	0x420c20	stack_init	164	partial				use of call-clobbered register	0x420c6f	1				36	36	41	0	1	1	22	2	36	36	41	0	1	1	22	2	1
+lua	0x420cd0	f_luaopen	131	ready	abi_calls	1	1							37	37							37	37							1
+lua	0x420d60	freestack.part.0	117	partial				pointer memory access inside loop with unverified ABI call	0x420d93	1				46	32	39	0	8	1	27	2	32	32	30	0	1	1	20	2	1
+lua	0x420de0	close_state	113	partial				unresolved caller edge	0x420e4f	1				33	33	39	0	1	1	0	3	33	33	39	0	1	1	0	3	1
+lua	0x420e60	lua_newstate	609	partial				opaque effect at VA	0x420e91	1	call	0	unresolved_indirect_call	107	107	91	0	1	1	13	6	107	107	91	0	1	1	13	6	1
+lua	0x4210d0	luaE_setdebt	59	partial				opaque effect at VA	0x4210de	1	movdqu	0	Unsupported	14	14	4	0	1	1	4	1	14	14	4	0	1	1	4	1	1
+lua	0x421110	lua_setcstacklimit	10	ready	direct	0	1							3	3							3	3							1
+lua	0x421120	luaE_extendCI	54	ready	abi_calls	1	1							14	14							14	14							1
+lua	0x421160	luaE_shrinkCI	93	partial				pointer memory access inside loop with unverified ABI call	0x421188	1				44	30	51	0	8	1	29	2	30	30	43	0	1	1	22	2	1
+lua	0x4211c0	luaE_checkcstack	56	ready	abi_calls	1	1							14	14							14	14							1
+lua	0x421200	luaE_incCstack	82	partial				opaque effect at VA	0x421217	1	ja	0	Unsupported	20	20	30	0	1	1	7	3	20	20	30	0	1	1	7	3	1
+lua	0x421260	lua_newthread	261	partial				opaque effect at VA	0x421275	1	jle	0	Unsupported	53	53	30	0	1	1	9	3	53	53	30	0	1	1	9	3	1
+lua	0x421370	luaE_freethread	62	ready	abi_calls	1	1							202	20							20	20							1
+lua	0x4213b0	luaE_resetthread	148	ready	abi_calls	1	1							44	44							44	44							1
+lua	0x421450	lua_closethread	33	ready	abi_calls	1	1							8	8							8	8							1
+lua	0x421480	lua_resetthread	23	ready	abi_calls	1	1							4	4							4	4							1
+lua	0x4214a0	lua_close	20	ready	abi_calls	1	1							4	4							4	4							1
+lua	0x4214c0	luaE_warning	41	partial				unresolved caller edge	0x4214df	1				10	10	15	0	1	1	13	1	10	10	15	0	1	1	13	1	1
+lua	0x4214f0	luaE_warnerror	229	partial				unresolved caller edge	0x4215c9	1				61	61	88	0	1	1	86	6	61	61	88	0	1	1	86	6	1
+lua	0x421600	tablerehash	142	partial				opaque effect at VA	0x421619	1	lea	0	Unsupported	44	42	56	0	5	1	20	4	42	42	51	0	1	1	16	4	1
+lua	0x421690	luaS_eqlngstr	62	ready	abi_calls	0	1							20	18							18	18							1
+lua	0x4216d0	luaS_hash	46	ready	abi_calls	0	1							18	18							18	18							1
+lua	0x421700	luaS_hashlongstr	72	ready	direct	0	1							24	24							24	24							1
+lua	0x421750	luaS_resize	203	ready	abi_calls	1	1							63	63							63	63							1
+lua	0x421820	internshrstr	464	partial				pointer memory access inside loop with unverified ABI call	0x4218e0	1				120	120	130	0	1	1	43	15	120	120	130	0	1	1	43	15	1
+lua	0x4219f0	luaS_clearcache	82	ready	abi_calls	0	1							19	19							19	19							1
+lua	0x421a50	luaS_init	183	partial				opaque effect at VA	0x421aa3	1	rep	0	Prefix	43	43	41	0	1	1	24	4	43	43	41	0	1	1	24	4	1
+lua	0x421b10	luaS_createlngstrobj	62	ready	abi_calls	1	1							19	19							19	19							1
+lua	0x421b50	luaS_remove	76	partial				opaque effect at VA	0x421b62	1	and	0	Unsupported	22	22	27	0	1	1	7	2	22	22	27	0	1	1	7	2	1
+lua	0x421ba0	luaS_newlstr	133	ready	abi_calls	1	1							37	37							37	37							1
+lua	0x421c30	luaS_new	165	ready	abi_calls	1	1							53	53							53	53							1
+lua	0x421ce0	luaS_newudata	221	partial				opaque effect at VA	0x421d3f	1	je	0	UnknownFlags	53	53	81	0	1	1	38	2	53	53	81	0	1	1	38	2	1
+lua	0x421dc0	str_len	88	partial				opaque effect at VA	0x421ddb	1	lea	1	no_match	18	18	20	0	1	1	0	3	18	18	20	0	1	1	0	3	1
+lua	0x421e20	unpackint	461	partial				opaque effect at VA	0x421e33	1	js	0	Unsupported	102	102	155	0	1	1	8	4	102	102	155	0	1	1	8	4	1
+lua	0x421ff0	classend	194	ready	abi_calls	1	1							47	47							47	47							1
+lua	0x4220c0	packint	277	partial				opaque effect at VA	0x422140	1	mov	0	Unsupported	92	89	124	0	5	1	67	3	89	89	119	0	1	1	62	3	1
+lua	0x4221e0	writer	94	ready	abi_calls	1	1							23	23							23	23							1
+lua	0x422240	str_upper	173	partial				opaque effect at VA	0x422266	1	lea	1	no_match	42	42	43	0	1	1	0	7	42	42	43	0	1	1	0	7	1
+lua	0x4222f0	str_reverse	185	partial				opaque effect at VA	0x422312	1	lea	1	no_match	39	39	40	0	1	1	0	7	39	39	40	0	1	1	0	7	1
+lua	0x4223b0	str_rep	374	partial				opaque effect at VA	0x4223f6	1	lea	1	UnknownStack	93	93	104	0	1	1	20	10	93	93	104	0	1	1	20	10	1
+lua	0x422530	str_lower	189	partial				opaque effect at VA	0x422556	1	lea	1	no_match	43	43	44	0	1	1	0	7	43	43	44	0	1	1	0	7	1
+lua	0x4225f0	match_class	447	partial				opaque effect at VA	0x422650	1	test	0	Unsupported	115	111	143	0	9	1	61	24	111	111	123	0	1	1	51	24	1
+lua	0x4227b0	matchbracketclass	164	partial				pointer memory access inside loop with unverified ABI call	0x4227e9	1				169	54	224	0	130	1	155	1	54	54	94	0	1	1	26	1	1
+lua	0x422860	get2digits	49	partial				opaque effect at VA	0x42286f	1	test	0	Unsupported	18	16	26	0	5	1	14	2	16	16	21	0	1	1	9	2	1
+lua	0x4228a0	str_char	208	partial				opaque effect at VA	0x4228ce	1	lea	1	UnknownStack	53	53	60	0	1	1	13	7	53	53	60	0	1	1	13	7	1
+lua	0x422970	checkformat	142	partial				opaque effect at VA	0x4229b7	1	test	0	Unsupported	65	45	94	0	28	1	65	3	45	45	63	0	1	1	35	3	1
+lua	0x422a00	addlenmod	73	ready	abi_calls	0	1							29	25							25	25							1
+lua	0x422a50	str_dump	174	partial				opaque effect at VA	0x422aa9	1	mov	1	UnknownStack	40	40	53	0	1	1	27	4	40	40	53	0	1	1	27	4	1
+lua	0x422b00	tonum	140	partial				opaque effect at VA	0x422b28	1	lea	1	UnknownStack	36	36	46	0	1	1	11	5	36	36	46	0	1	1	11	5	1
+lua	0x422b90	singlematch.part.0.isra.0	74	ready	abi_calls	1	1							19	19							19	19							1
+lua	0x422be0	str_format	2278	partial				opaque effect at VA	0x422c14	1	lea	1	UnknownStack	489	489	254	1	1	1	14	82	489	489	254	1	1	1	14	82	1
+lua	0x4234d0	arith.isra.0	259	ready	abi_calls	1	1							71	71							71	71							1
+lua	0x4235e0	arith_add	30	ready	abi_calls	1	1							8	8							8	8							1
+lua	0x423600	arith_sub	33	ready	abi_calls	1	1							8	8							8	8							1
+lua	0x423630	arith_mul	33	ready	abi_calls	1	1							8	8							8	8							1
+lua	0x423660	arith_mod	33	ready	abi_calls	1	1							8	8							8	8							1
+lua	0x423690	arith_pow	33	ready	abi_calls	1	1							8	8							8	8							1
+lua	0x4236c0	arith_div	33	ready	abi_calls	1	1							8	8							8	8							1
+lua	0x4236f0	arith_idiv	33	ready	abi_calls	1	1							8	8							8	8							1
+lua	0x423720	arith_unm	33	ready	abi_calls	1	1							8	8							8	8							1
+lua	0x423750	getnumlimit	118	ready	abi_calls	1	1							29	29							29	29							1
+lua	0x4237d0	getoption	603	partial				unresolved caller edge	0x4237f8	1				17	17	22	0	1	1	17	2	17	17	22	0	1	1	17	2	1
+lua	0x423a30	getdetails	351	partial				opaque effect at VA	0x423ae2	1	cmovge	1	no_match	83	83	87	0	1	1	0	10	83	83	87	0	1	1	0	10	1
+lua	0x423b90	str_packsize	265	partial				opaque effect at VA	0x423be0	1	lea	1	UnknownStack	64	64	67	0	1	1	22	7	64	64	67	0	1	1	22	7	1
+lua	0x423ca0	push_onecapture	240	ready	abi_calls	1	1							46	46							46	46							1
+lua	0x423d90	str_sub	250	partial				opaque effect at VA	0x423dde	1	je	0	UnknownFlags	66	66	92	0	1	1	24	5	66	66	92	0	1	1	24	5	1
+lua	0x423e90	gmatch	315	partial				opaque effect at VA	0x423eb4	1	lea	1	no_match	80	80	84	0	1	1	0	9	80	80	84	0	1	1	0	9	1
+lua	0x423fd0	str_byte	353	partial				opaque effect at VA	0x424025	1	je	0	UnknownFlags	94	94	144	0	1	1	26	4	94	94	144	0	1	1	26	4	1
+lua	0x424140	match	1390	partial				opaque effect at VA	0x4241af	1	ja	0	Unsupported	318	318	254	1	1	1	54	17	318	318	254	1	1	1	54	17	1
+lua	0x4246b0	gmatch_aux	244	partial				pointer memory access inside loop with unverified ABI call	0x4246e0	1				82	82	95	0	1	1	24	8	82	82	95	0	1	1	24	8	1
+lua	0x4247b0	str_gsub	1681	partial				opaque effect at VA	0x4247de	1	lea	1	no_match	337	337	254	1	1	1	0	51	337	337	254	1	1	1	0	51	1
+lua	0x424e50	str_unpack	1211	partial				opaque effect at VA	0x424e7f	1	lea	1	UnknownStack	262	262	254	1	1	1	15	39	262	262	254	1	1	1	15	39	1
+lua	0x425310	str_pack	1549	partial				unresolved caller edge	0x42544d	1				113	113	114	0	1	1	64	18	113	113	114	0	1	1	64	18	1
+lua	0x425920	str_find_aux	956	partial				opaque effect at VA	0x425948	1	lea	1	no_match	228	228	254	1	1	1	0	33	228	228	254	1	1	1	0	33	1
+lua	0x425ce0	str_match	11	ready	abi_calls	1	1							3	3							3	3							1
+lua	0x425cf0	str_find	14	ready	abi_calls	1	1							3	3							3	3							1
+lua	0x425d00	luaopen_string	189	ready	abi_calls	1	1							47	47							47	47							1
+lua	0x425dc0	mainpositionTV.isra.0	513	partial				opaque effect at VA	0x425ddb	1	ja	0	no_match	148	120	167	0	47	1	52	13	120	120	118	0	1	1	6	13	1
+lua	0x425fd0	getgeneric	202	partial				unresolved caller edge	0x426030	1				219	51	254	1	192	1	250	5	51	51	78	0	1	1	58	5	1
+lua	0x4260a0	luaH_realasize	62	partial				opaque effect at VA	0x4260ab	1	jns	0	Unsupported	25	25	33	0	1	1	5	1	25	25	33	0	1	1	5	1	1
+lua	0x4260e0	luaH_next	369	partial				opaque effect at VA	0x426152	1	imul	0	Unsupported	100	100	125	0	1	1	43	7	100	100	125	0	1	1	43	7	1
+lua	0x426260	luaH_new	67	partial				opaque effect at VA	0x426280	1	movhps	0	Unsupported	15	15	11	0	1	1	11	1	15	15	11	0	1	1	11	1	1
+lua	0x4262b0	luaH_free	101	ready	abi_calls	1	1							69	30							30	30							1
+lua	0x426320	luaH_getint	198	partial				opaque effect at VA	0x426338	1	js	0	Unsupported	51	51	75	0	1	1	11	3	51	51	75	0	1	1	11	3	1
+lua	0x4263f0	luaH_getshortstr	86	partial				opaque effect at VA	0x426402	1	and	0	Unsupported	23	23	33	0	1	1	7	1	23	23	33	0	1	1	7	1	1
+lua	0x426450	luaH_getstr	195	partial				opaque effect at VA	0x42647c	1	mov	1	no_match	263	44	254	1	0	0	0	4	44	44	56	0	1	1	0	4	1
+lua	0x426520	luaH_get	311	partial				opaque effect at VA	0x426587	1	lea	1	no_match	164	73	238	0	84	1	0	9	73	73	103	0	1	1	0	9	1
+lua	0x426660	luaH_newkey	1271	partial				opaque effect at VA	0x42677f	1	lea	1	UnknownStack	308	308	254	1	1	1	98	32	308	308	254	1	1	1	98	32	1
+lua	0x426b60	luaH_resize	1016	partial				opaque effect at VA	0x426b75	1	mov	1	UnknownStack	252	252	252	0	1	1	11	20	252	252	252	0	1	1	11	20	1
+lua	0x426f60	luaH_resizearray	31	ready	abi_calls	1	1							9	9							9	9							1
+lua	0x426f80	luaH_finishset	40	ready	abi_calls	1	1							10	10							10	10							1
+lua	0x426fb0	luaH_set	99	ready	abi_calls	1	1							199	35							35	35							1
+lua	0x427020	luaH_setint	113	partial				opaque effect at VA	0x427080	1	mov	1	no_match	29	29	34	0	1	1	0	4	29	29	34	0	1	1	0	4	1
+lua	0x4270a0	luaH_getn	558	partial				opaque effect at VA	0x4270c1	1	test	0	Unsupported	211	135	254	1	109	1	122	8	135	135	245	0	1	1	14	8	1
+lua	0x4272d0	tunpack	266	ready	abi_calls	1	1							76	76							76	76							1
+lua	0x4273e0	tpack	127	ready	abi_calls	1	1							38	38							38	38							1
+lua	0x427460	addfield	112	ready	abi_calls	1	1							30	30							30	30							1
+lua	0x4274d0	sort_comp	143	ready	abi_calls	1	1							45	45							45	45							1
+lua	0x427560	checktab.part.0	270	ready	abi_calls	1	1							73	73							73	73							1
+lua	0x427670	auxsort	1014	partial				direct recursive call at VA	0x427931	1				254	254	254	1	1	1	239	20	254	254	254	1	1	1	239	20	1
+lua	0x427a70	sort	180	ready	abi_calls	1	1							48	48							48	48							1
+lua	0x427b30	tremove	260	ready	abi_calls	1	1							71	71							71	71							1
+lua	0x427c40	tconcat	295	partial				opaque effect at VA	0x427c93	1	lea	1	UnknownStack	73	73	95	0	1	1	28	9	73	73	95	0	1	1	28	9	1
+lua	0x427d70	tinsert	263	ready	abi_calls	1	1							73	73							73	73							1
+lua	0x427e80	tmove	455	partial				opaque effect at VA	0x427edc	1	setg	0	Unsupported	118	118	181	0	1	1	37	4	118	118	181	0	1	1	37	4	1
+lua	0x428050	luaopen_table	63	ready	abi_calls	1	1							17	17							17	17							1
+lua	0x4280c0	luaT_init	83	partial				opaque effect at VA	0x4280d0	1	mov	0	Unsupported	26	26	28	0	1	1	10	3	26	26	28	0	1	1	10	3	1
+lua	0x428120	luaT_gettm	71	ready	abi_calls	1	1							46	23							23	23							1
+lua	0x428170	luaT_gettmbyobj	89	ready	abi_calls	1	1							24	24							24	24							1
+lua	0x4281d0	luaT_objtypename	153	partial				opaque effect at VA	0x4281e3	1	mov	0	Unsupported	43	43	64	0	1	1	15	5	43	43	64	0	1	1	15	5	1
+lua	0x428270	luaT_callTM	101	ready	abi_calls	1	1							27	27							27	27							1
+lua	0x4282e0	luaT_callTMres	151	ready	abi_calls	1	1							44	44							44	44							1
+lua	0x428380	callbinTM	204	ready	abi_calls	1	1							60	60							60	60							1
+lua	0x428450	luaT_trybinTM	190	ready	abi_calls	1	1							60	60							60	60							1
+lua	0x428510	luaT_tryconcatTM	70	ready	abi_calls	1	1							23	23							23	23							1
+lua	0x428560	luaT_trybinassocTM	37	ready	abi_calls	1	1							10	10							10	10							1
+lua	0x428590	luaT_trybiniTM	106	partial				opaque effect at VA	0x4285b8	1	mov	1	no_match	26	26	33	0	1	1	0	2	26	26	33	0	1	1	0	2	1
+lua	0x428600	luaT_callorderTM	75	partial				opaque effect at VA	0x428635	1	setne	0	Unsupported	28	28	40	0	1	1	29	1	28	28	40	0	1	1	29	1	1
+lua	0x428650	luaT_callorderiTM	185	partial				opaque effect at VA	0x428691	1	cmovne	0	Unsupported	53	53	63	0	1	1	22	6	53	53	63	0	1	1	22	6	1
+lua	0x428710	luaT_adjustvarargs	300	partial				use of call-clobbered register	0x4287c0	1				69	69	74	0	1	1	48	3	69	69	74	0	1	1	48	3	1
+lua	0x428840	luaT_getvarargs	395	partial				opaque effect at VA	0x428965	1	jle	0	Unsupported	101	101	126	0	1	1	111	7	101	101	126	0	1	1	111	7	1
+lua	0x4289d0	l_message	104	ready	abi_calls	0	1							27	23							23	23							1
+lua	0x428a40	docall	160	ready	abi_calls	1	1							48	48							48	48							1
+lua	0x428ae0	laction	46	ready	abi_calls	1	1							12	10							10	10							1
+lua	0x428b10	lstop	45	ready	abi_calls	1	1							41	12							12	12							1
+lua	0x428b40	msghandler	142	ready	abi_calls	1	1							40	40							40	40							1
+lua	0x428bd0	pushline	382	partial				opaque effect at VA	0x428c2e	1	lea	1	UnknownStack	83	83	125	0	1	1	31	12	83	83	125	0	1	1	31	12	1
+lua	0x428d50	doREPL	864	partial				opaque effect at VA	0x428d78	1	mov	0	no_match	202	202	254	1	1	1	0	7	202	202	254	1	1	1	0	7	1
+lua	0x4290b0	dostring	144	ready	abi_calls	1	1							47	47							47	47							1
+lua	0x429140	pmain	2135	partial				opaque effect at VA	0x4291b4	1	jg	0	Unsupported	505	505	254	1	1	1	48	41	505	505	254	1	1	1	48	41	1
+lua	0x4299a0	error	39	ready	abi_calls	1	1							11	11							11	11							1
+lua	0x4299d0	loadByte	77	ready	abi_calls	1	1							22	22							22	22							1
+lua	0x429a20	fchecksize.part.0	33	ready	abi_calls	1	1							10	10							10	10							1
+lua	0x429a50	loadUnsigned	154	partial				opaque effect at VA	0x429a6a	1	cmovne	0	Unsupported	44	44	55	0	1	1	7	3	44	44	55	0	1	1	7	3	1
+lua	0x429af0	loadStringN	266	partial				no common stack definition	0x429b81	1				74	74	105	0	1	1	60	5	74	74	105	0	1	1	60	5	1
+lua	0x429c00	loadFunction	1485	partial				opaque effect at VA	0x429c8f	1	lea	0	no_match	371	371	254	1	1	1	0	22	371	371	254	1	1	1	0	22	1
+lua	0x42a1d0	luaU_undump	957	partial				opaque effect at VA	0x42a209	1	lea	1	no_match	219	219	254	1	1	1	0	33	219	219	254	1	1	1	0	33	1
+lua	0x42a5c0	utf8_decode	189	partial				opaque effect at VA	0x42a647	1	cmp	0	Unsupported	55	55	97	0	1	1	65	1	55	55	97	0	1	1	65	1	1
+lua	0x42a680	iter_codes	140	ready	abi_calls	1	1							38	38							38	38							1
+lua	0x42a710	iter_aux	266	partial				opaque effect at VA	0x42a72c	1	lea	1	no_match	67	67	83	0	1	1	0	10	67	67	83	0	1	1	0	10	1
+lua	0x42a820	iter_auxstrict	14	ready	abi_calls	1	1							3	3							3	3							1
+lua	0x42a830	iter_auxlax	11	ready	abi_calls	1	1							3	3							3	3							1
+lua	0x42a840	byteoffset	644	partial				opaque effect at VA	0x42a864	1	lea	1	no_match	122	122	181	0	1	1	0	13	122	122	181	0	1	1	0	13	1
+lua	0x42aad0	utflen	588	partial				no common stack definition	0x42ab08	1				138	138	205	0	1	1	16	6	138	138	205	0	1	1	16	6	1
+lua	0x42ad20	codepoint	634	partial				opaque effect at VA	0x42ad48	1	lea	1	no_match	149	149	212	0	1	1	0	7	149	149	212	0	1	1	0	7	1
+lua	0x42afa0	utfchar	293	partial				opaque effect at VA	0x42afd4	1	lea	1	UnknownStack	68	68	96	0	1	1	17	7	68	68	96	0	1	1	17	7	1
+lua	0x42b0d0	luaopen_utf8	99	ready	abi_calls	1	1							25	25							25	25							1
+lua	0x42b140	l_strcmp	182	partial				opaque effect at VA	0x42b1d7	1	setne	0	no_match	67	63	93	0	9	1	0	3	63	63	81	0	1	1	0	3	1
+lua	0x42b200	copy2buff	102	partial				pointer memory access inside loop with unverified ABI call	0x42b230	1				38	36	49	0	5	1	24	1	36	36	44	0	1	1	20	1	1
+lua	0x42b270	luaV_concat.part.0	710	partial				opaque effect at VA	0x42b394	1	cmp	1	UnknownStack	179	179	240	0	1	1	115	14	179	179	240	0	1	1	115	14	1
+lua	0x42b540	luaV_tonumber_	182	partial				opaque effect at VA	0x42b584	1	cvtsi2sd	0	Unsupported	319	46	254	1	0	0	0	8	46	46	61	0	1	1	25	8	1
+lua	0x42b600	luaV_flttointeger	133	partial				unsupported divergent XMM register merge	0x42b629	1				38	36	60	0	5	1	23	4	36	36	55	0	1	1	18	4	1
+lua	0x42b690	luaV_tointegerns	148	partial				opaque effect at VA	0x42b6c0	1	movapd	0	Unsupported	48	46	79	0	5	1	33	4	46	46	74	0	1	1	29	4	1
+lua	0x42b730	luaV_tointeger	382	partial				opaque effect at VA	0x42b7a8	1	lea	1	no_match	360	85	254	1	0	0	0	9	85	85	112	0	1	1	0	9	1
+lua	0x42b8b0	forprep	754	partial				opaque effect at VA	0x42b998	1	lea	1	UnknownStack	168	168	254	1	1	1	76	20	168	168	254	1	1	1	76	20	1
+lua	0x42bbb0	luaV_finishget	339	partial				irreducible cycle	0x42bbec	1				101	101	136	0	1	1	26	3	101	101	136	0	1	1	26	3	1
+lua	0x42bd10	luaV_finishset	477	partial				irreducible cycle	0x42bd53	1				136	136	152	0	1	1	19	10	136	136	152	0	1	1	19	10	1
+lua	0x42bef0	luaV_lessthan	493	partial				opaque effect at VA	0x42bf6b	1	seta	0	Unsupported	183	114	254	1	90	1	137	12	114	114	168	0	1	1	48	12	1
+lua	0x42c0e0	luaV_lessequal	496	partial				opaque effect at VA	0x42c15b	1	setae	0	Unsupported	183	114	254	1	90	1	137	13	114	114	168	0	1	1	48	13	1
+lua	0x42c2d0	luaV_equalobj	875	partial				opaque effect at VA	0x42c30d	1	ja	0	Unsupported	196	196	254	1	1	1	35	21	196	196	254	1	1	1	35	21	1
+lua	0x42c640	luaV_concat	17	ready	abi_calls	1	1							5	5							5	5							1
+lua	0x42c660	luaV_objlen	312	ready	abi_calls	1	1							75	75							75	75							1
+lua	0x42c7a0	luaV_idiv	73	partial				opaque effect at VA	0x42c7b4	1	cqo	0	Unsupported	23	23	32	0	1	1	11	2	23	23	32	0	1	1	11	2	1
+lua	0x42c7f0	luaV_mod	70	partial				opaque effect at VA	0x42c804	1	cqo	0	Unsupported	23	23	35	0	1	1	11	2	23	23	35	0	1	1	11	2	1
+lua	0x42c840	luaV_modf	123	partial				opaque effect at VA	0x42c853	1	fld	1	no_match	37	35	51	0	5	1	0	7	35	35	46	0	1	1	0	7	1
+lua	0x42c8c0	luaV_shiftl	50	ready	direct	0	1							16	16							16	16							1
+lua	0x42c900	luaV_finishOp	385	partial				opaque effect at VA	0x42c9ed	1	setne	0	Unsupported	96	96	150	0	1	1	94	1	96	96	150	0	1	1	94	1	1
+lua	0x42ca90	luaV_execute	14580	partial				unresolved caller edge	0x42cb0e	1				45	45	50	0	1	1	24	2	45	45	50	0	1	1	24	2	1
+lua	0x430390	luaZ_fill	116	partial				opaque effect at VA	0x4303b5	1	call	0	unresolved_indirect_call	32	30	42	0	5	1	12	5	30	30	37	0	1	1	8	5	1
+lua	0x430410	luaZ_init	32	ready	direct	0	1							7	7							7	7							1
+lua	0x430430	luaZ_read	161	partial				pointer memory access inside loop with unverified ABI call	0x430458	1				89	55	112	0	43	1	61	2	55	55	68	0	1	1	19	2	1
+minigzip	0x401460	main	998	partial				opaque effect at VA	0x40149c	1	mov	1	no_match	239	239	254	1	14	1	0	17	239	239	254	1	14	1	0	17	1
+minigzip	0x401940	error	50	ready	abi_calls	0	1							16	12							12	12							1
+minigzip	0x401980	gz_uncompress	226	partial				unbalanced caller frame at merge	0x40198c	1				57	57	79	0	1	1	7	9	57	57	79	0	1	1	7	9	1
+minigzip	0x401a70	gz_compress	218	partial				unbalanced caller frame at merge	0x401a7e	1				60	60	79	0	8	1	15	8	60	60	79	0	8	1	15	8	1
+minigzip	0x401b50	file_compress	281	partial				opaque effect at VA	0x401baa	1	lea	1	no_match	69	69	88	0	8	1	0	5	69	69	88	0	8	1	0	5	1
+minigzip	0x401c70	file_uncompress	359	partial				opaque effect at VA	0x401ce2	1	lea	1	UnknownStack	88	88	112	0	8	1	47	6	88	88	112	0	8	1	47	6	1
+minigzip	0x401de0	adler32_z	1121	partial				opaque effect at VA	0x401f45	1	sub	0	no_match	292	292	192	0	1	1	0	17	292	292	192	0	1	1	0	17	1
+minigzip	0x402250	adler32	11	ready	abi_calls	1	1							3	3							3	3							1
+minigzip	0x402260	adler32_combine	230	partial				opaque effect at VA	0x402285	1	imul	0	Unsupported	54	54	31	0	1	1	13	2	54	54	31	0	1	1	13	2	1
+minigzip	0x402350	adler32_combine64	230	partial				opaque effect at VA	0x402375	1	imul	0	Unsupported	54	54	31	0	1	1	13	2	54	54	31	0	1	1	13	2	1
+minigzip	0x402440	compress2	292	partial				opaque effect at VA	0x402492	1	mov	1	no_match	78	78	81	0	1	1	0	8	78	78	81	0	1	1	0	8	1
+minigzip	0x402570	compress	15	ready	abi_calls	1	1							3	3							3	3							1
+minigzip	0x402580	compressBound	34	ready	direct	0	1							10	10							10	10							1
+minigzip	0x4025c0	get_crc_table	10	ready	direct	0	1							3	3							3	3							1
+minigzip	0x4025d0	crc32_z	1146	partial				opaque effect at VA	0x402623	1	xor	0	Unsupported	276	276	254	1	1	1	37	12	276	276	254	1	1	1	37	12	1
+minigzip	0x402a50	crc32	11	ready	abi_calls	1	1							3	3							3	3							1
+minigzip	0x402a60	crc32_combine64	230	partial				irreducible cycle	0x402a80	1				59	59	103	0	1	1	13	1	59	59	103	0	1	1	13	1	1
+minigzip	0x402b50	crc32_combine	246	partial				irreducible cycle	0x402b80	1				59	59	103	0	1	1	13	1	59	59	103	0	1	1	13	1	1
+minigzip	0x402c50	crc32_combine_gen64	167	partial				irreducible cycle	0x402c80	1				41	41	74	0	1	1	12	1	41	41	74	0	1	1	12	1	1
+minigzip	0x402d00	crc32_combine_gen	151	partial				irreducible cycle	0x402d20	1				41	41	74	0	1	1	12	1	41	41	74	0	1	1	12	1	1
+minigzip	0x402da0	crc32_combine_op	68	ready	direct	0	1							21	21							21	21							1
+minigzip	0x402e00	slide_hash	524	partial				opaque effect at VA	0x402e25	1	movd	0	Unsupported	140	140	101	0	1	1	13	4	140	140	101	0	1	1	13	4	1
+minigzip	0x403010	longest_match	522	partial				opaque effect at VA	0x4030db	1	cmp	0	Unsupported	136	136	152	0	1	1	42	22	136	136	152	0	1	1	42	22	1
+minigzip	0x403220	read_buf	140	ready	abi_calls	1	1							56	48							48	48							1
+minigzip	0x4032b0	fill_window	733	partial				opaque effect at VA	0x40346d	1	and	0	Unsupported	391	193	254	1	160	1	0	5	193	193	229	0	1	1	150	5	1
+minigzip	0x403590	flush_pending	115	partial				opaque effect at VA	0x4035f2	1	jne	0	no_match	71	38	73	0	5	1	29	5	38	38	26	0	1	1	23	5	1
+minigzip	0x403610	deflate_slow	1514	partial				opaque effect at VA	0x40366e	1	and	0	Unsupported	339	339	254	1	1	1	35	12	339	339	254	1	1	1	35	12	1
+minigzip	0x403c00	deflate_fast	1177	partial				opaque effect at VA	0x403c52	1	and	0	Unsupported	268	268	254	1	1	1	32	15	268	268	254	1	1	1	32	15	1
+minigzip	0x4040a0	deflate_stored	1297	partial				opaque effect at VA	0x4040d3	1	setne	1	UnknownStack	556	329	254	1	77	1	96	10	329	329	254	1	1	1	20	10	1
+minigzip	0x4045c0	deflateStateCheck.part.0	108	ready	direct	0	1							31	31							31	31							1
+minigzip	0x404630	deflateStateCheck	140	ready	direct	0	1							37	37							37	37							1
+minigzip	0x4046c0	deflateSetDictionary	625	partial				pointer memory access inside loop with unverified ABI call	0x404760	1				562	134	254	1	0	0	0	5	134	134	182	0	1	1	70	5	1
+minigzip	0x404940	deflateGetDictionary	186	ready	abi_calls	0	1							84	51							51	51							1
+minigzip	0x404a00	deflateResetKeep	212	ready	abi_calls	1	1							148	56							56	56							1
+minigzip	0x404ae0	deflateReset	246	partial				opaque effect at VA	0x404b48	1	movd	0	no_match	200	50	229	0	132	1	0	2	50	50	25	0	1	1	0	2	1
+minigzip	0x404be0	deflateSetHeader	54	ready	abi_calls	0	1							48	17							17	17							1
+minigzip	0x404c20	deflatePending	78	ready	abi_calls	0	1							55	24							24	24							1
+minigzip	0x404c70	deflatePrime	217	partial				opaque effect at VA	0x404d19	1	jne	0	UnknownFlags	125	63	178	0	55	1	127	4	63	63	81	0	1	1	71	4	1
+minigzip	0x404d50	deflateTune	78	ready	abi_calls	0	1							50	19							19	19							1
+minigzip	0x404da0	deflateBound	351	partial				use of call-clobbered register	0x404e0c	1				130	93	220	0	71	1	116	1	93	93	149	0	1	1	45	1	1
+minigzip	0x404f00	deflate	4462	partial				opaque effect at VA	0x404ff1	1	call	0	unresolved_indirect_call	1034	1034	254	1	1	1	109	62	1034	1034	254	1	1	1	109	62	1
+minigzip	0x406070	deflateParams	502	partial				opaque effect at VA	0x4060e7	1	movzx	0	Unsupported	109	109	145	0	1	1	62	11	109	109	145	0	1	1	62	11	1
+minigzip	0x406270	deflateEnd	183	partial				opaque effect at VA	0x4062a2	1	call	0	unresolved_indirect_call	90	53	164	0	71	1	97	6	53	53	93	0	1	1	26	6	1
+minigzip	0x406330	deflateInit2_	753	partial				opaque effect at VA	0x406342	1	mov	1	UnknownStack	262	172	254	1	161	1	170	16	172	172	194	0	1	1	10	16	1
+minigzip	0x406630	deflateInit_	39	ready	abi_calls	1	1							273	11							11	11							1
+minigzip	0x406660	deflateCopy	519	partial				opaque effect at VA	0x406684	1	movdqu	0	Unsupported	213	121	254	1	165	1	185	11	121	121	122	0	1	1	20	11	1
+minigzip	0x406870	gzclose	43	ready	abi_calls	1	1							9	9							9	9							1
+minigzip	0x4068a0	gz_open	925	partial				unresolved caller edge	0x406946	1				205	193	254	1	25	1	93	14	193	193	254	1	1	1	68	14	1
+minigzip	0x406c40	gzopen	17	ready	abi_calls	1	1							4	4							4	4							1
+minigzip	0x406c60	gzopen64	17	ready	abi_calls	1	1							4	4							4	4							1
+minigzip	0x406c80	gzdopen	122	ready	abi_calls	1	1							244	39							39	39							1
+minigzip	0x406d00	gzbuffer	70	ready	direct	0	1							22	22							22	22							1
+minigzip	0x406d50	gzrewind	199	ready	abi_calls	0	1							49	45							45	45							1
+minigzip	0x406e20	gzseek64	497	ready	abi_calls	1	1							181	132							132	132							1
+minigzip	0x407020	gzseek	9	ready	abi_calls	1	1							2	2							2	2							1
+minigzip	0x407030	gztell64	56	ready	direct	0	1							16	16							16	16							1
+minigzip	0x407070	gztell	56	ready	direct	0	1							16	16							16	16							1
+minigzip	0x4070b0	gzoffset64	97	ready	abi_calls	0	1							31	29							29	29							1
+minigzip	0x407120	gzoffset	97	ready	abi_calls	0	1							31	29							29	29							1
+minigzip	0x407190	gzeof	28	ready	direct	0	1							9	9							9	9							1
+minigzip	0x4071b0	gzerror	75	ready	direct	0	1							23	23							23	23							1
+minigzip	0x407200	gzclearerr	138	ready	abi_calls	0	1							32	30							30	30							1
+minigzip	0x407290	gz_error	259	partial				unbalanced caller frame: unmatched pop	0x407358	1				77	69	125	0	17	1	103	4	69	69	102	0	1	1	81	4	1
+minigzip	0x4073a0	gz_intmax	10	ready	direct	0	1							3	3							3	3							1
+minigzip	0x4073c0	gz_load	135	partial				pointer memory access inside loop with unverified ABI call	0x4073e0	1				127	44	196	0	128	1	142	2	44	44	65	0	1	1	15	2	1
+minigzip	0x407450	gz_avail	197	partial				opaque effect at VA	0x4074bc	1	lea	1	UnknownStack	178	49	254	1	190	1	234	5	49	49	69	0	1	1	45	5	1
+minigzip	0x407520	gz_look	488	ready	abi_calls	1	1							437	104							104	104							1
+minigzip	0x407710	gz_decomp	349	partial				pointer memory access inside loop with unverified ABI call	0x407754	1				85	85	139	0	1	1	31	1	85	85	139	0	1	1	31	1	1
+minigzip	0x407870	gz_fetch	154	partial				pointer memory access inside loop with unverified ABI call	0x407874	1				52	52	94	0	1	1	5	2	52	52	94	0	1	1	5	2	1
+minigzip	0x407910	gz_skip.constprop.0	125	partial				pointer memory access inside loop with unverified ABI call	0x407930	1				45	45	67	0	1	1	15	2	45	45	67	0	1	1	15	2	1
+minigzip	0x407990	gz_read	377	partial				opaque effect at VA	0x407ac2	1	lea	1	UnknownStack	108	108	143	0	1	1	115	10	108	108	143	0	1	1	115	10	1
+minigzip	0x407b10	gzread	92	ready	abi_calls	1	1							33	33							33	33							1
+minigzip	0x407b70	gzfread	121	ready	abi_calls	1	1							38	38							38	38							1
+minigzip	0x407bf0	gzgetc	156	partial				opaque effect at VA	0x407c60	1	lea	1	UnknownStack	39	39	61	0	1	1	45	5	39	39	61	0	1	1	45	5	1
+minigzip	0x407c90	gzgetc_	156	partial				opaque effect at VA	0x407d00	1	lea	1	UnknownStack	39	39	61	0	1	1	45	5	39	39	61	0	1	1	45	5	1
+minigzip	0x407d30	gzungetc	386	partial				use of call-clobbered register	0x407e80	1				97	97	158	0	1	1	137	2	97	97	158	0	1	1	137	2	1
+minigzip	0x407ec0	gzgets	371	partial				opaque effect at VA	0x407ecc	1	setle	0	Unsupported	107	107	148	0	1	1	6	7	107	107	148	0	1	1	6	7	1
+minigzip	0x408040	gzdirect	83	ready	abi_calls	1	1							459	22							22	22							1
+minigzip	0x4080a0	gzclose_r	167	ready	abi_calls	1	1							172	45							45	45							1
+minigzip	0x408150	gz_init	258	partial				ABI call exceeds 6 combined integer and FP arguments	0x4081dc	1				403	64	254	1	0	0	0	6	64	64	92	0	1	1	49	6	1
+minigzip	0x408260	gz_comp	544	partial				pointer memory access inside loop with unverified ABI call	0x4082a0	1				137	137	227	0	1	1	31	4	137	137	227	0	1	1	31	4	1
+minigzip	0x408480	gz_zero.constprop.0	194	partial				pointer memory access inside loop with unverified ABI call	0x4084d5	1				60	60	77	0	1	1	40	2	60	60	77	0	1	1	40	2	1
+minigzip	0x408550	gz_write	432	partial				opaque effect at VA	0x40858e	1	cmp	1	UnknownStack	113	113	172	0	1	1	29	7	113	113	172	0	1	1	29	7	1
+minigzip	0x408700	gzwrite	75	ready	abi_calls	1	1							22	22							22	22							1
+minigzip	0x408750	gzfwrite	116	ready	abi_calls	1	1							35	35							35	35							1
+minigzip	0x4087d0	gzputc	252	partial				opaque effect at VA	0x40885e	1	lea	1	UnknownStack	61	61	93	0	1	1	59	7	61	61	93	0	1	1	59	7	1
+minigzip	0x4088d0	gzputs	111	ready	abi_calls	1	1							37	37							37	37							1
+minigzip	0x408940	gzvprintf	408	ready	abi_calls	1	1							111	111							111	111							1
+minigzip	0x408ae0	gzprintf	181	partial				opaque effect at VA	0x408aeb	1	mov	1	UnknownStack	33	33	22	0	1	1	4	4	33	33	22	0	1	1	4	4	1
+minigzip	0x408ba0	gzflush	118	ready	abi_calls	1	1							37	37							37	37							1
+minigzip	0x408c20	gzsetparams	232	ready	abi_calls	1	1							71	71							71	71							1
+minigzip	0x408d10	gzclose_w	215	ready	abi_calls	1	1							58	58							58	58							1
+minigzip	0x408df0	inflateBackInit_	253	partial				opaque effect at VA	0x408e63	1	call	0	unresolved_indirect_call	62	62	100	0	1	1	56	2	62	62	100	0	1	1	56	2	1
+minigzip	0x408ef0	inflateBack	4925	partial				opaque effect at VA	0x408f05	1	mov	1	UnknownStack	1949	1250	254	1	9	1	18	125	1250	1250	254	1	1	1	10	125	1
+minigzip	0x40a230	inflateBackEnd	62	partial				opaque effect at VA	0x40a253	1	call	0	unresolved_indirect_call	19	19	31	0	1	1	23	2	19	19	31	0	1	1	23	2	1
+minigzip	0x40a280	inflate_fast	1463	partial				opaque effect at VA	0x40a398	1	cmp	1	UnknownStack	383	383	254	1	1	1	79	27	383	383	254	1	1	1	79	27	1
+minigzip	0x40a840	updatewindow	296	partial				opaque effect at VA	0x40a8a9	1	jne	0	no_match	86	84	121	0	5	1	53	5	84	84	114	0	1	1	48	5	1
+minigzip	0x40a970	inflateStateCheck	78	ready	direct	0	1							21	21							21	21							1
+minigzip	0x40a9c0	inflateResetKeep	183	partial				opaque effect at VA	0x40aa21	1	movq	0	Unsupported	55	34	80	0	40	1	68	2	34	34	40	0	1	1	28	2	1
+minigzip	0x40aa80	inflateReset	82	ready	abi_calls	1	1							21	21							21	21							1
+minigzip	0x40aae0	inflateReset2	203	partial				opaque effect at VA	0x40ab44	1	call	0	unresolved_indirect_call	76	55	122	0	40	1	90	5	55	55	81	0	1	1	50	5	1
+minigzip	0x40abb0	inflateInit2_	221	partial				opaque effect at VA	0x40ac04	1	call	0	unresolved_indirect_call	132	56	217	0	120	1	164	3	56	56	97	0	1	1	45	3	1
+minigzip	0x40ac90	inflateInit_	19	ready	abi_calls	1	1							5	5							5	5							1
+minigzip	0x40acb0	inflatePrime	154	ready	abi_calls	0	1							46	46							46	46							1
+minigzip	0x40ad50	inflate	8153	partial				opaque effect at VA	0x40ad7b	1	mov	1	UnknownStack	1762	1762	254	1	1	1	12	119	1762	1762	254	1	1	1	12	119	1
+minigzip	0x40cd30	inflateEnd	87	partial				opaque effect at VA	0x40cd5c	1	call	0	unresolved_indirect_call	48	27	82	0	40	1	65	3	27	27	42	0	1	1	25	3	1
+minigzip	0x40cd90	inflateGetDictionary	151	ready	abi_calls	0	1							67	44							44	44							1
+minigzip	0x40ce30	inflateSetDictionary	174	ready	abi_calls	1	1							162	52							52	52							1
+minigzip	0x40cee0	inflateGetHeader	104	ready	direct	0	1							29	29							29	29							1
+minigzip	0x40cf50	inflateSync	794	partial				opaque effect at VA	0x40cfc5	1	lea	1	UnknownStack	251	194	254	1	84	1	129	6	194	194	254	1	1	1	45	6	1
+minigzip	0x40d270	inflateSyncPoint	94	ready	direct	0	1							28	28							28	28							1
+minigzip	0x40d2d0	inflateCopy	662	partial				opaque effect at VA	0x40d30f	1	call	0	unresolved_indirect_call	174	151	167	0	44	1	72	10	151	151	122	0	1	1	28	10	1
+minigzip	0x40d570	inflateUndermine	86	ready	direct	0	1							23	23							23	23							1
+minigzip	0x40d5d0	inflateValidate	110	ready	direct	0	1							33	33							33	33							1
+minigzip	0x40d640	inflateMark	135	ready	direct	0	1							33	33							33	33							1
+minigzip	0x40d6d0	inflateCodesUsed	104	ready	direct	0	1							25	25							25	25							1
+minigzip	0x40d740	inflate_table	1311	partial				opaque effect at VA	0x40d762	1	mov	1	UnknownStack	314	312	254	1	5	1	18	41	312	312	254	1	1	1	14	41	1
+minigzip	0x40dc80	bi_windup	101	ready	direct	0	1							23	23							23	23							1
+minigzip	0x40dcf0	pqdownheap	231	ready	abi_calls	0	1							61	61							61	61							1
+minigzip	0x40dde0	build_tree	1472	partial				opaque effect at VA	0x40df43	1	mov	1	UnknownStack	393	330	254	1	90	1	200	17	330	330	254	1	1	1	111	17	1
+minigzip	0x40e3a0	scan_tree	558	partial				opaque effect at VA	0x40e400	1	add	0	Unsupported	123	123	215	0	1	1	41	4	123	123	215	0	1	1	41	4	1
+minigzip	0x40e5d0	send_tree	1837	partial				opaque effect at VA	0x40e809	1	or	0	Unsupported	429	429	254	1	1	1	190	4	429	429	254	1	1	1	190	4	1
+minigzip	0x40ed00	compress_block	1048	partial				opaque effect at VA	0x40ed3b	1	or	0	Unsupported	254	254	254	1	1	1	23	9	254	254	254	1	1	1	23	9	1
+minigzip	0x40f120	_tr_init	321	ready	direct	0	1							55	55							55	55							1
+minigzip	0x40f270	_tr_stored_block	278	partial				opaque effect at VA	0x40f293	1	or	0	Unsupported	104	79	111	0	41	1	54	4	79	79	69	0	1	1	14	4	1
+minigzip	0x40f390	_tr_flush_bits	136	ready	direct	0	1							31	31							31	31							1
+minigzip	0x40f420	_tr_align	328	partial				opaque effect at VA	0x40f434	1	or	0	Unsupported	76	76	94	0	1	1	7	1	76	76	94	0	1	1	7	1	1
+minigzip	0x40f570	_tr_flush_block	1694	partial				opaque effect at VA	0x40f5d2	1	mov	1	no_match	1694	391	254	1	0	0	0	8	391	391	254	1	1	1	0	8	1
+minigzip	0x40fc10	_tr_tally	201	partial				opaque effect at VA	0x40fc4b	1	mov	0	Unsupported	42	42	43	0	1	1	14	7	42	42	43	0	1	1	14	7	1
+minigzip	0x40fce0	uncompress2	470	partial				opaque effect at VA	0x40fd25	1	mov	1	UnknownStack	117	117	148	0	1	1	21	19	117	117	148	0	1	1	21	19	1
+minigzip	0x40fec0	uncompress	28	partial				opaque effect at VA	0x40fecd	1	lea	1	no_match	7	7	8	0	1	1	0	1	7	7	8	0	1	1	0	1	1
+minigzip	0x40fee0	zlibVersion	10	ready	direct	0	1							3	3							3	3							1
+minigzip	0x40fef0	zlibCompileFlags	10	ready	direct	0	1							3	3							3	3							1
+minigzip	0x40ff00	zError	35	partial				opaque effect at VA	0x40ff1a	1	mov	0	Unsupported	10	10	16	0	1	1	13	1	10	10	16	0	1	1	13	1	1
+minigzip	0x40ff30	zcalloc	14	ready	abi_calls	0	1							4	4							4	4							1
+minigzip	0x40ff40	zcfree	12	ready	abi_calls	0	1							3	3							3	3							1

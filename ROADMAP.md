@@ -4,19 +4,22 @@
 
 ## Where we are
 
-**26 December 2026 · [R4.18.10](docs/51-r41810.md) published on `prod` (`454/454` `gcc -std=c99 -c` Ready compilation); R4.18.11 next.** The immediate priority is a stronger independent Rust decompiler for x86-64 ELF64 and PE32+. The longer-term product is one offline workbench where analysts and agents can follow the same evidence, inspect uncertainty and preserve decisions. The native workflow must remain usable with MCP, extensions and AI disabled.
+**26 December 2026 · [R4.18.11](docs/52-r41811.md) published on `prod` at `9f878e8`. [R4.18.12](docs/53-architecture-review.md#first-assignment) is planned.** The next decision is whether an analyst or an agent can explain the selected function, cite the instructions and identify exactly what remains uncertain. Keep one independent Rust engine for x86-64 ELF64 and PE32+. A saved conclusion must be reviewable offline with AI, MCP and plugins disabled.
 
-The [development tracker](evaluation/bench/README.md) separates **840/840** known starts discovered, **319/840** address-linked outputs, **47/64** linked historical selections and **32/32** verified C/C++ SSA controls (with all 48 C/C++/Rust controls replayed on Ubuntu/WSL2 at **46/48** SSA, `0` incorrect). Only **15/212** functions over 256 bytes produced linked output. Of all 319 linked results, 234 include an unverified internal ABI call. [R4.18.4](docs/44-r4184.md) adds production per-strategy `FlowDiagnostics` (`first`/`summary`/`abi` reasons and exact sites), per-address snapshot diffing, and automated P01–P09 + 8 seeded negative checks (`9/9` passed). [R4.18.5](docs/46-r4185.md) adds provenance-tracked function boundaries, cycle-safe noreturn proofs, hardware traps, tail calls, and `.cold` split CFG handling (`10/10` blind controls on Windows and WSL2). The [three-way development study](docs/45-full-comparison.md) found 509 partial Revium rows with separate outputs from both Kuna and Ghidra. Re-running the hash-pinned GCC 13.3.0 840-entry sweep with production diagnostics remains pending cached binaries.
+The [architecture review](docs/53-architecture-review.md) measured **414 Ready and 427 Partial across 841 discovered entries**. On the **822** sized non-CRT, non-cold reference functions, only **29/224** above 256 bytes and **2/94** above 512 bytes were Ready. **311/406** Ready functions used at least one unverified internal ABI call. Eight partial listings omitted every modeled step of the requested function. These are different quality problems with separate acceptance tests.
 
-| Order | Work | Decision at the end |
+| Order | Decision and deliverable | Exit evidence |
 |---|---|---|
-| Completed · R4.16–R4.18.10 | Native types, LLIL, call summaries, optimization, discovery, references, the [coverage bridge](docs/42-r418-bridge.md), bounded projects, production diagnostics + P01–P09 regression automation, [function boundaries and CFG](docs/46-r4185.md), [instruction semantics + SSE/FP](docs/47-r4186.md), [complex control flow](docs/48-r4187.md) + module normalization (`12ce8ef`), [data, strings, globals & type recovery](docs/49-r4188.md), [local stack SSA (`mem2reg`) & compiler idioms](docs/50-r4189.md), and [readability, structuring & valid C99 emission (`--c-valid`)](docs/51-r41810.md) | Which results survive the full sweep and regression gates? |
-| 1 · [R4.18.11](#batch-analysis) | Batch analysis (`decompile-all`) with shared immutable `SummaryStore` + full sweep reconciliation | Do batched runs match isolated single-entry results at fraction of wall time? |
-| 2 · [R4.18.12–R4.18.13](#foundation-work) | Graph and desktop interaction, worker isolation and recovery | Which hosts and workflows meet the preview gates? |
-| 3 · [R4.19](#r419--real-world-validation) and [DecBench baseline](#decbench-baseline) | Preserve the first run on unseen programs before tuning, then run one local DecBench pass once R4 work completes | What subset is ready to package? |
-| 4 · [R5](#r5--package-the-validated-subset) and [R5.5](#r55--competitive-benchmarking) | Package the preview, then compare matched tasks | Where do people and MCP-only agents reach verified answers faster? |
+| Now · development baseline | Freeze [12 analyst questions](docs/53-architecture-review.md#agent-trials) and separate CLI and MCP runs against R4.18.11. Keep the R4.19 and R5.5 sets sealed. | Independent answer keys and permitted evidence, budgets, raw failures and a reproducible baseline. |
+| 1 · R4.18.12 | Start graph work with the selected function. Put its entry, relevant effects and analysis stops before callee context in all partial listings. | The root survives truncation, all previous Ready flows survive, and the same evidence opens through CLI, desktop and MCP. |
+| 2 · R4.18.13 | Implement worker isolation and recovery. Use the research slot to [classify LLIL and Trace differences](#llil-and-trace). | Verify limits and denied access by host. Freeze independent instruction controls before changing semantics. |
+| 3 · R4.18.14 | **A.** Pilot shared LLIL semantics for scalar double stores. **B.** Separate machine effects, ABI assumptions and source signatures in calls and C99. | Decide whether to migrate the first instruction family. Resolve or explicitly qualify the three Lua counterexamples on independently checked evidence. |
+| 4 · R4.18.15 | Pilot [Memory SSA and alias analysis](#memory-ssa-and-alias-analysis) for fixed stack objects. Repeat the agent pilot and rank losses by cause. | Preserve alias and lifetime barriers. Require a measured gain on independent effects or verified tasks to retain the change. |
+| 5 · R4.18.16 | Finish desktop graph performance and review the agent workflow. Use the research slot for [regional decompilation](#regional-decompilation). | Measure navigation, cancellation and resumption under load. Score explanations of partial functions separately. |
+| 6 · [R4.19](#r419--real-world-validation) and [DecBench](#decbench-baseline) | Archive the first unseen run, then run DecBench locally after R4 and before R5. | State exactly which combinations are ready to package. |
+| 7 · [R5](#r5--package-the-validated-subset) and [R5.5](#r55--competitive-benchmarking) | Package the supported subset and compare matched analyst and agent tasks. | Report verified answers, errors, evidence, time and cost separately for each workflow. |
 
-Keep one implementation milestone active at a time. Following the 25 December 2026 837-function GCC 15.2.0 diagnostic sweep (`304 → 384/837` linked, `453/453` partial linked; top remaining gaps: `fs:[0x28]` stack canaries, `-O0`/`-O2` local stack mutations, 16-byte zero-init, biased jump tables), the remaining R4 queue is reordered into R4.18.8–R4.18.13 (moving graph and isolation to R4.18.12 and R4.18.13). Regression automation applies throughout. Earlier handoffs use the original numbering. See [STATE.md](STATE.md) for the current handoff.
+Keep one implementation milestone active and one bounded research question. Repeat the pilot on known inputs as a development check. Preserve the [historical GCC 13.3 comparison](docs/45-full-comparison.md) as a separate series. The missing hash-pinned binaries still prevent a matched update. See [STATE.md](STATE.md) for the handoff.
 
 ## Product milestones
 
@@ -32,13 +35,14 @@ Each stage builds a usable capability and a falsifiable acceptance test. E0–E5
 | R4.17 · Interprocedural analysis | [Published](docs/38-r417.md) | Propagate arguments, returns and side effects across functions alongside layered pure-Rust LLIL + non-fatal `OpaqueEffect` | Validate summaries, differential oracle vectors and stop propagation at unknown effects |
 | R4.18 · Decompiler optimization | [Published](docs/39-r418.md) | Simplify expressions, structure SESE paths, preserve analyst names/types, and bridge R4.17 summaries + verified x86-64 ops into `Flow`/`Program` | Check behavior, source links, contrary guards and temp counts before and after each pass |
 | R4.18.1–R4.18.3 · [Foundation work](#foundation-work) | Published | Discovery, symbols and large projects | Retain recall, evidence, cache integrity and recovery |
-| R4.18.4–R4.18.10 · [Decompiler quality](#foundation-work) | Published (`R4.18.10`); R4.18.11 next | Close observed analysis gaps, promote non-escaped local stack SSA (`mem2reg`), handle real-world compiler idioms, and emit clean valid C99 | Track all starts, verify values and effects, test negative cases and review readability |
-| R4.18.11 · [Batch analysis](#batch-analysis) | Planned | Analyze many entries from one immutable input with shared `SummaryStore` | Match isolated runs per address and measure time, memory and cancellation |
-| R4.18.12–R4.18.13 · [Workbench and isolation](#foundation-work) | Planned | Responsive interaction and host restrictions | Test navigation, recovery and denied access on each advertised host |
+| R4.18.4–R4.18.10 · [Decompiler quality](#foundation-work) | Published | Diagnose stops, model real compiler idioms, recover local stack SSA and emit C99 | Independent effect and value checks, source links, failure cases and object compilation |
+| R4.18.11 · [Batch analysis](#batch-analysis) | [Published](docs/52-r41811.md) | Analyze many entries from one immutable input with shared summaries | 841 entries reconciled with isolated analysis on the GCC 15.2 development images |
+| R4.18.12–R4.18.13 · [Function scope and isolation](#foundation-work) | Planned | Focus partial analysis on the selected function and constrain workers | Preserve root evidence, test budgets, recovery and denied access per host |
+| R4.18.14–R4.18.16 · [Native Rust engine](#native-rust-engine) and [desktop](#foundation-work) | Planned | Start LLIL convergence, check calls, pilot stack Memory SSA and finish interactive graph work | Independent behavior controls and repeated analyst and agent tasks |
 | R4.19 · Real-world validation | Planned | Evaluate previously unseen programs and review readiness for R5 | Publish separate regression and first-run results with documented gaps |
 | R5 · Independent public preview | 7–12 weeks | Integrated desktop, packaged builds, recovery, accessible navigation and published coverage | E5. P10 plus all earlier gates, clean-machine trial and reviewed release controls |
 | R5.5 · Competitive benchmarking | Planned after R5 | Compare the packaged preview with established tools on matched analyst tasks | Reproducible results by task, independently checked claims and a ranked list of gaps for R6 |
-| R6 · Broaden the engine | Re-estimate after R5.5 | More semantic coverage, AArch64, Mach-O, richer debug and type information, additional providers | One new axis at a time with its own declared coverage, owner, corpus and regressions |
+| R6 · [Broaden the engine](#r6-engine-priorities) | Re-estimate after R5.5 | Extend shared instruction semantics, Memory SSA, selective feedback and regional output. Evaluate AArch64, Mach-O, debug information and providers separately. | One new axis at a time with its own declared coverage, owner, corpus and regressions |
 | R7 · Sustainable 1.0 | Evidence-driven | Durable projects, maintained SDK and mature analysis on explicitly supported combinations | Two release candidates, two upgrade rehearsals, a second release operator, recurring independent users and a maintained external integration |
 
 <details>
@@ -68,6 +72,46 @@ Each stage builds a usable capability and a falsifiable acceptance test. E0–E5
 **Original planning estimate.** The R0–R5 baseline before the R4.5–R4.19 additions totaled 38–67 focused developer-weeks, or roughly 48–84 with 25% contingency. Assume about 25 engineering hours per week plus reviews and maintenance. Track these engine checkpoints separately and re-estimate the remaining work before packaging. These estimates remain provisional. They exclude optional modules, external review queues, participant recruitment delays and hardware procurement. Re-estimate after each gate. Broad decompiler coverage is a multi-year undertaking.
 
 </details>
+
+## Native Rust engine
+
+Build the analysis engine from scratch in safe Rust with `unsafe_code = "forbid"`. Keep Rust libraries such as `object` for file access and `iced-x86` for decoding. Revium owns instruction semantics, data flow, type recovery and decompilation. Keep Ghidra, Kuna and SLEIGH outside the product as optional offline comparisons. Follow the [reuse review](CODEX.md#open-source-research-before-every-feature) for each feature.
+
+**Target pipeline.** Link decoded instructions to verified input bytes (`Span`) and control-flow edges. Express machine effects once in low-level intermediate language (LLIL). Build register SSA and Memory SSA over the graph. Refine values, types and call summaries through [selective reanalysis](#iterative-analysis). Structure a high-level representation for pseudocode and C99. CLI, desktop and MCP must expose the same evidence and uncertainties. Preserve access to the underlying instructions and SSA.
+
+### LLIL and Trace
+
+**R4.18.13 · Measure before migration.** Keep product semantics unchanged during worker isolation. In the research slot, compare [Trace](crates/revium-analysis/src/semantics/mod.rs) with [LLIL](crates/revium-analysis/src/semantics/llil/lift.rs). Classify missing rules, differences in available context and deliberate stops separately. A Trace can stop where LLIL continues with unknown effects. Check which downstream conclusions remain justified.
+
+The Windows R4.18.11 replay used the [pinned inputs](docs/53-architecture-review.md#reproduction-and-limits) and 406 Ready roots in the [development audit](evaluation/reviews/r41811-function-scope.tsv). Compare `explain --local` raw steps with `calls --summaries` LLIL operations using `--start VA --json`. Restrict both to root-owned instructions. Match by image, root, instruction VA, file offset and length.
+
+| Observation | Instruction spans | Distinct roots |
+|---|---:|---:|
+| Matched in both views | 11,170 | 406 |
+| Trace concrete, LLIL opaque | 142 | 68 |
+| Trace opaque, LLIL concrete | 394 | 167 |
+| Present only in LLIL | 1,239 | 165 |
+| Present only in Trace | 0 | 0 |
+
+Count spans once per root. A concrete entry here means the recorded variant is different from `Opaque` (Trace) or `OpaqueEffect` (LLIL). The two disagreement rows are subsets of the matched row and overlap on 26 roots. Establish correctness independently, including when both views agree.
+
+**R4.18.14 A · One shared rule.** Start with the scalar double store form of `movsd`. In `lua_pushnumber` (root `0x404210`), the store at `0x404220` appears as `FloatFieldStore` in Trace and `OpaqueEffect(Unsupported)` in LLIL. Compare a candidate LLIL effect and its `Trace`/`Step` projection alongside the existing path. Check destination address, eight-byte width, source bits, unaffected state and byte attribution. Include loads, register forms, different widths and uncertain addresses as controls.
+
+Retire duplicate lifting for this form only after the [independent checks](#independent-semantic-validation) pass on ELF64 and PE32+, all changed conclusions are explained and existing verified facts and conservative stops are preserved. If a check fails, record the discrepancy and retain the existing rule. Proceed to **R4.18.14 B** on the accepted path. Review [calls and C99](docs/53-architecture-review.md#a-c99-file-can-hide-assumptions) without waiting for every instruction family to migrate. The long-term role of Trace is to present LLIL effects with local context.
+
+### Independent semantic validation
+
+Start in R4.18.13. Freeze expected results and contrary cases on owned fixtures before changing a rule. Compare new instruction effects with independently established state transitions. Reuse the [offline differential controls](docs/36-r4156.md) where they cover the operation. For optimizations, compare observable behavior before and after the transformation. Cover partial register writes, widths, defined flags, control flow, call clobbers and ordered memory effects. Preserve unknowns where evidence is insufficient.
+
+Score machine effects, SSA, printed output, C99 compilation and behavior separately. Check source links and reject tampered evidence. Repeat cold, warm and fresh analysis. When analysis contracts change, bump `ANALYSIS_VERSION`, invalidate incompatible cached results and verify that saved projects retain analyst decisions without reusing stale conclusions.
+
+### Memory SSA and alias analysis
+
+**R4.18.15 · Fixed stack objects.** Start with known offsets, widths and lifetimes. Version writes, link reads to reaching definitions and merge versions at control-flow joins. Test loops and overlapping ranges. An escape, unknown index or call must invalidate affected facts unless independence is proven. Require a verified improvement over the existing stack model with no new false claims before expanding scope.
+
+### Regional decompilation
+
+**R4.18.16 · Research only.** Use [paired tasks](docs/53-architecture-review.md#research-question-for-large-functions) to follow one store across basic blocks in a Partial function. Show the definitions and conditions required for that effect. Withhold the conclusion if a missing path, definition or possible write could change it. Preserve `Flow::Partial` and existing `--c-valid` restrictions. Score verified effects, abstentions, confident errors, evidence links and reviewer time separately from whole-function success.
 
 ## First decisions and delivery order
 
@@ -226,7 +270,7 @@ Track a base through width-preserving register copies and compatible joins. Stop
 
 Test the pinned Wazabin candidate outside the product on passive arithmetic and memory controls. Check values, flags, register lanes, memory effects and source spans independently, including truncated and unsupported inputs. Measure cold and warm time, memory and packaging cost against the native path on matched hosts. Record whether to adopt, defer or reject. Keep the single-engine constraint.
 
-**Evaluation result (decision: defer).** The [outside-the-product study](docs/36-r4156.md) and [frozen 40-case controls](evaluation/r4156/results.json) matched across Windows x86-64 and Ubuntu/WSL2 x86-64 in both cold-forward and warm-reverse runs (macOS arm64 untested). Native Revium modeled 14/32 positive cases in isolation (1 deferred, 17 opaque) and passed 8/8 negative controls at 4.7–6.5 MiB RSS. Wazabin passed 8/8 negative controls on both pinned trees and 30/32 strict (`icicle_ghidra`) or 25/32 strict (`open_sleigh`), rising to 32/32 (54/54 vectors) under a diagnostic check handling `CALLOTHER:undef` and coalescing the 6–8 redundant RMW loads emitted by SLEIGH flag macros. Adoption is **deferred** for R4.16–R4.18 because of the 1-to-1 `Step` IR impedance mismatch, non-deterministic `bincode` spec serialization, `cc`/`psm`/`stacker` build dependencies, and the fact that 37/52 incomplete program selections stop before opaque instructions. Reopen under the documented post-R4.18 coverage, R6 multi-arch, or multi-op IR triggers.
+**Evaluation result (decision: defer).** The [outside-the-product study](docs/36-r4156.md) and [frozen 40-case controls](evaluation/r4156/results.json) matched across Windows x86-64 and Ubuntu/WSL2 x86-64 in both cold-forward and warm-reverse runs (macOS arm64 untested). Native Revium modeled 14/32 positive cases in isolation (1 deferred, 17 opaque) and passed 8/8 negative controls at 4.7–6.5 MiB RSS. Wazabin passed 8/8 negative controls on both pinned trees and 30/32 strict (`icicle_ghidra`) or 25/32 strict (`open_sleigh`), rising to 32/32 (54/54 vectors) under a diagnostic check handling `CALLOTHER:undef` and coalescing the 6–8 redundant RMW loads emitted by SLEIGH flag macros. Adoption is **deferred** for R4.16–R4.18 because of the 1-to-1 `Step` IR impedance mismatch, non-deterministic `bincode` spec serialization, `cc`/`psm`/`stacker` build dependencies, and the fact that 37/52 incomplete program selections stop before opaque instructions. The [current engine decision](#native-rust-engine) limits future SLEIGH use to independent offline evaluation.
 
 ### R4.16 — Type recovery
 
@@ -270,21 +314,28 @@ Use the same permitted development inputs for before-and-after measurements. Kee
 | **R4.18.7 · Complex control flow** — [Published](docs/48-r4187.md) | Handle calls inside loops, indirect transfers and larger regions. Offer source-linked partial pseudocode where safe. | Verify joins, zero iterations, aliases, unresolved targets and bounded cancellation. Score partial regions separately from whole-function results. |
 | **R4.18.8 · Data, strings, globals and type recovery** — [Published](docs/49-r4188.md) | Trace pointers to strings, globals and structures (including negative field offsets). Distinguish observed use from imported API signatures, and integrate the narrowed `SummaryStore` → `type_recovery` / multi-call origin slice. | Check address provenance, readable extent, return types, conflicting hints and analyst edits. Test integer lookalikes and unterminated strings. |
 | **R4.18.9 · Local stack SSA (`mem2reg`) and real-world compiler idioms** — [Published](docs/50-r4189.md) | Promote proven non-escaped `[rbp-off]` / `[rsp+off]` stack locals (including inside loops for `-O0` and `-O2` spills) to SSA. Model visible proven `fs:[0x28]` stack-canary guards, 16-byte `pxor`/`movdqu` zero-init, biased / `-no-pie` jump tables, and missing observed 16-bit/`cmov`/`setcc`/`comisd` ops. | Verify `-O0` and `-O2` loop stack promotion with strict escape/alias rejection, explicit non-hidden canary checks, jump-table bounds, and zero false-`Ready` regressions. |
-| **R4.18.10 · Decompiler readability, structuring and valid C99 emission** — [Published](docs/51-r41810.md) | Simplify temporaries, casts, explicit jumps, compound `&&`/`||` conditions, and `for`/`while`/`do-while`/`switch` regions with original SSA available. Add optional compilable C99 emission (`--c-valid`) with complete declarations and clean signatures. | Check return values, side effects, evaluation order, source links, and independent C99 compilation checks. Use blinded comprehension tasks and track time to a correct answer separately from text size. |
+| **R4.18.10 · Decompiler readability, structuring and valid C99 emission** — [Published](docs/51-r41810.md) | Simplify temporaries, casts, explicit jumps, compound `&&`/`\|\|` conditions, and `for`/`while`/`do-while`/`switch` regions with original SSA available. Add optional compilable C99 emission (`--c-valid`) with generated declarations and inferred signatures. | Check return values, side effects, evaluation order, source links, and independent C99 compilation checks. Use blinded comprehension tasks and track time to a correct answer separately from text size. |
 | **R4.18.11 · [Batch analysis](#batch-analysis)** — [Published](docs/52-r41811.md) | Load an image once, share validated immutable `SummaryStore` safely, and request multiple function analyses through the CLI (`decompile-all`). | Reconcile every requested address with an isolated run, including failures, under matched analysis settings, and record the full development sweep snapshot. |
-| **R4.18.12 · Graph and desktop** (R2.5) | Index visible routes, keep navigation usable during background work and allow cancellation and resumption. | Compare visible edges with a full scan, including routes crossing the viewport. Measure frame time, navigation and cancellation under load. Preserve selection, history and unsaved edits. |
-| **R4.18.13 · Worker isolation** (R1) | Apply host restrictions and resource budgets to input processing. Exercise parsers continuously with malformed fixtures. | Verify denied file and network access, memory and time limits, child cleanup and recovery on each claimed host. Preserve minimized failing cases. Track untested hosts explicitly. |
-| **After R4 · [DecBench baseline](#decbench-baseline)** | Run the first local DecBench evaluation once R4.18.8–R4.18.13 (and R4.19) complete, before packaging R5. | Save reproducible scores and failures by optimization group (`-O0`, `-O2`, inlined). Keep the development sweep separate. |
+| **R4.18.12 · Selected function first** | Prioritize the requested function in a partial listing. Preserve the larger graph for navigation. See the [assignment and controls](docs/53-architecture-review.md#first-assignment). | All 416 current partial roots visible in the first 25 listing rows. Preserve the 406 Ready flows, actual stop sites, origins, and explicit truncation. Exercise both ABIs, cache replay, CLI, desktop and live MCP. |
+| **R4.18.13 · Worker isolation** (R1) | Apply host restrictions and resource budgets to input processing. Exercise parsers continuously with malformed fixtures. Use the research slot for the [LLIL and Trace audit](#llil-and-trace). | Verify denied file and network access, memory and time limits, child cleanup and recovery on each claimed host. Preserve minimized failing cases. Track untested hosts explicitly. |
+| **R4.18.14 · Instruction effects, calls and C99** | **A.** Test one [shared LLIL rule](#llil-and-trace) for scalar double stores. **B.** Distinguish observed, inferred, assumed and unknown arguments, returns and effects in agent answers and C99. | Record the adoption or rollback decision for A. For B, test void and value-returning lookalikes, forwarded arguments, mixed FP and integer calls, clobbers and writes. Score syntax, behavior and signature recovery separately. |
+| **R4.18.15 · Stack objects** | Pilot [Memory SSA](#memory-ssa-and-alias-analysis) on fixed-size stack objects. Keep unrelated evidence visible when another object escapes. | Identify secondary blockers first. Test overlaps, variable indexing, escapes and unknown calls on both formats. Repeat the agent pilot and measure gains, losses, remaining unknowns and costs. |
+| **R4.18.16 · Interactive graph and review** (remainder of the original R4.18.12) | Index visible routes, keep navigation usable during background work, and allow cancellation and resumption. Reopen a cited answer at its evidence. Study [regional decompilation](#regional-decompilation) separately. | Compare with a full scan including crossing routes. Measure frame time and visible latency. Preserve selection, history, unsaved edits and snapshot identity. Repeat the agent trial. |
+| **After R4 · [DecBench baseline](#decbench-baseline)** | Run the first local evaluation after R4.19 and before R5 packaging. | Save reproducible scores and failures by optimization group (`-O0`, `-O2`, inlined). Keep the development sweep separate. |
 
 **Measurement discipline.** Repeat the [full reference protocol](evaluation/bench/README.md) after each engine change. Stratify by image and symbol size. Report errors, timeouts, unresolved calls and lost links even when totals improve. Diagnostic stop reasons suggest experiments. Removing one stop does not guarantee an entire function will close. Keep warm navigation p95 within 75 ms and cancellation acknowledgement within 100 ms as pilot targets.
 
-**Before R5.** Run a small MCP-only pilot on development inputs with independent answer checks, byte citations, timeouts, cost and confident-error counts. Compare with the native workflow separately. Keep the R5.5 tasks sealed. Preserve the external SDK author trial, cross-host replays and all release controls. Check the desktop and MCP limits for chunked projects above 64 MiB before advertising large-file parity.
+**Before R5.** Start the [development agent pilot](docs/53-architecture-review.md#agent-trials) against R4.18.11 and repeat on candidate builds. Keep the R5.5 tasks sealed. Preserve the external SDK author trial, cross-host replays and all release controls. Check the desktop and MCP limits for chunked projects above 64 MiB before advertising large-file parity.
+
+**Research during R4.18.16.** Compare [explanations across blocks](#regional-decompilation) with the current partial listing. The study adds no R4.19 release dependency.
 
 #### Iterative analysis
 
-After the boundary checks in R4.18.5, use the research slot alongside R4.18.6 to evaluate [feedback between analysis passes](docs/45-full-comparison.md#3-ssa-calls-types-and-storage-interact). Keep the existing LLIL and SSA. Start with a verified callee summary that refines a caller's existing argument slot. Revisit only dependent SSA, call, type and storage facts when the evidence changes. Preserve provenance and analyst decisions. A type hint alone cannot establish arity or prove a return value.
+**What shipped.** The [R4.18.6 study](docs/47-r4186.md#companion-research-slot--iterative-analysis) measured 57–76% more cold wall time for feedback on 12 small synthetic controls. [R4.18.8](docs/49-r4188.md) narrowed the change to verified summaries and bounded origin propagation in type recovery. [R4.18.11](docs/52-r41811.md) added shared summaries for batch analysis. Keep the batch equivalence check independent of new feedback.
 
-Compare feedback enabled and disabled on identical inputs. Check that a stable pass makes no further changes and that removing a summary, introducing an alias or clobbering a register invalidates the affected conclusions. Bound iterations and work. Leave unresolved facts unknown on conflict or exhaustion. Measure verified gains, lost links, iteration counts, time and peak memory on targeted controls and the full development sweep. Adopt only if the evidence improves without regressions and incremental results match fresh analysis.
+**R6 · Selective reanalysis.** Start with one verified callee effect that can refine an existing caller argument. Record dependencies among register and memory definitions, calls, types and storage. When evidence changes, revisit only affected facts using a bounded worklist. Preserve analyst decisions and their provenance. A type hint alone cannot establish arity or a return value. Conflicts and exhausted budgets leave affected claims unknown.
+
+Compare feedback on and off. Remove a summary, introduce a possible alias and clobber a register in separate controls. Require invalidation of dependent conclusions, no changes on a stable pass, and agreement with a fresh run across traversal orders. Report facts revisited, iterations, recovered and lost links, time and peak memory. Expand only after verified gains justify the measured cost on the development sweep.
 
 #### DecBench baseline
 
@@ -294,19 +345,21 @@ Report unoptimized, optimized and inlined cases separately. For each group, show
 
 #### Batch analysis
 
-Schedule R4.18.11 after readability/valid-C99 emission (R4.18.10) and before desktop integration (R4.18.12). The proposed CLI form is `revium program.elf decompile-all --json`. Support explicit starts for the frozen sweep and a separate run over automatically discovered entries. Load the image once, share validated immutable inputs and reuse cached results only under matching identities. Keep each function's analysis settings identical to the single-entry path. Evaluate cross-function feedback separately so [batch performance](docs/45-full-comparison.md#4-a-batch-has-its-own-semantics) is measurable in isolation.
+[R4.18.11](docs/52-r41811.md) shipped `revium program.elf decompile-all --json` with explicit starts or discovery. The GCC 15.2 run matched 841 isolated entries across order, sharing and cache modes. Continue to compare the same inputs and settings by image and VA, including errors, timeouts, cancellations and source links. Keep type feedback separate. The historical GCC 13.3 set still requires its own 840-entry replay.
 
-Compare all 840 results by image and VA with isolated calls in forward and reverse order, cold and warm, including a cache-bypassed run. Require identical semantic results, text, source links, provenance and partial reasons after excluding timing metadata. Keep one outcome per requested entry, including errors, timeouts and cancellations. Check that one failed function cannot contaminate the next. Exercise bounded output, cancellation and worker cleanup. Record time to first result, total wall time, peak memory and cache hits before deciding whether to use this path in the tracker, desktop or MCP.
+Profile cold project validation independently from raw analysis and warm hits. Keep source verification on every admitted result. Measure time to the first **consumable** result at the client as well as the internal completion timestamp. The batch JSON envelope is written after entry collection.
 
 ### R4.19 — Real-world validation
 
-Freeze a new set of permitted programs, selection rules, reference answers and resource limits before the first run. Include ELF64 and PE32+ builds across optimization levels. Seek GCC, Clang, MSVC and Rust builds and document unavailable combinations. Keep the R4.5–R4.18.13 development inputs and a separate unseen R5.5 comparison set out of this sample.
+Freeze a new set of permitted programs, selection rules, reference answers and resource limits before the first run. Include ELF64 and PE32+ builds across optimization levels. Seek GCC, Clang, MSVC and Rust builds and document unavailable combinations. Exclude all development inputs, pilot tasks and the separate unseen R5.5 set.
 
 **Exit evidence.** Preserve the first run before tuning. Report function discovery precision and recall, verified behavior, linked output, partial and unscored cases, timeouts, latency and peak memory by input family. Exercise the same tasks through the CLI and desktop, including source navigation, annotation and reopening. Recheck provider and MCP projections. Publish the remaining blockers and recommend a supported R5 scope or further engine work.
 
 ### Targets before R5
 
-Use these **provisional development goals** to choose investments. Reassess after each milestone. They are neither release guarantees nor claims about unseen binaries.
+The [GCC 15.2 review](docs/53-architecture-review.md#development-measurements) is the current working baseline. Track Ready rates above 256, 512 and 1,024 bytes, the share of total symbol sizes in Ready functions, call assumptions, correctly explained partial effects and independently verified behavior. Reject gains that introduce unsupported certainty or break evidence links. A documented correction to an unsound conclusion must have its own regression case.
+
+The following **historical development goals apply only to the original GCC 13.3 inputs**. Keep them separate from the current 822-function slice, all 841 discoveries, agent trials and release requirements.
 
 | Measurement | R4.18.3 baseline | First goal | Before R5 |
 |---|---:|---:|---:|
@@ -316,7 +369,7 @@ Use these **provisional development goals** to choose investments. Reassess afte
 | Discovery on these two images | 840/840, four unknown extras | Retain | Retain |
 | Known wrong results presented as verified | 0 observed on checked controls | 0 | 0 |
 
-The [bridge](docs/42-r418-bridge.md) cleared the earlier 39/64 target. Retain the 46/48 SSA floor **and all previously verified rows** across the two frozen compiler collections. The new tracker measured 32 C/C++ rows, with 25 printed matches and seven unscored. Replay the other 16 Rust rows before claiming full preservation. Report printed checks, semantic correctness, comprehension and unseen results independently. Never relax proof requirements to meet a coverage target.
+Retain the [bridge](docs/42-r418-bridge.md) and both frozen compiler collections. The [R4.18.10 replay](docs/51-r41810.md) recorded 46/48 correct SSA rows and 36/48 correct printed rows, with two unsupported cases and ten further printed rows unscored. Preserve individual verified rows. Report new behavior checks, readability and unseen results independently.
 
 ### R5 — Package the validated subset
 
@@ -330,12 +383,13 @@ R5 packages the validated subset. The public preview requires all prior gates an
 | --- | --- | --- |
 | Native analysis | Ghidra, Kuna and Rizin, plus IDA Pro and Binary Ninja where licensing permits. Locate functions, reconstruct a calculation and check it against the bytes. | Function precision and recall, semantic correctness, unsupported coverage, independently rated pseudocode readability |
 | Performance and desktop | Open the same small and large programs, navigate to a caller, annotate, reopen and repeat the task. Compare equivalent CLI or desktop workflows. | Time to first useful result and analysis completion, CPU time, peak memory across processes, p95 navigation latency and time to a verified answer |
-| Assisted analysis | Revium MCP, ReVa with Ghidra and REA with its declared backend. Ask the same questions and verify each answer against the input. Pin the exact [REA project](docs/01-strategy.md) and configuration. | Correct completions, confident errors, citation accuracy, verification time, tool calls, tokens and cost per verified answer including failed attempts |
+| MCP-only agents | Revium MCP, Ghidra with ReVa and compatible REA configurations. Pin the exact [REA project](docs/01-strategy.md) and backend. | Verified answers, confident errors, citations, verification time, calls, tokens and cost per success including failures |
+| CLI and project files | Revium CLI and Kuna's [documented project export](https://github.com/Noelo-Lab/kuna#cli), plus Ghidra headless where equivalent access is possible. | Same task outcomes and budgets. Include import, export, file reads, search and review. Report parity limits and keep this track separate from MCP. |
 | Version comparison | When the optional module is ready, use [C01–C10](docs/12-comparison.md) with Ghidra Version Tracking and applicable ReVa workflows. | Match precision, incorrect transfers, review effort and time saved across builds |
 
 **External calibration.** Include a pinned [Kuna](https://github.com/Noelo-Lab/kuna) CLI comparison on matching authorized inputs. Repeat the [post-R4 DecBench baseline](#decbench-baseline) under matched conditions. Record any protocol changes as a separate series. Do not equate a Union score with Revium linked output or an analyst task. Keep the engine independent. No upload or external submission is part of this plan.
 
-**Primary measure.** For each tool, report the share of all assigned MCP-only attempts that produce a correct, independently verified answer with valid evidence. Run the same agent on the same files and host. Allow interaction only through the declared MCP tools, with no shell, filesystem shortcuts, GUI intervention or human hints. Include timeouts, failures and abstentions in the denominator. Publish setup failures and unavailable integrations separately. See the [matched protocol](docs/07-evaluation.md#mcp-only-agent-trials).
+**Primary MCP measure.** Keep the [matched MCP-only protocol](docs/07-evaluation.md#mcp-only-agent-trials). Divide independently verified correct answers with valid evidence by all scheduled attempts, including timeouts, failures and abstentions. Use the same agent, files and host with only the declared MCP tools. List unavailable integrations separately. Apply the same success definition to the separate CLI track under its own access policy. Report both tracks without pooling them.
 
 **Other outcomes.** Publish every track alongside the primary outcome. Include measured regressions, setup effort, responsiveness, model cost, human verification effort and rates of confidently wrong answers. Keep native engine measurements visible when a bridge fails or a model compensates for missing analysis.
 
@@ -344,6 +398,17 @@ R5 packages the validated subset. The public preview requires all prior gates an
 **Evidence and claims.** Repeat runs, vary tool order and use experienced analysts for human tasks. Report sample sizes, uncertainty, failures, timeouts and unavailable comparisons. Test Rust-related performance hypotheses directly. A difference between two complete products cannot establish that language choice caused it.
 
 **Exit to R6.** Release the benchmark scripts, permitted fixtures or build recipes, sanitized measurements and a results page under the applicable licenses. Link a concise comparison table from the README. Require an independent rerun before claiming an advantage and name the task, versions and conditions in each claim. Include losses and inconclusive findings. Rank R6 priorities by the impact of observed gaps. No overall win is required to complete R5.5.
+
+### R6 engine priorities
+
+After R5.5, use measured losses to rank the next change within this dependency order. Keep one experiment active at a time.
+
+1. Extend [shared LLIL effects](#llil-and-trace) one instruction family at a time. Retire each duplicate rule only after its own checks pass.
+2. Extend [Memory SSA](#memory-ssa-and-alias-analysis) from stack objects to disjoint globals, then bounded heap objects and verified effects across calls. Validate lifetime, alias and escape assumptions at each step.
+3. Introduce [selective iterative analysis](#iterative-analysis) for verified dependencies. Keep full reanalysis as the reference.
+4. If the [regional study](#regional-decompilation) succeeds, structure verified regions in the high-level representation with explicit unknown boundaries. Recheck analyst and agent answers on unseen tasks.
+
+Evaluate new architectures, formats, debug information and providers independently. Keep the R4.19 and R5.5 inputs sealed until their respective evaluations.
 
 ## Modules with independent schedules
 
