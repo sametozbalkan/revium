@@ -31,10 +31,11 @@ pub use overview::{CallSite, RegisterUse, RegisterWrite, call_sites};
 mod display;
 mod flow;
 pub use flow::{
-    AnalystOverlay, CValidCallee, CValidOutput, Call, DEFAULT_FLOW_BLOCKS, DEFAULT_FLOW_INSNS,
-    FieldHint, Flow, FlowBudget, FlowDiagnostics, FlowStrategy, InputHint, MAX_FLOW_BLOCKS,
-    MAX_FLOW_INSNS, MAX_JUMP_TABLE_CASES, MAX_LOOP_CALL_ITERS, MAX_PARTIAL_ROWS, OptimizeMetrics,
-    PartialBarrierKind, PartialPseudocode, PartialRow, PartialRowKind, PartialRowScope, Program,
+    AnalystOverlay, CValidCallee, CValidOutput, CValidSyntheticDecl, Call, CallEvidence,
+    DEFAULT_FLOW_BLOCKS, DEFAULT_FLOW_INSNS, FieldHint, Flow, FlowBudget, FlowDiagnostics,
+    FlowStrategy, InputHint, MAX_FLOW_BLOCKS, MAX_FLOW_INSNS, MAX_JUMP_TABLE_CASES,
+    MAX_LOOP_CALL_ITERS, MAX_PARTIAL_ROWS, OptimizeMetrics, PartialBarrierKind, PartialPseudocode,
+    PartialRow, PartialRowKind, PartialRowScope, Program, ReturnContractKind, ReturnEvidence,
     SourceRow, StopDiagnostic, UnresolvedSite,
 };
 mod int_bridge;

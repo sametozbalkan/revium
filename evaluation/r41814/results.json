@@ -1,0 +1,183 @@
+{
+  "suite": "r4.18.14",
+  "cli": "target\\r41814-baseline-revium.exe",
+  "platform": "win32",
+  "compiler": "gcc.EXE",
+  "passed": 10,
+  "total": 10,
+  "groups": {
+    "g1_movsd_shared_llil_elf_pe": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "cc": "gcc.EXE",
+        "store_rdi_xmm0_cc": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "zero_warnings_ok": true
+        }
+      }
+    },
+    "g2_movsd_siblings_and_negatives": {
+      "passed": true,
+      "errors": []
+    },
+    "g3_fp_return_to_fp_arg_chain": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "cc": "gcc.EXE",
+        "math_exp_chain_cc": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "zero_warnings_ok": true
+        },
+        "forward_exp_cc": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "zero_warnings_ok": true
+        }
+      }
+    },
+    "g4_tail_call_forwarded_unknown": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "elf_cc": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "zero_warnings_ok": true
+        },
+        "pe_cc": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "zero_warnings_ok": true
+        }
+      }
+    },
+    "g5_void_vs_value_returning_lookalikes": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "elf_lookalike_cc": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "zero_warnings_ok": true
+        },
+        "pe_lookalike_cc": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "zero_warnings_ok": true
+        },
+        "elf_pure_cc": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "zero_warnings_ok": true
+        },
+        "pe_pure_cc": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "zero_warnings_ok": true
+        },
+        "elf_void_cc": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "zero_warnings_ok": true
+        },
+        "pe_void_cc": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "zero_warnings_ok": true
+        }
+      }
+    },
+    "g6_mixed_fp_int_sysv_and_win64": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "sysv_mixed_cc": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "zero_warnings_ok": true
+        },
+        "sysv_sparse_cc": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "zero_warnings_ok": true
+        },
+        "win64_unambig_cc": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "zero_warnings_ok": true
+        },
+        "win64_livein_cc": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "zero_warnings_ok": true
+        },
+        "win64_ambig_cc": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "zero_warnings_ok": true
+        }
+      }
+    },
+    "g7_real_world_lua_counterexamples": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "skipped": false,
+        "lua_pushnumber_cc": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "zero_warnings_ok": true
+        },
+        "lua_warning_cc": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "zero_warnings_ok": true
+        },
+        "math_exp_cc": {
+          "syntax_ok": true,
+          "object_ok": true,
+          "zero_warnings_ok": true
+        }
+      }
+    },
+    "g8_c99_behavior_and_syntax_separation": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "compiler": "gcc.EXE",
+        "syntax_ok": true,
+        "object_ok": true,
+        "zero_warnings_ok": true,
+        "behavioral_vectors_ok": true,
+        "disclosure_ok": true
+      }
+    },
+    "g9_cache_version_22_and_determinism": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "sqlite_after": {
+          "user_version": 5,
+          "analysis_versions": [
+            21,
+            22
+          ]
+        }
+      }
+    },
+    "g10_live_mcp_cvalid_and_calls_disclosure": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "math_exp_class_cvalid_r41814_records": 7,
+        "math_exp_class_calls_r41814_records": 3,
+        "lua_warning_class_cvalid_r41814_records": 2,
+        "lua_warning_class_calls_r41814_records": 1
+      }
+    }
+  }
+}

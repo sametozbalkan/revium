@@ -20,6 +20,12 @@ pub struct CValidOutput {
     pub rows: Vec<SourceRow>,
     pub helpers: Vec<String>,
     pub callees: Vec<CValidCallee>,
+    pub is_reconstruction: bool,
+    pub forwarded_tail_call: bool,
+    pub return_evidence: ReturnEvidence,
+    pub call_evidence: Vec<CallEvidence>,
+    pub synthetic_decls: Vec<CValidSyntheticDecl>,
+    pub assumptions: Vec<String>,
 }
 
 impl Program {
@@ -448,6 +454,9 @@ struct ParamSpec {
 struct CalleeSpec {
     va: u64,
     name: String,
+    original_name: Option<String>,
+    provenance: crate::semantics::ir::CallProvenance,
+    tail: bool,
     ret_ty: CType,
     params: Vec<CType>,
     noreturn: bool,
@@ -474,6 +483,9 @@ struct Emitter<'a> {
     var_types: Map<usize, CType>,
     var_decl_tys: Map<usize, String>,
     var_comments: Map<usize, String>,
+    call_evidence_by_site: Map<u64, CallEvidence>,
+    return_evidence: ReturnEvidence,
+    call_evidence: Vec<CallEvidence>,
     used_defs: Set<usize>,
     read_defs: Set<usize>,
     live_phis: Set<usize>,
@@ -522,6 +534,10 @@ fn default_var_name(b: Binding) -> String {
         Type::Word32 => "value",
     };
     format!("{prefix}{}", b.id)
+}
+
+fn sanitize_c_comment(s: &str) -> String {
+    s.replace("*/", "* /").replace(['\n', '\r'], " ")
 }
 
 fn alloc_unique(base: &str, used: &mut Set<String>) -> String {
@@ -903,19 +919,11 @@ impl<'a> Emitter<'a> {
             }
         };
 
+        // First pass: collect body bindings/read_defs (ignoring stack reload/RMW/binop
+        // `source`/`prev` links so unused store helpers stay unassigned).
         for n in &p.nodes {
             for phi in &n.phis {
-                if !live.contains(&phi.output.id) {
-                    continue;
-                }
                 bindings.insert(phi.output.id, phi.output);
-                used_defs.insert(phi.output.id);
-                for v in phi.incoming.values() {
-                    note_input(*v);
-                    if let Use::Def(id) = *v {
-                        read_defs.insert(id);
-                    }
-                }
             }
             for a in &n.body {
                 let id = a.output.id;
@@ -939,7 +947,21 @@ impl<'a> Emitter<'a> {
                 op.map(|v| {
                     note_input(v);
                     if let Use::Def(dep) = v {
-                        read_defs.insert(dep);
+                        // Stack reload/RMW ops read from `entry_rsp`, never from the C99
+                        // variable holding the previous store helper's return value.
+                        let ignored = match op {
+                            Op::Reload { source, .. }
+                            | Op::FloatReloadStack { source, .. }
+                            | Op::StackBinOp32 { source, .. }
+                            | Op::StackBinOp64 { source, .. } => source == Use::Def(dep),
+                            Op::StackRmw32 { prev, .. } | Op::StackRmwImm32 { prev, .. } => {
+                                prev == Use::Def(dep)
+                            }
+                            _ => false,
+                        };
+                        if !ignored {
+                            read_defs.insert(dep);
+                        }
                     }
                 });
             }
@@ -976,12 +998,43 @@ impl<'a> Emitter<'a> {
             }
         }
 
-        // Live phis set.
-        let mut live_phis = Set::new();
+        // Live phis set (S2): backward reachability from `read_defs` (which excludes
+        // stack reload/RMW/binop IR `source`/`prev` links) so stack-only promoted phis
+        // never trigger `-Wunused-but-set-variable`.
+        let mut phi_map: Map<usize, &Phi> = Map::new();
         for n in &p.nodes {
             for phi in &n.phis {
-                if live.contains(&phi.output.id) {
-                    live_phis.insert(phi.output.id);
+                phi_map.insert(phi.output.id, phi);
+            }
+        }
+        let mut live_phis = Set::new();
+        let mut work: Vec<usize> = read_defs.iter().copied().collect();
+        while let Some(id) = work.pop() {
+            if let Some(phi) = phi_map.get(&id)
+                && live_phis.insert(id)
+            {
+                for v in phi.incoming.values() {
+                    if let Use::Def(dep) = *v {
+                        work.push(dep);
+                    }
+                }
+            }
+        }
+        let _ = live;
+        // Now collect bindings, incoming inputs, and read_defs strictly from `live_phis`.
+        for n in &p.nodes {
+            for phi in &n.phis {
+                if !live_phis.contains(&phi.output.id) {
+                    continue;
+                }
+                bindings.insert(phi.output.id, phi.output);
+                used_defs.insert(phi.output.id);
+                for v in phi.incoming.values() {
+                    note_input(*v);
+                    if let Use::Def(dep) = *v {
+                        read_defs.insert(dep);
+                        used_defs.insert(dep);
+                    }
                 }
             }
         }
@@ -1077,6 +1130,9 @@ impl<'a> Emitter<'a> {
                         let entry = callees.entry(target).or_insert_with(|| CalleeSpec {
                             va: target,
                             name: raw_name,
+                            original_name: None,
+                            provenance: crate::semantics::ir::CallProvenance::VerifiedSummary,
+                            tail: false,
                             ret_ty,
                             params: params.clone(),
                             noreturn: false,
@@ -1097,6 +1153,8 @@ impl<'a> Emitter<'a> {
                         fp_args,
                         fp_return,
                         wide_return,
+                        provenance,
+                        tail,
                         import_name,
                         noreturn,
                         ..
@@ -1109,6 +1167,9 @@ impl<'a> Emitter<'a> {
                             None if wide_return => CType::U64,
                             None => CType::U32,
                         };
+                        let known_fp_tys = import_name.as_ref().and_then(|s| {
+                            super::super::fp_abi::known_math_fp_arg_types(s.as_str())
+                        });
                         let mut params = Vec::with_capacity(count);
                         for (i, arg) in args.iter().enumerate().take(count) {
                             let pt = if (fp_args & (1u8 << i)) != 0 {
@@ -1120,7 +1181,25 @@ impl<'a> Emitter<'a> {
                                     {
                                         CType::F32
                                     }
-                                    Some(Use::Input(r)) if f32_inputs.contains(&r.0) => CType::F32,
+                                    Some(Use::Input(r)) => {
+                                        let from_sig = known_fp_tys.and_then(|tys| {
+                                            if crate::semantics::stack::is_xmm(*r) {
+                                                let idx = usize::from(
+                                                    r.0 - crate::semantics::stack::XMM_BASE,
+                                                );
+                                                tys.get(idx).copied()
+                                            } else {
+                                                None
+                                            }
+                                        });
+                                        if from_sig == Some(Type::Float32)
+                                            || f32_inputs.contains(&r.0)
+                                        {
+                                            CType::F32
+                                        } else {
+                                            CType::F64
+                                        }
+                                    }
                                     _ => CType::F64,
                                 }
                             } else if (wide_args & (1u8 << i)) != 0 {
@@ -1134,13 +1213,18 @@ impl<'a> Emitter<'a> {
                             Some(sym) => overlay.c99_import_name(sym.as_str(), target),
                             None => overlay.c99_function_name(target),
                         };
+                        let orig_name = import_name.map(|s| s.as_str().to_owned());
                         let entry = callees.entry(target).or_insert_with(|| CalleeSpec {
                             va: target,
                             name: raw_name,
+                            original_name: orig_name,
+                            provenance,
+                            tail,
                             ret_ty,
                             params: params.clone(),
                             noreturn,
                         });
+                        entry.tail |= tail;
                         if entry.ret_ty == CType::Void && ret_ty != CType::Void {
                             entry.ret_ty = ret_ty;
                         } else if ret_ty != CType::Void {
@@ -1391,6 +1475,11 @@ impl<'a> Emitter<'a> {
             phi_temps.insert(id, tmp);
         }
 
+        let call_evidence = p.call_evidence(pe);
+        let call_evidence_by_site: Map<u64, CallEvidence> =
+            call_evidence.iter().map(|c| (c.site, c.clone())).collect();
+        let return_evidence = p.return_evidence();
+
         Self {
             pe,
             overlay,
@@ -1404,6 +1493,9 @@ impl<'a> Emitter<'a> {
             var_types,
             var_decl_tys,
             var_comments,
+            call_evidence_by_site,
+            return_evidence,
+            call_evidence,
             used_defs,
             read_defs,
             live_phis,
@@ -2853,13 +2945,51 @@ impl<'a> Emitter<'a> {
                     .is_some_and(|c| c.ret_ty == CType::Void),
                 _ => false,
             };
+            let call_note = if matches!(op, Op::AbiCall { .. })
+                && let Some(ce) = self.call_evidence_by_site.get(&a.source.va)
+            {
+                let mut tags = Vec::new();
+                if ce.tail && ce.forwarded_args_unknown {
+                    tags.push("tail_call_forwarded_unknown".to_owned());
+                }
+                if ce.provenance != "verified_summary" {
+                    tags.push(ce.provenance.clone());
+                }
+                if !ce.observed_int_args.is_empty() {
+                    tags.push(format!("int_args=[{}]", ce.observed_int_args.join(",")));
+                }
+                if !ce.observed_fp_args.is_empty() {
+                    tags.push(format!("fp_args=[{}]", ce.observed_fp_args.join(",")));
+                }
+                if !ce.ambiguous_positional_slots.is_empty() {
+                    let s: Vec<String> = ce
+                        .ambiguous_positional_slots
+                        .iter()
+                        .map(|n| n.to_string())
+                        .collect();
+                    tags.push(format!("ambiguous_win64_slots=[{}]", s.join(",")));
+                }
+                if ce.fp_return_source != "none" && ce.fp_return_source != "verified_summary" {
+                    tags.push(format!("fp_ret={}", ce.fp_return_source));
+                }
+                if ce.unknown_memory_effects {
+                    tags.push("mem=unknown".to_owned());
+                }
+                if tags.is_empty() {
+                    String::new()
+                } else {
+                    format!(" /* {} */", sanitize_c_comment(&tags.join("; ")))
+                }
+            } else {
+                String::new()
+            };
             if op.is_memory_write() || is_void_call {
                 let comment = if let Some((Use::Input(slot), off, _)) = op.field_signed()
                     && let Some(ov) = self.overlay.field_override(slot, i64::from(off), self.pe)
                 {
                     format!(" /* {} */", ov.raw_spec)
                 } else {
-                    String::new()
+                    call_note
                 };
                 self.push_row(depth, sites, format!("{rhs};{comment}"));
             } else if self.used_defs.contains(&id) {
@@ -2871,14 +3001,14 @@ impl<'a> Emitter<'a> {
                 } else {
                     rhs
                 };
-                let comment = self
-                    .var_comments
-                    .get(&id)
-                    .map_or_else(String::new, |c| format!(" /* overlay: {c} */"));
+                let comment = self.var_comments.get(&id).map_or_else(
+                    || call_note.clone(),
+                    |c| format!(" /* overlay: {c} */{call_note}"),
+                );
                 self.push_row(depth, sites, format!("{var} = {cast_rhs};{comment}"));
             } else {
                 // Side-effecting or unused expression (e.g., Store32/ReadStackCanary whose binding is never read).
-                self.push_row(depth, sites, format!("(void)({rhs});"));
+                self.push_row(depth, sites, format!("(void)({rhs});{call_note}"));
             }
         }
         for &site in &n.padding {
@@ -3476,15 +3606,42 @@ impl<'a> Emitter<'a> {
         }
 
         // Emit extern RIP-relative globals.
+        let mut synthetic_decls = Vec::new();
+        let mut assumptions = Vec::new();
+        let forwarded_tail_call = self.return_evidence.kind
+            == ReturnContractKind::TailCallForwardedUnknown
+            || self
+                .call_evidence
+                .iter()
+                .any(|c| c.tail && c.forwarded_args_unknown);
+
+        let mut globals_src = String::new();
         for (&va, &gty) in &self.globals {
-            src.push_str(&format!("extern {} g_{va:x};\n", gty.c_name()));
+            let gname = format!("g_{va:x}");
+            let decl = format!("extern {} {gname};", gty.c_name());
+            globals_src.push_str(
+                "/* synthetic global declaration: ABI-assumed type, unverified source signature */\n",
+            );
+            globals_src.push_str(&decl);
+            globals_src.push('\n');
+            synthetic_decls.push(CValidSyntheticDecl {
+                c_name: gname,
+                original_name: None,
+                va: Some(va),
+                kind: "extern_global".to_owned(),
+                provenance: "rip_relative_global".to_owned(),
+                assumed_signature: decl,
+                reason: "External global inferred from RIP-relative access; source type unverified"
+                    .to_owned(),
+            });
         }
         if !self.globals.is_empty() {
-            src.push('\n');
+            globals_src.push('\n');
         }
 
         // Emit extern callee prototypes (skip matching self-recursive call, S1).
         let mut callee_list = Vec::new();
+        let mut callees_src = String::new();
         for spec in self.callees.values() {
             if self.self_recursive_va == Some(spec.va) {
                 continue;
@@ -3498,33 +3655,201 @@ impl<'a> Emitter<'a> {
                     .collect::<Vec<_>>()
                     .join(", ")
             };
-            src.push_str(&format!(
-                "extern {} {}({pstr});\n",
-                spec.ret_ty.c_name(),
-                spec.name
+            let sig_decl = format!("{} {}({pstr})", spec.ret_ty.c_name(), spec.name);
+            let prov_str = super::super::assumptions::provenance_str(spec.provenance);
+            let is_renamed_stdlib = spec
+                .original_name
+                .as_deref()
+                .is_some_and(|orig| orig != spec.name);
+            let (kind, reason) = if is_renamed_stdlib {
+                let orig = spec.original_name.as_deref().unwrap_or("");
+                let stripped = orig.strip_suffix("@plt").unwrap_or(orig);
+                let orig_safe = sanitize_c_comment(orig);
+                if overlay::is_c99_keyword_or_reserved(stripped) {
+                    (
+                        "renamed_stdlib_import",
+                        format!(
+                            "Renamed from import \"{orig_safe}\" to {} to avoid C standard library collision; ABI-assumed prototype, unverified source signature",
+                            spec.name
+                        ),
+                    )
+                } else {
+                    (
+                        "sanitized_import",
+                        format!(
+                            "Sanitized/deduplicated import identifier from \"{orig_safe}\" to {}; ABI-assumed prototype, unverified source signature",
+                            spec.name
+                        ),
+                    )
+                }
+            } else if spec.tail
+                && spec.provenance != crate::semantics::ir::CallProvenance::VerifiedSummary
+            {
+                (
+                    "extern_callee",
+                    format!(
+                        "Synthetic prototype for tail-call target {:#x} ({prov_str}); forwarded arguments and return contract unknown",
+                        spec.va
+                    ),
+                )
+            } else {
+                (
+                    "extern_callee",
+                    format!(
+                        "Synthetic prototype for {:#x} ({prov_str}); ABI-assumed, unverified source signature",
+                        spec.va
+                    ),
+                )
+            };
+            callees_src.push_str(&format!(
+                "/* synthetic prototype: {} */\n",
+                sanitize_c_comment(&reason)
             ));
+            callees_src.push_str(&format!("extern {sig_decl};\n"));
+            synthetic_decls.push(CValidSyntheticDecl {
+                c_name: spec.name.clone(),
+                original_name: spec.original_name.clone(),
+                va: Some(spec.va),
+                kind: kind.to_owned(),
+                provenance: prov_str.to_owned(),
+                assumed_signature: sig_decl,
+                reason,
+            });
             callee_list.push(CValidCallee {
                 name: spec.name.clone(),
                 va: spec.va,
             });
         }
         if !callee_list.is_empty() {
-            src.push('\n');
+            callees_src.push('\n');
+        }
+
+        // Collect human-readable disclosure assumptions.
+        match self.return_evidence.kind {
+            ReturnContractKind::TailCallForwardedUnknown => {
+                assumptions.push(self.return_evidence.detail.clone());
+            }
+            ReturnContractKind::ObservedExitRegUnverified
+            | ReturnContractKind::ObservedFpExitUnverified
+            | ReturnContractKind::MixedOrUnknown => {
+                assumptions.push(self.return_evidence.detail.clone());
+            }
+            ReturnContractKind::ObservedVoidNoExitWrite
+            | ReturnContractKind::VerifiedSummary
+            | ReturnContractKind::ImportedSignature => {}
+        }
+        for ce in &self.call_evidence {
+            if ce.tail && ce.forwarded_args_unknown {
+                assumptions.push(format!(
+                    "Call at {:#x} -> {:#x} is an unverified tail-call; forwarded arguments and return contract are unknown",
+                    ce.site, ce.target
+                ));
+            }
+            if !ce.ambiguous_positional_slots.is_empty() {
+                for &slot in &ce.ambiguous_positional_slots {
+                    let gpr = match slot {
+                        0 => "rcx",
+                        1 => "rdx",
+                        2 => "r8",
+                        _ => "r9",
+                    };
+                    assumptions.push(format!(
+                        "Win64 call at {:#x} -> {:#x} slot {slot} is ambiguous between {gpr} and xmm{slot}",
+                        ce.site, ce.target
+                    ));
+                }
+            }
+            if ce.fp_return_source.starts_with("inferred_") {
+                assumptions.push(format!(
+                    "Call at {:#x} -> {:#x} FP return type inferred ({})",
+                    ce.site, ce.target, ce.fp_return_source
+                ));
+            }
+            if ce.provenance != "verified_summary" {
+                assumptions.push(format!(
+                    "Call at {:#x} -> {:#x} uses {} with assumed volatile clobbers and unknown memory effects",
+                    ce.site, ce.target, ce.provenance
+                ));
+            }
+        }
+        for sd in &synthetic_decls {
+            if sd.kind == "renamed_stdlib_import" {
+                assumptions.push(sd.reason.clone());
+            }
+        }
+
+        let is_reconstruction = forwarded_tail_call
+            || !synthetic_decls.is_empty()
+            || !assumptions.is_empty()
+            || matches!(
+                self.return_evidence.kind,
+                ReturnContractKind::ObservedExitRegUnverified
+                    | ReturnContractKind::ObservedFpExitUnverified
+                    | ReturnContractKind::TailCallForwardedUnknown
+                    | ReturnContractKind::MixedOrUnknown
+            )
+            || self.call_evidence.iter().any(|c| {
+                c.provenance != "verified_summary"
+                    || c.unknown_memory_effects
+                    || c.forwarded_args_unknown
+                    || !c.ambiguous_positional_slots.is_empty()
+                    || c.fp_return_source.starts_with("inferred_")
+            });
+
+        // Assemble final TU with reconstruction banner & return qualification comments.
+        let mut final_src = String::new();
+        if is_reconstruction {
+            let abi_label = if self.pe {
+                "Windows x64"
+            } else {
+                "System V AMD64"
+            };
+            final_src.push_str(&format!(
+                "/* Revium C99 reconstruction — NOT proven original source. ABI: {abi_label}. */\n\n"
+            ));
+        }
+        final_src.push_str(&src);
+        final_src.push_str(&globals_src);
+        final_src.push_str(&callees_src);
+        match self.return_evidence.kind {
+            ReturnContractKind::TailCallForwardedUnknown => {
+                final_src.push_str(&format!(
+                    "/* Return contract & params unknown: {} */\n",
+                    sanitize_c_comment(&self.return_evidence.detail)
+                ));
+            }
+            ReturnContractKind::ObservedExitRegUnverified
+            | ReturnContractKind::ObservedFpExitUnverified
+            | ReturnContractKind::MixedOrUnknown => {
+                final_src.push_str(&format!(
+                    "/* Unverified return contract: {} */\n",
+                    sanitize_c_comment(&self.return_evidence.detail)
+                ));
+            }
+            ReturnContractKind::ObservedVoidNoExitWrite
+            | ReturnContractKind::VerifiedSummary
+            | ReturnContractKind::ImportedSignature => {}
         }
 
         // Append function rows verbatim.
         for row in &self.rows {
-            src.push_str(&"    ".repeat(row.depth));
-            src.push_str(&row.text);
-            src.push('\n');
+            final_src.push_str(&"    ".repeat(row.depth));
+            final_src.push_str(&row.text);
+            final_src.push('\n');
         }
 
         Ok(CValidOutput {
             signature: sig,
-            source: src,
+            source: final_src,
             rows: std::mem::take(&mut self.rows),
             helpers: helper_names,
             callees: callee_list,
+            is_reconstruction,
+            forwarded_tail_call,
+            return_evidence: self.return_evidence.clone(),
+            call_evidence: self.call_evidence.clone(),
+            synthetic_decls,
+            assumptions,
         })
     }
 }

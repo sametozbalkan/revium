@@ -49,8 +49,38 @@ pub(super) fn fp_arg_slot(pos: usize, pe: bool) -> Option<Slot> {
     (pos < limit).then(|| stack::xmm_slot(pos as u8)).flatten()
 }
 
-fn known_math_fp_return(name: &str) -> Option<FpType> {
-    match name {
+fn strip_import_suffix(name: &str) -> &str {
+    name.strip_suffix("@plt").unwrap_or(name)
+}
+
+/// Known standard C libm FP parameter types for common imported math functions.
+/// Returned slices describe positional XMM argument types (`xmm0`, `xmm1`, ...).
+pub(in crate::semantics::flow) fn known_math_fp_arg_types(name: &str) -> Option<&'static [Type]> {
+    static F64_1: [Type; 1] = [Type::Float64];
+    static F64_2: [Type; 2] = [Type::Float64, Type::Float64];
+    static F32_1: [Type; 1] = [Type::Float32];
+    static F32_2: [Type; 2] = [Type::Float32, Type::Float32];
+    match strip_import_suffix(name) {
+        "exp" | "exp2" | "expm1" | "log" | "log2" | "log10" | "log1p" | "sin" | "cos" | "tan"
+        | "asin" | "acos" | "atan" | "sinh" | "cosh" | "tanh" | "sqrt" | "cbrt" | "floor"
+        | "ceil" | "trunc" | "round" | "rint" | "nearbyint" | "fabs" | "erf" | "erfc"
+        | "tgamma" | "lgamma" | "ldexp" => Some(&F64_1),
+        "pow" | "atan2" | "fmod" | "hypot" | "fmin" | "fmax" | "copysign" | "remainder" => {
+            Some(&F64_2)
+        }
+        "expf" | "exp2f" | "expm1f" | "logf" | "log2f" | "log10f" | "log1pf" | "sinf" | "cosf"
+        | "tanf" | "asinf" | "acosf" | "atanf" | "sinhf" | "coshf" | "tanhf" | "sqrtf"
+        | "cbrtf" | "floorf" | "ceilf" | "truncf" | "roundf" | "rintf" | "nearbyintf" | "fabsf"
+        | "erff" | "erfcf" | "tgammaf" | "lgammaf" | "ldexpf" => Some(&F32_1),
+        "powf" | "atan2f" | "fmodf" | "hypotf" | "fminf" | "fmaxf" | "copysignf" | "remainderf" => {
+            Some(&F32_2)
+        }
+        _ => None,
+    }
+}
+
+pub(in crate::semantics::flow) fn known_math_fp_return(name: &str) -> Option<FpType> {
+    match strip_import_suffix(name) {
         "exp" | "exp2" | "expm1" | "log" | "log2" | "log10" | "log1p" | "sin" | "cos" | "tan"
         | "asin" | "acos" | "atan" | "atan2" | "sinh" | "cosh" | "tanh" | "sqrt" | "cbrt"
         | "pow" | "hypot" | "floor" | "ceil" | "trunc" | "round" | "rint" | "nearbyint"
@@ -77,7 +107,8 @@ pub(super) fn resolve_call_fp(
     clobbered_xmm: u16,
     bindings: &[Binding],
 ) -> FpCallInfo {
-    let max_slots = if pe { 4usize } else { 6usize };
+    let max_slots = if pe { 4usize } else { 8usize };
+    let known_arg_tys = import_name.and_then(known_math_fp_arg_types);
     let mut fp_args = 0u8;
     for pos in 0..max_slots {
         let Some(slot) = stack::xmm_slot(pos as u8) else {
@@ -86,13 +117,22 @@ pub(super) fn resolve_call_fp(
         if (clobbered_xmm & (1u16 << pos)) != 0 {
             continue;
         }
-        if let Use::Def(id) = state[slot.0 as usize]
-            && matches!(
-                bindings.get(id).map(|b| b.ty),
-                Some(Type::Float32 | Type::Float64)
-            )
-        {
-            fp_args |= 1u8 << pos;
+        match state[slot.0 as usize] {
+            Use::Def(id) => {
+                if matches!(
+                    bindings.get(id).map(|b| b.ty),
+                    Some(Type::Float32 | Type::Float64)
+                ) {
+                    fp_args |= 1u8 << pos;
+                }
+            }
+            // Only forward live-in caller XMM registers when an imported signature
+            // explicitly declares that XMM positional parameter.
+            Use::Input(_) => {
+                if known_arg_tys.is_some_and(|tys| pos < tys.len()) {
+                    fp_args |= 1u8 << pos;
+                }
+            }
         }
     }
     let fp_return = import_name.and_then(known_math_fp_return);

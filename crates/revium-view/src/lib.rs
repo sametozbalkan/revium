@@ -175,13 +175,18 @@ impl View {
         pe: bool,
         overlay: &revium_analysis::semantics::AnalystOverlay,
     ) -> Result<Self> {
-        let cv_rows = match &report.flow {
-            Flow::Ready(p) => Some(p.c_valid_with_overlay(pe, overlay)?.rows),
+        let cv_opt = match &report.flow {
+            Flow::Ready(p) => Some(p.c_valid_with_overlay(pe, overlay)?),
             Flow::Partial(_) => None,
         };
-        let reserve = cv_rows.as_ref().map_or(0, |r| r.len().min(10_000));
+        let extra_meta = cv_opt.as_ref().map_or(0, |cv| {
+            1 + cv.synthetic_decls.len() + cv.call_evidence.len()
+        });
+        let reserve = cv_opt
+            .as_ref()
+            .map_or(0, |cv| (cv.rows.len() + extra_meta).min(10_000));
         let mut view = Self::project_rows_inner(report, snapshot, revision, None, reserve, false);
-        let Some(rows) = cv_rows else {
+        let Some(cv) = cv_opt else {
             return Ok(view);
         };
         let emitted_insns: BTreeSet<String> = view
@@ -196,7 +201,118 @@ impl View {
                 .iter()
                 .map(|r| serde_json::to_vec(r).map_or(256, |b| b.len() + 1))
                 .sum::<usize>();
-        for (i, row) in rows.into_iter().enumerate() {
+        let root_id = instruction(report.graph.root);
+        let ret_ev = &cv.return_evidence;
+        let ret_parents: Vec<String> = if ret_ev.exit_sites.is_empty() {
+            vec![root_id.clone()]
+        } else {
+            ret_ev
+                .exit_sites
+                .iter()
+                .take(16)
+                .map(|&va| instruction(va))
+                .collect()
+        };
+        let mut emitted_meta_ids: BTreeSet<String> =
+            view.records.iter().map(|r| r.id.clone()).collect();
+        let push_meta = |id: String,
+                         kind: &str,
+                         text: String,
+                         va: u64,
+                         mut parents: Vec<String>,
+                         view: &mut View,
+                         approx_bytes: &mut usize,
+                         emitted_meta_ids: &mut BTreeSet<String>| {
+            if view.records.len() >= 20_000 || emitted_meta_ids.contains(&id) {
+                return;
+            }
+            parents.retain(|p| emitted_insns.contains(p));
+            if parents.is_empty() && emitted_insns.contains(&root_id) {
+                parents.push(root_id.clone());
+            }
+            let r = native(id.clone(), kind, truncate_text(text, 4096), va, parents);
+            let Ok(encoded) = serde_json::to_vec(&r) else {
+                return;
+            };
+            if encoded.len() > 12_000 || *approx_bytes + encoded.len() + 1 > MAX_VIEW - 1024 {
+                return;
+            }
+            *approx_bytes += encoded.len() + 1;
+            emitted_meta_ids.insert(id);
+            view.records.push(r);
+        };
+        push_meta(
+            format!("return_contract:{:x}", report.graph.root),
+            "return_contract",
+            format!(
+                "kind={} exit_reg={} consumed_internally={} placeholder={} reconstruction={} tail_forwarded={} detail={}",
+                ret_ev.kind.as_str(),
+                ret_ev.exit_register.as_deref().unwrap_or("none"),
+                ret_ev.exit_def_consumed_internally,
+                ret_ev.c99_placeholder_used,
+                cv.is_reconstruction,
+                cv.forwarded_tail_call,
+                ret_ev.detail
+            ),
+            report.graph.root,
+            ret_parents,
+            &mut view,
+            &mut approx_bytes,
+            &mut emitted_meta_ids,
+        );
+
+        // 2. Synthetic declaration records (extern callees, globals, renamed stdlib imports).
+        for (idx, sd) in cv.synthetic_decls.iter().enumerate() {
+            let orig = sd.original_name.as_deref().unwrap_or("none");
+            let va_val = sd.va.unwrap_or(report.graph.root);
+            push_meta(
+                format!("synthetic_decl:{:x}:{idx}", report.graph.root),
+                "synthetic_decl",
+                format!(
+                    "c_name={} original_name={} kind={} provenance={} sig=\"{}\" reason={}",
+                    sd.c_name, orig, sd.kind, sd.provenance, sd.assumed_signature, sd.reason
+                ),
+                va_val,
+                vec![root_id.clone()],
+                &mut view,
+                &mut approx_bytes,
+                &mut emitted_meta_ids,
+            );
+        }
+
+        // 3. Per-call ABI assumption records.
+        for (idx, ce) in cv.call_evidence.iter().enumerate() {
+            push_meta(
+                format!("call_assumption:{:x}:{idx}", ce.site),
+                "call_assumption",
+                format!(
+                    "site={} target={} provenance={} tail={} forwarded_args_unknown={} int_args=[{}] fp_args=[{}] ambig_slots=[{}] fp_ret_src={} mem_unknown={} consumers=[{}]",
+                    addr(ce.site),
+                    addr(ce.target),
+                    ce.provenance,
+                    ce.tail,
+                    ce.forwarded_args_unknown,
+                    ce.observed_int_args.join(","),
+                    ce.observed_fp_args.join(","),
+                    ce.ambiguous_positional_slots
+                        .iter()
+                        .map(|n| n.to_string())
+                        .collect::<Vec<_>>()
+                        .join(","),
+                    ce.fp_return_source,
+                    ce.unknown_memory_effects,
+                    ce.observed_return_consumers.join(",")
+                ),
+                ce.site,
+                vec![instruction(ce.site)],
+                &mut view,
+                &mut approx_bytes,
+                &mut emitted_meta_ids,
+            );
+        }
+
+        // 4. Valid C99 source rows.
+        for (i, row) in cv.rows.into_iter().enumerate() {
             if view.records.len() >= 20_000 {
                 break;
             }
@@ -220,9 +336,8 @@ impl View {
                     parents.push(pid);
                 }
             }
-            let root_id = instruction(report.graph.root);
             if parents.is_empty() && emitted_insns.contains(&root_id) {
-                parents.push(root_id);
+                parents.push(root_id.clone());
             }
             let va = row.origins.first().map_or(report.graph.root, |s| s.va);
             let r = native(format!("c_valid:{i}"), "c_valid", text, va, parents);
@@ -710,12 +825,20 @@ impl View {
         snapshot: String,
         revision: i64,
     ) -> Self {
+        let call_assumptions = match &report.flow {
+            Flow::Ready(program) => {
+                let is_pe = interprocedural.abi.contains("win");
+                program.call_evidence(is_pe)
+            }
+            Flow::Partial(_) => Vec::new(),
+        };
         let mut reserve = 1usize; // llil_summary
         reserve += interprocedural.llil.barriers.len();
         for s in &interprocedural.summaries {
             reserve += 1 + s.memory.effects.len();
         }
         reserve += interprocedural.calls.len();
+        reserve += call_assumptions.len();
         let reserve = reserve.min(10_000);
 
         let mut view = Self::project_rows_with_reserve(report, snapshot, revision, None, reserve);
@@ -915,6 +1038,34 @@ impl View {
                 text,
                 c.site,
                 parents,
+            ));
+        }
+
+        // 4. R4.18.14 B call-assumption records derived from Flow::Ready Program.
+        for (idx, ce) in call_assumptions.into_iter().enumerate() {
+            push_record(native(
+                format!("call_assumption:{:x}:{idx}", ce.site),
+                "call_assumption",
+                format!(
+                    "site={} target={} provenance={} tail={} forwarded_args_unknown={} int_args=[{}] fp_args=[{}] ambig_slots=[{}] fp_ret_src={} mem_unknown={} consumers=[{}]",
+                    addr(ce.site),
+                    addr(ce.target),
+                    ce.provenance,
+                    ce.tail,
+                    ce.forwarded_args_unknown,
+                    ce.observed_int_args.join(","),
+                    ce.observed_fp_args.join(","),
+                    ce.ambiguous_positional_slots
+                        .iter()
+                        .map(|n| n.to_string())
+                        .collect::<Vec<_>>()
+                        .join(","),
+                    ce.fp_return_source,
+                    ce.unknown_memory_effects,
+                    ce.observed_return_consumers.join(",")
+                ),
+                ce.site,
+                insn_parents(&[ce.site]),
             ));
         }
 

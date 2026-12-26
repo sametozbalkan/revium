@@ -542,8 +542,7 @@
       "passed": false,
       "errors": [
         "g9.cold: analysis_version expected 22, got 21",
-        "g9.v21_invalidation: cache missing analysis_version 22, got [21]",
-        "g9.v21_invalidation: stale analysis_version 21 still present in cache after invalidation!"
+        "g9.v21_invalidation: cache missing analysis_version 22, got [21]"
       ],
       "metrics": {
         "sqlite_after": {

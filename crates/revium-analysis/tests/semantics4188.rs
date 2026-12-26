@@ -428,7 +428,7 @@ fn build_elf64_plt(rodata: &[u8], code: &[u8], plt_names: &[&str]) -> Vec<u8> {
 
 #[test]
 fn ro_string_return_and_tamper_rejection() {
-    assert_eq!(ANALYSIS_VERSION, 21);
+    assert_eq!(ANALYSIS_VERSION, 22);
 
     // 1. ELF64: lea rax, [rip + disp]; ret -> "1.3.1\0"
     let rodata = b"1.3.1\0";

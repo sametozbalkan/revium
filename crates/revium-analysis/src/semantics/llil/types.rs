@@ -216,6 +216,11 @@ pub enum LlilKind {
         src: LlilOperand,
         width_bits: u8,
     },
+    FloatStore {
+        addr: MemExpr,
+        src_xmm: u8,
+        width_bits: u8,
+    },
     MemBinOp {
         op: LlilBinOp,
         addr: MemExpr,

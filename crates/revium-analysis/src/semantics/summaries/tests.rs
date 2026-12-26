@@ -331,3 +331,35 @@ fn review_regressions_save_depth_alias_32bit_rsp_joins_and_budget_poisoning() {
     assert_ne!(decoded.clobbered_mask(), 0);
     assert_ne!(decoded.preserved_mask(), 0);
 }
+
+#[test]
+fn movsd_store_callee_stays_partial_with_unknown_barrier() {
+    // caller: call store_double; ret
+    // store_double: movsd [rdi], xmm0; ret
+    let code: Vec<u8> = vec![
+        0xe8, 0x01, 0x00, 0x00, 0x00, // +0: call +6
+        0xc3, // +5: ret
+        0xf2, 0x0f, 0x11, 0x07, // +6: movsd qword ptr [rdi], xmm0
+        0xc3, // +10: ret
+    ];
+    let bytes = arithmetic(false, &code);
+    let image = Image::parse(&bytes).unwrap();
+    let entry = image.entry().unwrap().0;
+    let callee = entry + 6;
+    let ip = image
+        .analyze_interprocedural(None, SummaryBudget::default())
+        .unwrap();
+    let sum = ip
+        .summaries
+        .iter()
+        .find(|s| s.callee == callee)
+        .expect("callee summary present");
+    assert_eq!(sum.status, SummaryStatus::Partial);
+    assert_eq!(sum.memory.kind, "UnknownBarrier");
+    assert!(sum.has_memory_write_barrier());
+    assert!(sum.memory.barrier_sites.contains(&callee));
+    assert!(
+        sum.preserved_regs.is_empty(),
+        "unmodeled XMM store must not claim preserved GPRs"
+    );
+}

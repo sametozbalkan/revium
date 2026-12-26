@@ -678,17 +678,23 @@ impl View {
                         (chosen_ty, chosen_name, c)
                     }
                 } else {
-                    let c = if let Op::AbiCall { provenance, .. } = op {
-                        match provenance {
-                            crate::semantics::CallProvenance::VerifiedSummary => {
-                                " /* verified_summary */".into()
-                            }
+                    let c = if let Op::AbiCall {
+                        provenance, tail, ..
+                    } = op
+                    {
+                        let base = match provenance {
+                            crate::semantics::CallProvenance::VerifiedSummary => "verified_summary",
                             crate::semantics::CallProvenance::ExternalAbiImport => {
-                                " /* external_abi_import */".into()
+                                "external_abi_import"
                             }
                             crate::semantics::CallProvenance::UnverifiedInternalAbi => {
-                                " /* unverified_internal_abi */".into()
+                                "unverified_internal_abi"
                             }
+                        };
+                        if tail && provenance != crate::semantics::CallProvenance::VerifiedSummary {
+                            format!(" /* tail_call_forwarded_unknown; {base} */")
+                        } else {
+                            format!(" /* {base} */")
                         }
                     } else {
                         String::new()

@@ -17,6 +17,7 @@ pub struct Flags {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EvalState {
     pub regs: [u64; 16],
+    pub xmm: [u128; 16],
     pub flags: Flags,
     pub fs_base: u64,
     pub gs_base: u64,
@@ -27,6 +28,10 @@ pub struct EvalState {
 }
 
 impl EvalState {
+    pub fn read_xmm_low64(&self, idx: u8) -> u64 {
+        self.xmm[idx as usize] as u64
+    }
+
     pub fn read_lane(&self, lane: RegLane) -> u64 {
         let v = self.regs[lane.slot as usize];
         if lane.high_byte {
@@ -474,6 +479,20 @@ impl EvalState {
                 let ea = self.eval_addr(addr);
                 let val = self.eval_operand(*src) & Self::mask(*width_bits);
                 self.write_mem(ea, *width_bits, val);
+                Ok(true)
+            }
+            LlilKind::FloatStore {
+                addr,
+                src_xmm,
+                width_bits,
+            } => {
+                anyhow::ensure!(
+                    *src_xmm < 16 && *width_bits == 64,
+                    "invalid FloatStore operands: xmm{src_xmm}, width {width_bits}"
+                );
+                let ea = self.eval_addr(addr);
+                let val = self.read_xmm_low64(*src_xmm);
+                self.write_mem(ea, 64, val);
                 Ok(true)
             }
             LlilKind::MemBinOp {

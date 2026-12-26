@@ -134,6 +134,7 @@ pub(super) struct CalleeFlowOutput {
     pub has_indirect_jump: bool,
     pub all_returns_balanced: bool,
     pub final_clobbered_unsaved: u16,
+    pub has_unmodeled_xmm_effect: bool,
 }
 
 pub(super) fn analyze_callee_flow(
@@ -169,6 +170,7 @@ pub(super) fn analyze_callee_flow(
     let mut has_indirect_jump = false;
     let mut all_returns_balanced = true;
     let mut final_clobbered_unsaved: u16 = 0;
+    let mut has_unmodeled_xmm_effect = false;
 
     let record_read = |lane: RegLane,
                        span: Span,
@@ -401,6 +403,20 @@ pub(super) fn analyze_callee_flow(
                         unknown_mem_reason
                             .get_or_insert_with(|| "Unproven memory write target".into());
                     }
+                }
+                LlilKind::FloatStore { addr, .. } => {
+                    if let Some(b) = addr.base {
+                        record_read(RegLane::gpr64(b), span, st.written_any, &mut first_reads);
+                    }
+                    if let Some((idx, _)) = addr.index {
+                        record_read(RegLane::gpr64(idx), span, st.written_any, &mut first_reads);
+                    }
+                    st.invalidate_save_stack();
+                    unknown_mem_sites.insert(span.va);
+                    unknown_mem_reason.get_or_insert_with(|| {
+                        "Scalar float store requires XMM summary modeling".into()
+                    });
+                    has_unmodeled_xmm_effect = true;
                 }
                 LlilKind::MemBinOp {
                     addr,
@@ -695,5 +711,6 @@ pub(super) fn analyze_callee_flow(
         has_indirect_jump,
         all_returns_balanced,
         final_clobbered_unsaved,
+        has_unmodeled_xmm_effect,
     })
 }

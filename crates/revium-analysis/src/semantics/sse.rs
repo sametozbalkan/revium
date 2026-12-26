@@ -11,9 +11,12 @@
 //!   or ambiguous backing.
 //! - Never folds `subsd xmm, xmm` or `subss xmm, xmm` to `0.0` (IEEE-754 NaN/Inf soundness).
 use super::ir::{FloatBinOp, FloatPred, ZF};
+use super::llil::{self, LlilKind};
 use super::{Op, Slot, Span, Trace, Value, Width, stack};
 use crate::Image;
-use iced_x86::{Code, ConditionCode, EncodingKind, Instruction, OpKind, Register};
+use iced_x86::{
+    Code, ConditionCode, EncodingKind, Instruction, InstructionInfoFactory, OpKind, Register,
+};
 use revium_core::{Backing, FileOffset, Resolution, Va};
 
 const MAX_FIELD_OFFSET: i32 = 65_536;
@@ -236,6 +239,70 @@ fn field_base_and_disp(ins: &Instruction, double: bool) -> Option<(Slot, i32)> {
     (-MAX_FIELD_OFFSET..=(MAX_FIELD_OFFSET - width))
         .contains(&disp)
         .then_some((Slot(base.number() as u8), disp))
+}
+
+/// Project a legacy scalar double memory store `movsd [mem], xmm` directly
+/// from the shared LLIL lifter (`llil::lift_decoded`) into `Trace` ops with
+/// local stack-frame and static `.rodata` write guards.
+fn project_movsd_store(
+    image: &Image<'_>,
+    ins: &Instruction,
+    trace: &Trace,
+    allow_stack64: bool,
+) -> Option<(Option<Slot>, Op<Slot>)> {
+    let mut factory = InstructionInfoFactory::new();
+    let span = Span {
+        va: ins.ip(),
+        file: 0,
+        len: ins.len() as u8,
+    };
+    let LlilKind::FloatStore {
+        addr,
+        src_xmm,
+        width_bits: 64,
+    } = llil::lift_decoded(ins, span, false, &mut factory).kind
+    else {
+        return None;
+    };
+    let base_idx = addr.base?;
+    if addr.index.is_some() || addr.rip_target.is_some() || addr.segment.is_some() {
+        return None;
+    }
+    let source = stack::xmm_slot(src_xmm)?;
+    let offset = i32::try_from(addr.disp).ok()?;
+    if base_idx == 4 {
+        if !allow_stack64 || offset > -8 {
+            return None;
+        }
+        let out_slot = stack::slot(offset)?;
+        return Some((
+            Some(out_slot),
+            Op::FloatStoreStack {
+                offset,
+                source,
+                double: true,
+            },
+        ));
+    }
+    if base_idx == 5 || base_idx >= 16 {
+        return None;
+    }
+    if !(-MAX_FIELD_OFFSET..=(MAX_FIELD_OFFSET - 8)).contains(&offset) {
+        return None;
+    }
+    let base = Slot(base_idx);
+    if !super::mem_ops::check_static_writable_base(image, trace, base, offset, 8) {
+        return None;
+    }
+    Some((
+        Some(stack::FIELD_WRITE),
+        Op::FloatFieldStore {
+            base,
+            offset,
+            source,
+            double: true,
+        },
+    ))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -506,6 +573,9 @@ pub(super) fn lift(
             true,
             false,
         ),
+        Movsd_xmmm64_xmm if ins.op0_kind() == OpKind::Memory => {
+            project_movsd_store(image, ins, trace, allow_stack64)
+        }
         Movsd_xmmm64_xmm => lift_mov_scalar(
             image,
             ins,

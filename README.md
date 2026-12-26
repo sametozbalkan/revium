@@ -21,7 +21,7 @@
   <code>#![forbid(unsafe_code)]</code> ·
   <code>Apache-2.0</code> ·
   <code>Offline-first</code> ·
-  <code>ANALYSIS_VERSION = 21</code> ·
+  <code>ANALYSIS_VERSION = 22</code> ·
   <code>SQLite v5</code>
 </p>
 
@@ -30,7 +30,7 @@
 Revium is an independent x86-64 reverse engineering engine, CLI, durable project store, optional native desktop workbench, and read-only MCP server written from scratch in safe Rust. No Ghidra backend, no SLEIGH runtime, no JVM, no account, and no AI provider are required.
 
 > [!IMPORTANT]
-> **Development preview (`R4.18.13`).** Analyze only binaries you own or have permission to study. Input processing runs in OS-isolated workers on Windows (AppContainer, Job Objects, handle allowlist) and Linux (Landlock, seccomp-BPF, `rlimit`, FD audit) with a live `revium sandbox-check` self-test; `macos-arm64` remains untested and fails closed by default. See [docs/57-r41813.md](docs/57-r41813.md) and [docs/06-security.md](docs/06-security.md). Projects and backups store the input artifact bytes locally.
+> **Development preview (`R4.18.14`).** Analyze only binaries you own or have permission to study. Input processing runs in OS-isolated workers on Windows (AppContainer, Job Objects, handle allowlist) and Linux (Landlock, seccomp-BPF, `rlimit`, FD audit) with a live `revium sandbox-check` self-test; `macos-arm64` remains untested and fails closed by default. See [docs/57-r41813.md](docs/57-r41813.md) and [docs/06-security.md](docs/06-security.md). Projects and backups store the input artifact bytes locally.
 
 ## Why Revium
 
@@ -63,7 +63,7 @@ We track Revium openly against **Ghidra 12.2** and **Kuna v1.1023** on the same 
 > [!NOTE]
 > The table records coverage and workflow measurements from the GCC 13.3.0 study. The three tools used different output checks and workflows. The later [R4.18.11 WSL2 run](docs/52-r41811.md) on GCC 15.2.0 inputs took 20.66 s for raw batch analysis, 91.95 s for cold project analysis and 416 ms for a fully cached project. All 841 entries agreed with isolated runs. Behavioral accuracy and agent task success need independent evaluation.
 
-### Revium progression track (`R4.18.3 → R4.18.13`)
+### Revium progression track (`R4.18.3 → R4.18.14`)
 
 The development runs below use stripped GCC 15.2.0 builds of Lua 5.4.7 and minigzip with zlib 1.3.1. Selection rules and hosts vary by milestone. Compare matched rows within each run. The 48-row C/C++/Rust compiler suite is a separate control.
 
@@ -78,11 +78,12 @@ The development runs below use stripped GCC 15.2.0 builds of Lua 5.4.7 and minig
 | `R4.18.10` | **408 / 824**\* (**`49.5%`**, **0 lost**, **`408/408` (`100%`) compiled with `gcc -std=c99 -c`**) | **416 / 416 (`100%`)** | **46/48 SSA · 36/48 C-like · `46/46` (`100%`) `gcc -std=c99 -c` · 0 wrong** | Compound `&&`/`\|\|` (side-effect & NaN-safe), canonical `for`/`while`/`do-while` (incl. `mem2reg`), `goto`-free `switch`/`else if`, cross-block `.rodata` write guard, standalone compilable C99 (`--c-valid [--json]` + MCP `get_listing("c_valid")`) |
 | `R4.18.11` | **414 / 841** auto-discovered (`406/822` non-`.cold` `nm`, **`0/841` diffs vs isolated**, `20.66 s` raw batch @ `32.2 MiB` RSS, **`416 ms` warm** `841/841` hits) | **427 / 427 (`100%`)** | Prior SSA baseline 46/48. Both [R4.18.10 and R4.18.11 controls](docs/52-r41811.md) passed 10/10. | Single-load `BatchContext`, hardened order-independent shared `SummaryStore` + `ReturnabilityProver`, `decompile-all --json` (`c-like`/`c-valid`/`ssa`/`explain`), parameterized worker framing, single-savepoint SQLite `v5` cache (`4,096` entries) |
 | `R4.18.12` | **414 / 841** auto-discovered (`406/822` non-`.cold` `nm`, **`0/841` diffs** across batch/cache/order modes) | **427 / 427 (`100%`)**, **`416/416`** top-25 root entry + owned step + ABI stop citations (`8/8` omitted roots resolved) | Prior SSA baseline 46/48. [R4.18.12 controls](docs/54-r41812.md) passed `10/10` (`34/34` `--self-test`, live stdio MCP) and R4.18.10 passed `10/10`. | Root-first `PartialPseudocode` selection & pinned stop reservation (`Notice`/`PartialRowScope`, `ANALYSIS_VERSION = 21`), ownership/gap/block tamper verification, `revium-view` `partial_notice`/`diagnostic` records + 20k/byte reservation, desktop root-first `BLOCK COVERAGE` & draft guard |
-| **`R4.18.13`** *(current)* | **414 / 841** *(zero semantic changes; `ANALYSIS_VERSION = 21` unchanged)* | **427 / 427 (`100%`)** | [R4.18.13 controls](docs/57-r41813.md) passed **`10/10`** (`30/30` `--self-test`) on Windows & WSL2 (`--allow-no-extensions`); R4.18.12 `10/10`, R4.18.10 `10/10`, 0 regressions | OS-isolated workers (Windows AppContainer + Job Objects + Handle List; Linux Landlock + Seccomp-BPF + `rlimit` + FD audit; `revium sandbox-check --json` 9/9 live probes), supervisor bypass closure, bounded parsers + deterministic fuzzers, and [LLIL vs. Trace audit](docs/56-llil-trace-audit.md) + frozen `movsd` controls |
+| `R4.18.13` | **414 / 841** *(zero semantic changes; `ANALYSIS_VERSION = 21` unchanged)* | **427 / 427 (`100%`)** | [R4.18.13 controls](docs/57-r41813.md) passed **`10/10`** (`30/30` `--self-test`) on Windows & WSL2 (`--allow-no-extensions`); R4.18.12 `10/10`, R4.18.10 `10/10`, 0 regressions | OS-isolated workers (Windows AppContainer + Job Objects + Handle List; Linux Landlock + Seccomp-BPF + `rlimit` + FD audit; `revium sandbox-check --json` 9/9 live probes), supervisor bypass closure, bounded parsers + deterministic fuzzers, and [LLIL vs. Trace audit](docs/56-llil-trace-audit.md) + frozen `movsd` controls |
+| **`R4.18.14`** *(current)* | **414 / 841** (**`414/414` (`100%`) compiled to `.o` with `gcc -std=c99 -c -Wall -Wextra`, 0 errors**; all 3 Lua counterexamples resolved/qualified with 0 warnings) | **427 / 427 (`100%`)** | [R4.18.14 controls](docs/58-r41814.md) passed **`10/10`** (`36/36` `--self-test`, live stdio MCP, linked C99 runtime harnesses) on Windows & WSL2 (`--allow-no-extensions`); R4.18.13/12/10 `10/10`, 0 regressions | Shared LLIL `FloatStore` (`movsd [mem], xmm`, `EvalState.xmm`, `sse.rs` projection, conservative `CallSummary`), `math_exp` FP return→arg chain, SysV 8-FP & Win64 positional coupling, `ReturnEvidence`/`CallEvidence`/`CValidSyntheticDecl` C99 + MCP disclosure (`ANALYSIS_VERSION = 22`) |
 
 \* The R4.18.8 paired run evaluated 824 non-`.cold`/non-CRT functions (`380 → 387/824`, +7 net / 0 lost); R4.18.9 evaluated 822 (`385 → 406/822`, +21 net / 0 lost); R4.18.10 evaluated 824 (`408 → 408/824`, 0 lost, `0` errors) and verified `408/408` (`100%`) `--c-valid` real `gcc -std=c99 -c` object compilation; R4.18.11 reconciled all `841` auto-discovered functions (`minigzip` 144 + `lua` 697) across auto-discovered, forward, reverse, `--no-shared-summaries`, `.revium` project cold/warm/`--no-cache`, and isolated single-entry runs with `0/841` semantic diffs (`ANALYSIS_VERSION = 20` unchanged).
 
-**Next milestone.** [R4.18.14](ROADMAP.md#foundation-work) pilots shared LLIL semantics for scalar double stores (`movsd`) against the frozen [R4.18.13 controls](docs/56-llil-trace-audit.md) and separates observed machine effects, ABI assumptions, and source signatures in calls and C99. The [roadmap](ROADMAP.md#where-we-are) continues through stack objects, desktop responsiveness, and the first local DecBench baseline.
+**Next milestone.** [R4.18.15](ROADMAP.md#foundation-work) pilots [Memory SSA and alias analysis](ROADMAP.md#memory-ssa-and-alias-analysis) on fixed-size stack objects and repeats the development agent pilot. The [roadmap](ROADMAP.md#where-we-are) continues through desktop graph responsiveness (R4.18.16), unseen real-world validation (R4.19), and the first local DecBench baseline.
 
 ## What Revium does today
 

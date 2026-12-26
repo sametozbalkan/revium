@@ -500,9 +500,41 @@ pub(super) fn summarize_callee_cached(
         has_indirect_jump,
         all_returns_balanced,
         final_clobbered_unsaved,
+        has_unmodeled_xmm_effect,
     } = flow;
 
     let _ = frame;
+    if has_unmodeled_xmm_effect {
+        let barrier_sites = if unknown_mem_sites.is_empty() {
+            vec![callee_va]
+        } else {
+            unknown_mem_sites.into_iter().collect()
+        };
+        let reason = unknown_mem_reason
+            .unwrap_or_else(|| "Scalar float store requires XMM summary modeling".into());
+        let s = CallSummary::conservative(
+            callee_va,
+            abi,
+            SummaryStatus::Partial,
+            reason,
+            barrier_sites,
+            nested_vec,
+            deps_vec,
+            opaque_barriers,
+            source_spans,
+        );
+        query_budget_used.insert(callee_va);
+        cache.insert(
+            budget.max_blocks,
+            budget.max_lines,
+            s.clone(),
+            max_sub_depth,
+        );
+        return Some(CalleeOutcome {
+            summary: s,
+            subtree_depth: max_sub_depth,
+        });
+    }
     if return_sites.is_empty() || has_indirect_jump || !all_returns_balanced {
         let reason = if return_sites.is_empty() {
             "Callee has no modeled return path"

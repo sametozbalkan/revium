@@ -774,11 +774,12 @@ def build_g4_elf() -> tuple[bytes, dict[str, Any]]:
         fns: dict[str, Any] = {}
 
         fns["tail_target"] = _add_fn(a, "tail_target", lambda: (
+            a.emit(b"\xf2\x0f\x11\x07"),          # movsd [rdi], xmm0 (unverified barrier -> Partial summary)
             a.emit(b"\x8d\x04\x37"),              # lea eax, [rdi+rsi]
             a.emit(b"\x01\xd0"),                  # add eax, edx
             a.emit(b"\xc3"),                      # ret
             {}
-        )[3], fdes, syms)
+        )[4], fdes, syms)
 
         def _wrap() -> dict[str, Any]:
             a.emit(b"\xf3\x0f\x1e\xfa")           # endbr64
@@ -798,11 +799,12 @@ def build_g4_pe() -> tuple[bytes, dict[str, Any]]:
         fns: dict[str, Any] = {}
 
         fns["tail_target_pe"] = _add_pe_fn(a, "tail_target_pe", lambda: (
+            a.emit(b"\xf2\x0f\x11\x01"),          # movsd [rcx], xmm0 (unverified barrier -> Partial summary)
             a.emit(b"\x8d\x04\x11"),              # lea eax, [rcx+rdx]
             a.emit(b"\x44\x01\xc0"),              # add eax, r8d
             a.emit(b"\xc3"),                      # ret
             {}
-        )[3], pdata)
+        )[4], pdata)
 
         def _wrap() -> dict[str, Any]:
             site = a.jmp("tail_target_pe")

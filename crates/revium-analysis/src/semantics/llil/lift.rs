@@ -6,8 +6,8 @@ use crate::semantics::{Span, Stop, frames};
 use crate::structure::Structure;
 use anyhow::{Result, ensure};
 use iced_x86::{
-    Code, Decoder, DecoderOptions, FlowControl, Instruction, InstructionInfoFactory, Mnemonic,
-    OpKind, Register,
+    Code, Decoder, DecoderOptions, EncodingKind, FlowControl, Instruction, InstructionInfoFactory,
+    Mnemonic, OpKind, Register,
 };
 use std::collections::BTreeSet;
 
@@ -246,8 +246,44 @@ pub fn lift_instruction(va: u64, file: u64, bytes: &[u8]) -> Result<LlilOp> {
     Ok(lift_decoded(&ins, source, false, &mut factory))
 }
 
+/// Lift legacy scalar double memory store `movsd [base+disp], xmm` into
+/// `LlilKind::FloatStore`. Rejects reg-reg, loads, `movss`, packed SSE,
+/// VEX/EVEX, `lock`, segment overrides, indexed, RIP-relative, and absolute forms.
+pub(crate) fn lift_movsd_mem_store(ins: &Instruction) -> Option<LlilKind> {
+    if ins.code() != Code::Movsd_xmmm64_xmm
+        || ins.encoding() != EncodingKind::Legacy
+        || ins.has_lock_prefix()
+        || ins.has_segment_prefix()
+        || ins.op0_kind() != OpKind::Memory
+        || ins.op1_kind() != OpKind::Register
+    {
+        return None;
+    }
+    let src = ins.op1_register();
+    if !src.is_xmm() || src.number() >= 16 {
+        return None;
+    }
+    let addr = mem_expr(ins)?;
+    if addr.base.is_none()
+        || addr.index.is_some()
+        || addr.rip_target.is_some()
+        || addr.segment.is_some()
+    {
+        return None;
+    }
+    Some(LlilKind::FloatStore {
+        addr,
+        src_xmm: src.number() as u8,
+        width_bits: 64,
+    })
+}
+
 fn try_lift_kind(ins: &Instruction) -> Option<LlilKind> {
     use Mnemonic::*;
+
+    if let Some(kind) = lift_movsd_mem_store(ins) {
+        return Some(kind);
+    }
 
     let mnem = ins.mnemonic();
     if matches!(mnem, Nop)

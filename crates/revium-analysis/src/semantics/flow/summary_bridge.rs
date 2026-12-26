@@ -1015,7 +1015,7 @@ pub(super) fn llil_reads_rsp(llil: &crate::semantics::llil::LlilReport) -> bool 
             | LlilKind::SignExt { dst, src }
             | LlilKind::UnaryOp { dst, src, .. }
             | LlilKind::CondMove { dst, src, .. } => dst.slot != 4 && src.slot == 4,
-            LlilKind::Load { addr, .. } => {
+            LlilKind::Load { addr, .. } | LlilKind::FloatStore { addr, .. } => {
                 addr.base == Some(4) || addr.index.is_some_and(|(s, _)| s == 4)
             }
             LlilKind::BinOp { dst, lhs, rhs, .. } => {

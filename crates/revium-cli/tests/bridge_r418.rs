@@ -518,7 +518,7 @@ fn cli_zero_call_bridge_positive_and_contrary_controls() {
 
 #[test]
 fn project_sqlite_persistence_replay_and_overlay_r418() {
-    assert_eq!(ANALYSIS_VERSION, 21);
+    assert_eq!(ANALYSIS_VERSION, 22);
     let dir = tempfile::tempdir().unwrap();
     let (code, _, _) = elf_plt_branch_code();
     let fixture = dir.path().join("plt_bridge.elf");

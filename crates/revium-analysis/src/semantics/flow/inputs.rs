@@ -332,6 +332,32 @@ impl Program {
                     mark(x, false, &mut f32_uses, &mut f64_uses);
                     mark(y, false, &mut f32_uses, &mut f64_uses);
                 }
+                Op::AbiCall {
+                    args,
+                    arg_count,
+                    fp_args,
+                    import_name,
+                    ..
+                } => {
+                    let known_tys = import_name
+                        .as_ref()
+                        .and_then(|s| super::fp_abi::known_math_fp_arg_types(s.as_str()));
+                    let count = usize::from(arg_count).min(6);
+                    for (i, arg) in args.iter().enumerate().take(count) {
+                        if (fp_args & (1u8 << i)) == 0 {
+                            continue;
+                        }
+                        let Some(u) = arg else { continue };
+                        let is_f32 = match (u, known_tys) {
+                            (Use::Input(r), Some(tys)) if super::super::stack::is_xmm(*r) => {
+                                let xmm_idx = usize::from(r.0 - super::super::stack::XMM_BASE);
+                                tys.get(xmm_idx) == Some(&super::Type::Float32)
+                            }
+                            _ => false,
+                        };
+                        mark(*u, is_f32, &mut f32_uses, &mut f64_uses);
+                    }
+                }
                 _ => {}
             }
         }
@@ -388,15 +414,43 @@ impl Program {
                 _ => None,
             })
             .collect();
-        let result = if exits.len() == 1 {
-            exits.first().unwrap()
-        } else {
-            "?"
+        let ret_ev = self.return_evidence();
+        let result = match ret_ev.kind {
+            super::ReturnContractKind::TailCallForwardedUnknown => {
+                "tail_call_forwarded_unknown (args & return unknown)"
+            }
+            super::ReturnContractKind::ObservedExitRegUnverified
+                if ret_ev.exit_def_consumed_internally =>
+            {
+                if exits.len() == 1 {
+                    match *exits.first().unwrap() {
+                        "eax word32" => "eax word32 (unverified; may be void)",
+                        "rax word64" => "rax word64 (unverified; may be void)",
+                        "rax address64" => "rax address64 (unverified; may be void)",
+                        other => other,
+                    }
+                } else {
+                    "?"
+                }
+            }
+            _ => {
+                if exits.len() == 1 {
+                    exits.first().unwrap()
+                } else {
+                    "?"
+                }
+            }
         };
-        format!(
-            "fn({}) -> {result}",
-            if args.is_empty() { "?" } else { &args }
-        )
+        let args_display = if ret_ev.kind == super::ReturnContractKind::TailCallForwardedUnknown
+            && args.is_empty()
+        {
+            "forwarded?"
+        } else if args.is_empty() {
+            "?"
+        } else {
+            &args
+        };
+        format!("fn({args_display}) -> {result}")
     }
 
     /// Only keep phi inputs whose merged value is actually observed.

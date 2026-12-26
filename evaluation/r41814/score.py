@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import hashlib
 import json
 import os
 import re
@@ -594,6 +595,9 @@ def validate_cache_recovery(
     *,
     note_text: str,
     rename_to: str,
+    v21_last_used_before: list[int] | None = None,
+    v21_last_used_after: list[int] | None = None,
+    explain_matches_nocache: bool = True,
     label: str = "cache_recovery",
 ) -> list[str]:
     errors: list[str] = []
@@ -602,8 +606,11 @@ def validate_cache_recovery(
     vers = ver_after.get("analysis_versions") or []
     if EXPECTED_ANALYSIS_VERSION not in vers:
         errors.append(f"{label}: cache missing analysis_version {EXPECTED_ANALYSIS_VERSION}, got {vers!r}")
-    if 21 in vers:
-        errors.append(f"{label}: stale analysis_version 21 still present in cache after invalidation!")
+    if not explain_matches_nocache:
+        errors.append(f"{label}: post-poison explain output did not match --no-cache (poisoned v21 row may have been reused!)")
+    if v21_last_used_before is not None and v21_last_used_after is not None:
+        if v21_last_used_after != v21_last_used_before:
+            errors.append(f"{label}: poisoned v21 row last_used changed ({v21_last_used_before!r} -> {v21_last_used_after!r})!")
     if note_text not in show_stdout:
         errors.append(f"{label}: analyst note {note_text!r} lost after stale cache invalidation")
     if rename_to not in show_stdout:
@@ -924,13 +931,15 @@ def eval_g2_movsd_siblings_and_negatives(cli: Path, fdir: Path, ref: dict[str, A
     pe_fx = ref["fixtures"]["g2_movsd_negatives.pe"]
 
     elf_sibs = ("sib_load_xmm0_rdi", "sib_reg_xmm0_xmm1", "sib_movss_rdi_xmm0", "sib_movapd_rdi_xmm0")
-    elf_negs = ("neg_dyn_index", "neg_rip_rodata", "neg_lea_rip_rodata", "neg_fs_segment", "neg_vex_vmovsd")
+    elf_negs = ("neg_dyn_index", "neg_rip_rodata", "neg_fs_segment", "neg_vex_vmovsd")
+    elf_explain_only_negs = (("neg_lea_rip_rodata", "FloatFieldStore"), ("neg_unclosed_rsp_plus8", "FloatStoreStack"))
     pe_sibs = ("sib_load_xmm0_rcx", "sib_movss_rcx_xmm0")
     pe_negs = ("neg_dyn_index_pe", "neg_rip_rdata_pe")
+    pe_explain_only_negs = (("neg_unclosed_rsp_plus8_pe", "FloatStoreStack"),)
 
-    for tag, fx, sibs, negs, unclosed in (
-        ("elf", elf_fx, elf_sibs, elf_negs, "neg_unclosed_rsp_plus8"),
-        ("pe", pe_fx, pe_sibs, pe_negs, "neg_unclosed_rsp_plus8_pe"),
+    for tag, fx, sibs, negs, exp_only_negs in (
+        ("elf", elf_fx, elf_sibs, elf_negs, elf_explain_only_negs),
+        ("pe", pe_fx, pe_sibs, pe_negs, pe_explain_only_negs),
     ):
         bpath = fdir / fx["file"]
         for fn_name in sibs:
@@ -957,16 +966,23 @@ def eval_g2_movsd_siblings_and_negatives(cli: Path, fdir: Path, ref: dict[str, A
             else:
                 errors.extend(validate_explain_partial(edoc, label=f"g2.{tag}.{fn_name}.explain"))
 
-        uinfo = fx["functions"][unclosed]
-        re_u = run_cmd(cli, [str(bpath), "explain", "--start", uinfo["va_hex"], "--json"])
-        udoc, uerr = load_json_stdout(re_u, f"g2.{tag}.{unclosed}.explain")
-        if uerr or udoc is None:
-            errors.append(uerr or f"g2.{tag}.{unclosed}.explain missing")
-        else:
-            errors.extend(validate_explain_partial(udoc, label=f"g2.{tag}.{unclosed}.explain"))
-            utrace = (udoc.get("traces") or {}).get(str(uinfo["va"])) or {}
-            if any(isinstance(s.get("raw"), dict) and "FloatStoreStack" in s["raw"] for s in (utrace.get("steps") or [])):
-                errors.append(f"g2.{tag}.{unclosed}: unclosed frame illegally emitted FloatStoreStack")
+        # Context-sensitive negatives (stateless single-insn LLIL may emit FloatStore; Trace MUST reject!)
+        for fn_name, forbidden_step in exp_only_negs:
+            uinfo = fx["functions"][fn_name]
+            re_u = run_cmd(cli, [str(bpath), "explain", "--start", uinfo["va_hex"], "--json"])
+            udoc, uerr = load_json_stdout(re_u, f"g2.{tag}.{fn_name}.explain")
+            if uerr or udoc is None:
+                errors.append(uerr or f"g2.{tag}.{fn_name}.explain missing")
+            else:
+                errors.extend(validate_explain_partial(udoc, label=f"g2.{tag}.{fn_name}.explain"))
+                utrace = (udoc.get("traces") or {}).get(str(uinfo["va"])) or {}
+                if any(
+                    isinstance(s.get("raw"), dict)
+                    and forbidden_step in s["raw"]
+                    and (s.get("source") or {}).get("va") == uinfo["target_va"]
+                    for s in (utrace.get("steps") or [])
+                ):
+                    errors.append(f"g2.{tag}.{fn_name}: context-sensitive negative illegally emitted {forbidden_step} at {hex(uinfo['target_va'])}")
 
     return _summary(not errors, errors)
 
@@ -1332,23 +1348,68 @@ def eval_g9_cache_version_22_and_determinism(cli: Path, fdir: Path, ref: dict[st
     if not rn["ok"] or not re_ed["ok"]:
         errors.append(f"g9: note/edit failed: {rn['stderr'].strip()[:80]} | {re_ed['stderr'].strip()[:80]}")
 
-    # Ensure analysis_cache has a row populated via explain, then rewrite to v21
+    # Ensure analysis_cache has a row populated via explain, record --no-cache reference,
+    # then downgrade rows to v21 with a poisoned payload & checksum (dormant PRIMARY KEY rows).
+    r_exp_ref = run_cmd(cli, [str(proj), "inspect", "--no-cache", "explain", "--start", fn_va, "--json"])
+    doc_exp_ref, e_exp_ref = load_json_stdout(r_exp_ref, "g9.explain_nocache")
+    if e_exp_ref or doc_exp_ref is None:
+        errors.append(e_exp_ref or "g9.explain_nocache missing")
+
     run_cmd(cli, [str(proj), "inspect", "explain", "--start", fn_va, "--json"])
+    poison_bytes = b"\xde\xad\xbe\xef"
+    poison_sha = hashlib.sha256(poison_bytes).hexdigest()
+    v21_last_used_before: list[int] = []
+    v21_last_used_after: list[int] = []
     try:
         con = sqlite3.connect(str(proj))
         try:
-            con.execute("UPDATE analysis_cache SET analysis_version = 21")
+            con.execute(
+                "UPDATE analysis_cache SET analysis_version = 21, payload = ?, payload_sha256 = ?",
+                (poison_bytes, poison_sha),
+            )
             con.commit()
+            v21_last_used_before = [
+                r[0] for r in con.execute(
+                    "SELECT last_used FROM analysis_cache WHERE analysis_version = 21 ORDER BY query_kind, scope, flags_hash"
+                ).fetchall()
+            ]
         finally:
             con.close()
     except sqlite3.Error as exc:
-        errors.append(f"g9: failed to simulate stale v21 cache: {exc}")
+        errors.append(f"g9: failed to simulate poisoned stale v21 cache: {exc}")
 
-    # Re-analyze and verify v22 refreshed + analyst data preserved
-    run_cmd(cli, [str(proj), "inspect", "explain", "--start", fn_va, "--json"])
+    # Re-analyze and verify fresh v22 row inserted, poisoned v21 dormant/untouched, analyst data preserved
+    r_exp_after = run_cmd(cli, [str(proj), "inspect", "explain", "--start", fn_va, "--json"])
+    doc_exp_after, e_exp_after = load_json_stdout(r_exp_after, "g9.explain_after_poison")
+    explain_matches = (e_exp_after is None) and (doc_exp_after == doc_exp_ref) and (doc_exp_ref is not None)
+    if e_exp_after:
+        errors.append(e_exp_after)
+
+    try:
+        con = sqlite3.connect(f"{proj.resolve().as_uri()}?mode=ro", uri=True)
+        try:
+            v21_last_used_after = [
+                r[0] for r in con.execute(
+                    "SELECT last_used FROM analysis_cache WHERE analysis_version = 21 ORDER BY query_kind, scope, flags_hash"
+                ).fetchall()
+            ]
+        finally:
+            con.close()
+    except sqlite3.Error as exc:
+        errors.append(f"g9: failed to read v21 last_used after refresh: {exc}")
+
     ver_after = inspect_sqlite_versions(proj)
     r_show = run_cmd(cli, [str(proj), "show", "--snapshot", snap])
-    errors.extend(validate_cache_recovery(ver_after, r_show["stdout"], note_text=note_text, rename_to=rename_to, label="g9.v21_invalidation"))
+    errors.extend(validate_cache_recovery(
+        ver_after,
+        r_show["stdout"],
+        note_text=note_text,
+        rename_to=rename_to,
+        v21_last_used_before=v21_last_used_before,
+        v21_last_used_after=v21_last_used_after,
+        explain_matches_nocache=explain_matches,
+        label="g9.v21_invalidation",
+    ))
 
     # Repeated raw CLI determinism
     r1 = run_cmd(cli, [str(bpath), "pseudocode", "--start", fn_va, "--c-valid", "--json"])
@@ -1663,13 +1724,43 @@ def run_self_test() -> int:
     bad_amb = copy.deepcopy(ok_amb); bad_amb["call_evidence"][0]["ambiguous_positional_slots"] = []
     check("30_win64_ambig_slot0_missing", not validate_mixed_win64_ambig(ok_amb), bool(validate_mixed_win64_ambig(bad_amb)))
 
-    # 31..32: cache v21 invalidation & determinism
-    check("31_stale_v21_cache_not_invalidated",
-          not validate_cache_recovery({"user_version": 5, "analysis_versions": [22]}, "note rename", note_text="note", rename_to="rename"),
-          bool(validate_cache_recovery({"user_version": 5, "analysis_versions": [21, 22]}, "note rename", note_text="note", rename_to="rename")))
+    # 31..32 + 35..36: cache v21 dormant invalidation & analyst preservation
+    check("31_stale_v21_cache_missing_v22_refresh",
+          not validate_cache_recovery(
+              {"user_version": 5, "analysis_versions": [21, 22]},
+              "note rename", note_text="note", rename_to="rename",
+              v21_last_used_before=[7], v21_last_used_after=[7], explain_matches_nocache=True,
+          ),
+          bool(validate_cache_recovery(
+              {"user_version": 5, "analysis_versions": [21]},
+              "note rename", note_text="note", rename_to="rename",
+              v21_last_used_before=[7], v21_last_used_after=[7], explain_matches_nocache=True,
+          )))
     check("32_cache_lost_analyst_note",
           not validate_cache_recovery({"user_version": 5, "analysis_versions": [22]}, "note rename", note_text="note", rename_to="rename"),
           bool(validate_cache_recovery({"user_version": 5, "analysis_versions": [22]}, "rename", note_text="note", rename_to="rename")))
+    check("35_poisoned_v21_row_last_used_mutated",
+          not validate_cache_recovery(
+              {"user_version": 5, "analysis_versions": [21, 22]},
+              "note rename", note_text="note", rename_to="rename",
+              v21_last_used_before=[7], v21_last_used_after=[7], explain_matches_nocache=True,
+          ),
+          bool(validate_cache_recovery(
+              {"user_version": 5, "analysis_versions": [21, 22]},
+              "note rename", note_text="note", rename_to="rename",
+              v21_last_used_before=[7], v21_last_used_after=[8], explain_matches_nocache=True,
+          )))
+    check("36_poisoned_v21_explain_mismatch",
+          not validate_cache_recovery(
+              {"user_version": 5, "analysis_versions": [21, 22]},
+              "note rename", note_text="note", rename_to="rename",
+              v21_last_used_before=[7], v21_last_used_after=[7], explain_matches_nocache=True,
+          ),
+          bool(validate_cache_recovery(
+              {"user_version": 5, "analysis_versions": [21, 22]},
+              "note rename", note_text="note", rename_to="rename",
+              v21_last_used_before=[7], v21_last_used_after=[7], explain_matches_nocache=False,
+          )))
 
     # 33..34: MCP / view records
     ok_view = {

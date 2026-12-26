@@ -306,13 +306,13 @@
     },
     "g4_tail_call.elf": {
       "file": "g4_tail_call.elf",
-      "sha256": "002bb727dda6d685fef83369c77c132bb906ca48c3d98a594660f3d31f4e9283",
+      "sha256": "16cb7c6f6c4163f212d114b64a70eedf476df914ffe44b86ed9cba77acd55745",
       "size_bytes": 13064,
       "functions": {
         "tail_target": {
           "va": 4202496,
           "va_hex": "0x402000",
-          "size": 6
+          "size": 10
         },
         "tail_wrapper": {
           "va": 4202512,
@@ -327,13 +327,13 @@
     },
     "g4_tail_call.pe": {
       "file": "g4_tail_call.pe",
-      "sha256": "4c256daeaa1ee562523d57a985cbec1d4eca2474fcc33ac36b30cc89c1c5ff04",
+      "sha256": "68e1c03eec2f9b0cadfe7ac7937f1d4e406efacf3474965f85d9a60e06ca2e33",
       "size_bytes": 2048,
       "functions": {
         "tail_target_pe": {
           "va": 5368713216,
           "va_hex": "0x140001000",
-          "size": 7
+          "size": 11
         },
         "tail_wrapper_pe": {
           "va": 5368713232,

@@ -62,7 +62,11 @@ impl ResolvedCall {
     }
 }
 
-pub(super) fn infer_fp_return_from_resume(traces: &Map<u64, Trace>, resume: u64) -> Option<FpType> {
+pub(super) fn infer_fp_return_from_resume(
+    traces: &Map<u64, Trace>,
+    resume: u64,
+    plt_thunks: &Map<u64, String>,
+) -> Option<FpType> {
     let xmm0 = Slot(stack::XMM_BASE);
     let trace = traces.get(&resume)?;
     for step in &trace.steps {
@@ -86,6 +90,30 @@ pub(super) fn infer_fp_return_from_resume(traces: &Map<u64, Trace>, resume: u64)
                 _ => FpType::Float64,
             });
         }
+        // Check direct calls or tail jumps to known FP-arg libm/imported functions (e.g. `exp@plt`
+        // consuming `xmm0` right after `luaL_checknumber`).
+        let import_name = match &step.raw {
+            Op::DirectCall(dst) | Op::Jump(dst) => plt_thunks.get(dst).map(String::as_str),
+            Op::ImportCallSlot { import_name, .. } | Op::ImportTailSlot { import_name, .. } => {
+                Some(import_name.as_str())
+            }
+            _ => None,
+        };
+        if let Some(name) = import_name
+            && let Some(arg_tys) = fp_abi::known_math_fp_arg_types(name)
+            && let Some(&first_ty) = arg_tys.first()
+        {
+            return Some(match first_ty {
+                Type::Float32 => FpType::Float32,
+                _ => FpType::Float64,
+            });
+        }
+        if matches!(
+            step.raw,
+            Op::DirectCall(_) | Op::Jump(_) | Op::ImportCallSlot { .. } | Op::ImportTailSlot { .. }
+        ) {
+            return None;
+        }
         if step.destination == Some(xmm0) {
             return None;
         }
@@ -102,6 +130,7 @@ pub(super) fn build_abi_call_expr(
     state: &[Use; COUNT],
     clobbered: u16,
     xmm_clobbered: u16,
+    read_gpr_inputs: u16,
     bindings: &[Binding],
 ) -> Result<Op<Use>> {
     // For machine-verified summaries, fail closed if any proven callee input
@@ -176,15 +205,32 @@ pub(super) fn build_abi_call_expr(
     );
     let mut fp_args = 0u8;
     if pe {
-        for i in 0..4usize {
+        let known_fp_tys = info
+            .import_name
+            .as_ref()
+            .and_then(|s| fp_abi::known_math_fp_arg_types(s.as_str()));
+        for (i, &gpr_slot) in arg_slots.iter().take(4).enumerate() {
             if (fp_info.fp_args & (1u8 << i)) == 0 {
                 continue;
             }
             let xmm_val = state[stack::XMM_BASE as usize + i];
-            let use_xmm = match (args[i], xmm_val) {
-                (Some(Use::Def(gpr_id)), Use::Def(xmm_id)) => xmm_id > gpr_id,
-                (Some(Use::Def(_)), _) => false,
-                _ => true,
+            let force_fp = known_fp_tys.is_some_and(|tys| i < tys.len());
+            let use_xmm = if force_fp {
+                true
+            } else {
+                match (args[i], xmm_val) {
+                    // Preserve a back-filled `Use::Input(gpr)` if that live-in GPR was
+                    // actually read earlier (let `assumptions.rs` flag the ambiguity);
+                    // otherwise let defined `xmm{i}` win the untouched positional gap
+                    // (e.g. `rdx` between `ecx` and `r8d` in `win64_mixed`).
+                    (Some(Use::Input(s)), Use::Def(_)) if s == Slot(gpr_slot) => {
+                        (read_gpr_inputs & (1u16 << gpr_slot)) == 0
+                    }
+                    (Some(Use::Input(_)), _) => false,
+                    (Some(Use::Def(gpr_id)), Use::Def(xmm_id)) => xmm_id > gpr_id,
+                    (Some(Use::Def(_)), _) => false,
+                    _ => true,
+                }
             };
             if use_xmm {
                 args[i] = Some(xmm_val);
@@ -195,7 +241,7 @@ pub(super) fn build_abi_call_expr(
     } else {
         let int_count = usize::from(actual_count);
         let mut fp_count = 0usize;
-        for pos in 0..6usize {
+        for pos in 0..8usize {
             if (fp_info.fp_args & (1u8 << pos)) == 0 {
                 continue;
             }
@@ -235,9 +281,11 @@ pub(super) fn emit_non_tail_call(
     pe: bool,
     in_loop: bool,
     traces: &Map<u64, Trace>,
+    plt_thunks: &Map<u64, String>,
     state: &mut [Use; COUNT],
     clobbered: &mut u16,
     xmm_clobbered: &mut u16,
+    read_gpr_inputs: u16,
     stack_escaped: bool,
     stack: &mut stack::Slots,
     bindings: &mut Vec<Binding>,
@@ -253,6 +301,7 @@ pub(super) fn emit_non_tail_call(
         state,
         *clobbered,
         *xmm_clobbered,
+        read_gpr_inputs,
         bindings,
     )?;
     if !is_nr
@@ -260,7 +309,7 @@ pub(super) fn emit_non_tail_call(
         && let Op::AbiCall { fp_return, .. } = &mut expr
         && fp_return.is_none()
     {
-        *fp_return = infer_fp_return_from_resume(traces, resume);
+        *fp_return = infer_fp_return_from_resume(traces, resume, plt_thunks);
     }
     if matches!(
         expr,
@@ -329,6 +378,7 @@ pub(super) fn emit_tail_call(
     state: &[Use; COUNT],
     clobbered: u16,
     xmm_clobbered: u16,
+    read_gpr_inputs: u16,
     bindings: &mut Vec<Binding>,
     used_defs: &mut Set<usize>,
     body: &mut Vec<Assign>,
@@ -341,6 +391,7 @@ pub(super) fn emit_tail_call(
         state,
         clobbered,
         xmm_clobbered,
+        read_gpr_inputs,
         bindings,
     )?;
     let ret_slot = match expr {

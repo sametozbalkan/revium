@@ -154,6 +154,7 @@ pub(super) fn build_abi_program_shared(
     let mut outputs = Map::<u64, [Use; COUNT]>::new();
     let mut clobbered_out = Map::<u64, u16>::new();
     let mut xmm_clobbered_out = Map::<u64, u16>::new();
+    let mut read_gpr_inputs_out = Map::<u64, u16>::new();
     let mut flag_out = Map::<u64, Option<Use>>::new();
     let mut flag_origin_out = Map::<u64, Option<FlagOrigin>>::new();
     let mut memory = Map::new();
@@ -175,6 +176,9 @@ pub(super) fn build_abi_program_shared(
         });
         let mut xmm_clobbered: u16 = preds.iter().fold(0u16, |acc, p| {
             acc | xmm_clobbered_out.get(p).copied().unwrap_or(0)
+        });
+        let mut read_gpr_inputs: u16 = preds.iter().fold(0u16, |acc, p| {
+            acc | read_gpr_inputs_out.get(p).copied().unwrap_or(0)
         });
         let mut stack = Slots::merge(preds.iter().map(|p| &memory[p]));
         if let Some(c) = cycles.iter().find(|c| c.header == start) {
@@ -295,6 +299,7 @@ pub(super) fn build_abi_program_shared(
             outputs.insert(start, state);
             clobbered_out.insert(start, clobbered);
             xmm_clobbered_out.insert(start, xmm_clobbered);
+            read_gpr_inputs_out.insert(start, read_gpr_inputs);
             flag_out.insert(start, Some(cond));
             flag_origin_out.insert(start, Some(origin));
             memory.insert(start, stack);
@@ -367,9 +372,11 @@ pub(super) fn build_abi_program_shared(
                                 pe,
                                 in_loop,
                                 &traces,
+                                plt_thunks,
                                 &mut state,
                                 &mut clobbered,
                                 &mut xmm_clobbered,
+                                read_gpr_inputs,
                                 frame.stack_escaped,
                                 &mut stack,
                                 &mut bindings,
@@ -392,9 +399,11 @@ pub(super) fn build_abi_program_shared(
                                 pe,
                                 in_loop,
                                 &traces,
+                                plt_thunks,
                                 &mut state,
                                 &mut clobbered,
                                 &mut xmm_clobbered,
+                                read_gpr_inputs,
                                 frame.stack_escaped,
                                 &mut stack,
                                 &mut bindings,
@@ -418,6 +427,7 @@ pub(super) fn build_abi_program_shared(
                                 &state,
                                 clobbered,
                                 xmm_clobbered,
+                                read_gpr_inputs,
                                 &mut bindings,
                                 &mut used_defs,
                                 &mut body,
@@ -453,6 +463,7 @@ pub(super) fn build_abi_program_shared(
                                 &state,
                                 clobbered,
                                 xmm_clobbered,
+                                read_gpr_inputs,
                                 &mut bindings,
                                 &mut used_defs,
                                 &mut body,
@@ -500,6 +511,7 @@ pub(super) fn build_abi_program_shared(
                         Op::Opaque(_) => bail!("opaque path"),
                         raw => {
                             let slot = step.destination.context("missing output")?;
+                            let body_len_before = body.len();
                             lower_raw_step(
                                 raw,
                                 slot,
@@ -518,6 +530,15 @@ pub(super) fn build_abi_program_shared(
                                 &mut used_defs,
                                 &mut body,
                             )?;
+                            for a in &body[body_len_before..] {
+                                a.expr.map(|u| {
+                                    if let Use::Input(s) = u
+                                        && s.0 < 16
+                                    {
+                                        read_gpr_inputs |= 1u16 << s.0;
+                                    }
+                                });
+                            }
                         }
                     }
                     Ok(())
@@ -568,6 +589,7 @@ pub(super) fn build_abi_program_shared(
         outputs.insert(start, state);
         clobbered_out.insert(start, clobbered);
         xmm_clobbered_out.insert(start, xmm_clobbered);
+        read_gpr_inputs_out.insert(start, read_gpr_inputs);
         flag_out.insert(start, flag);
         flag_origin_out.insert(start, flag_origin);
         memory.insert(start, stack);

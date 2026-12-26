@@ -18,6 +18,7 @@ use std::collections::{BTreeMap as Map, BTreeSet as Set};
 
 mod abi_calls;
 mod abi_frame;
+mod assumptions;
 mod bounds;
 mod builder;
 mod c_like;
@@ -41,6 +42,7 @@ mod types;
 mod validate;
 
 pub(crate) use abi_calls::import_maps as abi_import_maps;
+pub use assumptions::{CValidSyntheticDecl, CallEvidence, ReturnContractKind, ReturnEvidence};
 pub use c_like::{CValidCallee, CValidOutput};
 pub use calls::Call;
 pub use diagnostics::{FlowDiagnostics, FlowStrategy, StopDiagnostic};

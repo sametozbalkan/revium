@@ -719,3 +719,138 @@ fn long_symbol_names_cannot_starve_partial_rows_or_diagnostics() {
     assert!(view.records.iter().any(|r| r.id == "diag:first"));
     assert!(view.records.iter().any(|r| r.id == "partial:0"));
 }
+
+#[test]
+fn c_valid_and_calls_views_project_r41814_qualification_records() {
+    use revium_analysis::semantics::{
+        ANALYSIS_VERSION, AnalystOverlay, Flow, LlilReport, Program, Report, Trace,
+    };
+    use revium_analysis::structure::{Block, Line, Structure};
+    use serde_json::json;
+    use std::collections::{BTreeMap, BTreeSet};
+
+    let root = 0x401000u64;
+    let call_va = 0x401004u64;
+    let mut lines = BTreeMap::new();
+    lines.insert(
+        root,
+        Line {
+            va: root,
+            file: 0,
+            bytes: vec![0xf3, 0x0f, 0x1e, 0xfa],
+            text: "endbr64".into(),
+            owners: BTreeSet::from([root]),
+        },
+    );
+    lines.insert(
+        call_va,
+        Line {
+            va: call_va,
+            file: 4,
+            bytes: vec![0xe9, 0x00, 0x00, 0x00, 0x00],
+            text: "jmp 0x420000".into(),
+            owners: BTreeSet::from([root]),
+        },
+    );
+    let mut functions = BTreeMap::new();
+    functions.insert(root, Vec::new());
+    let graph = Structure {
+        root,
+        functions,
+        lines,
+        blocks: vec![Block {
+            start: root,
+            last: call_va,
+            owners: BTreeSet::from([root]),
+        }],
+        data: BTreeMap::new(),
+        edges: Default::default(),
+        gaps: BTreeMap::new(),
+        symbols: "synthetic".into(),
+        local_only: false,
+        boundaries: BTreeMap::new(),
+        jump_tables: Vec::new(),
+    };
+    let program: Program = serde_json::from_value(json!({
+        "nodes": [{
+            "marker": {"va": root, "file": 0, "len": 4},
+            "start": root,
+            "dominators": [root],
+            "phis": [],
+            "body": [{
+                "output": {"id": 0, "ty": "Wide64", "slot": 0},
+                "source": {"va": call_va, "file": 4, "len": 5},
+                "expr": {
+                    "AbiCall": {
+                        "target": 0x420000u64,
+                        "args": [null, null, null, null, null, null],
+                        "arg_count": 0,
+                        "wide_args": 63,
+                        "wide_return": true,
+                        "clobbered_mask": 4039,
+                        "provenance": "unverified_internal_abi",
+                        "import_name": "exp",
+                        "tail": true,
+                        "xmm_clobbered_mask": 65535
+                    }
+                }
+            }],
+            "exit": {"Return": {"Def": 0}},
+            "end": {"va": call_va, "file": 4, "len": 5}
+        }]
+    }))
+    .unwrap();
+    let mut traces = BTreeMap::new();
+    traces.insert(root, Trace::default());
+    let report = Report {
+        graph,
+        traces,
+        flow: Flow::Ready(program),
+        diagnostics: None,
+        partial_pseudocode: None,
+        data_refs: Vec::new(),
+    };
+    let view = View::project_c_valid_with_overlay(
+        &report,
+        "a".repeat(64),
+        1,
+        false,
+        &AnalystOverlay::default(),
+    )
+    .unwrap();
+    let encoded = view.encode().unwrap();
+    let decoded = View::decode(&encoded).unwrap();
+    assert_eq!(decoded.schema, "revium.view/1");
+    for kind in ["return_contract", "synthetic_decl", "call_assumption"] {
+        let matching: Vec<_> = decoded.records.iter().filter(|r| r.kind == kind).collect();
+        assert!(!matching.is_empty(), "missing view kind {kind}");
+        for r in matching {
+            assert_eq!(r.producer, "native");
+            assert!(!r.parents.is_empty());
+        }
+    }
+    let ip = revium_analysis::semantics::InterproceduralReport {
+        root,
+        abi: "sysv_amd64".into(),
+        analysis_version: ANALYSIS_VERSION,
+        llil: LlilReport {
+            blocks: Vec::new(),
+            total_instructions: 2,
+            lifted_instructions: 2,
+            opaque_instructions: 0,
+            continued_after_opaque: 0,
+            barriers: Vec::new(),
+        },
+        summaries: Vec::new(),
+        calls: Vec::new(),
+    };
+    let calls_view = View::project_calls(&report, &ip, "b".repeat(64), 1);
+    let calls_encoded = calls_view.encode().unwrap();
+    let calls_decoded = View::decode(&calls_encoded).unwrap();
+    assert!(
+        calls_decoded
+            .records
+            .iter()
+            .any(|r| r.kind == "call_assumption" && r.producer == "native")
+    );
+}
