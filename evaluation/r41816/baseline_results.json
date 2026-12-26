@@ -1,0 +1,136 @@
+{
+  "suite": "r4.18.16",
+  "cli": "target\\r41815-baseline-revium.exe",
+  "baseline": "target\\r41815-baseline-revium.exe",
+  "platform": "win32",
+  "full_corpus": false,
+  "passed": 3,
+  "total": 10,
+  "groups": {
+    "g1_16a_semantic_parity": {
+      "passed": true,
+      "errors": []
+    },
+    "g2_16a_cache_invalidation": {
+      "passed": true,
+      "errors": []
+    },
+    "g3_16a_cancel_and_budget": {
+      "passed": false,
+      "errors": [
+        "g3.elf.timeout: bounded/cancelled entry falsely reported status='ready'",
+        "g3.pe.timeout: bounded/cancelled entry falsely reported status='ready'"
+      ]
+    },
+    "g4_16a_paired_timing_harness": {
+      "passed": false,
+      "errors": [
+        "g4.p1_batch_parity.elf: metrics.analysis_ms missing or invalid (None)",
+        "g4.p1_batch_parity.elf: metrics.verification_ms missing or invalid (None)",
+        "g4.p1_batch_parity.elf: metrics.serialization_ms missing or invalid (None)",
+        "g4.p1_batch_parity.elf: metrics.summary_builds missing or invalid (None)",
+        "g4.p1_batch_parity.elf: metrics.facts_read missing or invalid (None)",
+        "g4.p1_batch_parity.elf: metrics.bytes_verified missing or invalid (None)",
+        "g4.p1_batch_parity.elf: missing/invalid worker_startup_ms (None)"
+      ],
+      "metrics": {
+        "runs_per_binary": 2,
+        "candidate_sha256": "fc571def0c2c7058382ebf9bc0bacc2206fb50a623acbb4003a326eddd1831cd",
+        "baseline_sha256": "fc571def0c2c7058382ebf9bc0bacc2206fb50a623acbb4003a326eddd1831cd",
+        "p1_batch_parity.elf": {
+          "exe_sha256": "fc571def0c2c7058382ebf9bc0bacc2206fb50a623acbb4003a326eddd1831cd",
+          "cache_state": "raw_no_cache",
+          "order": [
+            "candidate",
+            "baseline",
+            "baseline",
+            "candidate"
+          ],
+          "median_ms": 462.13,
+          "min_ms": 458.005,
+          "max_ms": 466.254,
+          "baseline_median_ms": 450.782,
+          "semantic_parity_ok": true,
+          "metrics": {
+            "load_ms": 0,
+            "first_result_ms": 1,
+            "total_wall_ms": 2,
+            "peak_rss_bytes": null,
+            "cache_hits": 0,
+            "cache_misses": 0,
+            "summary_hits": 3,
+            "summary_misses": 2
+          },
+          "worker_startup_ms": null
+        }
+      }
+    },
+    "g5_16b_compact_summary_cli_mcp": {
+      "passed": false,
+      "errors": [
+        "g5.elf.cli_summary: command failed (rc=2): error: unrecognized subcommand 'summary'\n\n  tip: a similar subcommand exists: 'memory'\n\nUsage: r41815-baseline-revium.exe [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'.",
+        "g5.elf.describe_view: missing summary object",
+        "g5.pe.cli_summary: command failed (rc=2): error: unrecognized subcommand 'summary'\n\n  tip: a similar subcommand exists: 'memory'\n\nUsage: r41815-baseline-revium.exe [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'.",
+        "g5.pe.describe_view: missing summary object"
+      ],
+      "metrics": {}
+    },
+    "g6_16b_lookup_and_boundaries": {
+      "passed": false,
+      "errors": [
+        "g6.va_hit: failed for 0x402130 (INVALID_ARGUMENTS)",
+        "g6.id_hit: failed for insn:402130 (INVALID_ARGUMENTS)",
+        "g6.miss_va: unexpected error INVALID_ARGUMENTS",
+        "g6.miss_id: unexpected error INVALID_ARGUMENTS",
+        "g6: nonexistent VA did not return empty non-truncated page",
+        "g6: nonexistent ID did not return empty non-truncated page"
+      ]
+    },
+    "g7_16b_digest_distinction": {
+      "passed": false,
+      "errors": [
+        "g7.preview: image_digest missing or invalid 64-hex SHA-256: None",
+        "g7.preview: snapshot_id missing or invalid 64-hex SHA-256: None",
+        "g7.preview: view_id missing or invalid 64-hex SHA-256: None",
+        "g7.preview: image_digest None != fixture sha256 '1e046d0b836bcb6bd1d50f0ad022e81957aafd0e8a6dbcc784e33826a584d11d'",
+        "g7.mcp: image_digest missing or invalid 64-hex SHA-256: None",
+        "g7.mcp: snapshot_id missing or invalid 64-hex SHA-256: None",
+        "g7.mcp: view_id missing or invalid 64-hex SHA-256: None"
+      ]
+    },
+    "g8_16b_pe_import_module_names": {
+      "passed": false,
+      "errors": [
+        "g8.pe_summary: command failed (rc=2): error: unrecognized subcommand 'summary'\n\n  tip: a similar subcommand exists: 'memory'\n\nUsage: r41815-baseline-revium.exe [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'.",
+        "g8.elf_summary: command failed (rc=2): error: unrecognized subcommand 'summary'\n\n  tip: a similar subcommand exists: 'memory'\n\nUsage: r41815-baseline-revium.exe [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'."
+      ]
+    },
+    "g9_16b_range_interval_xref_boundaries": {
+      "passed": false,
+      "errors": [
+        "g9.elf.exact: command failed (rc=2): error: unexpected argument 'lookup' found\n\nUsage: r41815-baseline-revium.exe [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'.",
+        "g9.elf.interior: command failed (rc=2): error: unexpected argument 'lookup' found\n\nUsage: r41815-baseline-revium.exe [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'.",
+        "g9.elf.end: command failed (rc=2): error: unexpected argument 'lookup' found\n\nUsage: r41815-baseline-revium.exe [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'.",
+        "g9.elf.cold_in: command failed (rc=2): error: unexpected argument 'lookup' found\n\nUsage: r41815-baseline-revium.exe [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'.",
+        "g9.elf.owner_out: command failed (rc=2): error: unexpected argument 'lookup' found\n\nUsage: r41815-baseline-revium.exe [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'.",
+        "g9.pe.exact: command failed (rc=2): error: unexpected argument 'lookup' found\n\nUsage: r41815-baseline-revium.exe [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'.",
+        "g9.pe.interior: command failed (rc=2): error: unexpected argument 'lookup' found\n\nUsage: r41815-baseline-revium.exe [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'.",
+        "g9.pe.end: command failed (rc=2): error: unexpected argument 'lookup' found\n\nUsage: r41815-baseline-revium.exe [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'.",
+        "g9.pe.cold_in: command failed (rc=2): error: unexpected argument 'lookup' found\n\nUsage: r41815-baseline-revium.exe [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'.",
+        "g9.pe.owner_out: command failed (rc=2): error: unexpected argument 'lookup' found\n\nUsage: r41815-baseline-revium.exe [OPTIONS] <FILE> [COMMAND]\n\nFor more information, try '--help'."
+      ]
+    },
+    "g10_16b_desktop_route_index_verification": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "authoritative_verifier": "rust_unit_tests",
+        "desktop_rust_test_filters": [
+          "desktop::routes",
+          "desktop::functions::tests::cancel_"
+        ],
+        "desktop_rust_tests_executed": false
+      }
+    }
+  }
+}
