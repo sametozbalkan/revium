@@ -1,18 +1,18 @@
 # Revium state
 
-**Last updated — 26 December 2026, Europe/Istanbul.**
+**Last updated — 27 December 2026, Europe/Istanbul.**
 **Implementation authorized on 13 December 2026 following R0.**
 
 ## Current position
 
 | Dimension | Status |
 |---|---|
-| **Published (`origin/prod`)** | `47b132b`: **R4.18.15 — Fixed-offset Stack Memory SSA pilot & repeat agent pilot** ([docs/59-r41815.md](docs/59-r41815.md)), hotspot modularization (`e9f92cc`), and updated R4.18.16–R4.18.23 roadmap & research-checkout docs (`47b132b`); `ANALYSIS_VERSION = 23`, SQLite schema `v5`, [Apache-2.0](LICENSE), `unsafe_code = "forbid"`. |
-| **Active local branch** | **`r4.18.16`** (branched from `prod` `47b132b`) — **R4.18.16 (16A Performance + 16B Navigation & Evidence) verified locally** ([docs/60-r41816.md](docs/60-r41816.md)); awaiting explicit user authorization to merge/push to `prod`. Next milestone after publication: **[R4.18.17 — Unified LLIL and extended instruction semantics](ROADMAP.md#llil-and-trace)**. |
+| **Published (`origin/prod`)** | **R4.18.16 — Analysis performance, desktop navigation & compact evidence** ([docs/60-r41816.md](docs/60-r41816.md)) + updated [README.md](README.md) & [ROADMAP.md](ROADMAP.md); `ANALYSIS_VERSION = 23`, SQLite schema `v5`, [Apache-2.0](LICENSE), `unsafe_code = "forbid"`, zero new Cargo dependencies in R4.18.16. |
+| **Active local branch** | `prod` (synced with `r4.18.16` and `origin/prod`). **[R4.18.17 — Unified LLIL and extended instruction semantics](ROADMAP.md#llil-and-trace)** is next. |
 | **Operating model** | Streamlined 25 December 2026 in [CODEX.md#agent-collaboration](CODEX.md#agent-collaboration): Architect / Integrator + **4 subagents** (`3 × Gemini Helium (High)` reusing Phase 1 auditors as Phase 3 coders + `1 × Gemini Neon (High)` independent adversarial review). **Repeat multi-agent pilots are optional and require explicit user approval** (26 Dec 2026). |
 | **Deferred / unstarted** | Repeat 72-attempt multi-agent pilot for R4.18.16 **explicitly deferred** by user (agent targets remain at dated R4.18.15 baseline). First local [DecBench baseline](ROADMAP.md#decbench-baseline) deferred until after R4 completes (before R5). External SDK author trial pending. **R5 has not started.** |
 
-## Verified local milestone — R4.18.16 (`r4.18.16`, pending `prod` merge/push authorization)
+## Latest published milestone — R4.18.16 (`origin/prod`)
 
 Implemented cleanly on `r4.18.16` off `prod` (`47b132b`) in two sequential checkpoints (**16A** frozen at `d011018` before **16B**) under the 4-agent workflow ([CODEX.md#agent-collaboration](CODEX.md#agent-collaboration)) with workspace `unsafe_code = "forbid"` preserved, zero new Cargo dependencies, `ANALYSIS_VERSION = 23` unchanged, SQLite schema `v5` unchanged, and `revium.view/1` (`deny_unknown_fields`) backward compatible. Full record: [docs/60-r41816.md](docs/60-r41816.md).
 
