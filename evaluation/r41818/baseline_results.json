@@ -1,0 +1,142 @@
+{
+  "suite": "r4.18.18",
+  "cli": "target\\r41817-baseline-revium.exe",
+  "platform": "win32",
+  "compiler": "gcc.EXE",
+  "full_corpus": false,
+  "passed": 1,
+  "total": 10,
+  "groups": {
+    "g1_abi_mixed_args": {
+      "passed": false,
+      "errors": [
+        "g1.elf.fn_mixed_fp_callee: callee 0x402000 expected status='Verified', got 'Partial' ('Integer-to-float conversion requires XMM summary modeling')",
+        "g1.elf.fn_mixed_fp_callee: callee 0x402000 missing input 'rdi' (got [])",
+        "g1.elf.fn_mixed_fp_callee: callee 0x402000 missing input 'xmm0' (got [])",
+        "g1.elf.fn_mixed_fp_callee: callee 0x402000 expected return_reg='xmm0', got None",
+        "g1.elf.fn_mixed_fp_caller.ce: target 0x402000 expected provenance='verified_summary', got 'unverified_internal_abi'",
+        "g1.elf.fn_mixed_fp_caller.ce: target 0x402000 missing observed_int_args 'rdi' (got [])",
+        "g1.elf.fn_mixed_int_callee: callee 0x402040 expected status='Verified', got 'Partial' ('Float-to-integer conversion requires XMM summary modeling')",
+        "g1.elf.fn_mixed_int_callee: callee 0x402040 missing input 'rdi' (got [])",
+        "g1.elf.fn_mixed_int_callee: callee 0x402040 missing input 'xmm0' (got [])",
+        "g1.elf.fn_mixed_int_callee: callee 0x402040 expected return_reg='rax', got None",
+        "g1.elf.fn_mixed_int_caller.ce: target 0x402040 expected provenance='verified_summary', got 'unverified_internal_abi'",
+        "g1.elf.fn_mixed_int_caller.ce: target 0x402040 missing observed_int_args 'rdi' (got [])",
+        "g1.pe.fn_mixed_fp_callee: callee 0x140001000 expected status='Verified', got 'Partial' ('Integer-to-float conversion requires XMM summary modeling')",
+        "g1.pe.fn_mixed_fp_callee: callee 0x140001000 missing input 'rcx' (got [])",
+        "g1.pe.fn_mixed_fp_callee: callee 0x140001000 missing input 'xmm1' (got [])",
+        "g1.pe.fn_mixed_fp_callee: callee 0x140001000 expected return_reg='xmm0', got None",
+        "g1.pe.fn_mixed_fp_caller.ce: target 0x140001000 expected provenance='verified_summary', got 'unverified_internal_abi'",
+        "g1.pe.fn_mixed_fp_caller.ce: target 0x140001000 missing observed_int_args 'rcx' (got [])",
+        "g1.pe.fn_mixed_int_callee: callee 0x140001040 expected status='Verified', got 'Partial' ('Float-to-integer conversion requires XMM summary modeling')",
+        "g1.pe.fn_mixed_int_callee: callee 0x140001040 missing input 'rcx' (got [])",
+        "g1.pe.fn_mixed_int_callee: callee 0x140001040 missing input 'xmm1' (got [])",
+        "g1.pe.fn_mixed_int_callee: callee 0x140001040 expected return_reg='rax', got None",
+        "g1.pe.fn_mixed_int_caller.ce: target 0x140001040 expected provenance='verified_summary', got 'unverified_internal_abi'",
+        "g1.pe.fn_mixed_int_caller.ce: target 0x140001040 missing observed_int_args 'rcx' (got [])"
+      ]
+    },
+    "g2_void_vs_return_clobber": {
+      "passed": false,
+      "errors": [
+        "g2.elf.fn_void_scratch_callee: void callee 0x402030 falsely fabricated return value 'eax'",
+        "g2.elf.fn_void_scratch_caller.ce: target 0x402030 expected provenance='verified_summary', got 'unverified_internal_abi'",
+        "g2.elf.fn_void_fp_scratch_callee: callee 0x402050 expected status='Verified', got 'Partial' ('Scalar float load requires XMM summary modeling')",
+        "g2.elf.fn_void_fp_scratch_caller.ce: target 0x402050 expected provenance='verified_summary', got 'unverified_internal_abi'",
+        "g2.pe.fn_void_scratch_callee: void callee 0x140001030 falsely fabricated return value 'eax'",
+        "g2.pe.fn_void_scratch_caller.ce: target 0x140001030 expected provenance='verified_summary', got 'unverified_internal_abi'",
+        "g2.pe.fn_void_fp_scratch_callee: callee 0x140001060 expected status='Verified', got 'Partial' ('Scalar float load requires XMM summary modeling')",
+        "g2.pe.fn_void_fp_scratch_caller.ce: target 0x140001060 expected provenance='verified_summary', got 'unverified_internal_abi'"
+      ]
+    },
+    "g3_tail_and_multicaller": {
+      "passed": false,
+      "errors": [
+        "g3.elf.tail: expected forwarded_tail_call=True, got False",
+        "g3.pe.tail: expected forwarded_tail_call=True, got False"
+      ]
+    },
+    "g4_modref_byte_ranges": {
+      "passed": false,
+      "errors": [
+        "g4.elf.fn_disjoint_survives_caller.ce: target 0x402100 expected provenance='verified_summary', got 'unverified_internal_abi'",
+        "g4.elf.fn_disjoint_survives_caller.ce: expected unknown_memory_effects=False for verified target 0x402100",
+        "g4.elf.fn_updated_offset_caller.ce: target 0x402100 expected provenance='verified_summary', got 'unverified_internal_abi'",
+        "g4.elf.fn_updated_offset_caller.ce: expected unknown_memory_effects=False for verified target 0x402100",
+        "g4.pe.fn_disjoint_survives_caller.ce: target 0x140001000 expected provenance='verified_summary', got 'unverified_internal_abi'",
+        "g4.pe.fn_disjoint_survives_caller.ce: expected unknown_memory_effects=False for verified target 0x140001000",
+        "g4.pe.fn_updated_offset_caller.ce: target 0x140001000 expected provenance='verified_summary', got 'unverified_internal_abi'",
+        "g4.pe.fn_updated_offset_caller.ce: expected unknown_memory_effects=False for verified target 0x140001000"
+      ]
+    },
+    "g5_indirect_targets": {
+      "passed": false,
+      "errors": [
+        "g5.elf.ro_single: expected bounded targets ['0x402000'], got []",
+        "g5.elf.ro_single: bounded verified indirect call at 0x402034 was not marked verified=True",
+        "g5.elf.ro_two: expected bounded targets ['0x402000', '0x402010'], got []",
+        "g5.elf.ro_two: bounded verified indirect call at 0x402055 was not marked verified=True",
+        "g5.pe.ro_single: expected bounded targets ['0x140001000'], got []",
+        "g5.pe.ro_single: bounded verified indirect call at 0x140001034 was not marked verified=True",
+        "g5.pe.ro_two: expected bounded targets ['0x140001000', '0x140001010'], got []",
+        "g5.pe.ro_two: bounded verified indirect call at 0x140001055 was not marked verified=True"
+      ]
+    },
+    "g6_loops_and_sccs": {
+      "passed": true,
+      "errors": []
+    },
+    "g7_value_trace_evidence": {
+      "passed": false,
+      "errors": [
+        "g7.elf.chain.wo: target 0x402110 expected provenance='verified_summary', got 'unverified_internal_abi'",
+        "g7.pe.chain.wo: target 0x140001010 expected provenance='verified_summary', got 'unverified_internal_abi'"
+      ]
+    },
+    "g8_assumptions_and_full_corpus": {
+      "passed": false,
+      "errors": [
+        "g8.g1_abi_mixed_args.elf.fn_mixed_fp_caller: expected unverified_internal_abi_calls=0, got 1",
+        "g8.g7_value_trace_evidence.elf.fn_trace_chain_caller: expected unverified_internal_abi_calls=0, got 1",
+        "g8.g1_abi_mixed_args.pe.fn_mixed_fp_caller: expected unverified_internal_abi_calls=0, got 1",
+        "g8.g7_value_trace_evidence.pe.fn_trace_chain_caller: expected unverified_internal_abi_calls=0, got 1"
+      ],
+      "metrics": {
+        "full_corpus_enabled": false
+      }
+    },
+    "g9_version_cache_and_mcp": {
+      "passed": false,
+      "errors": [
+        "g9.version: ANALYSIS_VERSION expected >= 25, got 24",
+        "g9.stale_v24: no fresh analysis_version >= 25 row written (got [24])"
+      ],
+      "metrics": {
+        "analysis_version": 24,
+        "mcp": "ok"
+      }
+    },
+    "g10_c99_runtime_truth_harnesses": {
+      "passed": false,
+      "errors": [
+        "g10.elf.fn_mixed_fp_caller: harness error: missing param",
+        "g10.elf.fn_mixed_int_caller: harness error: missing param",
+        "g10.elf.fn_void_scratch_caller: harness error: expected >=2 params, got ['uintptr_t']",
+        "g10.elf.fn_tail_caller: harness error: expected >=2 params, got []",
+        "g10.elf.fn_disjoint_survives_caller: harness error: expected >=2 params, got ['uintptr_t']",
+        "g10.elf.fn_updated_offset_caller: harness error: expected >=2 params, got ['uintptr_t']",
+        "g10.pe.fn_mixed_fp_caller: harness error: missing param",
+        "g10.pe.fn_mixed_int_caller: harness error: missing param",
+        "g10.pe.fn_void_scratch_caller: harness error: expected >=2 params, got ['uintptr_t']",
+        "g10.pe.fn_tail_caller: harness error: expected >=2 params, got []",
+        "g10.pe.fn_disjoint_survives_caller: harness error: expected >=2 params, got ['uintptr_t']",
+        "g10.pe.fn_updated_offset_caller: harness error: expected >=2 params, got ['uintptr_t']"
+      ],
+      "metrics": {
+        "compiler": "gcc.EXE",
+        "truth_vectors_passed": 12,
+        "truth_vectors_total": 24
+      }
+    }
+  }
+}
