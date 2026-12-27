@@ -103,6 +103,7 @@ fn is_ignored_dataflow_dep(expr: Op<Use>, dep_id: usize) -> bool {
         Op::Reload { source, .. } | Op::FloatReloadStack { source, .. } => {
             source == Use::Def(dep_id)
         }
+        Op::StackLoadBarrier { barrier, .. } => barrier == Use::Def(dep_id),
         _ => false,
     }
 }
@@ -226,6 +227,7 @@ fn compute_ambiguous_win64_slots(program: &Program, pe: bool) -> Map<u64, Vec<u8
                     clobbered_mask,
                     xmm_clobbered_mask,
                     fp_return,
+                    is_void,
                     ..
                 } = a.expr
                 {
@@ -260,12 +262,14 @@ fn compute_ambiguous_win64_slots(program: &Program, pe: bool) -> Map<u64, Vec<u8
                     gpr_live_in_read &= !clobbered_mask;
                     xmm_clobbered |= xmm_clobbered_mask;
                     xmm_fp_def &= !xmm_clobbered_mask;
-                    if fp_return.is_some() {
-                        xmm_clobbered &= !(1u16 << 0);
-                        xmm_fp_def |= 1u16 << 0;
-                    } else {
-                        clobbered &= !(1u16 << 0);
-                        gpr_def |= 1u16 << 0;
+                    if !is_void {
+                        if fp_return.is_some() {
+                            xmm_clobbered &= !(1u16 << 0);
+                            xmm_fp_def |= 1u16 << 0;
+                        } else {
+                            clobbered &= !(1u16 << 0);
+                            gpr_def |= 1u16 << 0;
+                        }
                     }
                     continue;
                 }
@@ -409,6 +413,8 @@ impl Program {
                         fp_args,
                         fp_return,
                         xmm_clobbered_mask,
+                        is_void,
+                        unknown_mem_effects,
                         ..
                     } => {
                         let count = usize::from(arg_count).min(6);
@@ -438,22 +444,21 @@ impl Program {
                         }
                         let is_verified = provenance == CallProvenance::VerifiedSummary;
                         let forwarded_args_unknown = tail && !is_verified;
-                        let assumed_clobbers = if is_verified {
-                            Vec::new()
-                        } else {
-                            clobber_reg_names(clobbered_mask, xmm_clobbered_mask)
-                        };
+                        let assumed_clobbers =
+                            clobber_reg_names(clobbered_mask, xmm_clobbered_mask);
                         let mut observed_return_consumers = Vec::new();
-                        let has_internal_use = internal_uses
-                            .get(&a.output.id)
-                            .is_some_and(|v| !v.is_empty());
-                        let has_ret_use = non_tail_ret_uses.contains(&a.output.id);
-                        if has_internal_use || has_ret_use {
-                            observed_return_consumers.push(if fp_return.is_some() {
-                                "xmm0".to_owned()
-                            } else {
-                                "rax".to_owned()
-                            });
+                        if !is_void {
+                            let has_internal_use = internal_uses
+                                .get(&a.output.id)
+                                .is_some_and(|v| !v.is_empty());
+                            let has_ret_use = non_tail_ret_uses.contains(&a.output.id);
+                            if has_internal_use || has_ret_use {
+                                observed_return_consumers.push(if fp_return.is_some() {
+                                    "xmm0".to_owned()
+                                } else {
+                                    "rax".to_owned()
+                                });
+                            }
                         }
                         let fp_src = fp_return_source_for_call(a, &internal_uses, &call_by_site);
                         out.push(CallEvidence {
@@ -471,7 +476,7 @@ impl Program {
                                 .unwrap_or_default(),
                             forwarded_args_unknown,
                             assumed_clobbers,
-                            unknown_memory_effects: !is_verified,
+                            unknown_memory_effects: !is_verified || unknown_mem_effects,
                             observed_return_consumers,
                             fp_return_source: fp_src.to_owned(),
                         });
@@ -665,7 +670,31 @@ impl Program {
             };
         }
 
+        let verified_void_tail = self.nodes.iter().any(|n| {
+            n.exit == Exit::Return(None)
+                && n.body.iter().any(|a| {
+                    matches!(
+                        a.expr,
+                        Op::AbiCall {
+                            provenance: CallProvenance::VerifiedSummary,
+                            tail: true,
+                            is_void: true,
+                            ..
+                        }
+                    )
+                })
+        });
         if void_count > 0 && gpr_count == 0 && fp_count == 0 {
+            if verified_void_tail {
+                return ReturnEvidence {
+                    kind: ReturnContractKind::VerifiedSummary,
+                    exit_register: None,
+                    exit_def_consumed_internally: false,
+                    c99_placeholder_used: false,
+                    exit_sites,
+                    detail: "Tail-call target verified as void".to_owned(),
+                };
+            }
             return ReturnEvidence {
                 kind: ReturnContractKind::ObservedVoidNoExitWrite,
                 exit_register: None,

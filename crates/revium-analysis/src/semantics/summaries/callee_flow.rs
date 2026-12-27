@@ -1,173 +1,34 @@
-use super::types::{CallSummary, SummaryMemoryEffect, SummaryStatus, abi_argument_position};
+use super::callee_state::{CalleeFlowState, FlowAcc, SavedFrameSlot, binop_defines_cf};
+use super::modref::{ModRefKind, ModRefSummary};
+use super::types::{CallSummary, RegClass, ReturnEvidenceKind, ReturnKind};
 use crate::semantics::{
-    Slot, Span, display,
-    llil::{self, LlilKind, LlilOperand, LlilReport, RegLane},
+    Span,
+    llil::{self, FloatOperand, LlilKind, LlilOperand, LlilReport, RegLane},
 };
 use crate::structure::{Kind, Structure};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-#[derive(Clone, PartialEq, Eq)]
-pub(super) struct CalleeFlowState {
-    /// Entry-register provenance (`Some(orig_slot)` if this GPR currently holds
-    /// the exact 64-bit entry value of `orig_slot`).
-    origins: [Option<u8>; 16],
-    /// Stack of `(slot, rsp_delta_after_push)` pairs saved via `Push` whose
-    /// slots have not been clobbered.
-    save_stack: Vec<(u8, i64)>,
-    /// Bitmask of registers written while NOT saved on `save_stack`.
-    clobbered_unsaved: u16,
-    /// Must-write bitmask: registers definitely written on ALL incoming paths.
-    written_any: u16,
-    /// Whether `rsp` delta is currently known.
-    rsp_delta: Option<i64>,
-    /// All contributing writer VAs for `rax` (slot 0) along incoming paths.
-    rax_writers: BTreeSet<u64>,
-    /// True if any incoming write to `rax` was 64-bit.
-    rax_wide: bool,
-    /// Agreed kind of `rax` write (`"constant"`, `"passthrough"`, or `"computed"`).
-    rax_kind: Option<String>,
-    /// True if `rax` may still hold its caller-provided entry value on some path.
-    rax_may_be_entry: bool,
-    /// Must-defined bit for architectural carry flag (`CF`).
-    cf_defined: bool,
-}
-
-impl CalleeFlowState {
-    fn entry() -> Self {
-        Self {
-            origins: std::array::from_fn(|i| Some(i as u8)),
-            save_stack: Vec::new(),
-            clobbered_unsaved: 0,
-            written_any: 0,
-            rsp_delta: Some(0),
-            rax_writers: BTreeSet::new(),
-            rax_wide: false,
-            rax_kind: None,
-            rax_may_be_entry: true,
-            cf_defined: false,
-        }
-    }
-
-    fn is_saved(&self, slot: u8) -> bool {
-        self.save_stack.iter().any(|&(s, _)| s == slot)
-    }
-
-    fn invalidate_save_stack(&mut self) {
-        for &(r, _) in &self.save_stack {
-            self.clobbered_unsaved |= 1u16 << r;
-        }
-        self.save_stack.clear();
-    }
-
-    fn mark_write(&mut self, slot: u8, width_bits: u8, site: u64, kind: &str) {
-        if slot >= 16 {
-            return;
-        }
-        if slot == 4 {
-            self.rsp_delta = None;
-        }
-        if slot != 4 && !self.is_saved(slot) {
-            self.clobbered_unsaved |= 1u16 << slot;
-        }
-        self.written_any |= 1u16 << slot;
-        self.origins[slot as usize] = None;
-        if slot == 0 {
-            self.rax_writers.clear();
-            self.rax_writers.insert(site);
-            self.rax_wide = width_bits == 64;
-            self.rax_kind = Some(kind.into());
-            self.rax_may_be_entry = false;
-        }
-    }
-
-    fn clobber_mask(&mut self, mask: u16, site: u64) {
-        for slot in 0..16u8 {
-            if (mask & (1u16 << slot)) != 0 {
-                self.mark_write(slot, 64, site, "unknown");
-            }
-        }
-    }
-
-    fn join(&mut self, other: &Self) {
-        for i in 0..16 {
-            if self.origins[i] != other.origins[i] {
-                self.origins[i] = None;
-            }
-        }
-        self.clobbered_unsaved |= other.clobbered_unsaved;
-        // Must-write intersection: a register is only skipped as live-in if
-        // EVERY incoming path wrote it before the read.
-        self.written_any &= other.written_any;
-        if self.rsp_delta != other.rsp_delta {
-            self.rsp_delta = None;
-        }
-        if self.save_stack != other.save_stack {
-            // Mismatched save stacks invalidate preservation of differing saved regs.
-            for &(r, _) in self.save_stack.iter().chain(other.save_stack.iter()) {
-                self.clobbered_unsaved |= 1u16 << r;
-            }
-            self.save_stack.clear();
-        }
-        self.rax_writers.extend(other.rax_writers.iter().copied());
-        self.rax_wide |= other.rax_wide;
-        self.rax_may_be_entry |= other.rax_may_be_entry;
-        self.rax_kind = match (&self.rax_kind, &other.rax_kind) {
-            (Some(a), Some(b)) if a == b => Some(a.clone()),
-            (Some(_), Some(_)) => Some("computed".into()),
-            (Some(a), None) => Some(a.clone()),
-            (None, Some(b)) => Some(b.clone()),
-            (None, None) => None,
-        };
-        self.cf_defined &= other.cf_defined;
-    }
-}
-
-fn binop_defines_cf(op: llil::LlilBinOp, rhs: LlilOperand, width_bits: u8) -> bool {
-    match op {
-        llil::LlilBinOp::Add
-        | llil::LlilBinOp::Sub
-        | llil::LlilBinOp::And
-        | llil::LlilBinOp::Or
-        | llil::LlilBinOp::Xor
-        | llil::LlilBinOp::Imul => true,
-        llil::LlilBinOp::Shl | llil::LlilBinOp::Shr | llil::LlilBinOp::Sar => {
-            if let LlilOperand::Imm(imm) = rhs {
-                let mask = if width_bits == 64 { 63 } else { 31 };
-                let count = imm & mask;
-                count != 0 && count <= u64::from(width_bits)
-            } else {
-                false
-            }
-        }
-        llil::LlilBinOp::Rol | llil::LlilBinOp::Ror => {
-            if let LlilOperand::Imm(imm) = rhs {
-                let mask = if width_bits == 64 { 63 } else { 31 };
-                (imm & mask) != 0
-            } else {
-                false
-            }
-        }
-    }
-}
-
 pub(super) struct CalleeFlowOutput {
     pub first_reads: [Option<(u8, Span)>; 16],
+    pub first_xmm_reads: [Option<(u8, Span)>; 16],
     pub ptr_reads: [bool; 16],
     pub ptr_writes: [bool; 16],
-    pub mem_effects: BTreeMap<(u64, String, u8, i64), SummaryMemoryEffect>,
-    pub unknown_mem_sites: BTreeSet<u64>,
-    pub unknown_mem_reason: Option<String>,
+    pub modref: ModRefSummary,
     pub clobbers_flags: bool,
     pub return_sites: BTreeSet<u64>,
     pub return_writers: BTreeSet<u64>,
-    pub return_wide: bool,
-    pub return_kind: Option<String>,
-    pub return_may_be_entry: bool,
+    pub return_kind_str: Option<String>,
+    pub return_xmm0_writers: BTreeSet<u64>,
+    pub return_kind: ReturnKind,
+    pub return_evidence: ReturnEvidenceKind,
+    pub scratch_return_reg: Option<String>,
     pub has_indirect_jump: bool,
     pub all_returns_balanced: bool,
     pub final_clobbered_unsaved: u16,
-    pub has_unmodeled_xmm_effect: bool,
+    pub final_xmm_clobbered_unsaved: u16,
     pub has_conservative_barrier: bool,
+    pub barrier_sites: BTreeSet<u64>,
+    pub barrier_reason: Option<String>,
 }
 
 pub(super) fn analyze_callee_flow(
@@ -176,9 +37,8 @@ pub(super) fn analyze_callee_flow(
     graph: &Structure,
     llil_report: &LlilReport,
     sub_summaries: &BTreeMap<u64, CallSummary>,
+    tail_targets: &BTreeSet<u64>,
 ) -> Option<CalleeFlowOutput> {
-    // 2. Forward worklist over LLIL blocks to derive inputs, return writers,
-    //    saved/restored registers, and proven memory effects.
     let block_map: BTreeMap<u64, &llil::LlilBlock> =
         llil_report.blocks.iter().map(|b| (b.start, b)).collect();
     let block_last: BTreeMap<u64, u64> = graph.blocks.iter().map(|b| (b.start, b.last)).collect();
@@ -187,37 +47,7 @@ pub(super) fn analyze_callee_flow(
     let mut queued = BTreeSet::from([callee_va]);
     let mut visits = 0usize;
     let visit_limit = (graph.blocks.len().max(1)) * 16;
-
-    let mut first_reads: [Option<(u8, Span)>; 16] = [None; 16];
-    let mut ptr_reads = [false; 16];
-    let mut ptr_writes = [false; 16];
-    let mut mem_effects: BTreeMap<(u64, String, u8, i64), SummaryMemoryEffect> = BTreeMap::new();
-    let mut unknown_mem_sites = BTreeSet::new();
-    let mut unknown_mem_reason: Option<String> = None;
-    let mut clobbers_flags = false;
-    let mut return_sites = BTreeSet::new();
-    let mut return_writers = BTreeSet::new();
-    let mut return_wide = false;
-    let mut return_kind: Option<String> = None;
-    let mut return_may_be_entry = false;
-    let mut has_indirect_jump = false;
-    let mut all_returns_balanced = true;
-    let mut final_clobbered_unsaved: u16 = 0;
-    let mut has_unmodeled_xmm_effect = false;
-    let mut has_conservative_barrier = false;
-
-    let record_read = |lane: RegLane,
-                       span: Span,
-                       written_any: u16,
-                       first_reads: &mut [Option<(u8, Span)>; 16]| {
-        if lane.slot < 16
-            && lane.slot != 4
-            && (written_any & (1u16 << lane.slot)) == 0
-            && first_reads[lane.slot as usize].is_none()
-        {
-            first_reads[lane.slot as usize] = Some((lane.width_bits, span));
-        }
-    };
+    let mut acc = FlowAcc::new();
 
     while let Some(bstart) = work.pop_front() {
         queued.remove(&bstart);
@@ -229,6 +59,7 @@ pub(super) fn analyze_callee_flow(
             continue;
         };
         let mut st = in_states[&bstart].clone();
+        let mut block_returned = false;
 
         for op in &lb.ops {
             let span = op.source;
@@ -238,7 +69,10 @@ pub(super) fn analyze_callee_flow(
                     st.mark_write(dst.slot, dst.width_bits, span.va, "constant");
                 }
                 LlilKind::Move { dst, src } => {
-                    record_read(*src, span, st.written_any, &mut first_reads);
+                    acc.record_gpr_read(*src, span, st.written_any);
+                    if src.slot == 4 && dst.slot != 4 {
+                        st.rsp_escaped = true;
+                    }
                     let src_origin = if dst.width_bits == 64 && src.width_bits == 64 {
                         st.origins[src.slot as usize]
                     } else {
@@ -255,7 +89,10 @@ pub(super) fn analyze_callee_flow(
                     }
                 }
                 LlilKind::ZeroExt { dst, src } | LlilKind::SignExt { dst, src } => {
-                    record_read(*src, span, st.written_any, &mut first_reads);
+                    acc.record_gpr_read(*src, span, st.written_any);
+                    if src.slot == 4 && dst.slot != 4 {
+                        st.rsp_escaped = true;
+                    }
                     st.mark_write(dst.slot, dst.width_bits, span.va, "computed");
                 }
                 LlilKind::BinOp {
@@ -265,20 +102,34 @@ pub(super) fn analyze_callee_flow(
                     rhs,
                     sets_flags,
                 } => {
-                    let is_self_xor = matches!(bop, llil::LlilBinOp::Xor)
-                        && matches!((lhs, rhs), (LlilOperand::Reg(a), LlilOperand::Reg(b)) if a.slot == b.slot && a.width_bits == b.width_bits);
-                    if !is_self_xor {
+                    let is_self_zero = dst.width_bits >= 32
+                        && matches!(bop, llil::LlilBinOp::Xor | llil::LlilBinOp::Sub)
+                        && matches!(
+                            (lhs, rhs),
+                            (LlilOperand::Reg(a), LlilOperand::Reg(b))
+                                if a.slot == b.slot
+                                    && a.width_bits == b.width_bits
+                                    && a.high_byte == b.high_byte
+                        );
+                    if !is_self_zero {
                         if let LlilOperand::Reg(r) = lhs {
-                            record_read(*r, span, st.written_any, &mut first_reads);
+                            acc.record_gpr_read(*r, span, st.written_any);
+                            if r.slot == 4 && dst.slot != 4 {
+                                st.rsp_escaped = true;
+                            }
                         }
                         if let LlilOperand::Reg(r) = rhs {
-                            record_read(*r, span, st.written_any, &mut first_reads);
+                            acc.record_gpr_read(*r, span, st.written_any);
+                            if r.slot == 4 && dst.slot != 4 {
+                                st.rsp_escaped = true;
+                            }
                         }
                     }
                     if *sets_flags {
-                        clobbers_flags = true;
+                        acc.clobbers_flags = true;
                         st.cf_defined = binop_defines_cf(*bop, *rhs, dst.width_bits);
                     }
+                    let old_rsp = st.rsp_delta;
                     let next_rsp = if dst.slot == 4 {
                         if dst.width_bits == 64
                             && let (LlilOperand::Reg(r), LlilOperand::Imm(imm)) = (lhs, rhs)
@@ -300,10 +151,17 @@ pub(super) fn analyze_callee_flow(
                         dst.slot,
                         dst.width_bits,
                         span.va,
-                        if is_self_xor { "constant" } else { "computed" },
+                        if is_self_zero { "constant" } else { "computed" },
                     );
                     if dst.slot == 4 {
                         st.rsp_delta = next_rsp;
+                        match (old_rsp, next_rsp) {
+                            (_, None) => st.invalidate_all_saves(),
+                            (Some(old_d), Some(new_d)) if new_d > old_d => {
+                                st.invalidate_below(new_d);
+                            }
+                            _ => {}
+                        }
                     }
                 }
                 LlilKind::UnaryOp {
@@ -312,9 +170,9 @@ pub(super) fn analyze_callee_flow(
                     src,
                     sets_flags,
                 } => {
-                    record_read(*src, span, st.written_any, &mut first_reads);
+                    acc.record_gpr_read(*src, span, st.written_any);
                     if *sets_flags {
-                        clobbers_flags = true;
+                        acc.clobbers_flags = true;
                         if matches!(uop, llil::LlilUnaryOp::Neg) {
                             st.cf_defined = true;
                         }
@@ -323,25 +181,31 @@ pub(super) fn analyze_callee_flow(
                 }
                 LlilKind::Compare { lhs, rhs, .. } => {
                     if let LlilOperand::Reg(r) = lhs {
-                        record_read(*r, span, st.written_any, &mut first_reads);
+                        acc.record_gpr_read(*r, span, st.written_any);
                     }
                     if let LlilOperand::Reg(r) = rhs {
-                        record_read(*r, span, st.written_any, &mut first_reads);
+                        acc.record_gpr_read(*r, span, st.written_any);
                     }
-                    clobbers_flags = true;
+                    acc.clobbers_flags = true;
                     st.cf_defined = true;
                 }
                 LlilKind::CondMove { dst, src, .. } => {
-                    record_read(*dst, span, st.written_any, &mut first_reads);
-                    record_read(*src, span, st.written_any, &mut first_reads);
+                    acc.record_gpr_read(*dst, span, st.written_any);
+                    acc.record_gpr_read(*src, span, st.written_any);
                     st.mark_write(dst.slot, dst.width_bits, span.va, "computed");
                 }
                 LlilKind::EffectiveAddr { dst, addr } => {
                     if let Some(b) = addr.base {
-                        record_read(RegLane::gpr64(b), span, st.written_any, &mut first_reads);
+                        acc.record_gpr_read(RegLane::gpr64(b), span, st.written_any);
+                        if b == 4 && dst.slot != 4 {
+                            st.rsp_escaped = true;
+                        }
                     }
                     if let Some((idx, _)) = addr.index {
-                        record_read(RegLane::gpr64(idx), span, st.written_any, &mut first_reads);
+                        acc.record_gpr_read(RegLane::gpr64(idx), span, st.written_any);
+                        if idx == 4 && dst.slot != 4 {
+                            st.rsp_escaped = true;
+                        }
                     }
                     st.mark_write(dst.slot, dst.width_bits, span.va, "computed");
                 }
@@ -351,210 +215,328 @@ pub(super) fn analyze_callee_flow(
                     width_bits,
                     ..
                 } => {
-                    if let Some(b) = addr.base {
-                        record_read(RegLane::gpr64(b), span, st.written_any, &mut first_reads);
+                    let byte_len = i64::from((*width_bits).div_ceil(8));
+                    let restored = dst.width_bits == 64
+                        && dst.slot < 16
+                        && st
+                            .local_entry_offset(addr, pe, byte_len)
+                            .is_some_and(|off| {
+                                matches!(
+                                    st.saved_slots.get(&off),
+                                    Some(SavedFrameSlot {
+                                        reg_class: RegClass::Gpr,
+                                        slot,
+                                        byte_len: bl
+                                    }) if *slot == dst.slot && *bl == byte_len
+                                )
+                            });
+                    acc.record_addr_effect(
+                        addr,
+                        *width_bits,
+                        ModRefKind::Ref,
+                        span,
+                        pe,
+                        &mut st,
+                        restored,
+                    );
+                    if restored {
+                        st.needs_restore_gprs &= !(1u16 << dst.slot);
+                        st.origins[dst.slot as usize] = Some(dst.slot);
+                        if dst.slot == 0 {
+                            st.rax_writers.clear();
+                            st.rax_wide = false;
+                            st.rax_kind = None;
+                            st.rax_may_be_entry = true;
+                            st.rax_used_as_store_val_or_addr = false;
+                        }
+                    } else {
+                        st.mark_write(dst.slot, dst.width_bits, span.va, "computed");
                     }
-                    if let Some((idx, _)) = addr.index {
-                        record_read(RegLane::gpr64(idx), span, st.written_any, &mut first_reads);
-                    }
-                    if let Some(base) = addr.base
-                        && base != 4
-                        && addr.index.is_none()
-                        && addr.segment.is_none()
-                        && let Some(orig) = st.origins[base as usize]
-                        && orig != 4
-                    {
-                        ptr_reads[orig as usize] = true;
-                        mem_effects.insert(
-                            (span.va, "read".into(), orig, addr.disp),
-                            SummaryMemoryEffect {
-                                direction: "read".into(),
-                                base_register: display::slot(Slot(orig)).into(),
-                                base_slot: orig,
-                                argument_position: abi_argument_position(orig, pe),
-                                offset: addr.disp,
-                                width_bits: *width_bits,
-                                site: span.va,
-                                site_span: span,
-                                verified: true,
-                            },
-                        );
-                    }
-                    st.mark_write(dst.slot, dst.width_bits, span.va, "computed");
                 }
                 LlilKind::Store {
                     addr,
                     src,
                     width_bits,
                 } => {
+                    let byte_len = i64::from((*width_bits).div_ceil(8));
+                    let mut is_save = false;
                     if let LlilOperand::Reg(r) = src {
                         if r.slot == 4 {
-                            has_conservative_barrier = true;
-                            unknown_mem_sites.insert(span.va);
-                            unknown_mem_reason
+                            st.rsp_escaped = true;
+                            acc.has_conservative_barrier = true;
+                            acc.barrier_sites.insert(span.va);
+                            acc.barrier_reason
                                 .get_or_insert_with(|| "Store of rsp leaks stack pointer".into());
+                            acc.modref
+                                .mark_unknown_mod(span.va, "Store of rsp leaks stack pointer");
+                        } else if r.width_bits == 64
+                            && r.slot < 16
+                            && (st.clobbered_unsaved & (1u16 << r.slot)) == 0
+                            && st.origins[r.slot as usize] == Some(r.slot)
+                            && let Some(entry_off) = st.local_entry_offset(addr, pe, byte_len)
+                            && !st.is_saved_gpr(r.slot)
+                        {
+                            st.invalidate_overlapping_saves(
+                                entry_off,
+                                entry_off.saturating_add(byte_len),
+                            );
+                            st.saved_slots.insert(
+                                entry_off,
+                                SavedFrameSlot {
+                                    reg_class: RegClass::Gpr,
+                                    slot: r.slot,
+                                    byte_len,
+                                },
+                            );
+                            st.needs_restore_gprs |= 1u16 << r.slot;
+                            is_save = true;
                         }
-                        record_read(*r, span, st.written_any, &mut first_reads);
-                    }
-                    if let Some(b) = addr.base {
-                        record_read(RegLane::gpr64(b), span, st.written_any, &mut first_reads);
-                    }
-                    if let Some((idx, _)) = addr.index {
-                        record_read(RegLane::gpr64(idx), span, st.written_any, &mut first_reads);
-                    }
-                    if addr.base == Some(4) && addr.index.is_none() && addr.segment.is_none() {
-                        // Valid local stack slots relative to current RSP lie in [0, -rsp_delta).
-                        let width_bytes = (*width_bits as i64) / 8;
-                        let in_local_frame = st.rsp_delta.is_some_and(|d| {
-                            d < 0
-                                && addr.disp >= 0
-                                && addr
-                                    .disp
-                                    .checked_add(width_bytes)
-                                    .is_some_and(|end| end <= -d)
-                        });
-                        if !in_local_frame {
-                            unknown_mem_sites.insert(span.va);
-                            unknown_mem_reason
-                                .get_or_insert_with(|| "Stack write outside local frame".into());
+                        if !is_save {
+                            acc.record_gpr_read(*r, span, st.written_any);
+                            if r.slot == 0 && st.local_entry_offset(addr, pe, byte_len).is_none() {
+                                st.rax_used_as_store_val_or_addr = true;
+                            }
                         }
-                        // Conservatively disallow save-stack preservation if stack written directly.
-                        st.invalidate_save_stack();
-                    } else if let Some(base) = addr.base
-                        && addr.index.is_none()
-                        && addr.segment.is_none()
-                        && let Some(orig) = st.origins[base as usize]
-                        && orig != 4
+                    }
+                    acc.record_addr_effect(
+                        addr,
+                        *width_bits,
+                        ModRefKind::Mod,
+                        span,
+                        pe,
+                        &mut st,
+                        is_save,
+                    );
+                }
+                LlilKind::FloatLoad {
+                    dst_xmm,
+                    addr,
+                    width_bits,
+                } => {
+                    let byte_len = i64::from((*width_bits).div_ceil(8));
+                    let restored = *dst_xmm < 16
+                        && st
+                            .local_entry_offset(addr, pe, byte_len)
+                            .is_some_and(|off| {
+                                matches!(
+                                    st.saved_slots.get(&off),
+                                    Some(SavedFrameSlot {
+                                        reg_class: RegClass::Xmm,
+                                        slot,
+                                        byte_len: bl
+                                    }) if *slot == *dst_xmm && *bl == byte_len
+                                )
+                            });
+                    acc.record_addr_effect(
+                        addr,
+                        *width_bits,
+                        ModRefKind::Ref,
+                        span,
+                        pe,
+                        &mut st,
+                        restored,
+                    );
+                    if restored {
+                        st.needs_restore_xmms &= !(1u16 << dst_xmm);
+                        st.xmm_is_entry |= 1u16 << dst_xmm;
+                        if *dst_xmm == 0 {
+                            st.xmm0_writers.clear();
+                            st.xmm0_may_be_entry = true;
+                            st.xmm0_used_as_store_val = false;
+                        }
+                    } else {
+                        st.mark_xmm_write(*dst_xmm, *width_bits, span.va);
+                    }
+                }
+                LlilKind::FloatStore {
+                    addr,
+                    src_xmm,
+                    width_bits,
+                } => {
+                    let byte_len = i64::from((*width_bits).div_ceil(8));
+                    let mut is_save = false;
+                    if *src_xmm < 16
+                        && (st.xmm_clobbered_unsaved & (1u16 << src_xmm)) == 0
+                        && (st.xmm_is_entry & (1u16 << src_xmm)) != 0
+                        && !st.is_saved_xmm(*src_xmm)
+                        && let Some(entry_off) = st.local_entry_offset(addr, pe, byte_len)
                     {
-                        ptr_writes[orig as usize] = true;
-                        mem_effects.insert(
-                            (span.va, "write".into(), orig, addr.disp),
-                            SummaryMemoryEffect {
-                                direction: "write".into(),
-                                base_register: display::slot(Slot(orig)).into(),
-                                base_slot: orig,
-                                argument_position: abi_argument_position(orig, pe),
-                                offset: addr.disp,
-                                width_bits: *width_bits,
-                                site: span.va,
-                                site_span: span,
-                                verified: true,
+                        st.invalidate_overlapping_saves(
+                            entry_off,
+                            entry_off.saturating_add(byte_len),
+                        );
+                        st.saved_slots.insert(
+                            entry_off,
+                            SavedFrameSlot {
+                                reg_class: RegClass::Xmm,
+                                slot: *src_xmm,
+                                byte_len,
                             },
                         );
-                    } else {
-                        // An unproven store (e.g. via `lea rax, [rsp]`) may overwrite saved slots.
-                        st.invalidate_save_stack();
-                        unknown_mem_sites.insert(span.va);
-                        unknown_mem_reason
-                            .get_or_insert_with(|| "Unproven memory write target".into());
+                        st.needs_restore_xmms |= 1u16 << src_xmm;
+                        is_save = true;
                     }
+                    if !is_save {
+                        acc.record_xmm_read(*src_xmm, *width_bits, span, st.xmm_written_any);
+                        if *src_xmm == 0 && st.local_entry_offset(addr, pe, byte_len).is_none() {
+                            st.xmm0_used_as_store_val = true;
+                        }
+                    }
+                    acc.record_addr_effect(
+                        addr,
+                        *width_bits,
+                        ModRefKind::Mod,
+                        span,
+                        pe,
+                        &mut st,
+                        is_save,
+                    );
                 }
-                LlilKind::FloatStore { addr, .. } | LlilKind::VectorStore { addr, .. } => {
-                    if let Some(b) = addr.base {
-                        record_read(RegLane::gpr64(b), span, st.written_any, &mut first_reads);
+                LlilKind::VectorStore {
+                    addr,
+                    src_xmm,
+                    width_bits,
+                    ..
+                } => {
+                    let byte_len = i64::from((*width_bits).div_ceil(8));
+                    let mut is_save = false;
+                    if *src_xmm < 16
+                        && (st.xmm_clobbered_unsaved & (1u16 << src_xmm)) == 0
+                        && (st.xmm_is_entry & (1u16 << src_xmm)) != 0
+                        && !st.is_saved_xmm(*src_xmm)
+                        && let Some(entry_off) = st.local_entry_offset(addr, pe, byte_len)
+                    {
+                        st.invalidate_overlapping_saves(
+                            entry_off,
+                            entry_off.saturating_add(byte_len),
+                        );
+                        st.saved_slots.insert(
+                            entry_off,
+                            SavedFrameSlot {
+                                reg_class: RegClass::Xmm,
+                                slot: *src_xmm,
+                                byte_len,
+                            },
+                        );
+                        st.needs_restore_xmms |= 1u16 << src_xmm;
+                        is_save = true;
                     }
-                    if let Some((idx, _)) = addr.index {
-                        record_read(RegLane::gpr64(idx), span, st.written_any, &mut first_reads);
-                    }
-                    st.invalidate_save_stack();
-                    unknown_mem_sites.insert(span.va);
-                    unknown_mem_reason.get_or_insert_with(|| {
-                        "Scalar/vector float store requires XMM summary modeling".into()
-                    });
-                    has_unmodeled_xmm_effect = true;
-                }
-                LlilKind::FloatLoad { addr, .. } => {
-                    if let Some(b) = addr.base {
-                        record_read(RegLane::gpr64(b), span, st.written_any, &mut first_reads);
-                    }
-                    if let Some((idx, _)) = addr.index {
-                        record_read(RegLane::gpr64(idx), span, st.written_any, &mut first_reads);
-                    }
-                    unknown_mem_sites.insert(span.va);
-                    unknown_mem_reason.get_or_insert_with(|| {
-                        "Scalar float load requires XMM summary modeling".into()
-                    });
-                    has_unmodeled_xmm_effect = true;
-                }
-                LlilKind::FloatMove { .. } | LlilKind::FloatZero { .. } => {
-                    unknown_mem_sites.insert(span.va);
-                    unknown_mem_reason.get_or_insert_with(|| {
-                        "XMM register operation requires XMM summary modeling".into()
-                    });
-                    has_unmodeled_xmm_effect = true;
-                }
-                LlilKind::FloatBinOp { rhs, .. } => {
-                    if let llil::FloatOperand::Mem(addr) = rhs {
+                    if !is_save {
                         if let Some(b) = addr.base {
-                            record_read(RegLane::gpr64(b), span, st.written_any, &mut first_reads);
+                            acc.record_gpr_read(RegLane::gpr64(b), span, st.written_any);
                         }
                         if let Some((idx, _)) = addr.index {
-                            record_read(
-                                RegLane::gpr64(idx),
+                            acc.record_gpr_read(RegLane::gpr64(idx), span, st.written_any);
+                        }
+                        acc.record_xmm_read(*src_xmm, *width_bits, span, st.xmm_written_any);
+                        st.invalidate_all_saves();
+                        acc.has_conservative_barrier = true;
+                        acc.barrier_sites.insert(span.va);
+                        acc.barrier_reason.get_or_insert_with(|| {
+                            "Vector store requires conservative barrier".into()
+                        });
+                        acc.modref.mark_unknown_mod(
+                            span.va,
+                            "Vector store requires conservative barrier",
+                        );
+                    }
+                }
+                LlilKind::FloatMove {
+                    dst_xmm,
+                    src_xmm,
+                    width_bits,
+                } => {
+                    acc.record_xmm_read(*src_xmm, *width_bits, span, st.xmm_written_any);
+                    st.mark_xmm_write(*dst_xmm, *width_bits, span.va);
+                }
+                LlilKind::FloatZero { dst_xmm } => {
+                    st.mark_xmm_write(*dst_xmm, 64, span.va);
+                }
+                LlilKind::FloatBinOp {
+                    dst_xmm,
+                    rhs,
+                    width_bits,
+                    ..
+                } => {
+                    acc.record_xmm_read(*dst_xmm, *width_bits, span, st.xmm_written_any);
+                    match rhs {
+                        FloatOperand::Xmm(r) => {
+                            acc.record_xmm_read(*r, *width_bits, span, st.xmm_written_any);
+                        }
+                        FloatOperand::Mem(addr) => {
+                            acc.record_addr_effect(
+                                addr,
+                                *width_bits,
+                                ModRefKind::Ref,
                                 span,
-                                st.written_any,
-                                &mut first_reads,
+                                pe,
+                                &mut st,
+                                false,
                             );
                         }
                     }
-                    unknown_mem_sites.insert(span.va);
-                    unknown_mem_reason.get_or_insert_with(|| {
-                        "Scalar float arithmetic requires XMM summary modeling".into()
-                    });
-                    has_unmodeled_xmm_effect = true;
+                    st.mark_xmm_write(*dst_xmm, *width_bits, span.va);
                 }
-                LlilKind::FloatCompare { rhs, .. } => {
-                    if let llil::FloatOperand::Mem(addr) = rhs {
-                        if let Some(b) = addr.base {
-                            record_read(RegLane::gpr64(b), span, st.written_any, &mut first_reads);
+                LlilKind::FloatCompare {
+                    lhs_xmm,
+                    rhs,
+                    width_bits,
+                    ..
+                } => {
+                    acc.record_xmm_read(*lhs_xmm, *width_bits, span, st.xmm_written_any);
+                    match rhs {
+                        FloatOperand::Xmm(r) => {
+                            acc.record_xmm_read(*r, *width_bits, span, st.xmm_written_any);
                         }
-                        if let Some((idx, _)) = addr.index {
-                            record_read(
-                                RegLane::gpr64(idx),
+                        FloatOperand::Mem(addr) => {
+                            acc.record_addr_effect(
+                                addr,
+                                *width_bits,
+                                ModRefKind::Ref,
                                 span,
-                                st.written_any,
-                                &mut first_reads,
+                                pe,
+                                &mut st,
+                                false,
                             );
                         }
                     }
-                    clobbers_flags = true;
+                    acc.clobbers_flags = true;
                     st.cf_defined = true;
-                    unknown_mem_sites.insert(span.va);
-                    unknown_mem_reason.get_or_insert_with(|| {
-                        "Scalar float compare requires XMM summary modeling".into()
-                    });
-                    has_unmodeled_xmm_effect = true;
                 }
-                LlilKind::IntToFloat { src, .. } => {
+                LlilKind::IntToFloat {
+                    dst_xmm,
+                    src,
+                    dst_width_bits,
+                    ..
+                } => {
                     if let LlilOperand::Reg(r) = src {
-                        record_read(*r, span, st.written_any, &mut first_reads);
+                        acc.record_gpr_read(*r, span, st.written_any);
                     }
-                    unknown_mem_sites.insert(span.va);
-                    unknown_mem_reason.get_or_insert_with(|| {
-                        "Integer-to-float conversion requires XMM summary modeling".into()
-                    });
-                    has_unmodeled_xmm_effect = true;
+                    st.mark_xmm_write(*dst_xmm, *dst_width_bits, span.va);
                 }
-                LlilKind::FloatToIntTrunc { dst, src, .. } => {
-                    if let llil::FloatOperand::Mem(addr) = src {
-                        if let Some(b) = addr.base {
-                            record_read(RegLane::gpr64(b), span, st.written_any, &mut first_reads);
+                LlilKind::FloatToIntTrunc {
+                    dst,
+                    src,
+                    src_width_bits,
+                    ..
+                } => {
+                    match src {
+                        FloatOperand::Xmm(r) => {
+                            acc.record_xmm_read(*r, *src_width_bits, span, st.xmm_written_any);
                         }
-                        if let Some((idx, _)) = addr.index {
-                            record_read(
-                                RegLane::gpr64(idx),
+                        FloatOperand::Mem(addr) => {
+                            acc.record_addr_effect(
+                                addr,
+                                *src_width_bits,
+                                ModRefKind::Ref,
                                 span,
-                                st.written_any,
-                                &mut first_reads,
+                                pe,
+                                &mut st,
+                                false,
                             );
                         }
                     }
                     st.mark_write(dst.slot, dst.width_bits, span.va, "computed");
-                    unknown_mem_sites.insert(span.va);
-                    unknown_mem_reason.get_or_insert_with(|| {
-                        "Float-to-integer conversion requires XMM summary modeling".into()
-                    });
-                    has_unmodeled_xmm_effect = true;
                 }
                 LlilKind::BinOpFromMem {
                     op: bop,
@@ -563,38 +545,18 @@ pub(super) fn analyze_callee_flow(
                     width_bits,
                     sets_flags,
                 } => {
-                    record_read(*dst, span, st.written_any, &mut first_reads);
-                    if let Some(b) = addr.base {
-                        record_read(RegLane::gpr64(b), span, st.written_any, &mut first_reads);
-                    }
-                    if let Some((idx, _)) = addr.index {
-                        record_read(RegLane::gpr64(idx), span, st.written_any, &mut first_reads);
-                    }
-                    if let Some(base) = addr.base
-                        && base != 4
-                        && addr.index.is_none()
-                        && addr.segment.is_none()
-                        && let Some(orig) = st.origins[base as usize]
-                        && orig != 4
-                    {
-                        ptr_reads[orig as usize] = true;
-                        mem_effects.insert(
-                            (span.va, "read".into(), orig, addr.disp),
-                            SummaryMemoryEffect {
-                                direction: "read".into(),
-                                base_register: display::slot(Slot(orig)).into(),
-                                base_slot: orig,
-                                argument_position: abi_argument_position(orig, pe),
-                                offset: addr.disp,
-                                width_bits: *width_bits,
-                                site: span.va,
-                                site_span: span,
-                                verified: true,
-                            },
-                        );
-                    }
+                    acc.record_gpr_read(*dst, span, st.written_any);
+                    acc.record_addr_effect(
+                        addr,
+                        *width_bits,
+                        ModRefKind::Ref,
+                        span,
+                        pe,
+                        &mut st,
+                        false,
+                    );
                     if *sets_flags {
-                        clobbers_flags = true;
+                        acc.clobbers_flags = true;
                         st.cf_defined = matches!(
                             bop,
                             llil::LlilBinOp::Add
@@ -607,19 +569,32 @@ pub(super) fn analyze_callee_flow(
                     }
                     st.mark_write(dst.slot, dst.width_bits, span.va, "computed");
                 }
-                LlilKind::CarryBinOp { dst, rhs, .. } => {
+                LlilKind::CarryBinOp {
+                    op: cop, dst, rhs, ..
+                } => {
                     if !st.cf_defined {
-                        has_conservative_barrier = true;
-                        unknown_mem_sites.insert(span.va);
-                        unknown_mem_reason.get_or_insert_with(|| {
+                        acc.has_conservative_barrier = true;
+                        acc.barrier_sites.insert(span.va);
+                        acc.barrier_reason.get_or_insert_with(|| {
                             "Carry-flag consumer depends on undefined or live-in CF".into()
                         });
                     }
-                    record_read(*dst, span, st.written_any, &mut first_reads);
-                    if let LlilOperand::Reg(r) = rhs {
-                        record_read(*r, span, st.written_any, &mut first_reads);
+                    let is_self_sbb = dst.width_bits >= 32
+                        && matches!(cop, llil::CarryOp::Sbb)
+                        && matches!(
+                            rhs,
+                            LlilOperand::Reg(r)
+                                if r.slot == dst.slot
+                                    && r.width_bits == dst.width_bits
+                                    && r.high_byte == dst.high_byte
+                        );
+                    if !is_self_sbb {
+                        acc.record_gpr_read(*dst, span, st.written_any);
+                        if let LlilOperand::Reg(r) = rhs {
+                            acc.record_gpr_read(*r, span, st.written_any);
+                        }
                     }
-                    clobbers_flags = true;
+                    acc.clobbers_flags = true;
                     st.cf_defined = true;
                     st.mark_write(dst.slot, dst.width_bits, span.va, "computed");
                 }
@@ -628,7 +603,7 @@ pub(super) fn analyze_callee_flow(
                     writes_rdx,
                 } => {
                     let read_w = (*src_width_bits).max(8);
-                    record_read(
+                    acc.record_gpr_read(
                         RegLane {
                             slot: 0,
                             width_bits: read_w,
@@ -636,7 +611,6 @@ pub(super) fn analyze_callee_flow(
                         },
                         span,
                         st.written_any,
-                        &mut first_reads,
                     );
                     if *writes_rdx {
                         st.mark_write(2, read_w, span.va, "computed");
@@ -648,7 +622,7 @@ pub(super) fn analyze_callee_flow(
                 LlilKind::WideningMul {
                     src, width_bits, ..
                 } => {
-                    record_read(
+                    acc.record_gpr_read(
                         RegLane {
                             slot: 0,
                             width_bits: *width_bits,
@@ -656,12 +630,11 @@ pub(super) fn analyze_callee_flow(
                         },
                         span,
                         st.written_any,
-                        &mut first_reads,
                     );
                     if let LlilOperand::Reg(r) = src {
-                        record_read(*r, span, st.written_any, &mut first_reads);
+                        acc.record_gpr_read(*r, span, st.written_any);
                     }
-                    clobbers_flags = true;
+                    acc.clobbers_flags = true;
                     st.cf_defined = true;
                     if *width_bits == 8 {
                         st.mark_write(0, 16, span.va, "computed");
@@ -676,7 +649,7 @@ pub(super) fn analyze_callee_flow(
                     ..
                 } => {
                     let read_ax_w = if *width_bits == 8 { 16 } else { *width_bits };
-                    record_read(
+                    acc.record_gpr_read(
                         RegLane {
                             slot: 0,
                             width_bits: read_ax_w,
@@ -684,10 +657,9 @@ pub(super) fn analyze_callee_flow(
                         },
                         span,
                         st.written_any,
-                        &mut first_reads,
                     );
                     if *width_bits != 8 {
-                        record_read(
+                        acc.record_gpr_read(
                             RegLane {
                                 slot: 2,
                                 width_bits: *width_bits,
@@ -695,13 +667,12 @@ pub(super) fn analyze_callee_flow(
                             },
                             span,
                             st.written_any,
-                            &mut first_reads,
                         );
                     }
                     if let LlilOperand::Reg(r) = divisor {
-                        record_read(*r, span, st.written_any, &mut first_reads);
+                        acc.record_gpr_read(*r, span, st.written_any);
                     }
-                    clobbers_flags = true;
+                    acc.clobbers_flags = true;
                     st.cf_defined = false;
                     if *width_bits == 8 {
                         st.mark_write(0, 16, span.va, "computed");
@@ -709,11 +680,11 @@ pub(super) fn analyze_callee_flow(
                         st.mark_write(0, *width_bits, span.va, "computed");
                         st.mark_write(2, *width_bits, span.va, "computed");
                     }
-                    unknown_mem_sites.insert(span.va);
-                    unknown_mem_reason.get_or_insert_with(|| {
+                    acc.barrier_sites.insert(span.va);
+                    acc.barrier_reason.get_or_insert_with(|| {
                         "Integer division trap/overflow requires conservative summary".into()
                     });
-                    has_conservative_barrier = true;
+                    acc.has_conservative_barrier = true;
                 }
                 LlilKind::MemTest {
                     addr,
@@ -721,38 +692,18 @@ pub(super) fn analyze_callee_flow(
                     width_bits,
                 } => {
                     if let LlilOperand::Reg(r) = rhs {
-                        record_read(*r, span, st.written_any, &mut first_reads);
+                        acc.record_gpr_read(*r, span, st.written_any);
                     }
-                    if let Some(b) = addr.base {
-                        record_read(RegLane::gpr64(b), span, st.written_any, &mut first_reads);
-                    }
-                    if let Some((idx, _)) = addr.index {
-                        record_read(RegLane::gpr64(idx), span, st.written_any, &mut first_reads);
-                    }
-                    if let Some(base) = addr.base
-                        && base != 4
-                        && addr.index.is_none()
-                        && addr.segment.is_none()
-                        && let Some(orig) = st.origins[base as usize]
-                        && orig != 4
-                    {
-                        ptr_reads[orig as usize] = true;
-                        mem_effects.insert(
-                            (span.va, "read".into(), orig, addr.disp),
-                            SummaryMemoryEffect {
-                                direction: "read".into(),
-                                base_register: display::slot(Slot(orig)).into(),
-                                base_slot: orig,
-                                argument_position: abi_argument_position(orig, pe),
-                                offset: addr.disp,
-                                width_bits: *width_bits,
-                                site: span.va,
-                                site_span: span,
-                                verified: true,
-                            },
-                        );
-                    }
-                    clobbers_flags = true;
+                    acc.record_addr_effect(
+                        addr,
+                        *width_bits,
+                        ModRefKind::Ref,
+                        span,
+                        pe,
+                        &mut st,
+                        false,
+                    );
+                    acc.clobbers_flags = true;
                     st.cf_defined = true;
                 }
                 LlilKind::MemBinOp {
@@ -763,59 +714,41 @@ pub(super) fn analyze_callee_flow(
                     sets_flags,
                 } => {
                     if let LlilOperand::Reg(r) = rhs {
-                        record_read(*r, span, st.written_any, &mut first_reads);
-                    }
-                    if let Some(b) = addr.base {
-                        record_read(RegLane::gpr64(b), span, st.written_any, &mut first_reads);
-                    }
-                    if let Some((idx, _)) = addr.index {
-                        record_read(RegLane::gpr64(idx), span, st.written_any, &mut first_reads);
+                        acc.record_gpr_read(*r, span, st.written_any);
                     }
                     if *sets_flags {
-                        clobbers_flags = true;
+                        acc.clobbers_flags = true;
                         st.cf_defined = binop_defines_cf(*bop, *rhs, *width_bits);
                     }
-                    if let Some(base) = addr.base
-                        && base != 4
-                        && addr.index.is_none()
-                        && addr.segment.is_none()
-                        && let Some(orig) = st.origins[base as usize]
-                        && orig != 4
-                    {
-                        ptr_reads[orig as usize] = true;
-                        ptr_writes[orig as usize] = true;
-                        mem_effects.insert(
-                            (span.va, "read_write".into(), orig, addr.disp),
-                            SummaryMemoryEffect {
-                                direction: "read_write".into(),
-                                base_register: display::slot(Slot(orig)).into(),
-                                base_slot: orig,
-                                argument_position: abi_argument_position(orig, pe),
-                                offset: addr.disp,
-                                width_bits: *width_bits,
-                                site: span.va,
-                                site_span: span,
-                                verified: true,
-                            },
-                        );
-                    } else {
-                        st.invalidate_save_stack();
-                        unknown_mem_sites.insert(span.va);
-                        unknown_mem_reason
-                            .get_or_insert_with(|| "Unproven read-modify-write target".into());
-                    }
+                    acc.record_addr_effect(
+                        addr,
+                        *width_bits,
+                        ModRefKind::ModRef,
+                        span,
+                        pe,
+                        &mut st,
+                        false,
+                    );
                 }
-                LlilKind::MemCompare { addr, rhs, .. } => {
+                LlilKind::MemCompare {
+                    addr,
+                    rhs,
+                    width_bits,
+                    ..
+                } => {
                     if let LlilOperand::Reg(r) = rhs {
-                        record_read(*r, span, st.written_any, &mut first_reads);
+                        acc.record_gpr_read(*r, span, st.written_any);
                     }
-                    if let Some(b) = addr.base {
-                        record_read(RegLane::gpr64(b), span, st.written_any, &mut first_reads);
-                    }
-                    if let Some((idx, _)) = addr.index {
-                        record_read(RegLane::gpr64(idx), span, st.written_any, &mut first_reads);
-                    }
-                    clobbers_flags = true;
+                    acc.record_addr_effect(
+                        addr,
+                        *width_bits,
+                        ModRefKind::Ref,
+                        span,
+                        pe,
+                        &mut st,
+                        false,
+                    );
+                    acc.clobbers_flags = true;
                     st.cf_defined = true;
                 }
                 LlilKind::SetCond { dst, .. } => {
@@ -823,57 +756,69 @@ pub(super) fn analyze_callee_flow(
                 }
                 LlilKind::BitTest { base, bit, .. } => {
                     if let LlilOperand::Reg(r) = base {
-                        record_read(*r, span, st.written_any, &mut first_reads);
+                        acc.record_gpr_read(*r, span, st.written_any);
                     }
                     if let LlilOperand::Reg(r) = bit {
-                        record_read(*r, span, st.written_any, &mut first_reads);
+                        acc.record_gpr_read(*r, span, st.written_any);
                     }
-                    clobbers_flags = true;
+                    acc.clobbers_flags = true;
                     st.cf_defined = true;
                 }
                 LlilKind::Push { src, width_bits } => {
-                    st.rsp_delta = st
-                        .rsp_delta
-                        .and_then(|d| d.checked_sub((*width_bits / 8) as i64));
+                    let byte_len = i64::from((*width_bits / 8).max(1));
+                    let next_rsp = st.rsp_delta.and_then(|d| d.checked_sub(byte_len));
+                    st.rsp_delta = next_rsp;
+                    if let Some(delta_after_push) = next_rsp {
+                        st.invalidate_overlapping_saves(
+                            delta_after_push,
+                            delta_after_push.saturating_add(byte_len),
+                        );
+                    } else {
+                        st.invalidate_all_saves();
+                    }
                     if let LlilOperand::Reg(r) = src {
                         if r.slot == 4 {
-                            has_conservative_barrier = true;
-                            unknown_mem_sites.insert(span.va);
-                            unknown_mem_reason
+                            st.rsp_escaped = true;
+                            acc.has_conservative_barrier = true;
+                            acc.barrier_sites.insert(span.va);
+                            acc.barrier_reason
                                 .get_or_insert_with(|| "Push of rsp leaks stack pointer".into());
-                            record_read(*r, span, st.written_any, &mut first_reads);
+                            acc.modref
+                                .mark_unknown_mod(span.va, "Push of rsp leaks stack pointer");
+                            acc.record_gpr_read(*r, span, st.written_any);
                         } else if r.width_bits == 64
                             && r.slot < 16
                             && (st.clobbered_unsaved & (1u16 << r.slot)) == 0
-                            && !st.is_saved(r.slot)
-                            && let Some(delta_after_push) = st.rsp_delta
+                            && st.origins[r.slot as usize] == Some(r.slot)
+                            && !st.is_saved_gpr(r.slot)
+                            && let Some(delta_after_push) = next_rsp
                         {
                             st.save_stack.push((r.slot, delta_after_push));
                         } else {
-                            record_read(*r, span, st.written_any, &mut first_reads);
+                            acc.record_gpr_read(*r, span, st.written_any);
                         }
                     }
                 }
                 LlilKind::Pop { dst, width_bits } => {
                     let delta_before_pop = st.rsp_delta;
-                    st.rsp_delta = st
+                    let next_rsp = st
                         .rsp_delta
                         .and_then(|d| d.checked_add((*width_bits / 8) as i64));
+                    st.rsp_delta = next_rsp;
                     if dst.width_bits == 64
                         && let Some(cur_delta) = delta_before_pop
                         && st.save_stack.last() == Some(&(dst.slot, cur_delta))
                     {
                         st.save_stack.pop();
-                        // Register has been restored from its exact save-slot depth.
                         st.origins[dst.slot as usize] = Some(dst.slot);
                         if dst.slot == 0 {
                             st.rax_writers.clear();
                             st.rax_wide = false;
                             st.rax_kind = None;
                             st.rax_may_be_entry = true;
+                            st.rax_used_as_store_val_or_addr = false;
                         }
                     } else {
-                        // Popping at a mismatched depth or register cannot restore a saved slot.
                         if let Some(cur_delta) = delta_before_pop
                             && st.save_stack.last().is_some_and(|&(_, sd)| sd == cur_delta)
                             && let Some((r, _)) = st.save_stack.pop()
@@ -882,140 +827,77 @@ pub(super) fn analyze_callee_flow(
                         }
                         st.mark_write(dst.slot, dst.width_bits, span.va, "computed");
                     }
+                    if let Some(new_d) = next_rsp {
+                        st.invalidate_below(new_d);
+                    } else {
+                        st.invalidate_all_saves();
+                    }
                 }
                 LlilKind::Call { target, .. } => {
                     if let Some(t) = target
                         && let Some(sub) = sub_summaries.get(t)
-                        && sub.status == SummaryStatus::Verified
+                        && sub.status == super::types::SummaryStatus::Verified
                     {
-                        // Propagate callee inputs that were not yet overwritten by us.
-                        for inp in &sub.inputs {
-                            if inp.slot < 16
-                                && (st.written_any & (1u16 << inp.slot)) == 0
-                                && first_reads[inp.slot as usize].is_none()
-                            {
-                                first_reads[inp.slot as usize] =
-                                    Some((inp.width_bits, inp.first_read_span));
-                            }
-                        }
-                        // Propagate proven memory effects mapped through our entry origins.
-                        match sub.memory.kind.as_str() {
-                            "None" => {}
-                            "Proven" => {
-                                for eff in &sub.memory.effects {
-                                    if let Some(orig) = st.origins[eff.base_slot as usize]
-                                        && orig != 4
-                                    {
-                                        if eff.direction == "write" || eff.direction == "read_write"
-                                        {
-                                            ptr_writes[orig as usize] = true;
-                                        }
-                                        if eff.direction == "read" || eff.direction == "read_write"
-                                        {
-                                            ptr_reads[orig as usize] = true;
-                                        }
-                                        mem_effects.insert(
-                                            (eff.site, eff.direction.clone(), orig, eff.offset),
-                                            SummaryMemoryEffect {
-                                                direction: eff.direction.clone(),
-                                                base_register: display::slot(Slot(orig)).into(),
-                                                base_slot: orig,
-                                                argument_position: abi_argument_position(orig, pe),
-                                                offset: eff.offset,
-                                                width_bits: eff.width_bits,
-                                                site: eff.site,
-                                                site_span: eff.site_span,
-                                                verified: eff.verified,
-                                            },
-                                        );
-                                    } else if eff.direction != "read" {
-                                        st.invalidate_save_stack();
-                                        unknown_mem_sites.insert(span.va);
-                                        unknown_mem_reason.get_or_insert_with(|| {
-                                            format!(
-                                                "Nested callee {t:#x} writes through non-entry base"
-                                            )
-                                        });
-                                    }
-                                }
-                            }
-                            _ => {
-                                st.invalidate_save_stack();
-                                unknown_mem_sites.insert(span.va);
-                                unknown_mem_reason.get_or_insert_with(|| {
-                                    format!("Nested callee {t:#x} has unknown memory effects")
-                                });
-                            }
-                        }
-                        if sub.clobbers_flags {
-                            clobbers_flags = true;
-                        }
-                        st.cf_defined = false;
-                        if sub.rsp_delta != Some(0) {
-                            st.rsp_delta = None;
-                            st.invalidate_save_stack();
-                        }
-                        st.clobber_mask(sub.clobbered_mask(), span.va);
-                        if let Some(ret) = &sub.return_value {
-                            st.rax_writers.clear();
-                            st.rax_writers.insert(span.va);
-                            st.rax_wide = ret.width_bits == 64;
-                            st.rax_kind = Some(ret.kind.clone());
-                            st.rax_may_be_entry = false;
-                        }
+                        acc.apply_call_summary(sub, span, false, pe, &mut st);
                     } else {
-                        clobbers_flags = true;
+                        acc.clobbers_flags = true;
                         st.cf_defined = false;
-                        st.invalidate_save_stack();
+                        st.invalidate_all_saves();
                         st.clobber_mask(0xffff, span.va);
-                        unknown_mem_sites.insert(span.va);
-                        unknown_mem_reason
-                            .get_or_insert_with(|| "Unverified call inside callee".into());
+                        st.clobber_xmm_mask(0xffff, span.va);
+                        acc.modref
+                            .mark_unknown_mod(span.va, "Unverified call inside callee");
                     }
+                }
+                LlilKind::Jump { target } if tail_targets.contains(target) => {
+                    if st.rsp_delta != Some(0)
+                        || !st.save_stack.is_empty()
+                        || st.needs_restore_gprs != 0
+                        || st.needs_restore_xmms != 0
+                    {
+                        acc.all_returns_balanced = false;
+                    }
+                    if let Some(sub) = sub_summaries.get(target)
+                        && sub.status == super::types::SummaryStatus::Verified
+                    {
+                        acc.apply_call_summary(sub, span, true, pe, &mut st);
+                    } else {
+                        acc.has_conservative_barrier = true;
+                        acc.barrier_sites.insert(span.va);
+                        acc.barrier_reason
+                            .get_or_insert_with(|| "Tail jump to unverified callee".into());
+                        acc.modref
+                            .mark_unknown_mod(span.va, "Tail jump to unverified callee");
+                    }
+                    acc.finish_return(span, &mut st);
+                    block_returned = true;
+                    break;
                 }
                 LlilKind::Return => {
-                    return_sites.insert(span.va);
-                    if st.rsp_delta != Some(0) || !st.save_stack.is_empty() {
-                        all_returns_balanced = false;
-                        for &(r, _) in &st.save_stack {
-                            st.clobbered_unsaved |= 1u16 << r;
-                        }
-                    }
-                    final_clobbered_unsaved |= st.clobbered_unsaved;
-                    if st.rax_may_be_entry {
-                        return_may_be_entry = true;
-                    }
-                    if !st.rax_writers.is_empty() {
-                        return_writers.extend(st.rax_writers.iter().copied());
-                        return_wide |= st.rax_wide;
-                        return_kind = match (&return_kind, &st.rax_kind) {
-                            (Some(a), Some(b)) if a == b => Some(a.clone()),
-                            (Some(_), Some(_)) => Some("computed".into()),
-                            (Some(a), None) => Some(a.clone()),
-                            (None, Some(b)) => Some(b.clone()),
-                            (None, None) => None,
-                        };
-                    }
+                    acc.finish_return(span, &mut st);
+                    block_returned = true;
                 }
-                LlilKind::IndirectJump => {
-                    has_indirect_jump = true;
-                }
+                LlilKind::IndirectJump => acc.has_indirect_jump = true,
                 LlilKind::CondBranch { .. } | LlilKind::Jump { .. } => {}
                 LlilKind::OpaqueEffect(barrier) => {
-                    // Defense-in-depth (normally filtered before the worklist when opaque_barriers > 0).
                     st.clobber_mask(barrier.clobbered_mask, span.va);
+                    st.clobber_xmm_mask(0xffff, span.va);
                     if barrier.clobbers_flags {
-                        clobbers_flags = true;
+                        acc.clobbers_flags = true;
                         st.cf_defined = false;
                     }
                     if barrier.memory_barrier {
-                        st.invalidate_save_stack();
-                        unknown_mem_sites.insert(span.va);
+                        st.invalidate_all_saves();
+                        acc.modref
+                            .mark_unknown_mod(span.va, "Opaque memory barrier");
                     }
                 }
             }
         }
 
+        if block_returned {
+            continue;
+        }
         let Some(&last_va) = block_last.get(&bstart) else {
             continue;
         };
@@ -1043,23 +925,28 @@ pub(super) fn analyze_callee_flow(
         }
     }
 
+    acc.modref.normalize(callee_va);
+    let (return_kind, return_evidence, scratch_return_reg) = acc.classify_return();
     Some(CalleeFlowOutput {
-        first_reads,
-        ptr_reads,
-        ptr_writes,
-        mem_effects,
-        unknown_mem_sites,
-        unknown_mem_reason,
-        clobbers_flags,
-        return_sites,
-        return_writers,
-        return_wide,
+        first_reads: acc.first_reads,
+        first_xmm_reads: acc.first_xmm_reads,
+        ptr_reads: acc.ptr_reads,
+        ptr_writes: acc.ptr_writes,
+        modref: acc.modref,
+        clobbers_flags: acc.clobbers_flags,
+        return_sites: acc.return_sites,
+        return_writers: acc.return_writers,
+        return_kind_str: acc.return_kind_str,
+        return_xmm0_writers: acc.return_xmm0_writers,
         return_kind,
-        return_may_be_entry,
-        has_indirect_jump,
-        all_returns_balanced,
-        final_clobbered_unsaved,
-        has_unmodeled_xmm_effect,
-        has_conservative_barrier,
+        return_evidence,
+        scratch_return_reg,
+        has_indirect_jump: acc.has_indirect_jump,
+        all_returns_balanced: acc.all_returns_balanced,
+        final_clobbered_unsaved: acc.final_clobbered_unsaved,
+        final_xmm_clobbered_unsaved: acc.final_xmm_clobbered_unsaved,
+        has_conservative_barrier: acc.has_conservative_barrier,
+        barrier_sites: acc.barrier_sites,
+        barrier_reason: acc.barrier_reason,
     })
 }

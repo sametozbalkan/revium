@@ -168,24 +168,7 @@ impl View {
             push_meta(
                 format!("call_assumption:{:x}:{idx}", ce.site),
                 "call_assumption",
-                format!(
-                    "site={} target={} provenance={} tail={} forwarded_args_unknown={} int_args=[{}] fp_args=[{}] ambig_slots=[{}] fp_ret_src={} mem_unknown={} consumers=[{}]",
-                    addr(ce.site),
-                    addr(ce.target),
-                    ce.provenance,
-                    ce.tail,
-                    ce.forwarded_args_unknown,
-                    ce.observed_int_args.join(","),
-                    ce.observed_fp_args.join(","),
-                    ce.ambiguous_positional_slots
-                        .iter()
-                        .map(|n| n.to_string())
-                        .collect::<Vec<_>>()
-                        .join(","),
-                    ce.fp_return_source,
-                    ce.unknown_memory_effects,
-                    ce.observed_return_consumers.join(",")
-                ),
+                super::format_call_assumption(ce),
                 ce.site,
                 vec![instruction(ce.site)],
                 &mut view,

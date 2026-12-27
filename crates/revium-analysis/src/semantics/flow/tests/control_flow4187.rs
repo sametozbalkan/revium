@@ -562,6 +562,11 @@ fn forged_loop_call_missing_slot0_phi_mul_rdx_frame_and_readle32_rejected() -> R
                         fp_args: 0,
                         fp_return: None,
                         xmm_clobbered_mask: 0,
+                        is_void: false,
+                        fp_single_mask: 0,
+                        pointer_args: 0,
+                        writes_memory: true,
+                        unknown_mem_effects: true,
                     },
                 }],
                 exit: Exit::If {
@@ -788,6 +793,11 @@ fn forged_loop_call_missing_slot0_phi_mul_rdx_frame_and_readle32_rejected() -> R
                             fp_args: 0,
                             fp_return: None,
                             xmm_clobbered_mask: 0,
+                            is_void: false,
+                            fp_single_mask: 0,
+                            pointer_args: 0,
+                            writes_memory: true,
+                            unknown_mem_effects: true,
                         },
                     },
                     Assign {

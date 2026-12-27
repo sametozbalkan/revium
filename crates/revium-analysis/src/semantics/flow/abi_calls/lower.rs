@@ -56,6 +56,7 @@ pub(super) fn build_abi_program_shared(
     let tail_vas = collected.tail_vas;
     let noreturn_vas = collected.noreturn_vas;
     let trap_vas = collected.trap_vas;
+    let bounded_indirect_sites = collected.bounded_indirect_sites;
 
     // 2. Analyze caller-only ABI frame (balanced saves/restores + stack escape check).
     let frame = AbiFramePlan::analyze(graph, &caller_set, &tail_vas, &noreturn_vas, &trap_vas, pe);
@@ -80,6 +81,7 @@ pub(super) fn build_abi_program_shared(
         &frame,
         import_slots,
         &tail_vas,
+        &bounded_indirect_sites,
         pe,
         cancelled,
     )?;
@@ -109,6 +111,7 @@ pub(super) fn build_abi_program_shared(
         plt_thunks,
         &caller_set,
         &call_targets,
+        &bounded_indirect_sites,
         &switches,
         &traces,
         &children,
@@ -121,8 +124,9 @@ pub(super) fn build_abi_program_shared(
         sum_cache,
         cancelled,
     )?;
-    let (resolved_targets, loop_fp, written) = (
+    let (resolved_targets, resolved_indirect, loop_fp, written) = (
         loop_analysis.resolved_targets,
+        loop_analysis.resolved_indirect,
         loop_analysis.loop_fp,
         loop_analysis.written,
     );
@@ -369,7 +373,9 @@ pub(super) fn build_abi_program_shared(
                         Op::EntryMarker => marker = Some(step.source),
                         Op::DirectCall(target) => {
                             let is_nr = noreturn_vas.contains(&step.source.va);
-                            let info = &resolved_targets[&target];
+                            let info = resolved_indirect
+                                .get(&step.source.va)
+                                .unwrap_or(&resolved_targets[&target]);
                             exit = Some(emit_non_tail_call(
                                 info,
                                 step.source,
@@ -449,6 +455,8 @@ pub(super) fn build_abi_program_shared(
                                 .or_else(|| is_got_tail_stub(graph, &block_map, dst, import_slots))
                             {
                                 ResolvedCall::external_import(dst, CallSymbol::new(&name), pe)
+                            } else if let Some(cached) = resolved_targets.get(&dst) {
+                                cached.clone()
                             } else {
                                 resolve_direct_target(
                                     image,

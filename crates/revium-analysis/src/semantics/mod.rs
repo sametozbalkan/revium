@@ -12,9 +12,11 @@ pub use llil::{LlilBlock, LlilKind, LlilOp, LlilReport, OpaqueBarrier};
 mod summaries;
 pub(crate) use summaries::StagedSummaryCache;
 pub use summaries::{
-    ANALYSIS_VERSION, CallSummary, InterproceduralReport, ProvenanceHop, SummarizedCall,
-    SummaryBudget, SummaryInput, SummaryMemory, SummaryMemoryEffect, SummaryReturn, SummaryStatus,
-    SummaryStore,
+    ANALYSIS_VERSION, BoundedIndirectTargets, CallSummary, InterproceduralReport,
+    MAX_BOUNDED_INDIRECT_TARGETS, MAX_MODREF_RANGES, MemAnchor, ModRefKind, ModRefRange,
+    ModRefSummary, ProvenanceHop, RegClass, ReturnEvidenceKind, ReturnKind, SummarizedCall,
+    SummaryBudget, SummaryContextKey, SummaryInput, SummaryMemory, SummaryMemoryEffect,
+    SummaryReturn, SummaryStatus, SummaryStore, masks_to_reg_names, resolve_bounded_indirect_call,
 };
 mod types;
 pub use types::{

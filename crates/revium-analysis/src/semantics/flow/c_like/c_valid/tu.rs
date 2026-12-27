@@ -213,10 +213,7 @@ impl<'a> Emitter<'a> {
         let mut assumptions = Vec::new();
         let forwarded_tail_call = self.return_evidence.kind
             == ReturnContractKind::TailCallForwardedUnknown
-            || self
-                .call_evidence
-                .iter()
-                .any(|c| c.tail && c.forwarded_args_unknown);
+            || self.call_evidence.iter().any(|c| c.tail);
 
         let mut globals_src = String::new();
         for (&va, &gty) in &self.globals {
@@ -250,7 +247,13 @@ impl<'a> Emitter<'a> {
                 continue;
             }
             let pstr = if spec.params.is_empty() {
-                "void".to_owned()
+                if spec.tail
+                    && spec.provenance != crate::semantics::ir::CallProvenance::VerifiedSummary
+                {
+                    "void /* forwarded args unknown */".to_owned()
+                } else {
+                    "void".to_owned()
+                }
             } else {
                 spec.params
                     .iter()

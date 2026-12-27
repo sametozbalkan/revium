@@ -70,7 +70,7 @@ fn ready_program(code: &[u8]) -> Program {
 
 #[test]
 fn analysis_version_is_23() {
-    assert_eq!(ANALYSIS_VERSION, 24);
+    assert_eq!(ANALYSIS_VERSION, 25);
 }
 
 #[test]
@@ -149,6 +149,8 @@ fn tail_call_wrapper_discloses_forwarded_args_and_placeholder_return() {
                         "clobbered_mask": 4039,
                         "provenance": "unverified_internal_abi",
                         "tail": true,
+                        "writes_memory": true,
+                        "unknown_mem_effects": true,
                         "xmm_clobbered_mask": 65535
                     }
                 }
@@ -207,6 +209,8 @@ fn fp_exp_chain_discloses_inferred_return_and_renamed_stdlib_import() {
                             "clobbered_mask": 4039,
                             "provenance": "unverified_internal_abi",
                             "fp_return": "Float64",
+                            "writes_memory": true,
+                            "unknown_mem_effects": true,
                             "xmm_clobbered_mask": 65535
                         }
                     }
@@ -226,6 +230,8 @@ fn fp_exp_chain_discloses_inferred_return_and_renamed_stdlib_import() {
                             "import_name": "exp",
                             "fp_args": 1,
                             "fp_return": "Float64",
+                            "writes_memory": true,
+                            "unknown_mem_effects": true,
                             "xmm_clobbered_mask": 65535
                         }
                     }
@@ -286,6 +292,8 @@ fn sparse_xmm1_is_not_compacted_and_win64_slot0_ambiguity_is_reported() {
                             "clobbered_mask": 4039,
                             "provenance": "unverified_internal_abi",
                             "fp_args": 1,
+                            "writes_memory": true,
+                            "unknown_mem_effects": true,
                             "xmm_clobbered_mask": 65535
                         }
                     }
@@ -330,6 +338,8 @@ fn sparse_xmm1_is_not_compacted_and_win64_slot0_ambiguity_is_reported() {
                             "clobbered_mask": 3847,
                             "provenance": "unverified_internal_abi",
                             "fp_args": 1,
+                            "writes_memory": true,
+                            "unknown_mem_effects": true,
                             "xmm_clobbered_mask": 63
                         }
                     }
@@ -370,6 +380,8 @@ fn m1_comment_injection_and_s3_sanitized_import_kind() {
                         "clobbered_mask": 4039,
                         "provenance": "external_abi_import",
                         "import_name": "exp*/int injected=1;/*",
+                        "writes_memory": true,
+                        "unknown_mem_effects": true,
                         "xmm_clobbered_mask": 65535
                     }
                 }
@@ -438,6 +450,8 @@ fn m2_expf_preserves_float32_typing_and_s1_reports_imported_signature() {
                         "import_name": "expf",
                         "fp_args": 1,
                         "fp_return": "Float32",
+                        "writes_memory": true,
+                        "unknown_mem_effects": true,
                         "xmm_clobbered_mask": 65535
                     }
                 }

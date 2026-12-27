@@ -1,13 +1,14 @@
 use super::callee_flow::{CalleeFlowOutput, analyze_callee_flow};
-use super::store::{StagedSummaryCache, SummaryStore};
+use super::scc;
+use super::store::{StagedSummaryCache, SummaryStore, compute_deps_digest, fnv1a_bytes};
 use super::types::{
-    ANALYSIS_VERSION, CallSummary, SummaryBudget, SummaryInput, SummaryMemory, SummaryReturn,
-    SummaryStatus, abi_argument_position, abi_name,
+    ANALYSIS_VERSION, CallSummary, RegClass, ReturnKind, SummaryBudget, SummaryInput,
+    SummaryReturn, SummaryStatus, abi_argument_position_for_class, abi_name, masks_to_reg_names,
 };
 use crate::functions::{BoundaryIndex, SharedRetContext};
 use crate::semantics::{
     Slot, Span, display, frames,
-    llil::{self, mask_to_reg_names},
+    llil::{self, LlilKind},
 };
 use crate::structure::ExpansionBudget;
 use crate::{Image, structure::Kind};
@@ -67,6 +68,7 @@ pub(crate) fn summarize_single_callee_cached(
         budget.max_lines,
         budget.max_depth,
         budget.max_callees,
+        budget.max_scc_size,
     );
     if !cache.is_legacy()
         && let Some((cached, from_base)) = cache.peek_root_with_source(root_key)
@@ -147,15 +149,40 @@ pub(super) fn summarize_callee_cached(
         for &node in &visiting[pos..] {
             recursive_nodes.insert(node);
         }
+        // Run bounded Tarjan SCC condensation over the currently active cycle chain
+        // so self/mutual recursion is classified deterministically and fails closed.
+        let mut adj: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
+        for w in visiting[pos..].windows(2) {
+            adj.entry(w[0]).or_default().push(w[1]);
+        }
+        adj.entry(*visiting.last().unwrap_or(&callee_va))
+            .or_default()
+            .push(callee_va);
+        let scc_res = scc::tarjan_sccs(
+            &[callee_va],
+            &adj,
+            budget.max_callees.max(1),
+            budget.max_scc_size.max(1),
+        );
+        let cyc = scc::cyclic_nodes(&scc_res);
+        recursive_nodes.extend(cyc.iter().copied());
+        let reason = if scc_res.scc_size_exceeded {
+            format!(
+                "Recursive SCC involving {callee_va:#x} exceeded max_scc_size {}",
+                budget.max_scc_size
+            )
+        } else {
+            format!("Recursive call cycle involving {callee_va:#x}")
+        };
         return Some(CalleeOutcome {
             summary: CallSummary::conservative(
                 callee_va,
                 abi,
                 SummaryStatus::Recursive,
-                format!("Recursive call cycle involving {callee_va:#x}"),
+                reason,
                 vec![callee_va],
                 Vec::new(),
-                Vec::new(),
+                cyc.into_iter().filter(|&n| n != callee_va).collect(),
                 0,
                 Vec::new(),
             ),
@@ -324,21 +351,52 @@ pub(super) fn summarize_callee_cached(
         .iter()
         .flat_map(|b| b.ops.iter().map(|op| op.source))
         .collect();
+    let span_by_va: BTreeMap<u64, Span> = source_spans.iter().map(|s| (s.va, *s)).collect();
     let opaque_barriers = llil_report.opaque_instructions;
-    let frame = frames::analyze(&graph, pe);
+    let _frame = frames::analyze(&graph, pe);
+
+    let block_starts: BTreeSet<u64> = graph.blocks.iter().map(|b| b.start).collect();
+    let mut tail_targets: BTreeSet<u64> = BTreeSet::new();
+    for b in &llil_report.blocks {
+        for op in &b.ops {
+            if let LlilKind::Jump { target } = op.kind
+                && !block_starts.contains(&target)
+            {
+                tail_targets.insert(target);
+            }
+        }
+    }
+    for edge in graph.edges.iter().filter(|e| e.kind == Kind::Jump) {
+        if let Some(target) = edge.to
+            && !block_starts.contains(&target)
+        {
+            tail_targets.insert(target);
+        }
+    }
 
     visiting.push(callee_va);
     let mut nested_calls = BTreeSet::new();
     let mut dependencies = BTreeSet::new();
     let mut sub_summaries: BTreeMap<u64, CallSummary> = BTreeMap::new();
+    let mut child_digests: Vec<(u64, u64)> = Vec::new();
     let mut has_unresolved_call = false;
     let mut has_budget_exhausted_sub = false;
     let mut has_partial_sub = false;
     let mut has_recursive_sub = false;
     let mut max_sub_depth = 0usize;
 
-    for edge in graph.edges.iter().filter(|e| e.kind == Kind::Call) {
-        let Some(target) = edge.to else {
+    let mut direct_targets: Vec<Option<u64>> = graph
+        .edges
+        .iter()
+        .filter(|e| e.kind == Kind::Call)
+        .map(|e| e.to)
+        .collect();
+    for &tt in &tail_targets {
+        direct_targets.push(Some(tt));
+    }
+
+    for target_opt in direct_targets {
+        let Some(target) = target_opt else {
             has_unresolved_call = true;
             continue;
         };
@@ -367,6 +425,7 @@ pub(super) fn summarize_callee_cached(
         let sub = sub_out.summary;
         dependencies.insert(target);
         dependencies.extend(sub.dependencies.iter().copied());
+        child_digests.push((target, sub.deps_digest));
         match sub.status {
             SummaryStatus::Verified => {}
             SummaryStatus::Recursive => has_recursive_sub = true,
@@ -378,11 +437,18 @@ pub(super) fn summarize_callee_cached(
     }
     visiting.pop();
 
+    child_digests.sort_unstable();
+    let line_hashes = graph
+        .lines
+        .iter()
+        .map(|(&va, line)| (va, fnv1a_bytes(0xcbf2_9ce4_8422_2325, &line.bytes)));
+    let deps_digest = compute_deps_digest(callee_va, line_hashes, &child_digests);
+
     let nested_vec: Vec<u64> = nested_calls.into_iter().collect();
     let deps_vec: Vec<u64> = dependencies.into_iter().collect();
 
     if recursive_nodes.contains(&callee_va) || has_recursive_sub {
-        let s = CallSummary::conservative(
+        let mut s = CallSummary::conservative(
             callee_va,
             abi,
             SummaryStatus::Recursive,
@@ -393,6 +459,7 @@ pub(super) fn summarize_callee_cached(
             opaque_barriers,
             source_spans,
         );
+        s.deps_digest = deps_digest;
         // Never persist cycle-derived Recursive summaries across callers (Hazard C).
         ephemeral.insert(callee_va, s.clone());
         return Some(CalleeOutcome {
@@ -402,7 +469,7 @@ pub(super) fn summarize_callee_cached(
     }
 
     if has_budget_exhausted_sub {
-        let s = CallSummary::conservative(
+        let mut s = CallSummary::conservative(
             callee_va,
             abi,
             SummaryStatus::BudgetExhausted,
@@ -413,6 +480,7 @@ pub(super) fn summarize_callee_cached(
             opaque_barriers,
             source_spans,
         );
+        s.deps_digest = deps_digest;
         ephemeral.insert(callee_va, s.clone());
         return Some(CalleeOutcome {
             summary: s,
@@ -421,7 +489,7 @@ pub(super) fn summarize_callee_cached(
     }
 
     if !graph.gaps.is_empty() || has_unresolved_call {
-        let s = CallSummary::conservative(
+        let mut s = CallSummary::conservative(
             callee_va,
             abi,
             if has_unresolved_call {
@@ -440,6 +508,7 @@ pub(super) fn summarize_callee_cached(
             opaque_barriers,
             source_spans,
         );
+        s.deps_digest = deps_digest;
         query_budget_used.insert(callee_va);
         cache.insert(
             budget.max_blocks,
@@ -454,7 +523,7 @@ pub(super) fn summarize_callee_cached(
     }
 
     if has_partial_sub || opaque_barriers > 0 {
-        let s = CallSummary::conservative(
+        let mut s = CallSummary::conservative(
             callee_va,
             abi,
             SummaryStatus::Partial,
@@ -469,6 +538,7 @@ pub(super) fn summarize_callee_cached(
             opaque_barriers,
             source_spans,
         );
+        s.deps_digest = deps_digest;
         query_budget_used.insert(callee_va);
         cache.insert(
             budget.max_blocks,
@@ -482,9 +552,15 @@ pub(super) fn summarize_callee_cached(
         });
     }
 
-    let Some(flow) = analyze_callee_flow(callee_va, pe, &graph, &llil_report, &sub_summaries)
-    else {
-        let s = CallSummary::conservative(
+    let Some(flow) = analyze_callee_flow(
+        callee_va,
+        pe,
+        &graph,
+        &llil_report,
+        &sub_summaries,
+        &tail_targets,
+    ) else {
+        let mut s = CallSummary::conservative(
             callee_va,
             abi,
             SummaryStatus::BudgetExhausted,
@@ -495,6 +571,7 @@ pub(super) fn summarize_callee_cached(
             opaque_barriers,
             source_spans,
         );
+        s.deps_digest = deps_digest;
         query_budget_used.insert(callee_va);
         cache.insert(
             budget.max_blocks,
@@ -509,49 +586,47 @@ pub(super) fn summarize_callee_cached(
     };
     let CalleeFlowOutput {
         first_reads,
+        first_xmm_reads,
         ptr_reads,
         ptr_writes,
-        mem_effects,
-        unknown_mem_sites,
-        unknown_mem_reason,
+        modref,
         clobbers_flags,
         return_sites,
         return_writers,
-        return_wide,
+        return_kind_str,
+        return_xmm0_writers,
         return_kind,
-        return_may_be_entry,
+        return_evidence,
+        scratch_return_reg,
         has_indirect_jump,
         all_returns_balanced,
         final_clobbered_unsaved,
-        has_unmodeled_xmm_effect,
+        final_xmm_clobbered_unsaved,
         has_conservative_barrier,
+        barrier_sites,
+        barrier_reason,
     } = flow;
 
-    let _ = frame;
-    if has_unmodeled_xmm_effect || has_conservative_barrier {
-        let barrier_sites = if unknown_mem_sites.is_empty() {
+    if has_conservative_barrier {
+        let sites = if barrier_sites.is_empty() {
             vec![callee_va]
         } else {
-            unknown_mem_sites.into_iter().collect()
+            barrier_sites.into_iter().collect()
         };
-        let reason = unknown_mem_reason.unwrap_or_else(|| {
-            if has_unmodeled_xmm_effect {
-                "Scalar/vector float operation requires XMM summary modeling".into()
-            } else {
-                "Instruction effect requires conservative summary barrier".into()
-            }
-        });
-        let s = CallSummary::conservative(
+        let reason = barrier_reason
+            .unwrap_or_else(|| "Instruction effect requires conservative summary barrier".into());
+        let mut s = CallSummary::conservative(
             callee_va,
             abi,
             SummaryStatus::Partial,
             reason,
-            barrier_sites,
+            sites,
             nested_vec,
             deps_vec,
             opaque_barriers,
             source_spans,
         );
+        s.deps_digest = deps_digest;
         query_budget_used.insert(callee_va);
         cache.insert(
             budget.max_blocks,
@@ -572,7 +647,7 @@ pub(super) fn summarize_callee_cached(
         } else {
             "Callee stack frame or register save/restore is not balanced across all returns"
         };
-        let s = CallSummary::conservative(
+        let mut s = CallSummary::conservative(
             callee_va,
             abi,
             SummaryStatus::Partial,
@@ -583,6 +658,7 @@ pub(super) fn summarize_callee_cached(
             opaque_barriers,
             source_spans,
         );
+        s.deps_digest = deps_digest;
         query_budget_used.insert(callee_va);
         cache.insert(
             budget.max_blocks,
@@ -602,7 +678,8 @@ pub(super) fn summarize_callee_cached(
             inputs.push(SummaryInput {
                 register: display::slot(Slot(slot)).into(),
                 slot,
-                argument_position: abi_argument_position(slot, pe),
+                reg_class: RegClass::Gpr,
+                argument_position: abi_argument_position_for_class(slot, RegClass::Gpr, pe),
                 width_bits,
                 first_read: span.va,
                 first_read_span: span,
@@ -611,43 +688,64 @@ pub(super) fn summarize_callee_cached(
             });
         }
     }
-    inputs.sort_by_key(|i| (i.argument_position.unwrap_or(usize::MAX), i.slot));
-
-    let return_value = if !return_writers.is_empty() {
-        Some(SummaryReturn {
-            register: if return_wide { "rax" } else { "eax" }.into(),
-            width_bits: if return_wide { 64 } else { 32 },
-            writers: return_writers.into_iter().collect(),
-            return_sites: return_sites.into_iter().collect(),
-            verified: !return_may_be_entry,
-            kind: if return_may_be_entry {
-                "partial".into()
-            } else {
-                return_kind.unwrap_or_else(|| "computed".into())
-            },
-        })
-    } else {
-        None
-    };
-
-    let clobbered_mask = final_clobbered_unsaved & !(1u16 << 4);
-    let preserved_mask = (!clobbered_mask) & !(1u16 << 4);
-
-    let memory = if !unknown_mem_sites.is_empty() {
-        SummaryMemory::unknown_barrier(
-            unknown_mem_sites.into_iter().collect(),
-            unknown_mem_reason.unwrap_or_else(|| "Unknown memory effect".into()),
-        )
-    } else if !mem_effects.is_empty() {
-        SummaryMemory {
-            kind: "Proven".into(),
-            effects: mem_effects.into_values().collect(),
-            barrier_sites: Vec::new(),
-            reason: None,
+    for xmm in 0..16u8 {
+        if let Some((width_bits, span)) = first_xmm_reads[xmm as usize] {
+            inputs.push(SummaryInput {
+                register: format!("xmm{xmm}"),
+                slot: xmm,
+                reg_class: RegClass::Xmm,
+                argument_position: abi_argument_position_for_class(xmm, RegClass::Xmm, pe),
+                width_bits,
+                first_read: span.va,
+                first_read_span: span,
+                pointer_read: false,
+                pointer_written: false,
+            });
         }
-    } else {
-        SummaryMemory::none()
+    }
+    inputs.sort_by_key(|i| {
+        (
+            i.reg_class,
+            i.argument_position.unwrap_or(usize::MAX),
+            i.slot,
+        )
+    });
+
+    let return_sites_vec: Vec<u64> = return_sites.into_iter().collect();
+    let return_value = match return_kind {
+        ReturnKind::Gpr { width_bits } => Some(SummaryReturn {
+            register: if width_bits == 64 { "rax" } else { "eax" }.into(),
+            width_bits,
+            writers: return_writers.into_iter().collect(),
+            return_sites: return_sites_vec,
+            verified: true,
+            kind: return_kind_str.unwrap_or_else(|| "computed".into()),
+        }),
+        ReturnKind::Xmm32 => Some(SummaryReturn {
+            register: "xmm0".into(),
+            width_bits: 32,
+            writers: return_xmm0_writers.into_iter().collect(),
+            return_sites: return_sites_vec,
+            verified: true,
+            kind: "float".into(),
+        }),
+        ReturnKind::Xmm64 => Some(SummaryReturn {
+            register: "xmm0".into(),
+            width_bits: 64,
+            writers: return_xmm0_writers.into_iter().collect(),
+            return_sites: return_sites_vec,
+            verified: true,
+            kind: "double".into(),
+        }),
+        ReturnKind::Void | ReturnKind::Unresolved => None,
     };
+
+    let clobbered_gprs = final_clobbered_unsaved & !(1u16 << 4);
+    let preserved_gprs = (!clobbered_gprs) & !(1u16 << 4);
+    let clobbered_xmms = final_xmm_clobbered_unsaved;
+    let preserved_xmms = !clobbered_xmms;
+
+    let memory = modref.to_summary_memory(pe, |va| span_by_va.get(&va).copied());
 
     let summary = CallSummary {
         callee: callee_va,
@@ -657,13 +755,22 @@ pub(super) fn summarize_callee_cached(
         reason: None,
         inputs,
         return_value,
-        clobbered_regs: mask_to_reg_names(clobbered_mask),
-        preserved_regs: mask_to_reg_names(preserved_mask),
+        clobbered_regs: masks_to_reg_names(clobbered_gprs, clobbered_xmms),
+        preserved_regs: masks_to_reg_names(preserved_gprs, preserved_xmms),
+        clobbered_gprs,
+        preserved_gprs,
+        clobbered_xmms,
+        preserved_xmms,
+        return_kind,
+        return_evidence,
+        scratch_return_reg,
         clobbers_flags,
         memory,
+        modref,
         rsp_delta: Some(0),
         nested_calls: nested_vec,
         dependencies: deps_vec,
+        deps_digest,
         opaque_barriers,
         source_spans,
     };

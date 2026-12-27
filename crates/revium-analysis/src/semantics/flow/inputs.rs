@@ -172,11 +172,13 @@ impl Program {
                 args,
                 arg_count,
                 wide_args,
+                pointer_args,
                 ..
             } = a.expr
             {
+                let wide_or_ptr = wide_args | pointer_args;
                 for (i, arg) in args.iter().take(usize::from(arg_count).min(6)).enumerate() {
-                    if (wide_args & (1u8 << i)) != 0
+                    if (wide_or_ptr & (1u8 << i)) != 0
                         && let Some(Use::Input(r)) = arg
                     {
                         wide.insert(r.0);
@@ -347,6 +349,7 @@ impl Program {
                     args,
                     arg_count,
                     fp_args,
+                    fp_single_mask,
                     import_name,
                     ..
                 } => {
@@ -359,13 +362,14 @@ impl Program {
                             continue;
                         }
                         let Some(u) = arg else { continue };
-                        let is_f32 = match (u, known_tys) {
-                            (Use::Input(r), Some(tys)) if super::super::stack::is_xmm(*r) => {
-                                let xmm_idx = usize::from(r.0 - super::super::stack::XMM_BASE);
-                                tys.get(xmm_idx) == Some(&super::Type::Float32)
-                            }
-                            _ => false,
-                        };
+                        let is_f32 = (fp_single_mask & (1u8 << i)) != 0
+                            || match (u, known_tys) {
+                                (Use::Input(r), Some(tys)) if super::super::stack::is_xmm(*r) => {
+                                    let xmm_idx = usize::from(r.0 - super::super::stack::XMM_BASE);
+                                    tys.get(xmm_idx) == Some(&super::Type::Float32)
+                                }
+                                _ => false,
+                            };
                         mark(*u, is_f32, &mut f32_uses, &mut f64_uses);
                     }
                 }

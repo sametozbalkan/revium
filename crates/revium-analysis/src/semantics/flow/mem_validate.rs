@@ -13,8 +13,15 @@ pub(super) fn validate_abi_call(
     if let Op::AbiCall {
         args,
         arg_count,
+        wide_return,
+        provenance,
         fp_args,
         fp_return,
+        is_void,
+        fp_single_mask,
+        pointer_args,
+        writes_memory,
+        unknown_mem_effects,
         ..
     } = expr
     {
@@ -32,6 +39,38 @@ pub(super) fn validate_abi_call(
             output.slot == expected_slot && arg_count <= 6 && (fp_args & !arg_mask) == 0,
             "invalid ABI call"
         );
+        // M8 invariants: prevent forged or contradictory ABI call flags.
+        if is_void {
+            ensure!(
+                provenance == super::super::CallProvenance::VerifiedSummary
+                    && fp_return.is_none()
+                    && !wide_return
+                    && output.slot == Slot(0),
+                "invalid void ABI call flags"
+            );
+        }
+        ensure!(
+            (fp_single_mask & !fp_args) == 0,
+            "fp_single_mask bit set on non-FP argument"
+        );
+        ensure!(
+            (pointer_args & fp_args) == 0,
+            "pointer_args bit cannot overlap fp_args"
+        );
+        ensure!(
+            (pointer_args & !arg_mask) == 0,
+            "pointer_args bit exceeds arg_count"
+        );
+        ensure!(
+            !unknown_mem_effects || writes_memory,
+            "unknown_mem_effects requires writes_memory"
+        );
+        if provenance != super::super::CallProvenance::VerifiedSummary {
+            ensure!(
+                writes_memory && unknown_mem_effects,
+                "non-verified ABI call must set writes_memory and unknown_mem_effects"
+            );
+        }
         for (i, arg) in args.iter().enumerate().take(usize::from(arg_count)) {
             let is_fp = (fp_args & (1u8 << i)) != 0;
             match *arg {
@@ -58,7 +97,8 @@ pub(super) fn validate_abi_call(
                     }
                 }
                 None => {
-                    ensure!(!is_fp, "missing ABI call FP argument");
+                    // Sparse positional placeholder allowed for both GPR and FP slots
+                    // (e.g. SysV `edi + xmm1` without `xmm0` emits `0.0 /* clobbered */`).
                 }
             }
         }
@@ -365,14 +405,17 @@ pub(super) fn validate_loops(
                         clobbered_mask,
                         xmm_clobbered_mask,
                         fp_return,
+                        is_void,
                         ..
                     } => {
-                        if fp_return.is_none() {
-                            loop_written.insert(0);
-                        } else {
-                            loop_written.insert(super::super::stack::XMM_BASE);
+                        if !is_void {
+                            if fp_return.is_none() {
+                                loop_written.insert(0);
+                            } else {
+                                loop_written.insert(super::super::stack::XMM_BASE);
+                            }
                         }
-                        let xmm_mask = if fp_return.is_some() {
+                        let xmm_mask = if !is_void && fp_return.is_some() {
                             xmm_clobbered_mask & !(1u16 << 0)
                         } else {
                             xmm_clobbered_mask

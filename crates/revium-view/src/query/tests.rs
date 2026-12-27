@@ -627,11 +627,20 @@ fn large_project_calls_stays_bounded_and_validates() {
             return_value: None,
             clobbered_regs: vec!["rax".into()],
             preserved_regs: vec!["rbx".into()],
+            clobbered_gprs: 1,
+            preserved_gprs: 1 << 3,
+            clobbered_xmms: 0,
+            preserved_xmms: 0,
+            return_kind: revium_analysis::semantics::ReturnKind::Void,
+            return_evidence: revium_analysis::semantics::ReturnEvidenceKind::NoExitWritesReturnReg,
+            scratch_return_reg: None,
             clobbers_flags: true,
             memory: SummaryMemory::none(),
+            modref: revium_analysis::semantics::ModRefSummary::none(),
             rsp_delta: Some(0),
             nested_calls: vec![],
             dependencies: vec![],
+            deps_digest: 0,
             opaque_barriers: 0,
             source_spans: vec![],
         })
@@ -640,6 +649,7 @@ fn large_project_calls_stays_bounded_and_validates() {
         .map(|i| SummarizedCall {
             site: root + i,
             target: Some(root + 20_000 + i),
+            bounded_targets: vec![],
             resume: Some(root + i + 5),
             status: "summarized".into(),
             verified: true,
@@ -792,6 +802,8 @@ fn c_valid_and_calls_views_project_r41814_qualification_records() {
                         "provenance": "unverified_internal_abi",
                         "import_name": "exp",
                         "tail": true,
+                        "writes_memory": true,
+                        "unknown_mem_effects": true,
                         "xmm_clobbered_mask": 65535
                     }
                 }

@@ -428,7 +428,7 @@ fn build_elf64_plt(rodata: &[u8], code: &[u8], plt_names: &[&str]) -> Vec<u8> {
 
 #[test]
 fn ro_string_return_and_tamper_rejection() {
-    assert_eq!(ANALYSIS_VERSION, 24);
+    assert_eq!(ANALYSIS_VERSION, 25);
 
     // 1. ELF64: lea rax, [rip + disp]; ret -> "1.3.1\0"
     let rodata = b"1.3.1\0";
@@ -755,6 +755,7 @@ fn synthetic_summary(
         inputs: vec![SummaryInput {
             register: "rdi".into(),
             slot: 7,
+            reg_class: revium_analysis::semantics::RegClass::Gpr,
             argument_position: Some(1),
             width_bits: 64,
             first_read: callee,
@@ -765,11 +766,20 @@ fn synthetic_summary(
         return_value: None,
         clobbered_regs: Vec::new(),
         preserved_regs: vec!["rbx".into()],
+        clobbered_gprs: 0,
+        preserved_gprs: 1u16 << 3,
+        clobbered_xmms: 0,
+        preserved_xmms: 0,
+        return_kind: revium_analysis::semantics::ReturnKind::Void,
+        return_evidence: revium_analysis::semantics::ReturnEvidenceKind::NoExitWritesReturnReg,
+        scratch_return_reg: None,
         clobbers_flags: false,
         memory,
+        modref: revium_analysis::semantics::ModRefSummary::none(),
         rsp_delta: Some(0),
         nested_calls: Vec::new(),
         dependencies: Vec::new(),
+        deps_digest: 0,
         opaque_barriers: usize::from(barrier),
         source_spans: vec![span],
     }

@@ -3,6 +3,8 @@ use super::super::super::ir::{CallProvenance, CallSymbol, FpType};
 use super::super::super::stack::{self, COUNT};
 use super::super::super::{Op, Slot, Span, Trace};
 use super::super::{Assign, Binding, Exit, Type, Use, fp_abi, infer};
+use super::trials::pack_verified_args;
+use crate::semantics::{ModRefSummary, RegClass, ReturnKind};
 use anyhow::{Result, ensure};
 use std::collections::{BTreeMap as Map, BTreeSet as Set};
 
@@ -36,15 +38,31 @@ pub(super) fn abi_arg_slots(pe: bool) -> &'static [u8] {
     if pe { &WIN64_ARGS } else { &SYSV_ARGS }
 }
 
+#[derive(Clone, Debug)]
+pub(super) struct VerifiedInputSpec {
+    pub(super) slot: u8,
+    pub(super) reg_class: RegClass,
+    pub(super) width_bits: u8,
+    pub(super) pointer: bool,
+}
+
+#[derive(Clone, Debug)]
 pub(super) struct ResolvedCall {
     pub(super) target: u64,
     pub(super) provenance: CallProvenance,
     pub(super) import_name: Option<CallSymbol>,
     pub(super) clobbered_mask: u16,
+    pub(super) xmm_clobbered_mask: u16,
     pub(super) required_input_mask: u16,
+    pub(super) required_xmm_input_mask: u16,
+    pub(super) verified_inputs: Vec<VerifiedInputSpec>,
+    pub(super) return_kind: ReturnKind,
     pub(super) wide_return: bool,
+    pub(super) fp_return: Option<FpType>,
+    pub(super) is_void: bool,
     pub(super) arg_count: u8,
     pub(super) wide_args: u8,
+    pub(super) modref: ModRefSummary,
 }
 
 impl ResolvedCall {
@@ -54,10 +72,40 @@ impl ResolvedCall {
             provenance: CallProvenance::ExternalAbiImport,
             import_name: Some(name),
             clobbered_mask: volatile_mask(pe),
+            xmm_clobbered_mask: fp_abi::xmm_clobbered_mask(pe),
             required_input_mask: 0,
+            required_xmm_input_mask: 0,
+            verified_inputs: Vec::new(),
+            return_kind: ReturnKind::Unresolved,
             wide_return: true,
+            fp_return: None,
+            is_void: false,
             arg_count: abi_arg_slots(pe).len() as u8,
             wide_args: 0x3f,
+            modref: ModRefSummary::conservative_unknown(vec![target], "External import ABI call"),
+        }
+    }
+
+    pub(super) fn unverified_internal(target: u64, pe: bool) -> Self {
+        Self {
+            target,
+            provenance: CallProvenance::UnverifiedInternalAbi,
+            import_name: None,
+            clobbered_mask: volatile_mask(pe),
+            xmm_clobbered_mask: fp_abi::xmm_clobbered_mask(pe),
+            required_input_mask: 0,
+            required_xmm_input_mask: 0,
+            verified_inputs: Vec::new(),
+            return_kind: ReturnKind::Unresolved,
+            wide_return: true,
+            fp_return: None,
+            is_void: false,
+            arg_count: abi_arg_slots(pe).len() as u8,
+            wide_args: 0x3f,
+            modref: ModRefSummary::conservative_unknown(
+                vec![target],
+                "Unverified internal ABI call",
+            ),
         }
     }
 }
@@ -133,21 +181,76 @@ pub(super) fn build_abi_call_expr(
     read_gpr_inputs: u16,
     bindings: &[Binding],
 ) -> Result<Op<Use>> {
-    // For machine-verified summaries, fail closed if any proven callee input
-    // register was clobbered by an earlier call and never reloaded.
-    if info.provenance == CallProvenance::VerifiedSummary {
+    // Fail closed if any proven callee input register was clobbered by an earlier
+    // call and never reloaded (also guards custom-ABI callees kept unverified).
+    if info.required_input_mask != 0 {
         ensure!(
             (clobbered & info.required_input_mask) == 0,
             "clobbered verified call argument"
         );
     }
+    if info.provenance == CallProvenance::VerifiedSummary {
+        ensure!(
+            (xmm_clobbered & info.required_xmm_input_mask) == 0,
+            "clobbered verified XMM call argument"
+        );
+        let packed = pack_verified_args(
+            &info.verified_inputs,
+            pe,
+            state,
+            clobbered,
+            xmm_clobbered,
+            bindings,
+        )?;
+        let (wide_return, fp_return, is_void) = match info.return_kind {
+            ReturnKind::Void => (false, None, true),
+            ReturnKind::Gpr { width_bits } => (width_bits == 64, None, false),
+            ReturnKind::Xmm32 => (false, Some(FpType::Float32), false),
+            ReturnKind::Xmm64 => (false, Some(FpType::Float64), false),
+            ReturnKind::Unresolved => (info.wide_return, info.fp_return, info.is_void),
+        };
+        return Ok(Op::AbiCall {
+            target: info.target,
+            args: packed.args,
+            arg_count: packed.arg_count,
+            wide_args: packed.wide_args,
+            wide_return,
+            clobbered_mask: info.clobbered_mask,
+            provenance: info.provenance,
+            import_name: info.import_name,
+            tail,
+            noreturn,
+            fp_args: packed.fp_args,
+            fp_return,
+            xmm_clobbered_mask: info.xmm_clobbered_mask,
+            is_void,
+            fp_single_mask: packed.fp_single_mask,
+            pointer_args: packed.pointer_args,
+            writes_memory: info.modref.unknown_mem_mod || !info.modref.is_read_only(),
+            unknown_mem_effects: info.modref.unknown_mem_mod,
+        });
+    }
+
     let arg_slots = abi_arg_slots(pe);
     let mut args = [None; 6];
     let mut wide_args = info.wide_args;
     let max_args = usize::from(info.arg_count).min(arg_slots.len());
-    let mut actual_count = if info.provenance == CallProvenance::VerifiedSummary {
-        for (i, &slot) in arg_slots.iter().take(max_args).enumerate() {
+    // For external/unverified calls, find the highest argument register explicitly
+    // written in the caller and preserve EVERY earlier positional slot `0..=highest_def`
+    // (never compacting or shifting arguments leftward into wrong positions!).
+    let highest_def = arg_slots
+        .iter()
+        .take(max_args)
+        .enumerate()
+        .rev()
+        .find(|&(_, &slot)| {
+            (clobbered & (1u16 << slot)) == 0 && matches!(state[slot as usize], Use::Def(_))
+        })
+        .map(|(i, _)| i);
+    let mut actual_count = if let Some(hi) = highest_def {
+        for (i, &slot) in arg_slots.iter().take(hi + 1).enumerate() {
             if (clobbered & (1u16 << slot)) != 0 {
+                // Leave `args[i] = None` (rendered as positional placeholder, never compacted).
                 continue;
             }
             let val = state[slot as usize];
@@ -160,40 +263,9 @@ pub(super) fn build_abi_call_expr(
                 }
             }
         }
-        max_args as u8
+        (hi + 1) as u8
     } else {
-        // For external/unverified calls, find the highest argument register explicitly
-        // written in the caller and preserve EVERY earlier positional slot `0..=highest_def`
-        // (never compacting or shifting arguments leftward into wrong positions!).
-        let highest_def = arg_slots
-            .iter()
-            .take(max_args)
-            .enumerate()
-            .rev()
-            .find(|&(_, &slot)| {
-                (clobbered & (1u16 << slot)) == 0 && matches!(state[slot as usize], Use::Def(_))
-            })
-            .map(|(i, _)| i);
-        if let Some(hi) = highest_def {
-            for (i, &slot) in arg_slots.iter().take(hi + 1).enumerate() {
-                if (clobbered & (1u16 << slot)) != 0 {
-                    // Leave `args[i] = None` (rendered as positional placeholder, never compacted).
-                    continue;
-                }
-                let val = state[slot as usize];
-                args[i] = Some(val);
-                if let Use::Def(id) = val {
-                    if matches!(bindings[id].ty, Type::Wide64 | Type::Address64) {
-                        wide_args |= 1u8 << i;
-                    } else {
-                        wide_args &= !(1u8 << i);
-                    }
-                }
-            }
-            (hi + 1) as u8
-        } else {
-            0
-        }
+        0
     };
     let fp_info = fp_abi::resolve_call_fp(
         info.target,
@@ -204,6 +276,7 @@ pub(super) fn build_abi_call_expr(
         bindings,
     );
     let mut fp_args = 0u8;
+    let mut fp_single_mask = 0u8;
     if pe {
         let known_fp_tys = info
             .import_name
@@ -235,26 +308,36 @@ pub(super) fn build_abi_call_expr(
             if use_xmm {
                 args[i] = Some(xmm_val);
                 fp_args |= 1u8 << i;
+                if matches!(xmm_val, Use::Def(id) if bindings[id].ty == Type::Float32)
+                    || known_fp_tys.is_some_and(|tys| tys.get(i) == Some(&Type::Float32))
+                {
+                    fp_single_mask |= 1u8 << i;
+                }
                 actual_count = actual_count.max((i + 1) as u8);
             }
         }
     } else {
         let int_count = usize::from(actual_count);
-        let mut fp_count = 0usize;
-        for pos in 0..8usize {
-            if (fp_info.fp_args & (1u8 << pos)) == 0 {
-                continue;
-            }
-            let idx = int_count + fp_count;
-            ensure!(
-                idx < 6,
-                "ABI call exceeds 6 combined integer and FP arguments"
-            );
-            args[idx] = Some(state[stack::XMM_BASE as usize + pos]);
+        let max_xmm_pos = (0..8usize)
+            .rev()
+            .find(|&pos| (fp_info.fp_args & (1u8 << pos)) != 0)
+            .map_or(0, |pos| pos + 1);
+        ensure!(
+            int_count + max_xmm_pos <= 6,
+            "ABI call exceeds 6 combined integer and FP arguments"
+        );
+        for pos in 0..max_xmm_pos {
+            let idx = int_count + pos;
             fp_args |= 1u8 << idx;
-            fp_count += 1;
+            if (fp_info.fp_args & (1u8 << pos)) != 0 {
+                let xmm_val = state[stack::XMM_BASE as usize + pos];
+                args[idx] = Some(xmm_val);
+                if matches!(xmm_val, Use::Def(id) if bindings[id].ty == Type::Float32) {
+                    fp_single_mask |= 1u8 << idx;
+                }
+            }
         }
-        actual_count = (int_count + fp_count) as u8;
+        actual_count = (int_count + max_xmm_pos) as u8;
     }
     Ok(Op::AbiCall {
         target: info.target,
@@ -270,6 +353,11 @@ pub(super) fn build_abi_call_expr(
         fp_args,
         fp_return: fp_info.fp_return,
         xmm_clobbered_mask: fp_info.xmm_clobbered_mask,
+        is_void: false,
+        fp_single_mask,
+        pointer_args: 0,
+        writes_memory: true,
+        unknown_mem_effects: true,
     })
 }
 
@@ -319,16 +407,28 @@ pub(super) fn emit_non_tail_call(
             ..
         }
     ) && in_loop
+        && info.provenance != CallProvenance::VerifiedSummary
     {
         anyhow::bail!("unsupported XMM write in loop");
     }
-    let (ret_slot, next_clob, next_xmm_clob) = match expr {
+    let (ret_slot, is_void_call, next_clob, next_xmm_clob) = match expr {
+        Op::AbiCall {
+            is_void: true,
+            xmm_clobbered_mask,
+            ..
+        } => (
+            Slot(0),
+            true,
+            *clobbered | info.clobbered_mask,
+            *xmm_clobbered | xmm_clobbered_mask,
+        ),
         Op::AbiCall {
             fp_return,
             xmm_clobbered_mask,
             ..
         } if fp_return.is_some() => (
             Slot(stack::XMM_BASE),
+            false,
             *clobbered | info.clobbered_mask,
             (*xmm_clobbered | xmm_clobbered_mask) & !(1u16 << 0),
         ),
@@ -336,6 +436,7 @@ pub(super) fn emit_non_tail_call(
             xmm_clobbered_mask, ..
         } => (
             Slot(0),
+            false,
             (*clobbered | info.clobbered_mask) & !(1u16 << 0),
             *xmm_clobbered | xmm_clobbered_mask,
         ),
@@ -357,15 +458,54 @@ pub(super) fn emit_non_tail_call(
         source,
         expr,
     });
-    state[ret_slot.0 as usize] = Use::Def(output.id);
+    if !is_void_call {
+        state[ret_slot.0 as usize] = Use::Def(output.id);
+    }
     *clobbered = next_clob;
     *xmm_clobbered = next_xmm_clob;
-    if info.provenance != CallProvenance::VerifiedSummary {
+
+    // Mod/Ref-aware stack invalidation:
+    // - Preserve ALL stack slots across verified read-only calls.
+    // - For verified writing calls, honor negative/inexact ModRef write offsets
+    //   so writes below `escaped_min_offset` cannot leave stale slots live.
+    let must_invalidate = info.provenance != CallProvenance::VerifiedSummary
+        || info.modref.unknown_mem_mod
+        || !info.modref.is_read_only();
+    if must_invalidate {
         if escaped_all {
             stack.invalidate_all();
             stack.set_barrier_def(output.id);
         } else if let Some(min_off) = escaped_min_offset {
-            stack.invalidate_from(min_off);
+            let has_inexact_write = info.provenance == CallProvenance::VerifiedSummary
+                && info
+                    .modref
+                    .ranges
+                    .iter()
+                    .any(|r| r.kind.is_write() && !r.exact);
+            let neg_delta = if info.provenance == CallProvenance::VerifiedSummary {
+                info.modref
+                    .ranges
+                    .iter()
+                    .filter(|r| r.kind.is_write() && r.offset_lo < 0)
+                    .map(|r| r.offset_lo)
+                    .min()
+            } else {
+                None
+            };
+            if has_inexact_write {
+                stack.invalidate_all();
+            } else {
+                match neg_delta {
+                    Some(neg) => match i64::from(min_off)
+                        .checked_add(neg)
+                        .and_then(|v| i32::try_from(v).ok())
+                    {
+                        Some(adjusted) => stack.invalidate_from(adjusted),
+                        None => stack.invalidate_all(),
+                    },
+                    None => stack.invalidate_from(min_off),
+                }
+            }
             stack.set_barrier_def(output.id);
         }
     }
@@ -401,9 +541,10 @@ pub(super) fn emit_tail_call(
         read_gpr_inputs,
         bindings,
     )?;
-    let ret_slot = match expr {
-        Op::AbiCall { fp_return, .. } if fp_return.is_some() => Slot(stack::XMM_BASE),
-        _ => Slot(0),
+    let (ret_slot, is_void_call) = match expr {
+        Op::AbiCall { is_void: true, .. } => (Slot(0), true),
+        Op::AbiCall { fp_return, .. } if fp_return.is_some() => (Slot(stack::XMM_BASE), false),
+        _ => (Slot(0), false),
     };
     let output = Binding {
         id: bindings.len(),
@@ -423,6 +564,8 @@ pub(super) fn emit_tail_call(
     });
     Ok(if is_nr {
         Exit::NoReturn
+    } else if is_void_call {
+        Exit::Return(None)
     } else {
         Exit::Return(Some(Use::Def(output.id)))
     })

@@ -614,6 +614,14 @@ pub(super) fn build_with_summaries_shared(
                                     cancelled,
                                 )?;
                             }
+                            ensure!(
+                                matches!(
+                                    summary.return_kind,
+                                    crate::semantics::ReturnKind::Gpr { .. }
+                                ),
+                                "non-GPR return kind handled by abi_calls at {:#x}",
+                                step.source.va
+                            );
                             let ret = summary
                                 .return_value
                                 .as_ref()
@@ -629,7 +637,9 @@ pub(super) fn build_with_summaries_shared(
                             let mut wide_args = 0u8;
                             for (idx, inp) in sorted_inputs.iter().enumerate() {
                                 ensure!(
-                                    inp.slot < 16 && inp.slot != 4,
+                                    inp.reg_class == crate::semantics::RegClass::Gpr
+                                        && inp.slot < 16
+                                        && inp.slot != 4,
                                     "unsupported call argument register"
                                 );
                                 let slot = Slot(inp.slot);
@@ -1033,6 +1043,56 @@ pub(super) fn llil_reads_memory(llil: &crate::semantics::llil::LlilReport) -> bo
                 }
         )
     })
+}
+
+/// Returns `true` when a `CallSummary` is verified, stack-balanced, and has no
+/// unproven memory write barrier (suitable for verified call bridging).
+pub(crate) fn summary_permits_verified_call(summary: &crate::semantics::CallSummary) -> bool {
+    summary.status == SummaryStatus::Verified
+        && summary.rsp_delta == Some(0)
+        && !summary.modref.unknown_mem_mod
+}
+
+/// Returns `true` if `llil` escapes `rsp` as a value (copy, `lea`, push, store,
+/// or arithmetic into another register), while allowing ordinary local frame
+/// accesses `[rsp + disp]`.
+pub(crate) fn llil_escapes_rsp(llil: &crate::semantics::llil::LlilReport) -> bool {
+    use crate::semantics::llil::{LlilKind, LlilOperand, MemExpr};
+    let reads_rsp_op = |v: &LlilOperand| matches!(v, LlilOperand::Reg(r) if r.slot == 4);
+    let index_reads_rsp = |addr: &MemExpr| addr.index.is_some_and(|(s, _)| s == 4);
+    llil.blocks
+        .iter()
+        .flat_map(|b| &b.ops)
+        .any(|op| match &op.kind {
+            LlilKind::Move { dst, src }
+            | LlilKind::ZeroExt { dst, src }
+            | LlilKind::SignExt { dst, src }
+            | LlilKind::UnaryOp { dst, src, .. }
+            | LlilKind::CondMove { dst, src, .. } => dst.slot != 4 && src.slot == 4,
+            LlilKind::EffectiveAddr { dst, addr } => {
+                dst.slot != 4 && (addr.base == Some(4) || index_reads_rsp(addr))
+            }
+            LlilKind::Store { src, addr, .. } => reads_rsp_op(src) || index_reads_rsp(addr),
+            LlilKind::Push { src, .. } => reads_rsp_op(src),
+            LlilKind::Load { addr, .. }
+            | LlilKind::FloatLoad { addr, .. }
+            | LlilKind::FloatStore { addr, .. }
+            | LlilKind::VectorStore { addr, .. } => index_reads_rsp(addr),
+            LlilKind::MemBinOp { addr, rhs, .. }
+            | LlilKind::MemCompare { addr, rhs, .. }
+            | LlilKind::MemTest { addr, rhs, .. } => index_reads_rsp(addr) || reads_rsp_op(rhs),
+            LlilKind::BinOpFromMem { dst, addr, .. } => dst.slot == 4 || index_reads_rsp(addr),
+            LlilKind::BinOp { dst, lhs, rhs, .. } => {
+                dst.slot != 4 && (reads_rsp_op(lhs) || reads_rsp_op(rhs))
+            }
+            LlilKind::CarryBinOp { dst, rhs, .. } => dst.slot == 4 || reads_rsp_op(rhs),
+            LlilKind::WideningMul { src, .. } => reads_rsp_op(src),
+            LlilKind::DivRem { divisor, .. } => reads_rsp_op(divisor),
+            LlilKind::IntToFloat { src, .. } => reads_rsp_op(src),
+            LlilKind::Compare { lhs, rhs, .. } => reads_rsp_op(lhs) || reads_rsp_op(rhs),
+            LlilKind::BitTest { base, bit, .. } => reads_rsp_op(base) || reads_rsp_op(bit),
+            _ => false,
+        })
 }
 
 pub(super) fn llil_reads_rsp(llil: &crate::semantics::llil::LlilReport) -> bool {

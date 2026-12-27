@@ -458,19 +458,35 @@ fn negative_prefixes_vex_segments_and_non_self_pxor_stay_opaque() {
 
 #[test]
 fn call_summaries_remain_partial_on_new_sse_and_div_ops() {
-    let funcs: &[(&str, &[u8])] = &[
-        // movsd xmm0, [rdi]; ret
-        ("movsd_load", &[0xf2, 0x0f, 0x10, 0x07, 0xc3]),
-        // pxor xmm0, xmm0; ret
-        ("pxor_zero", &[0x66, 0x0f, 0xef, 0xc0, 0xc3]),
-        // comisd xmm0, xmm1; ret
-        ("comisd", &[0x66, 0x0f, 0x2f, 0xc1, 0xc3]),
-        // addsd xmm0, xmm1; ret
-        ("addsd", &[0xf2, 0x0f, 0x58, 0xc1, 0xc3]),
-        // div rdi; ret
-        ("div_r64", &[0x48, 0xf7, 0xf7, 0xc3]),
+    let funcs: &[(&str, &[u8], SummaryStatus)] = &[
+        // movsd xmm0, [rdi]; ret — verified scalar SSE load in R4.18.18
+        (
+            "movsd_load",
+            &[0xf2, 0x0f, 0x10, 0x07, 0xc3],
+            SummaryStatus::Verified,
+        ),
+        // pxor xmm0, xmm0; ret — verified scalar SSE zero in R4.18.18
+        (
+            "pxor_zero",
+            &[0x66, 0x0f, 0xef, 0xc0, 0xc3],
+            SummaryStatus::Verified,
+        ),
+        // comisd xmm0, xmm1; ret — verified scalar SSE compare in R4.18.18
+        (
+            "comisd",
+            &[0x66, 0x0f, 0x2f, 0xc1, 0xc3],
+            SummaryStatus::Verified,
+        ),
+        // addsd xmm0, xmm1; ret — verified scalar SSE add in R4.18.18
+        (
+            "addsd",
+            &[0xf2, 0x0f, 0x58, 0xc1, 0xc3],
+            SummaryStatus::Verified,
+        ),
+        // div rdi; ret — remains conservatively Partial
+        ("div_r64", &[0x48, 0xf7, 0xf7, 0xc3], SummaryStatus::Partial),
     ];
-    for (name, code) in funcs {
+    for (name, code, expected) in funcs {
         let bytes = minimal_elf64_with_code(code);
         let img = Image::parse(&bytes).unwrap();
         let rep = img
@@ -500,9 +516,8 @@ fn call_summaries_remain_partial_on_new_sse_and_div_ops() {
             .find(|s| s.callee == ELF_BASE + 0x110)
             .unwrap_or_else(|| panic!("{name}: missing callee summary"));
         assert_eq!(
-            summ.status,
-            SummaryStatus::Partial,
-            "{name} CallSummary must remain conservatively Partial, got {:?}",
+            summ.status, *expected,
+            "{name} CallSummary expected {expected:?}, got {:?}",
             summ.status
         );
     }

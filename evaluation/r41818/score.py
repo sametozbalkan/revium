@@ -901,23 +901,33 @@ def _fetch_linked_callee_files(cli: Path, bpath: Path, src: str, tmp: Path, tag:
     extra: list[Path] = []
     errors: list[str] = []
     seen: set[str] = set()
-    for m in EXTERN_SUB_RE.finditer(src):
-        va_s = m.group(1).lower()
-        if va_s in seen:
-            continue
-        seen.add(va_s)
-        va_hex = f"0x{va_s}"
-        cdoc, cerr = _fetch_cvalid(cli, bpath, va_hex, f"{tag}.callee_{va_s}")
-        if cerr or cdoc is None or cdoc.get("status") != "ready" or not isinstance(cdoc.get("source"), str):
-            errors.append(f"{tag}: callee {va_hex} not ready for linking ({cerr or (cdoc or {}).get('status')!r})")
-            continue
-        cp = tmp / f"{tag}_callee_{va_s}.c"
-        cp.write_text(cdoc["source"], encoding="utf-8")
-        ce = _compile_c_obj_check(cc, cdoc["source"], tmp, f"{tag}_callee_{va_s}")
-        if ce:
-            errors.extend(ce)
-            continue
-        extra.append(cp)
+    # Exclude any function already defined in `src` (e.g. root self-recursion).
+    for dm in re.finditer(r"^\s*(?:static\s+)?[^\n;=]*\bsub_([0-9a-fA-F]+)\s*\([^;]*\)\s*\{", src, re.MULTILINE):
+        seen.add(dm.group(1).lower())
+    queue: list[str] = [src]
+    max_callees = 32
+    while queue and len(extra) < max_callees:
+        cur_src = queue.pop(0)
+        for m in EXTERN_SUB_RE.finditer(cur_src):
+            va_s = m.group(1).lower()
+            if va_s in seen:
+                continue
+            seen.add(va_s)
+            if len(extra) >= max_callees:
+                break
+            va_hex = f"0x{va_s}"
+            cdoc, cerr = _fetch_cvalid(cli, bpath, va_hex, f"{tag}.callee_{va_s}")
+            if cerr or cdoc is None or cdoc.get("status") != "ready" or not isinstance(cdoc.get("source"), str):
+                errors.append(f"{tag}: callee {va_hex} not ready for linking ({cerr or (cdoc or {}).get('status')!r})")
+                continue
+            cp = tmp / f"{tag}_callee_{va_s}.c"
+            cp.write_text(cdoc["source"], encoding="utf-8")
+            ce = _compile_c_obj_check(cc, cdoc["source"], tmp, f"{tag}_callee_{va_s}")
+            if ce:
+                errors.extend(ce)
+                continue
+            extra.append(cp)
+            queue.append(cdoc["source"])
     return extra, errors
 
 

@@ -34,6 +34,7 @@ pub(super) fn lift_caller_blocks(
     frame: &AbiFramePlan,
     import_slots: &Map<u64, String>,
     tail_vas: &Set<u64>,
+    bounded_indirect_sites: &Map<u64, Vec<u64>>,
     pe: bool,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<LiftedCaller> {
@@ -81,6 +82,7 @@ pub(super) fn lift_caller_blocks(
                 frame,
                 import_slots,
                 tail_vas,
+                bounded_indirect_sites,
                 skip_vas,
                 pe,
             ),
@@ -123,6 +125,7 @@ fn lift_caller_block(
     frame: &AbiFramePlan,
     import_slots: &Map<u64, String>,
     tail_vas: &Set<u64>,
+    bounded_indirect_sites: &Map<u64, Vec<u64>>,
     skip_vas: Option<&Set<u64>>,
     pe: bool,
 ) -> Result<Trace> {
@@ -217,6 +220,10 @@ fn lift_caller_block(
                 && matches!(ins.code(), Code::Jmp_rel8_64 | Code::Jmp_rel32_64)
             {
                 (None, Op::Jump(ins.near_branch_target()))
+            } else if let Some(targets) = bounded_indirect_sites.get(&line.va)
+                && !targets.is_empty()
+            {
+                (None, Op::DirectCall(targets[0]))
             } else {
                 let llil_op =
                     crate::semantics::llil::lift_decoded(&ins, source, false, &mut info_factory);

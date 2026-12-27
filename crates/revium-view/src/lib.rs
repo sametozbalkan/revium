@@ -123,6 +123,27 @@ fn native(id: String, kind: &str, text: String, va: u64, parents: Vec<String>) -
     }
 }
 
+pub(crate) fn format_call_assumption(ce: &revium_analysis::semantics::CallEvidence) -> String {
+    format!(
+        "site={} target={} provenance={} tail={} forwarded_args_unknown={} int_args=[{}] fp_args=[{}] ambig_slots=[{}] fp_ret_src={} mem_unknown={} consumers=[{}]",
+        addr(ce.site),
+        addr(ce.target),
+        ce.provenance,
+        ce.tail,
+        ce.forwarded_args_unknown,
+        ce.observed_int_args.join(","),
+        ce.observed_fp_args.join(","),
+        ce.ambiguous_positional_slots
+            .iter()
+            .map(|n| n.to_string())
+            .collect::<Vec<_>>()
+            .join(","),
+        ce.fp_return_source,
+        ce.unknown_memory_effects,
+        ce.observed_return_consumers.join(",")
+    )
+}
+
 impl View {
     /// Counts derive from validated proposal rows, never guest-supplied totals.
     pub fn groups(

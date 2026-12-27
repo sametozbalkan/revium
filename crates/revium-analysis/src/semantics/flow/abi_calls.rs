@@ -24,6 +24,7 @@ mod helpers;
 mod lift;
 mod lower;
 mod resolve;
+mod trials;
 
 pub(crate) use resolve::import_maps;
 

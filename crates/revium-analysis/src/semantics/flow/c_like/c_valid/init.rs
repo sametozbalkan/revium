@@ -268,15 +268,24 @@ impl<'a> Emitter<'a> {
                         tail,
                         import_name,
                         noreturn,
+                        is_void,
+                        fp_single_mask,
+                        pointer_args,
                         ..
                     } => {
                         let count = usize::from(arg_count).min(6);
-                        let ret_ty = match fp_return {
-                            Some(crate::semantics::FpType::Float32) => CType::F32,
-                            Some(crate::semantics::FpType::Float64) => CType::F64,
-                            None if noreturn && !read_defs.contains(&a.output.id) => CType::Void,
-                            None if wide_return => CType::U64,
-                            None => CType::U32,
+                        let ret_ty = if is_void {
+                            CType::Void
+                        } else {
+                            match fp_return {
+                                Some(crate::semantics::FpType::Float32) => CType::F32,
+                                Some(crate::semantics::FpType::Float64) => CType::F64,
+                                None if noreturn && !read_defs.contains(&a.output.id) => {
+                                    CType::Void
+                                }
+                                None if wide_return => CType::U64,
+                                None => CType::U32,
+                            }
                         };
                         let known_fp_tys = import_name.as_ref().and_then(|s| {
                             super::super::fp_abi::known_math_fp_arg_types(s.as_str())
@@ -284,35 +293,44 @@ impl<'a> Emitter<'a> {
                         let mut params = Vec::with_capacity(count);
                         for (i, arg) in args.iter().enumerate().take(count) {
                             let pt = if (fp_args & (1u8 << i)) != 0 {
-                                match arg {
-                                    Some(Use::Def(id))
-                                        if bindings
-                                            .get(id)
-                                            .is_some_and(|b| b.ty == Type::Float32) =>
-                                    {
-                                        CType::F32
-                                    }
-                                    Some(Use::Input(r)) => {
-                                        let from_sig = known_fp_tys.and_then(|tys| {
-                                            if crate::semantics::stack::is_xmm(*r) {
-                                                let idx = usize::from(
-                                                    r.0 - crate::semantics::stack::XMM_BASE,
-                                                );
-                                                tys.get(idx).copied()
-                                            } else {
-                                                None
-                                            }
-                                        });
-                                        if from_sig == Some(Type::Float32)
-                                            || f32_inputs.contains(&r.0)
+                                if (fp_single_mask & (1u8 << i)) != 0 {
+                                    CType::F32
+                                } else {
+                                    match arg {
+                                        Some(Use::Def(id))
+                                            if bindings
+                                                .get(id)
+                                                .is_some_and(|b| b.ty == Type::Float32) =>
                                         {
                                             CType::F32
-                                        } else {
-                                            CType::F64
                                         }
+                                        Some(Use::Input(r)) => {
+                                            let from_sig = known_fp_tys.and_then(|tys| {
+                                                if crate::semantics::stack::is_xmm(*r) {
+                                                    let idx = usize::from(
+                                                        r.0 - crate::semantics::stack::XMM_BASE,
+                                                    );
+                                                    tys.get(idx).copied()
+                                                } else {
+                                                    None
+                                                }
+                                            });
+                                            if from_sig == Some(Type::Float32)
+                                                || f32_inputs.contains(&r.0)
+                                            {
+                                                CType::F32
+                                            } else {
+                                                CType::F64
+                                            }
+                                        }
+                                        _ => CType::F64,
                                     }
-                                    _ => CType::F64,
                                 }
+                            } else if (pointer_args & (1u8 << i)) != 0 {
+                                if let Some(Use::Input(r)) = arg {
+                                    pointers.insert(r.0);
+                                }
+                                CType::Uptr
                             } else if (wide_args & (1u8 << i)) != 0 {
                                 CType::U64
                             } else {
@@ -441,37 +459,112 @@ impl<'a> Emitter<'a> {
         let mut needs_stdbool = false;
         let mut needs_stddef = false;
 
-        for pos in 1..=max_int_pos {
-            let slot = int_abi[pos - 1];
-            let used = observed_inputs.contains(&slot);
-            push_param(
-                Some(Slot(slot)),
-                Some(pos),
-                format!("arg{pos}"),
-                input_ctype(slot),
-                used,
-                &mut params,
-                &mut param_by_slot,
-                &mut used_names,
-                &mut needs_stdbool,
-                &mut needs_stddef,
-            );
-        }
-        for pos in 1..=max_fp_pos {
-            let slot = fp_base + (pos - 1) as u8;
-            let used = observed_inputs.contains(&slot);
-            push_param(
-                Some(Slot(slot)),
-                Some(pos),
-                format!("fp_arg{pos}"),
-                input_ctype(slot),
-                used,
-                &mut params,
-                &mut param_by_slot,
-                &mut used_names,
-                &mut needs_stdbool,
-                &mut needs_stddef,
-            );
+        if pe {
+            // Win64 coupled `<group>` positional slots 0..4: (rcx|xmm0), (rdx|xmm1), (r8|xmm2), (r9|xmm3).
+            let max_win_pos = max_int_pos.max(max_fp_pos).min(int_abi.len());
+            for pos in 1..=max_win_pos {
+                let gpr_slot = int_abi[pos - 1];
+                let xmm_slot = fp_base + (pos - 1) as u8;
+                let gpr_used = observed_inputs.contains(&gpr_slot);
+                let xmm_used = observed_inputs.contains(&xmm_slot);
+                match (gpr_used, xmm_used) {
+                    (true, false) => push_param(
+                        Some(Slot(gpr_slot)),
+                        Some(pos),
+                        format!("arg{pos}"),
+                        input_ctype(gpr_slot),
+                        true,
+                        &mut params,
+                        &mut param_by_slot,
+                        &mut used_names,
+                        &mut needs_stdbool,
+                        &mut needs_stddef,
+                    ),
+                    (false, true) => push_param(
+                        Some(Slot(xmm_slot)),
+                        Some(pos),
+                        format!("fp_arg{pos}"),
+                        input_ctype(xmm_slot),
+                        true,
+                        &mut params,
+                        &mut param_by_slot,
+                        &mut used_names,
+                        &mut needs_stdbool,
+                        &mut needs_stddef,
+                    ),
+                    (true, true) => {
+                        push_param(
+                            Some(Slot(gpr_slot)),
+                            Some(pos),
+                            format!("arg{pos}"),
+                            input_ctype(gpr_slot),
+                            true,
+                            &mut params,
+                            &mut param_by_slot,
+                            &mut used_names,
+                            &mut needs_stdbool,
+                            &mut needs_stddef,
+                        );
+                        push_param(
+                            Some(Slot(xmm_slot)),
+                            Some(pos),
+                            format!("fp_arg{pos}"),
+                            input_ctype(xmm_slot),
+                            true,
+                            &mut params,
+                            &mut param_by_slot,
+                            &mut used_names,
+                            &mut needs_stdbool,
+                            &mut needs_stddef,
+                        );
+                    }
+                    (false, false) => push_param(
+                        Some(Slot(gpr_slot)),
+                        Some(pos),
+                        format!("arg{pos}"),
+                        input_ctype(gpr_slot),
+                        false,
+                        &mut params,
+                        &mut param_by_slot,
+                        &mut used_names,
+                        &mut needs_stdbool,
+                        &mut needs_stddef,
+                    ),
+                }
+            }
+        } else {
+            for pos in 1..=max_int_pos {
+                let slot = int_abi[pos - 1];
+                let used = observed_inputs.contains(&slot);
+                push_param(
+                    Some(Slot(slot)),
+                    Some(pos),
+                    format!("arg{pos}"),
+                    input_ctype(slot),
+                    used,
+                    &mut params,
+                    &mut param_by_slot,
+                    &mut used_names,
+                    &mut needs_stdbool,
+                    &mut needs_stddef,
+                );
+            }
+            for pos in 1..=max_fp_pos {
+                let slot = fp_base + (pos - 1) as u8;
+                let used = observed_inputs.contains(&slot);
+                push_param(
+                    Some(Slot(slot)),
+                    Some(pos),
+                    format!("fp_arg{pos}"),
+                    input_ctype(slot),
+                    used,
+                    &mut params,
+                    &mut param_by_slot,
+                    &mut used_names,
+                    &mut needs_stdbool,
+                    &mut needs_stddef,
+                );
+            }
         }
         // Any remaining non-ABI live-in register inputs (e.g., rax/rbx/r12).
         for &slot in &observed_inputs {

@@ -1,0 +1,70 @@
+{
+  "suite": "r4.18.18",
+  "cli": "target\\r41818-baseline-revium.exe",
+  "platform": "win32",
+  "compiler": "gcc.EXE",
+  "full_corpus": true,
+  "passed": 10,
+  "total": 10,
+  "groups": {
+    "g1_abi_mixed_args": {
+      "passed": true,
+      "errors": []
+    },
+    "g2_void_vs_return_clobber": {
+      "passed": true,
+      "errors": []
+    },
+    "g3_tail_and_multicaller": {
+      "passed": true,
+      "errors": []
+    },
+    "g4_modref_byte_ranges": {
+      "passed": true,
+      "errors": []
+    },
+    "g5_indirect_targets": {
+      "passed": true,
+      "errors": []
+    },
+    "g6_loops_and_sccs": {
+      "passed": true,
+      "errors": []
+    },
+    "g7_value_trace_evidence": {
+      "passed": true,
+      "errors": []
+    },
+    "g8_assumptions_and_full_corpus": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "full_corpus_enabled": true,
+        "full_corpus": {
+          "ready_count": 442,
+          "lost_ready_count": 0,
+          "ready_tc_lo": 0,
+          "unverified_internal_abi_functions": 334,
+          "unverified_internal_abi_occurrences": 1756
+        }
+      }
+    },
+    "g9_version_cache_and_mcp": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "analysis_version": 25,
+        "mcp": "ok"
+      }
+    },
+    "g10_c99_runtime_truth_harnesses": {
+      "passed": true,
+      "errors": [],
+      "metrics": {
+        "compiler": "gcc.EXE",
+        "truth_vectors_passed": 24,
+        "truth_vectors_total": 24
+      }
+    }
+  }
+}

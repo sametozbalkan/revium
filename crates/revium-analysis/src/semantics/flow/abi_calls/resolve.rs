@@ -1,16 +1,16 @@
 //! Import maps, direct/PLT/GOT target resolution, caller block collection, and CFG building.
-use super::super::super::ir::{CallProvenance, CallSymbol};
-use super::super::super::{Op, Slot, Span, Trace, display};
+use super::super::super::ir::{CallProvenance, CallSymbol, FpType};
+use super::super::super::{Op, Span, Trace};
 use super::super::abi_frame::AbiFramePlan;
 use super::super::{
     FlowBudget, cycle, diagnostics, fp_abi, loop_calls, summary_bridge, switch_lower,
 };
-use super::args::{ResolvedCall, abi_arg_slots, volatile_mask};
+use super::args::{ResolvedCall, VerifiedInputSpec, abi_arg_slots, volatile_mask};
 use crate::Image;
-use crate::semantics::{SummaryBudget, SummaryStatus};
+use crate::semantics::{RegClass, ReturnKind, SummaryBudget, SummaryStatus};
 use crate::structure::{Block, Kind, Structure};
 use anyhow::Result;
-use iced_x86::{Code, ConditionCode, Decoder, DecoderOptions, Register};
+use iced_x86::{Code, ConditionCode, Decoder, DecoderOptions, FlowControl, Mnemonic, Register};
 use std::collections::{BTreeMap as Map, BTreeSet as Set, VecDeque};
 
 /// Extract R4.18.2 import maps:
@@ -49,6 +49,7 @@ pub(super) struct CallerCollection {
     pub(super) tail_vas: Set<u64>,
     pub(super) noreturn_vas: Set<u64>,
     pub(super) trap_vas: Set<u64>,
+    pub(super) bounded_indirect_sites: Map<u64, Vec<u64>>,
 }
 
 /// 1. Collect caller-only blocks (stopping at proven noreturn calls, hardware traps,
@@ -74,6 +75,8 @@ pub(super) fn collect_caller_blocks(
     let mut noreturn_vas = Set::new();
     let mut trap_vas = Set::new();
     let mut tail_targets = Set::new();
+    let mut bounded_indirect_sites: Map<u64, Vec<u64>> = Map::new();
+    let mut lazy_caller_llil: Option<crate::semantics::llil::LlilReport> = None;
     let mut queue = VecDeque::from([graph.root]);
     let mut total_insns = 0usize;
 
@@ -278,6 +281,44 @@ pub(super) fn collect_caller_blocks(
             queue.push_back(resume);
             continue;
         }
+        // Single proven read-only indirect call (`call reg` / `call [mem]` outside import slots).
+        // Multi-target bounded indirect calls (`targets.len() > 1`) stay fail-closed in `abi_calls`
+        // until a dedicated multi-target dispatch IR op exists.
+        if last_ins.mnemonic() == Mnemonic::Call
+            && last_ins.flow_control() == FlowControl::IndirectCall
+        {
+            if lazy_caller_llil.is_none() {
+                lazy_caller_llil = crate::semantics::llil::lift_graph(graph).ok();
+            }
+            if let Some(llil) = lazy_caller_llil.as_ref() {
+                let bounded = crate::semantics::summaries::resolve_bounded_indirect_call(
+                    image, graph, llil, b.start, b.last, pe,
+                );
+                if bounded.complete && bounded.targets.len() == 1 {
+                    let target = bounded.targets[0];
+                    let (ret, _) = prover
+                        .prove_direct_target_cached(target, ret_cache, cancelled)
+                        .ok_or_else(|| diagnostics::stop_no_site("analysis cancelled"))?;
+                    bounded_indirect_sites.insert(b.last, bounded.targets);
+                    if matches!(
+                        ret,
+                        crate::functions::Returnability::ImportedKnownAbiNoReturn
+                            | crate::functions::Returnability::ProvenBodyNoReturn
+                    ) {
+                        noreturn_vas.insert(b.last);
+                        continue;
+                    }
+                    let resume = b
+                        .last
+                        .checked_add(last_line.bytes.len() as u64)
+                        .ok_or_else(|| {
+                            diagnostics::stop_at(b.last, "indirect call continuation overflow")
+                        })?;
+                    queue.push_back(resume);
+                    continue;
+                }
+            }
+        }
         for edge in graph.outgoing(b.last) {
             if matches!(edge.kind, Kind::Data | Kind::Call) {
                 continue;
@@ -301,6 +342,7 @@ pub(super) fn collect_caller_blocks(
         tail_vas,
         noreturn_vas,
         trap_vas,
+        bounded_indirect_sites,
     })
 }
 
@@ -429,6 +471,198 @@ pub(super) fn is_got_tail_stub(
     None
 }
 
+fn resolved_from_verified_summary(
+    target: u64,
+    summary: &crate::semantics::CallSummary,
+    pe: bool,
+) -> Option<ResolvedCall> {
+    if summary.return_kind == ReturnKind::Unresolved {
+        return None;
+    }
+    let arg_slots = abi_arg_slots(pe);
+    let mut verified_inputs = Vec::with_capacity(summary.inputs.len());
+    let mut required_input_mask = 0u16;
+    let mut required_xmm_input_mask = 0u16;
+    let mut wide_args = 0u8;
+    let mut arg_count = 0u8;
+
+    for inp in &summary.inputs {
+        match inp.reg_class {
+            RegClass::Gpr => {
+                if inp.slot >= 16 || inp.slot == 4 {
+                    return None;
+                }
+                let pos = arg_slots.iter().position(|&s| s == inp.slot)?;
+                required_input_mask |= 1u16 << inp.slot;
+                arg_count = arg_count.max((pos as u8) + 1);
+                if inp.width_bits == 64 || inp.pointer_read || inp.pointer_written {
+                    wide_args |= 1u8 << pos;
+                }
+                verified_inputs.push(VerifiedInputSpec {
+                    slot: inp.slot,
+                    reg_class: RegClass::Gpr,
+                    width_bits: inp.width_bits,
+                    pointer: inp.pointer_read || inp.pointer_written,
+                });
+            }
+            RegClass::Xmm => {
+                let limit = if pe { 4u8 } else { 8u8 };
+                if inp.slot >= limit {
+                    return None;
+                }
+                required_xmm_input_mask |= 1u16 << inp.slot;
+                verified_inputs.push(VerifiedInputSpec {
+                    slot: inp.slot,
+                    reg_class: RegClass::Xmm,
+                    width_bits: inp.width_bits,
+                    pointer: false,
+                });
+            }
+        }
+    }
+
+    // SysV combined slot limit matches `Op::AbiCall`'s 6-element `args` array
+    // (preserving sparse XMM slot placeholders `0..=highest_xmm`).
+    if !pe {
+        let gpr_slots = arg_count as usize;
+        let max_xmm_pos = verified_inputs
+            .iter()
+            .filter(|i| i.reg_class == RegClass::Xmm)
+            .map(|i| usize::from(i.slot) + 1)
+            .max()
+            .unwrap_or(0);
+        if gpr_slots + max_xmm_pos > 6 {
+            return None;
+        }
+    }
+
+    let (wide_return, fp_return, is_void) = match summary.return_kind {
+        ReturnKind::Void => (false, None, true),
+        ReturnKind::Gpr { width_bits } => (width_bits == 64, None, false),
+        ReturnKind::Xmm32 => (false, Some(FpType::Float32), false),
+        ReturnKind::Xmm64 => (false, Some(FpType::Float64), false),
+        ReturnKind::Unresolved => return None,
+    };
+
+    Some(ResolvedCall {
+        target,
+        provenance: CallProvenance::VerifiedSummary,
+        import_name: None,
+        clobbered_mask: summary.clobbered_mask(),
+        xmm_clobbered_mask: summary.clobbered_xmm_mask(),
+        required_input_mask,
+        required_xmm_input_mask,
+        verified_inputs,
+        return_kind: summary.return_kind,
+        wide_return,
+        fp_return,
+        is_void,
+        arg_count,
+        wide_args,
+        modref: summary.modref.clone(),
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn summarize_if_verified(
+    image: &Image<'_>,
+    target: u64,
+    summary_budget: SummaryBudget,
+    boundaries: Option<&crate::functions::BoundaryIndex>,
+    ret_cache: &mut Option<&mut crate::functions::SharedRetContext<'_>>,
+    sum_cache: &mut Option<&mut crate::semantics::summaries::StagedSummaryCache<'_>>,
+    allow_unknown_mem_mod: bool,
+    cancelled: &dyn Fn() -> bool,
+) -> Option<crate::semantics::CallSummary> {
+    if cancelled() {
+        return None;
+    }
+    let callee_graph = image
+        .function_structure_with_shared_state(
+            Some(revium_core::Va(target)),
+            crate::structure::ExpansionBudget::local_default(),
+            boundaries,
+            ret_cache,
+            cancelled,
+        )
+        .ok()?;
+    if callee_graph.lines.len() > summary_budget.max_lines {
+        return None;
+    }
+    let callee_llil = crate::semantics::llil::lift_graph(&callee_graph).ok()?;
+    if summary_bridge::llil_escapes_rsp(&callee_llil) {
+        return None;
+    }
+    let summary = match sum_cache.as_deref_mut() {
+        Some(sc) => crate::semantics::summaries::summarize_single_callee_cached(
+            image,
+            target,
+            summary_budget,
+            sc,
+            boundaries,
+            ret_cache,
+            cancelled,
+        )?,
+        None => crate::semantics::summaries::summarize_single_callee(image, target, summary_budget),
+    };
+    let ok_status = if allow_unknown_mem_mod {
+        summary.status == SummaryStatus::Verified && summary.rsp_delta == Some(0)
+    } else {
+        summary_bridge::summary_permits_verified_call(&summary)
+    };
+    if !ok_status
+        || summary.modref.reads_caller_stack
+        || summary.return_kind == ReturnKind::Unresolved
+    {
+        return None;
+    }
+    // For nested calls, ensure every reachable callee also permits verified bridging.
+    if !summary.nested_calls.is_empty() {
+        let ip = match sum_cache.as_deref_mut() {
+            Some(sc) => image
+                .analyze_interprocedural_staged(
+                    Some(revium_core::Va(target)),
+                    Some(&callee_graph),
+                    summary_budget,
+                    sc,
+                    boundaries,
+                    ret_cache,
+                    cancelled,
+                )
+                .ok()?,
+            None => image
+                .analyze_interprocedural(Some(revium_core::Va(target)), summary_budget)
+                .ok()?,
+        };
+        let by_callee: Map<u64, _> = ip.summaries.iter().map(|s| (s.callee, s)).collect();
+        for &sub in &summary.nested_calls {
+            let sub_sum = by_callee.get(&sub)?;
+            let sub_ok = if allow_unknown_mem_mod {
+                sub_sum.status == SummaryStatus::Verified && sub_sum.rsp_delta == Some(0)
+            } else {
+                summary_bridge::summary_permits_verified_call(sub_sum)
+            };
+            if !sub_ok || sub_sum.modref.reads_caller_stack {
+                return None;
+            }
+            let sub_graph = image
+                .function_structure_with_shared_state(
+                    Some(revium_core::Va(sub)),
+                    crate::structure::ExpansionBudget::local_default(),
+                    boundaries,
+                    ret_cache,
+                    cancelled,
+                )
+                .ok()?;
+            let sub_llil = crate::semantics::llil::lift_graph(&sub_graph).ok()?;
+            if summary_bridge::llil_escapes_rsp(&sub_llil) {
+                return None;
+            }
+        }
+    }
+    Some(summary)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn resolve_direct_target(
     image: &Image<'_>,
@@ -444,152 +678,71 @@ pub(super) fn resolve_direct_target(
     if let Some(name) = plt_thunks.get(&target) {
         return ResolvedCall::external_import(target, CallSymbol::new(name), pe);
     }
-    if cancelled() {
-        return ResolvedCall {
-            target,
-            provenance: CallProvenance::UnverifiedInternalAbi,
-            import_name: None,
-            clobbered_mask: volatile_mask(pe),
-            required_input_mask: 0,
-            wide_return: true,
-            arg_count: abi_arg_slots(pe).len() as u8,
-            wide_args: 0x3f,
-        };
-    }
-    // Check if the internal callee is small and machine-verified via R4.17 CallSummary
-    // (proving exact preserved/clobbered registers, e.g. GCC IPA-RA state checks).
-    if let Ok(callee_graph) = image.function_structure_with_shared_state(
-        Some(revium_core::Va(target)),
-        crate::structure::ExpansionBudget::local_default(),
+    if let Some(summary) = summarize_if_verified(
+        image,
+        target,
+        summary_budget,
         boundaries,
         ret_cache,
+        sum_cache,
+        true,
         cancelled,
-    ) && callee_graph.lines.len() <= 64
-    {
-        let summary_opt = match sum_cache.as_deref_mut() {
-            Some(sc) => crate::semantics::summaries::summarize_single_callee_cached(
-                image,
-                target,
-                summary_budget,
-                sc,
-                boundaries,
-                ret_cache,
-                cancelled,
-            ),
-            None => Some(crate::semantics::summaries::summarize_single_callee(
-                image,
-                target,
-                summary_budget,
-            )),
-        };
-        let Some(summary) = summary_opt else {
-            return ResolvedCall {
-                target,
-                provenance: CallProvenance::UnverifiedInternalAbi,
-                import_name: None,
-                clobbered_mask: volatile_mask(pe),
-                required_input_mask: 0,
-                wide_return: true,
-                arg_count: abi_arg_slots(pe).len() as u8,
-                wide_args: 0x3f,
-            };
-        };
-        let is_read_only_mem = summary.memory.kind == "None"
-            || (summary.memory.kind == "Proven"
-                && summary.memory.effects.iter().all(|e| e.direction == "read"));
-        let has_verified_return = summary.return_value.as_ref().is_some_and(|r| r.verified);
-        let reads_rsp = crate::semantics::llil::lift_graph(&callee_graph)
-            .ok()
-            .is_none_or(|llil| summary_bridge::llil_reads_rsp(&llil));
-        let nested_clean = if summary.nested_calls.is_empty() {
-            true
-        } else {
-            let ip_res = match sum_cache.as_deref_mut() {
-                Some(sc) => image.analyze_interprocedural_staged(
-                    Some(revium_core::Va(target)),
-                    Some(&callee_graph),
-                    summary_budget,
-                    sc,
-                    boundaries,
-                    ret_cache,
-                    cancelled,
-                ),
-                None => {
-                    image.analyze_interprocedural(Some(revium_core::Va(target)), summary_budget)
-                }
-            };
-            if let Ok(ip) = ip_res {
-                let by_callee: Map<u64, _> = ip.summaries.iter().map(|s| (s.callee, s)).collect();
-                let mut verified_clean = Set::new();
-                summary_bridge::callee_tree_is_pure_shared(
-                    image,
-                    target,
-                    &by_callee,
-                    &mut verified_clean,
-                    target,
-                    boundaries,
-                    ret_cache,
-                    cancelled,
-                )
-                .is_ok()
-            } else {
-                false
-            }
-        };
-        if summary.status == SummaryStatus::Verified
-            && summary.rsp_delta == Some(0)
-            && is_read_only_mem
-            && has_verified_return
-            && !reads_rsp
-            && nested_clean
-        {
-            let arg_slots = abi_arg_slots(pe);
-            let mut arg_count = 0u8;
-            let mut wide_args = 0u8;
-            let mut required_input_mask = 0u16;
-            for inp in &summary.inputs {
-                if inp.slot < 16 {
-                    required_input_mask |= 1u16 << inp.slot;
-                }
-            }
-            for (i, &reg_slot) in arg_slots.iter().enumerate() {
-                let name = display::slot(Slot(reg_slot));
-                if let Some(inp) = summary.inputs.iter().find(|x| x.register == name) {
-                    arg_count = (i as u8) + 1;
-                    if inp.width_bits == 64 {
-                        wide_args |= 1u8 << i;
-                    }
-                }
-            }
-            return ResolvedCall {
-                target,
-                provenance: CallProvenance::VerifiedSummary,
-                import_name: None,
-                clobbered_mask: summary.clobbered_mask(),
-                required_input_mask,
-                wide_return: summary
-                    .return_value
-                    .as_ref()
-                    .is_some_and(|r| r.width_bits == 64),
-                arg_count,
-                wide_args,
-            };
+    ) {
+        if let Some(resolved) = resolved_from_verified_summary(target, &summary, pe) {
+            return resolved;
         }
+        // Keep `UnverifiedInternalAbi` when the callee reads non-ABI registers
+        // (so C99 never silently drops them), but preserve its proven required
+        // GPR input mask so calling it with a clobbered proven input fails closed.
+        let mut fallback = ResolvedCall::unverified_internal(target, pe);
+        for inp in &summary.inputs {
+            if inp.reg_class == RegClass::Gpr && inp.slot < 16 {
+                fallback.required_input_mask |= 1u16 << inp.slot;
+            }
+        }
+        return fallback;
     }
-    ResolvedCall {
-        target,
-        provenance: CallProvenance::UnverifiedInternalAbi,
-        import_name: None,
-        clobbered_mask: volatile_mask(pe),
-        required_input_mask: 0,
-        wide_return: true,
-        arg_count: abi_arg_slots(pe).len() as u8,
-        wide_args: 0x3f,
+    ResolvedCall::unverified_internal(target, pe)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn resolve_single_ro_target(
+    image: &Image<'_>,
+    targets: &[u64],
+    pe: bool,
+    plt_thunks: &Map<u64, String>,
+    summary_budget: SummaryBudget,
+    boundaries: Option<&crate::functions::BoundaryIndex>,
+    ret_cache: &mut Option<&mut crate::functions::SharedRetContext<'_>>,
+    sum_cache: &mut Option<&mut crate::semantics::summaries::StagedSummaryCache<'_>>,
+    cancelled: &dyn Fn() -> bool,
+) -> ResolvedCall {
+    if targets.len() != 1 {
+        return ResolvedCall::unverified_internal(targets[0], pe);
     }
+    let primary = targets[0];
+    if let Some(name) = plt_thunks.get(&primary) {
+        return ResolvedCall::external_import(primary, CallSymbol::new(name), pe);
+    }
+    if let Some(sum) = summarize_if_verified(
+        image,
+        primary,
+        summary_budget,
+        boundaries,
+        ret_cache,
+        sum_cache,
+        false,
+        cancelled,
+    ) && let Some(resolved) = resolved_from_verified_summary(primary, &sum, pe)
+    {
+        return resolved;
+    }
+    ResolvedCall::unverified_internal(primary, pe)
 }
 
 pub(super) struct LoopCallAnalysis {
     pub(super) resolved_targets: Map<u64, ResolvedCall>,
+    pub(super) resolved_indirect: Map<u64, ResolvedCall>,
     pub(super) loop_fp: loop_calls::LoopCallFixpoint,
     pub(super) written: Map<u64, Set<u8>>,
 }
@@ -601,6 +754,7 @@ pub(super) fn analyze_loop_calls(
     plt_thunks: &Map<u64, String>,
     caller_set: &Set<u64>,
     call_targets: &Set<u64>,
+    bounded_indirect_sites: &Map<u64, Vec<u64>>,
     switches: &Map<u64, (switch_lower::LoweredSwitch, bool)>,
     traces: &Map<u64, Trace>,
     children: &Map<u64, Vec<u64>>,
@@ -635,6 +789,29 @@ pub(super) fn analyze_loop_calls(
         );
     }
 
+    // Resolve each bounded indirect call site independently by site VA (no collision
+    // with direct calls to `targets[0]`).
+    let mut resolved_indirect = Map::new();
+    for (&site_va, targets) in bounded_indirect_sites {
+        if cancelled() {
+            return Err(diagnostics::stop_no_site("analysis cancelled"));
+        }
+        resolved_indirect.insert(
+            site_va,
+            resolve_single_ro_target(
+                image,
+                targets,
+                pe,
+                plt_thunks,
+                summary_budget,
+                boundaries,
+                ret_cache,
+                sum_cache,
+                cancelled,
+            ),
+        );
+    }
+
     // Build per-block call clobber/escape effects and run bounded fixed-point
     // propagation across forward edges AND loop back-edges.
     // Note: `AbiFramePlan::analyze` already enforces exact `FrameState` equality
@@ -653,13 +830,39 @@ pub(super) fn analyze_loop_calls(
                 }
                 match step.raw {
                     Op::DirectCall(target) => {
-                        let info = &resolved_targets[&target];
+                        let info = resolved_indirect
+                            .get(&step.source.va)
+                            .unwrap_or(&resolved_targets[&target]);
                         eff.has_call = true;
-                        eff.gpr_clobbers |= info.clobbered_mask & !(1u16 << 0);
-                        eff.xmm_clobbers |= fp_abi::xmm_clobbered_mask(pe);
-                        if info.provenance != CallProvenance::VerifiedSummary {
+                        if info.provenance == CallProvenance::VerifiedSummary {
+                            let gpr_mask = if info.is_void || info.fp_return.is_some() {
+                                info.clobbered_mask
+                            } else {
+                                info.clobbered_mask & !(1u16 << 0)
+                            };
+                            let xmm_mask = if info.is_void || info.fp_return.is_none() {
+                                info.xmm_clobbered_mask
+                            } else {
+                                info.xmm_clobbered_mask & !(1u16 << 0)
+                            };
+                            eff.gpr_clobbers |= gpr_mask;
+                            eff.xmm_clobbers |= xmm_mask;
+                            if !info.modref.is_read_only() {
+                                eff.mem_write = true;
+                                if frame.stack_escaped {
+                                    eff.stack_escape = true;
+                                }
+                            }
+                            if info.modref.unknown_mem_mod {
+                                eff.has_unverified_call = true;
+                                eff.has_unknown_mem_write = true;
+                            }
+                        } else {
+                            eff.gpr_clobbers |= info.clobbered_mask & !(1u16 << 0);
+                            eff.xmm_clobbers |= fp_abi::xmm_clobbered_mask(pe);
                             eff.mem_write = true;
                             eff.has_unverified_call = true;
+                            eff.has_unknown_mem_write = true;
                             if frame.stack_escaped {
                                 eff.stack_escape = true;
                             }
@@ -668,6 +871,7 @@ pub(super) fn analyze_loop_calls(
                     Op::ImportCallSlot { .. } => {
                         eff.has_call = true;
                         eff.has_unverified_call = true;
+                        eff.has_unknown_mem_write = true;
                         eff.gpr_clobbers |= volatile_mask(pe) & !(1u16 << 0);
                         eff.xmm_clobbers |= fp_abi::xmm_clobbered_mask(pe);
                         eff.mem_write = true;
@@ -704,13 +908,12 @@ pub(super) fn analyze_loop_calls(
     )?;
 
     // Fail closed if any natural loop containing an unverified ABI call
-    // accesses non-stack pointer/field memory (or writable globals) that may
-    // alias memory mutated by the call across iterations.
+    // or unknown memory write accesses non-stack pointer/field memory.
     for c in cycles {
         if loop_fp
             .by_header
             .get(&c.header)
-            .is_some_and(|s| s.has_unverified_call)
+            .is_some_and(|s| s.has_unverified_call || s.has_unknown_mem_write)
         {
             for &m in &c.members {
                 if let Some(tr) = traces.get(&m) {
@@ -738,7 +941,23 @@ pub(super) fn analyze_loop_calls(
                     {
                         slots.insert(r.0);
                     }
-                    if matches!(s.raw, Op::DirectCall(_) | Op::ImportCallSlot { .. }) {
+                    if let Op::DirectCall(target) = s.raw {
+                        let info = resolved_indirect
+                            .get(&s.source.va)
+                            .unwrap_or(&resolved_targets[&target]);
+                        if info.provenance == CallProvenance::VerifiedSummary {
+                            for bit in 0..16u8 {
+                                if (info.clobbered_mask & (1u16 << bit)) != 0 {
+                                    slots.insert(bit);
+                                }
+                            }
+                            if !info.is_void && info.fp_return.is_none() {
+                                slots.insert(0);
+                            }
+                        } else {
+                            slots.insert(0);
+                        }
+                    } else if matches!(s.raw, Op::ImportCallSlot { .. }) {
                         slots.insert(0);
                     }
                     if matches!(s.raw, Op::Mul64(..) | Op::Div64(..) | Op::Quotient32(..)) {
@@ -757,6 +976,7 @@ pub(super) fn analyze_loop_calls(
     }
     Ok(LoopCallAnalysis {
         resolved_targets,
+        resolved_indirect,
         loop_fp,
         written,
     })

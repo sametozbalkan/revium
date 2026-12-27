@@ -115,6 +115,7 @@ impl Program {
         let mut all_exprs = Map::<usize, Op<Use>>::new();
         let mut zf_exprs = Map::<usize, Op<Use>>::new();
         let mut unverified_call_def_ids = Set::<usize>::new();
+        let mut void_call_def_ids = Set::<usize>::new();
         let mut outputs = Map::<u64, [Use; COUNT]>::new();
         let mut clobbered_out = Map::<u64, u16>::new();
         let mut xmm_clobbered_out = Map::<u64, u16>::new();
@@ -314,6 +315,10 @@ impl Program {
                             ensure!(outputs[from][slot] == *v, "stale phi input");
                             let (in_slot, in_ty) =
                                 check_use(*v, &self.nodes[index[from]].dominators, &definitions)?;
+                            ensure!(
+                                !matches!(*v, Use::Def(id) if void_call_def_ids.contains(&id)),
+                                "use of void call result"
+                            );
                             ensure!(
                                 in_slot == p.output.slot
                                     && (in_ty == p.output.ty
@@ -577,6 +582,10 @@ impl Program {
                         } else {
                             for (i, v) in operands.into_iter().enumerate() {
                                 let (slot, ty) = check_use(v, &dom, &definitions)?;
+                                ensure!(
+                                    !matches!(v, Use::Def(id) if void_call_def_ids.contains(&id)),
+                                    "use of void call result"
+                                );
                                 if i > 0
                                     && matches!(
                                         ins.expr,
@@ -809,22 +818,34 @@ impl Program {
                             xmm_clobbered_mask,
                             fp_return,
                             provenance,
+                            is_void,
+                            writes_memory,
+                            unknown_mem_effects,
                             ..
                         } = ins.expr
                         {
-                            clobbered = (clobbered | clobbered_mask)
-                                & if fp_return.is_none() {
-                                    !(1u16 << 0)
-                                } else {
-                                    u16::MAX
-                                };
-                            xmm_clobbered = (xmm_clobbered | xmm_clobbered_mask)
-                                & if fp_return.is_some() {
-                                    !(1u16 << 0)
-                                } else {
-                                    u16::MAX
-                                };
-                            if provenance != super::super::CallProvenance::VerifiedSummary {
+                            if is_void {
+                                void_call_def_ids.insert(ins.output.id);
+                                clobbered |= clobbered_mask;
+                                xmm_clobbered |= xmm_clobbered_mask;
+                            } else {
+                                clobbered = (clobbered | clobbered_mask)
+                                    & if fp_return.is_none() {
+                                        !(1u16 << 0)
+                                    } else {
+                                        u16::MAX
+                                    };
+                                xmm_clobbered = (xmm_clobbered | xmm_clobbered_mask)
+                                    & if fp_return.is_some() {
+                                        !(1u16 << 0)
+                                    } else {
+                                        u16::MAX
+                                    };
+                            }
+                            if provenance != super::super::CallProvenance::VerifiedSummary
+                                || writes_memory
+                                || unknown_mem_effects
+                            {
                                 unverified_call_def_ids.insert(ins.output.id);
                                 if program_escaped_all {
                                     stack.invalidate_all();
@@ -843,7 +864,7 @@ impl Program {
                         if ins.output.slot == ZF {
                             zf = Some(value);
                             zf_exprs.insert(ins.output.id, ins.expr);
-                        } else {
+                        } else if !matches!(ins.expr, Op::AbiCall { is_void: true, .. }) {
                             *state
                                 .get_mut(ins.output.slot.0 as usize)
                                 .context("invalid slot")? = value;
@@ -876,6 +897,7 @@ impl Program {
                     match &n.exit {
                         Exit::If { condition, .. } => ensure!(
                             Some(*condition) == zf
+                                && !matches!(*condition, Use::Def(id) if void_call_def_ids.contains(&id))
                                 && check_use(*condition, &dom, &definitions)? == (ZF, Type::Bool),
                             "invalid condition"
                         ),
@@ -889,6 +911,10 @@ impl Program {
                             ..
                         } => {
                             let (sel_slot, sel_ty) = check_use(*selector, &dom, &definitions)?;
+                            ensure!(
+                                !matches!(*selector, Use::Def(id) if void_call_def_ids.contains(&id)),
+                                "use of void call result"
+                            );
                             ensure!(
                                 sel_slot.0 < 16
                                     && matches!(sel_ty, Type::Word32 | Type::Wide64)
@@ -922,6 +948,10 @@ impl Program {
                         Exit::Return(Some(v)) => {
                             let v = *v;
                             let (ret_slot, _) = check_use(v, &dom, &definitions)?;
+                            ensure!(
+                                !matches!(v, Use::Def(id) if void_call_def_ids.contains(&id)),
+                                "use of void call result"
+                            );
                             let gpr_live =
                                 !matches!(state[0], Use::Input(_)) && (clobbered & 1) == 0;
                             let xmm_live = !matches!(

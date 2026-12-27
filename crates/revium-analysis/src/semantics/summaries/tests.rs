@@ -333,7 +333,7 @@ fn review_regressions_save_depth_alias_32bit_rsp_joins_and_budget_poisoning() {
 }
 
 #[test]
-fn movsd_store_callee_stays_partial_with_unknown_barrier() {
+fn movsd_store_callee_is_verified_with_modref_and_xmm_input() {
     // caller: call store_double; ret
     // store_double: movsd [rdi], xmm0; ret
     let code: Vec<u8> = vec![
@@ -354,12 +354,59 @@ fn movsd_store_callee_stays_partial_with_unknown_barrier() {
         .iter()
         .find(|s| s.callee == callee)
         .expect("callee summary present");
-    assert_eq!(sum.status, SummaryStatus::Partial);
-    assert_eq!(sum.memory.kind, "UnknownBarrier");
-    assert!(sum.has_memory_write_barrier());
-    assert!(sum.memory.barrier_sites.contains(&callee));
+    assert_eq!(sum.status, SummaryStatus::Verified);
+    assert_eq!(sum.return_kind, ReturnKind::Void);
+    assert_eq!(
+        sum.return_evidence,
+        ReturnEvidenceKind::NoExitWritesReturnReg
+    );
+    assert!(sum.return_value.is_none());
     assert!(
-        sum.preserved_regs.is_empty(),
-        "unmodeled XMM store must not claim preserved GPRs"
+        sum.inputs
+            .iter()
+            .any(|i| i.reg_class == RegClass::Gpr && i.register == "rdi")
+    );
+    assert!(
+        sum.inputs
+            .iter()
+            .any(|i| i.reg_class == RegClass::Xmm && i.register == "xmm0")
+    );
+    assert_eq!(sum.memory.kind, "Proven");
+    assert!(sum.has_memory_write_barrier());
+    assert!(!sum.modref.unknown_mem_mod);
+    assert!(sum.modref.may_modify_arg(7, 0, 64));
+    assert!(!sum.modref.may_modify_arg(7, 8, 64));
+}
+
+#[test]
+fn m6_win64_nested_call_invalidates_shadow_space_saved_rbx() {
+    // Win64 (pe = true):
+    // root (+0x00): call mid (+0x06); ret
+    // mid (+0x06): sub rsp, 0x20; mov [rsp], rbx; call leaf (+0x1a); mov rbx, [rsp]; add rsp, 0x20; ret
+    // leaf (+0x1a): mov eax, ecx; ret
+    let code: Vec<u8> = vec![
+        0xe8, 0x01, 0x00, 0x00, 0x00, // +0x00: call +0x06
+        0xc3, // +0x05: ret
+        0x48, 0x83, 0xec, 0x20, // +0x06: sub rsp, 0x20
+        0x48, 0x89, 0x1c, 0x24, // +0x0a: mov [rsp], rbx (inside callee's shadow space!)
+        0xe8, 0x09, 0x00, 0x00, 0x00, // +0x0e: call +0x1c (leaf)
+        0x48, 0x8b, 0x1c, 0x24, // +0x13: mov rbx, [rsp]
+        0x48, 0x83, 0xc4, 0x20, // +0x17: add rsp, 0x20
+        0xc3, // +0x1b: ret
+        0x89, 0xc8, // +0x1c: mov eax, ecx
+        0xc3, // +0x1e: ret
+    ];
+    let bytes = arithmetic(true, &code);
+    let image = Image::parse(&bytes).unwrap();
+    let entry = image.entry().unwrap().0;
+    let mid = entry + 6;
+    let ip = image
+        .analyze_interprocedural(None, SummaryBudget::default())
+        .unwrap();
+    let sum = ip.summaries.iter().find(|s| s.callee == mid).unwrap();
+    assert_eq!(
+        sum.preserved_gprs & (1 << 3),
+        0,
+        "Win64 nested call shadow space [rsp, rsp+32) must invalidate saved rbx at [rsp]"
     );
 }

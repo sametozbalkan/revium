@@ -85,7 +85,9 @@ pub(in crate::semantics::flow) fn known_math_fp_return(name: &str) -> Option<FpT
         | "asin" | "acos" | "atan" | "atan2" | "sinh" | "cosh" | "tanh" | "sqrt" | "cbrt"
         | "pow" | "hypot" | "floor" | "ceil" | "trunc" | "round" | "rint" | "nearbyint"
         | "fabs" | "fmod" | "remainder" | "copysign" | "fmin" | "fmax" | "fma" | "ldexp"
-        | "erf" | "erfc" | "tgamma" | "lgamma" | "atof" | "strtod" => Some(FpType::Float64),
+        | "erf" | "erfc" | "tgamma" | "lgamma" | "atof" | "strtod" | "difftime" => {
+            Some(FpType::Float64)
+        }
         "expf" | "exp2f" | "expm1f" | "logf" | "log2f" | "log10f" | "log1pf" | "sinf" | "cosf"
         | "tanf" | "asinf" | "acosf" | "atanf" | "atan2f" | "sinhf" | "coshf" | "tanhf"
         | "sqrtf" | "cbrtf" | "powf" | "hypotf" | "floorf" | "ceilf" | "truncf" | "roundf"
@@ -535,4 +537,17 @@ pub(super) fn check_xmm_callee_saves(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn difftime_returns_double_with_zero_fp_args() {
+        assert_eq!(known_math_fp_return("difftime"), Some(FpType::Float64));
+        assert_eq!(known_math_fp_return("difftime@plt"), Some(FpType::Float64));
+        assert_eq!(known_math_fp_arg_types("difftime"), None);
+        assert_eq!(known_math_fp_arg_types("difftime@plt"), None);
+    }
 }

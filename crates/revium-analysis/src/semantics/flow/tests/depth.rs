@@ -148,12 +148,11 @@ fn unsafe_or_unproven_effects_keep_local_evidence() {
         assert!(matches!(r.flow, Flow::Partial(_)), "{code:x?}");
         assert!(!r.traces.is_empty());
     }
-    // Unverified internal callees (stack-reading, ESP-reading, or no accumulator)
+    // Unverified internal callees (stack-reading or ESP-reading)
     // must never be marked VerifiedSummary or inlined as a leaf call.
     for code in [
         &[0xe8, 1, 0, 0, 0, 0xc3, 0x8b, 0x44, 0x24, 0xf8, 0xc3][..],
         &[0xe8, 1, 0, 0, 0, 0xc3, 0x89, 0xe0, 0xc3],
-        &[0xe8, 1, 0, 0, 0, 0xc3, 0x89, 0xf1, 0xc3],
     ] {
         let bytes = arithmetic(false, code);
         let r = Image::parse(&bytes).unwrap().explain(None).unwrap();
@@ -168,6 +167,21 @@ fn unsafe_or_unproven_effects_keep_local_evidence() {
                 }
             )));
         }
+    }
+    // Pure void callee (`mov ecx, esi; ret`) is verified as `is_void = true` in R4.18.18.
+    let void_bytes = arithmetic(false, &[0xe8, 1, 0, 0, 0, 0xc3, 0x89, 0xf1, 0xc3]);
+    let void_r = Image::parse(&void_bytes).unwrap().explain(None).unwrap();
+    void_r.verify_sources(&void_bytes).unwrap();
+    if let Flow::Ready(p) = &void_r.flow {
+        assert!(p.call.is_none());
+        assert!(p.nodes.iter().flat_map(|n| &n.body).any(|a| matches!(
+            a.expr,
+            Op::AbiCall {
+                provenance: crate::semantics::CallProvenance::VerifiedSummary,
+                is_void: true,
+                ..
+            }
+        )));
     }
 }
 

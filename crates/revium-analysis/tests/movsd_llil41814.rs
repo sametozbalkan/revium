@@ -455,7 +455,33 @@ fn trace_projection_elf64_and_pe32p_positive_and_negative_controls() {
         .iter()
         .find(|s| s.callee == w_img.entry().unwrap().0 + 6)
         .unwrap();
-    assert_eq!(w_sum.status, SummaryStatus::Partial);
-    assert_eq!(w_sum.memory.kind, "UnknownBarrier");
+    assert_eq!(w_sum.status, SummaryStatus::Verified);
+    assert_eq!(w_sum.memory.kind, "Proven");
+    assert!(!w_sum.modref.unknown_mem_mod);
+    assert!(!w_sum.modref.unknown_mem_ref);
     assert!(w_sum.has_memory_write_barrier());
+
+    // Negative control: unmodeled 128-bit vector store `movups [rdi], xmm0; ret`
+    // must remain conservatively Partial with UnknownBarrier and write barrier.
+    let vec_store = support::preview::arithmetic(
+        false,
+        &[
+            0xe8, 0x01, 0x00, 0x00, 0x00, // call +6
+            0xc3, // ret
+            0x0f, 0x11, 0x07, // movups [rdi], xmm0
+            0xc3, // ret
+        ],
+    );
+    let v_img = Image::parse(&vec_store).unwrap();
+    let v_ip = v_img
+        .analyze_interprocedural(None, SummaryBudget::default())
+        .unwrap();
+    let v_sum = v_ip
+        .summaries
+        .iter()
+        .find(|s| s.callee == v_img.entry().unwrap().0 + 6)
+        .unwrap();
+    assert_eq!(v_sum.status, SummaryStatus::Partial);
+    assert_eq!(v_sum.memory.kind, "UnknownBarrier");
+    assert!(v_sum.has_memory_write_barrier());
 }

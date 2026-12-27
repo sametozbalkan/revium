@@ -1,10 +1,67 @@
 use super::types::{ANALYSIS_VERSION, CallSummary, abi_name};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+/// Full context key invalidating summaries whenever binary bytes, target ABI,
+/// analysis contract version, summary options, or analyst overlay revision change.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SummaryContextKey {
+    pub snapshot_digest: String,
+    pub abi: String,
+    pub analysis_version: u32,
+    pub options_hash: u64,
+    pub overlay_revision: u64,
+}
+
+impl SummaryContextKey {
+    pub fn new(snapshot_digest: impl Into<String>, pe: bool) -> Self {
+        Self {
+            snapshot_digest: snapshot_digest.into(),
+            abi: abi_name(pe).into(),
+            analysis_version: ANALYSIS_VERSION,
+            options_hash: 0,
+            overlay_revision: 0,
+        }
+    }
+
+    pub fn with_options(mut self, options_hash: u64, overlay_revision: u64) -> Self {
+        self.options_hash = options_hash;
+        self.overlay_revision = overlay_revision;
+        self
+    }
+}
+
+/// Deterministic FNV-1a 64-bit hash used for dependency and budget digests.
+pub(crate) fn fnv1a_bytes(seed: u64, bytes: &[u8]) -> u64 {
+    let mut h = seed;
+    for &b in bytes {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    h
+}
+
+pub(crate) fn compute_deps_digest(
+    callee_va: u64,
+    body_bytes: impl Iterator<Item = (u64, u64)>,
+    child_digests: &[(u64, u64)],
+) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    h = fnv1a_bytes(h, &callee_va.to_le_bytes());
+    for (va, line_hash) in body_bytes {
+        h = fnv1a_bytes(h, &va.to_le_bytes());
+        h = fnv1a_bytes(h, &line_hash.to_le_bytes());
+    }
+    for &(dep_va, dep_digest) in child_digests {
+        h = fnv1a_bytes(h, &dep_va.to_le_bytes());
+        h = fnv1a_bytes(h, &dep_digest.to_le_bytes());
+    }
+    h
+}
+
 /// Key for top-level (`depth == 0`, empty `visiting` and `query_budget_used`)
 /// caller-independent summary lookups, including `Recursive` and
 /// `BudgetExhausted` outcomes.
-pub(crate) type RootSummaryKey = (u64, usize, usize, usize, usize);
+pub(crate) type RootSummaryKey = (u64, usize, usize, usize, usize, usize);
 
 /// Cached caller-independent summary entry paired with its subtree call height
 /// so cache hits can enforce caller-specific `max_depth` identically to isolated runs.
@@ -15,12 +72,10 @@ pub(crate) struct CachedSummaryEntry {
 }
 
 /// Reusable, dependency-tracked cache of `CallSummary` objects keyed by
-/// `(snapshot_digest, abi, analysis_version)` and callee VA.
+/// [`SummaryContextKey`] and callee VA.
 #[derive(Debug, Clone)]
 pub struct SummaryStore {
-    snapshot_digest: String,
-    abi: String,
-    analysis_version: u32,
+    context: SummaryContextKey,
     entries: BTreeMap<u64, CallSummary>,
     /// Reverse dependency map: callee VA -> set of dependent caller VAs.
     dependents: BTreeMap<u64, BTreeSet<u64>>,
@@ -36,10 +91,12 @@ pub struct SummaryStore {
 
 impl SummaryStore {
     pub fn new(snapshot_digest: impl Into<String>, pe: bool) -> Self {
+        Self::with_context(SummaryContextKey::new(snapshot_digest, pe))
+    }
+
+    pub fn with_context(context: SummaryContextKey) -> Self {
         Self {
-            snapshot_digest: snapshot_digest.into(),
-            abi: abi_name(pe).into(),
-            analysis_version: ANALYSIS_VERSION,
+            context,
             entries: BTreeMap::new(),
             dependents: BTreeMap::new(),
             budget_entries: BTreeMap::new(),
@@ -60,8 +117,12 @@ impl SummaryStore {
         store
     }
 
+    pub fn context(&self) -> &SummaryContextKey {
+        &self.context
+    }
+
     pub fn abi(&self) -> &str {
-        &self.abi
+        &self.context.abi
     }
 
     pub fn len(&self) -> usize {
@@ -166,24 +227,33 @@ impl SummaryStore {
     /// Check whether the store matches the given snapshot digest, ABI, and
     /// analysis version without mutating or clearing cached entries.
     pub fn matches_context(&self, snapshot_digest: &str, pe: bool) -> bool {
-        self.snapshot_digest == snapshot_digest
-            && self.abi == abi_name(pe)
-            && self.analysis_version == ANALYSIS_VERSION
+        self.context.snapshot_digest == snapshot_digest
+            && self.context.abi == abi_name(pe)
+            && self.context.analysis_version == ANALYSIS_VERSION
+    }
+
+    /// Check whether the store matches the full [`SummaryContextKey`].
+    pub fn matches_full_context(&self, key: &SummaryContextKey) -> bool {
+        &self.context == key
     }
 
     /// Ensure the store matches the current immutable snapshot, ABI, and
     /// analysis version. Clears all cached summaries on any mismatch.
     pub fn ensure_context(&mut self, snapshot_digest: &str, pe: bool) -> bool {
-        let abi = abi_name(pe);
-        if self.snapshot_digest == snapshot_digest
-            && self.abi == abi
-            && self.analysis_version == ANALYSIS_VERSION
-        {
+        let mut next = self.context.clone();
+        next.snapshot_digest = snapshot_digest.into();
+        next.abi = abi_name(pe).into();
+        next.analysis_version = ANALYSIS_VERSION;
+        self.ensure_full_context(next)
+    }
+
+    /// Ensure the store matches the full [`SummaryContextKey`] (including
+    /// `options_hash` and `overlay_revision`). Clears all cached summaries on mismatch.
+    pub fn ensure_full_context(&mut self, key: SummaryContextKey) -> bool {
+        if self.context == key {
             return true;
         }
-        self.snapshot_digest = snapshot_digest.into();
-        self.abi = abi.into();
-        self.analysis_version = ANALYSIS_VERSION;
+        self.context = key;
         self.entries.clear();
         self.dependents.clear();
         self.budget_entries.clear();
@@ -195,6 +265,12 @@ impl SummaryStore {
 
     pub fn insert(&mut self, summary: CallSummary) {
         let callee = summary.callee;
+        // If replacing an existing summary whose digest changed, invalidate dependents first.
+        if let Some(prev) = self.entries.get(&callee)
+            && prev.deps_digest != summary.deps_digest
+        {
+            let _ = self.invalidate(callee);
+        }
         for &dep in &summary.dependencies {
             self.dependents.entry(dep).or_default().insert(callee);
         }
@@ -224,9 +300,9 @@ impl SummaryStore {
         self.budget_order
             .retain(|&(va, _, _)| !evicted.contains(&va));
         self.root_entries
-            .retain(|&(va, _, _, _, _), _| !evicted.contains(&va));
+            .retain(|&(va, _, _, _, _, _), _| !evicted.contains(&va));
         self.root_order
-            .retain(|&(va, _, _, _, _)| !evicted.contains(&va));
+            .retain(|&(va, _, _, _, _, _)| !evicted.contains(&va));
         evicted
     }
 }
@@ -387,14 +463,14 @@ impl<'b> StagedSummaryCache<'b> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::semantics::summaries::types::SummaryMemory;
-    use crate::semantics::summaries::types::SummaryStatus;
+    use crate::semantics::summaries::modref::ModRefSummary;
+    use crate::semantics::summaries::types::{
+        ReturnEvidenceKind, ReturnKind, SummaryMemory, SummaryStatus,
+    };
 
-    #[test]
-    fn s1_invalidate_removes_dependent_callers_from_budget_entries() {
-        let mut store = SummaryStore::with_max_entries("snap", false, 16);
-        let leaf = CallSummary {
-            callee: 0x1000,
+    fn sample_summary(callee: u64) -> CallSummary {
+        CallSummary {
+            callee,
             abi: "sysv_amd64".into(),
             analysis_version: ANALYSIS_VERSION,
             status: SummaryStatus::Verified,
@@ -403,16 +479,30 @@ mod tests {
             return_value: None,
             clobbered_regs: Vec::new(),
             preserved_regs: Vec::new(),
+            clobbered_gprs: 0,
+            preserved_gprs: 0,
+            clobbered_xmms: 0,
+            preserved_xmms: 0,
+            return_kind: ReturnKind::Void,
+            return_evidence: ReturnEvidenceKind::NoExitWritesReturnReg,
+            scratch_return_reg: None,
             clobbers_flags: false,
             memory: SummaryMemory::none(),
+            modref: ModRefSummary::none(),
             rsp_delta: Some(0),
             nested_calls: Vec::new(),
             dependencies: Vec::new(),
+            deps_digest: 0,
             opaque_barriers: 0,
             source_spans: Vec::new(),
-        };
-        let mut caller = leaf.clone();
-        caller.callee = 0x2000;
+        }
+    }
+
+    #[test]
+    fn s1_invalidate_removes_dependent_callers_from_budget_entries() {
+        let mut store = SummaryStore::with_max_entries("snap", false, 16);
+        let leaf = sample_summary(0x1000);
+        let mut caller = sample_summary(0x2000);
         caller.nested_calls = vec![0x1000];
         caller.dependencies = vec![0x1000];
 
@@ -442,8 +532,8 @@ mod tests {
             0,
             Vec::new(),
         );
-        let key_rec = (0x3000, 64, 256, 6, 32);
-        let key_other = (0x4000, 64, 256, 6, 32);
+        let key_rec = (0x3000, 64, 256, 6, 32, 8);
+        let key_other = (0x4000, 64, 256, 6, 32, 8);
         let other = CallSummary::conservative(
             0x4000,
             "sysv_amd64",
@@ -464,5 +554,43 @@ mod tests {
         assert!(evicted.contains(&0x3000));
         assert!(store.get_root(key_rec).is_none());
         assert!(store.get_root(key_other).is_some());
+    }
+
+    #[test]
+    fn context_key_invalidates_on_options_and_overlay_change() {
+        let key1 = SummaryContextKey::new("snap", false).with_options(11, 1);
+        let mut store = SummaryStore::with_context(key1.clone());
+        store.insert(sample_summary(0x1000));
+        assert_eq!(store.len(), 1);
+        assert!(store.ensure_full_context(key1.clone()));
+        assert_eq!(store.len(), 1);
+
+        let key_opts = SummaryContextKey::new("snap", false).with_options(22, 1);
+        assert!(!store.ensure_full_context(key_opts));
+        assert!(store.is_empty());
+
+        store.insert(sample_summary(0x1000));
+        let key_ovl = SummaryContextKey::new("snap", false).with_options(22, 2);
+        assert!(!store.ensure_full_context(key_ovl));
+        assert!(store.is_empty());
+    }
+
+    #[test]
+    fn deps_digest_change_invalidates_dependent_caller() {
+        let mut store = SummaryStore::new("snap", false);
+        let mut leaf = sample_summary(0x1000);
+        leaf.deps_digest = 100;
+        let mut caller = sample_summary(0x2000);
+        caller.dependencies = vec![0x1000];
+        caller.deps_digest = 200;
+        store.insert(leaf);
+        store.insert(caller);
+        assert_eq!(store.len(), 2);
+
+        let mut leaf_v2 = sample_summary(0x1000);
+        leaf_v2.deps_digest = 999;
+        store.insert(leaf_v2);
+        assert!(store.get(0x1000).is_some());
+        assert!(store.get(0x2000).is_none());
     }
 }

@@ -146,6 +146,16 @@ pub enum Op<T> {
         fp_return: Option<FpType>,
         #[serde(default, skip_serializing_if = "is_zero_u16")]
         xmm_clobbered_mask: u16,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        is_void: bool,
+        #[serde(default, skip_serializing_if = "is_zero_u8")]
+        fp_single_mask: u8,
+        #[serde(default, skip_serializing_if = "is_zero_u8")]
+        pointer_args: u8,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        writes_memory: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        unknown_mem_effects: bool,
     },
     /// Trace-level architectural hardware trap (`ud2` or Win64 `int 0x29`).
     Trap,

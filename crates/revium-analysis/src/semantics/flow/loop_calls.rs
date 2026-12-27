@@ -27,6 +27,9 @@ pub(crate) struct BlockEffect {
     /// True if this block contains at least one non-verified call whose memory
     /// side effects are unknown (`provenance != VerifiedSummary`).
     pub has_unverified_call: bool,
+    /// True if this block performs a memory write with unknown/unbounded footprint
+    /// (unverified call, `unknown_mem_mod` barrier, or unresolved indirect call).
+    pub has_unknown_mem_write: bool,
 }
 
 /// Aggregated clobber/escape facts for a single natural loop (keyed by header).
@@ -38,6 +41,7 @@ pub(crate) struct LoopCallSummary {
     pub mem_clobbered: bool,
     pub has_call: bool,
     pub has_unverified_call: bool,
+    pub has_unknown_mem_write: bool,
 }
 
 /// True if `op` performs a non-stack memory/field load, store, RMW, compare,
@@ -271,6 +275,7 @@ pub(crate) fn loop_clobbers(
                 summary.mem_clobbered |= eff.mem_write;
                 summary.has_call |= eff.has_call;
                 summary.has_unverified_call |= eff.has_unverified_call;
+                summary.has_unknown_mem_write |= eff.has_unknown_mem_write;
             }
         }
         out.insert(c.header, summary);
@@ -341,19 +346,33 @@ pub(crate) fn analyze_program(
                     xmm_clobbered_mask,
                     fp_return,
                     provenance,
+                    is_void,
+                    writes_memory,
+                    unknown_mem_effects,
                     ..
                 } => {
                     eff.has_call = true;
-                    if fp_return.is_none() {
+                    if is_void {
+                        eff.gpr_clobbers |= clobbered_mask;
+                        eff.xmm_clobbers |= xmm_clobbered_mask;
+                    } else if fp_return.is_none() {
                         eff.gpr_clobbers |= clobbered_mask & !(1u16 << 0);
                         eff.xmm_clobbers |= xmm_clobbered_mask;
                     } else {
                         eff.gpr_clobbers |= clobbered_mask;
                         eff.xmm_clobbers |= xmm_clobbered_mask & !(1u16 << 0);
                     }
-                    if provenance != super::super::CallProvenance::VerifiedSummary {
+                    if provenance != super::super::CallProvenance::VerifiedSummary
+                        || unknown_mem_effects
+                    {
                         eff.mem_write = true;
                         eff.has_unverified_call = true;
+                        eff.has_unknown_mem_write = true;
+                        if program_stack_escaped {
+                            eff.stack_escape = true;
+                        }
+                    } else if writes_memory {
+                        eff.mem_write = true;
                         if program_stack_escaped {
                             eff.stack_escape = true;
                         }
@@ -403,6 +422,7 @@ mod tests {
                 mem_write: true,
                 has_call: true,
                 has_unverified_call: true,
+                has_unknown_mem_write: true,
             },
         )]);
 
@@ -452,6 +472,7 @@ mod tests {
                 mem_write: true,
                 has_call: true,
                 has_unverified_call: false,
+                has_unknown_mem_write: false,
             },
         )]);
 

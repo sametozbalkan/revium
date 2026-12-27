@@ -187,6 +187,11 @@ impl<T: Copy> Op<T> {
                 fp_args,
                 fp_return,
                 xmm_clobbered_mask,
+                is_void,
+                fp_single_mask,
+                pointer_args,
+                writes_memory,
+                unknown_mem_effects,
             } => {
                 let mut mapped = [None, None, None, None, None, None];
                 for i in 0..usize::from(arg_count).min(6) {
@@ -206,6 +211,11 @@ impl<T: Copy> Op<T> {
                     fp_args,
                     fp_return,
                     xmm_clobbered_mask,
+                    is_void,
+                    fp_single_mask,
+                    pointer_args,
+                    writes_memory,
+                    unknown_mem_effects,
                 }
             }
             Self::Trap => Op::Trap,
